@@ -821,7 +821,7 @@ const CHAT_PAGE = 50;
 const CHAT_REPORT_HIDE = 3;       // この件数の通報で自動的に非表示にする
 const CHAT_MIN_INTERVAL = 2000;   // 連投の最短間隔(ms)
 const CHAT_PER_MINUTE = 15;       // 1分あたりの投稿数の上限
-const CHAT_ROOMS = ['general', '3d', 'math', 'physics', 'triangle', 'spec', 'music', 'lite', 'progress', 'feedback', 'voice'];  // 部屋（一般 / 3D / 数学 / 物理 / 三角形 / 進捗 / 意見 / 通話）。progress は一覧の画面で、メッセージは pg<ID> の部屋に入る
+const CHAT_ROOMS = ['general', '3d', 'math', 'physics', 'triangle', 'spec', 'music', 'lite', 'video', 'progress', 'feedback', 'voice'];  // 部屋（一般 / 3D / 数学 / 物理 / 三角形 / 進捗 / 意見 / 通話）。progress は一覧の画面で、メッセージは pg<ID> の部屋に入る
 
 function chatRoom(v) {
   const r = String(v || '3d');
@@ -2944,7 +2944,7 @@ async function pushUnsubscribe(request, env) {
   return json({ ok: true });
 }
 
-const ROOM_LABELS = { general: '一般', '3d': '3D', math: '数学', physics: '物理', triangle: '三角形', spec: '仕様', music: '音楽', lite: '軽量化', feedback: '意見・要望' };
+const ROOM_LABELS = { general: '一般', '3d': '3D', math: '数学', physics: '物理', triangle: '三角形', spec: '仕様', music: '音楽', lite: '軽量化', video: '動画', feedback: '意見・要望' };
 
 // targets: Map(小文字のユーザー名 -> 'reply' | 'mention')（自分宛ては除いてある）
 // 送り先は、(1) 返信・メンションされた人（設定に関係なく届く）、(2) 通知の範囲が「すべてのメッセージ」の人（設定がない人も含む）。

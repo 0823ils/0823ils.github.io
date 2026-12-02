@@ -2147,7 +2147,7 @@ async function videoDiscard(request, env, id) {
 
 
 // ---------- 進捗スレッド（#進捗） ----------
-//   GET    /api/chat/progress/threads                -> { threads: [...], video_enabled }     （公開。進捗の新しい順 → 新着メッセージ順）
+//   GET    /api/chat/progress/threads                -> { threads: [...], video_enabled }     （公開。進捗の更新・メッセージ・作成のうち、一番新しいものが新しい順）
 //   POST   /api/chat/progress/threads { title, description, link_url?, image_id? } -> { thread }   （要ログイン。旧 scratch? も互換）
 //   GET    /api/chat/progress/threads/:id            -> { thread, updates: [...] }
 //   DELETE /api/chat/progress/threads/:id            -> { deleted }                           （作った本人 or 管理者）
@@ -2253,7 +2253,7 @@ async function pgListThreads(request, env) {
   await pgEnsureLinkCol(env);
   const rows = await env.DB.prepare(
     `SELECT * FROM progress_threads WHERE deleted = 0
-      ORDER BY (last_update_at > 0) DESC, last_update_at DESC, last_msg_at DESC, id DESC LIMIT ?`
+      ORDER BY MAX(COALESCE(last_update_at, 0), COALESCE(last_msg_at, 0), created_at) DESC, id DESC LIMIT ?`   -- 進捗の更新・メッセージ・作成のうち、一番新しいものの順
   ).bind(PG_LIST_MAX).all();
   const threads = [];
   for (const t of rows.results) threads.push(await pgThreadRow(env, t, true));

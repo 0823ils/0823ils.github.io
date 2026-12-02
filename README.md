@@ -9,3 +9,7 @@ Scratchの**技術作品**（scratch技術作品）を検索・閲覧できる�
 - TurboWarp / Scratch で開く
 
 scratch TWC (scratch-TWC) is a searchable collection of technically impressive Scratch projects.
+
+## ライセンス
+
+Scratch のコメントによるログインの仕組み（認証部分）は、MIT ライセンスで自由に使えます。詳しくは [AUTH_LICENSE.md](AUTH_LICENSE.md)。それ以外のコードは、特に許可のない限り、無断で使えません。

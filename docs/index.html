@@ -1197,6 +1197,11 @@
         .gd-x:hover { color: #d23b3b; }
         .gd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
         .gd-card { display: flex; flex-direction: column; background: #fff; border: 1px solid #e3ebf7; border-radius: 14px; overflow: hidden; text-decoration: none; color: inherit; transition: transform .12s, box-shadow .12s; }
+        .gd-md h2, .gd-md h3, .gd-md h4 { scroll-margin-top: 80px; }
+        .gd-anc { margin-left: 8px; font-size: .8em; color: #b7c3dc; text-decoration: none; opacity: 0; transition: opacity .15s; }
+        .gd-md h2:hover .gd-anc, .gd-md h3:hover .gd-anc, .gd-md h4:hover .gd-anc, .gd-anc:focus { opacity: 1; }
+        .gd-anc:hover { color: #5c93f5; }
+        @media (hover: none) { .gd-anc { opacity: .6; } }
         .gd-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(50,80,140,.14); }
         .gd-cover { aspect-ratio: 16 / 9; background: #dfe9fb center / cover no-repeat; }
         .gd-cover.ph { display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #9cc4ff, #4d97ff); }
@@ -3570,7 +3575,7 @@ var GT = {
         saveDraft: '下書きを保存', publish: '公開する', update: '更新する', unpublish: '下書きに戻す', saved: '保存しました', published: '公開しました', restored: '前回の書きかけを復元しました。', scratchAsk: 'ScratchのURL（例: https://scratch.mit.edu/projects/123456789）', openScratch: 'Scratch作品を開く', upl: '画像を上げています…',
         e_empty_title: '題名を入れてください。', e_body_too_short: '本文を、もう少し書いてください（10字以上）。', e_body_too_long: '本文が長すぎます（30000字まで）。', e_too_fast: '少し時間をおいてください（1日10本まで）。', e_banned: '投稿が制限されています。', e_too_many_images: '画像は20枚までです。', e_image_not_found: '画像が見つかりません。入れ直してください。', e_forbidden: '権限がありません。', e_not_found: '見つかりません。', e_other: 'うまくいきませんでした。もう一度お試しください。', e_unauth: 'ログインが切れました。ログインし直してください。',
         hint: 'Markdownが使えます。画像は「画像」ボタンから。', count: '文字', empty2: '本文がありません。', by: '作者', upd: '更新',
-        tutStat: 'YouTubeキー: {yt} / 検索キー: {web} / 登録数: {n} / 前回の収集: {t}', tabList: '記事', tutCollect: '今すぐ自動収集（管理者）', tutCollecting: '収集を始めました。数分後に開き直してください。', e_tut_no_keys: 'APIキーが設定されていません（.env の YT_API_KEY など）。', tutBtn: '外部チュートリアル', tutTitle: '外部チュートリアル', tutSub: 'YouTubeやサイトのチュートリアルを、自動で集めています。', tutBack: '記事の一覧へ', tutAddPh: 'チュートリアルのURLを貼る（YouTubeやサイト）', tutAdd: '追加', tutSearch: '検索', tutEmpty: 'まだありません。URLを貼って追加できます。', tutEmptyQ: '見つかりませんでした。', tutReport: '報告', tutDel: '削除', tutReported: '報告しました。ありがとうございます。', tutAdded: '追加しました。', tutDup: 'すでにあります。', tutNeedLogin: '追加するにはログインしてください。', tutPlay: '再生', tutAuto: '自動', e_bad_url: 'URLが正しくありません（https:// で始まるもの）。', e_tut_not_found: 'ページの情報を取れませんでした。', e_tut_hidden: 'このリンクは、報告で非表示になっています。',
+        tutStat: 'YouTubeキー: {yt} / 検索キー: {web} / 登録数: {n} / 前回の収集: {t}', secLink: 'この部分へのリンクをコピー', secCopied: 'この部分へのリンクをコピーしました', tabList: '記事', tutCollect: '今すぐ自動収集（管理者）', tutCollecting: '収集を始めました。数分後に開き直してください。', e_tut_no_keys: 'APIキーが設定されていません（.env の YT_API_KEY など）。', tutBtn: '外部チュートリアル', tutTitle: '外部チュートリアル', tutSub: 'YouTubeやサイトのチュートリアルを、自動で集めています。', tutBack: '記事の一覧へ', tutAddPh: 'チュートリアルのURLを貼る（YouTubeやサイト）', tutAdd: '追加', tutSearch: '検索', tutEmpty: 'まだありません。URLを貼って追加できます。', tutEmptyQ: '見つかりませんでした。', tutReport: '報告', tutDel: '削除', tutReported: '報告しました。ありがとうございます。', tutAdded: '追加しました。', tutDup: 'すでにあります。', tutNeedLogin: '追加するにはログインしてください。', tutPlay: '再生', tutAuto: '自動', e_bad_url: 'URLが正しくありません（https:// で始まるもの）。', e_tut_not_found: 'ページの情報を取れませんでした。', e_tut_hidden: 'このリンクは、報告で非表示になっています。',
         run: 'スクリプトを実行', stop: '閉じる', showCode: 'コード', hideCode: 'コードを隠す', scriptOff: 'スクリプトは止めてあります（通信もできません）', copy: 'コピー', copied: 'コピーしました', copyFail: 'コピーできません', save: '保存', saved2: '保存済み', savedList: '保存した記事', savedNone: '保存した記事はまだありません。', saveLogin: '保存するには、ログインが必要です。', e_too_many_saved: '保存は500件までです。', e_bad_file: '画像・動画（mp4/webm/mov）・.sb3 を選んでください。', cancel: 'やめる',
         bTable: '表', bBlock: 'コードブロック', bHtml: 'HTML', bVid: '動画・アニメ', bSb3: 'sb3',
     },
@@ -3583,7 +3588,7 @@ var GT = {
         saveDraft: 'Save draft', publish: 'Publish', update: 'Update', unpublish: 'Back to draft', saved: 'Saved', published: 'Published', restored: 'Restored your unsaved draft.', scratchAsk: 'Scratch URL (e.g. https://scratch.mit.edu/projects/123456789)', openScratch: 'Open Scratch project', upl: 'Uploading image…',
         e_empty_title: 'Please enter a title.', e_body_too_short: 'Please write a little more (10+ characters).', e_body_too_long: 'Too long (30000 characters max).', e_too_fast: 'Please wait a bit (10 articles per day).', e_banned: 'Posting is restricted.', e_too_many_images: 'Up to 20 images.', e_image_not_found: 'Image not found. Please insert it again.', e_forbidden: 'Not allowed.', e_not_found: 'Not found.', e_other: 'Something went wrong. Please try again.', e_unauth: 'Your login expired. Please log in again.',
         hint: 'Markdown is supported. Add pictures with the Image button.', count: 'chars', empty2: 'No content.', by: 'By', upd: 'Updated',
-        tutStat: 'YouTube key: {yt} / search key: {web} / items: {n} / last run: {t}', tabList: 'Articles', tutCollect: 'Collect now (admin)', tutCollecting: 'Collection started. Reopen in a few minutes.', e_tut_no_keys: 'No API keys are set (YT_API_KEY etc. in .env).', tutBtn: 'Tutorials from the web', tutTitle: 'Tutorials from the web', tutSub: 'Tutorials from YouTube and other sites, collected automatically.', tutBack: 'Back to articles', tutAddPh: 'Paste a tutorial URL (YouTube or any site)', tutAdd: 'Add', tutSearch: 'Search', tutEmpty: 'Nothing yet. Paste a URL to add one.', tutEmptyQ: 'No results.', tutReport: 'Report', tutDel: 'Delete', tutReported: 'Reported. Thank you.', tutAdded: 'Added.', tutDup: 'Already added.', tutNeedLogin: 'Log in to add a link.', tutPlay: 'Play', tutAuto: 'auto', e_bad_url: 'That URL is not valid (it must start with https://).', e_tut_not_found: 'Could not read that page.', e_tut_hidden: 'This link was hidden after reports.',
+        tutStat: 'YouTube key: {yt} / search key: {web} / items: {n} / last run: {t}', secLink: 'Copy a link to this section', secCopied: 'Link to this section copied', tabList: 'Articles', tutCollect: 'Collect now (admin)', tutCollecting: 'Collection started. Reopen in a few minutes.', e_tut_no_keys: 'No API keys are set (YT_API_KEY etc. in .env).', tutBtn: 'Tutorials from the web', tutTitle: 'Tutorials from the web', tutSub: 'Tutorials from YouTube and other sites, collected automatically.', tutBack: 'Back to articles', tutAddPh: 'Paste a tutorial URL (YouTube or any site)', tutAdd: 'Add', tutSearch: 'Search', tutEmpty: 'Nothing yet. Paste a URL to add one.', tutEmptyQ: 'No results.', tutReport: 'Report', tutDel: 'Delete', tutReported: 'Reported. Thank you.', tutAdded: 'Added.', tutDup: 'Already added.', tutNeedLogin: 'Log in to add a link.', tutPlay: 'Play', tutAuto: 'auto', e_bad_url: 'That URL is not valid (it must start with https://).', e_tut_not_found: 'Could not read that page.', e_tut_hidden: 'This link was hidden after reports.',
         run: 'Run script', stop: 'Close', showCode: 'Code', hideCode: 'Hide code', scriptOff: 'Scripts are off (no network either)', copy: 'Copy', copied: 'Copied', copyFail: 'Copy failed', save: 'Save', saved2: 'Saved', savedList: 'Saved articles', savedNone: 'No saved articles yet.', saveLogin: 'Please log in to save articles.', e_too_many_saved: 'You can save up to 500 articles.', e_bad_file: 'Choose an image, a video (mp4/webm/mov) or a .sb3.', cancel: 'Cancel',
         bTable: 'Table', bBlock: 'Code block', bHtml: 'HTML', bVid: 'Video / animation', bSb3: 'sb3',
     }
@@ -3683,8 +3688,15 @@ window.addEventListener('message', function(ev) {
         }
     }
 });
-function gdMd(src, imgs) {
-    var lines = String(src || '').split('\n'), out = [], i = 0, para = [], mathIndex = 0;
+// 見出しごとのリンク用の名前（同じ見出しが複数あっても、重ならないようにする）
+function gdSlug(text, used) {
+    var base = 'gs-' + (String(text).replace(/<[^>]*>/g, '').replace(/[`*_~\[\]()#]/g, '').trim().toLowerCase().replace(/[^0-9a-z぀-ヿ㐀-鿿]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'sec');
+    var id = base, n = 2;
+    while (used[id]) id = base + '-' + (n++);
+    used[id] = 1; return id;
+}
+function gdMd(src, imgs, anchors) {
+    var lines = String(src || '').split('\n'), out = [], i = 0, para = [], mathIndex = 0, usedSlugs = {};
     var flush = function() { if (para.length) { out.push('<p>' + para.map(function(l) { return gdInline(l, imgs); }).join('<br>') + '</p>'); para = []; } };
     var cells = function(l) { return l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function(c) { return c.trim(); }); };
     while (i < lines.length) {
@@ -3696,7 +3708,12 @@ function gdMd(src, imgs) {
         }
         if (!l.trim()) { flush(); i++; continue; }
         if ((m = /^\s*!\[([^\]\n]*)\]\((?:img|vid|sb3):([a-f0-9]{32})\)\s*$/.exec(l)) && imgs && imgs[m[2]]) { flush(); out.push(gdFileHTML(imgs[m[2]], m[1])); i++; continue; }
-        if ((m = /^(#{1,3})\s+(.+)$/.exec(l))) { flush(); out.push('<h' + (m[1].length + 1) + '>' + gdInline(m[2], imgs) + '</h' + (m[1].length + 1) + '>'); i++; continue; }
+        if ((m = /^(#{1,3})\s+(.+)$/.exec(l))) {
+            flush();
+            var hn = m[1].length + 1, sid = anchors ? gdSlug(m[2], usedSlugs) : '';
+            out.push('<h' + hn + (sid ? ' id="' + sid + '"' : '') + '>' + gdInline(m[2], imgs) + (sid ? '<a class="gd-anc" href="#' + sid + '" onclick="return gdAnchorClick(event,\'' + sid + '\')" title="' + esc(gt('secLink')) + '" aria-label="' + esc(gt('secLink')) + '">#</a>' : '') + '</h' + hn + '>');
+            i++; continue;
+        }
         if (/^(-{3,}|\*{3,})\s*$/.test(l)) { flush(); out.push('<hr>'); i++; continue; }
         if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(lines[i + 1]) && lines[i + 1].indexOf('|') >= 0) {
             flush(); var head = cells(l), rows = []; i += 2;
@@ -3985,8 +4002,23 @@ async function gdOpen(id) {
     gdCache.art[id] = fresh;
     if (gd.openId !== id || gd.view !== 'read' || same) return;
     gd.cur = fresh.guide; gd.can = fresh.can; gd.comments = fresh.comments;
-    updateUrl(); gdReadPaint(); if (!warm) window.scrollTo(0, 0);
+    updateUrl(); gdReadPaint(); if (!warm) window.scrollTo(0, 0); gdScrollHash();
     try { document.title = gd.cur.title + ' - scratch-TWC'; } catch (e) {}
+}
+// 見出しのリンク: 押すと、その部分へのリンクをコピーして、そこへ移動する
+function gdAnchorClick(ev, sid) {
+    if (ev) ev.preventDefault();
+    var g = gd.cur; if (!g) return false;
+    var url = location.origin + location.pathname + '?m=g&id=' + g.id + '#' + sid;
+    gdCopyText(url, null);
+    try { history.replaceState(null, '', '?m=g&id=' + g.id + '#' + sid); } catch (e) {}
+    var el = document.getElementById(sid); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showToast(gt('secCopied'));
+    return false;
+}
+function gdScrollHash() {
+    var h = location.hash; if (!/^#gs-/.test(h)) return;
+    var el = document.getElementById(decodeURIComponent(h.slice(1))); if (el) setTimeout(function() { el.scrollIntoView({ block: 'start' }); }, 60);
 }
 function gdReadPaint() {
     var g = gd.cur, box = gdBox();
@@ -3998,7 +4030,7 @@ function gdReadPaint() {
     h += '<div class="gd-meta"><a class="gd-by" href="?m=u&u=' + encodeURIComponent(g.username) + '" onclick="return gdUser(event,\'' + esc(g.username).replace(/'/g, '') + '\')">' + avatarImg(g.user_id, 28) + '<b>' + esc(g.username) + '</b></a><span>' + gdDate(g.published ? g.published_at : g.created_at) + '</span>' +
         (g.updated_at - (g.published_at || g.created_at) > 60000 ? '<span>' + esc(gt('upd')) + ' ' + gdDate(g.updated_at) + '</span>' : '') + '</div>';
     if (g.tags.length) h += '<div class="gd-tags">' + g.tags.map(function(x) { return '<button class="gd-tag" onclick="gdSetTag(\'' + esc(x).replace(/'/g, '') + '\')">#' + esc(x) + '</button>'; }).join('') + '</div>';
-    h += '<div class="gd-md">' + gdMd(g.body, g.files || {}) + '</div>';
+    h += '<div class="gd-md">' + gdMd(g.body, g.files || {}, true) + '</div>';
     h += '<div class="gd-actions">' + (g.published ? '<button class="gd-like' + (g.liked ? ' on' : '') + '" id="gd-like" onclick="gdLike()">' + (g.liked ? GD_ICO.heart : GD_ICO.hearto) + '<span>' + g.likes + '</span></button>' : '') +
         (g.published ? '<button class="gd-btn gd-bm' + (g.bookmarked ? ' on' : '') + '" id="gd-bm" onclick="gdBookmark()">' + gdBmLabel(g.bookmarked) + '</button>' : '') +
         '<button class="gd-btn" onclick="copyShareLink()">' + esc(gt('share')) + '</button>' +
@@ -6113,6 +6145,7 @@ var historyReady = false, popping = false;
 function updateUrl(push) {
     try {
         var u = shareUrl();
+        if (gd && gd.view === 'read' && /^#gs-/.test(location.hash)) u += location.hash;   // 記事の見出しへのリンクは、消さない
         var cur = location.pathname + location.search;
         var next = u.replace(/^[a-z]+:\/\/[^\/]+/i, '');
         if (push && historyReady && !popping && next !== cur) history.pushState({ twc: 1 }, '', u);

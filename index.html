@@ -764,6 +764,13 @@
         .profile-head { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
         .profile-account { margin-left: auto; align-self: flex-start; }
         .profile-acct-btn { padding: 7px 14px; border-radius: 16px; border: 1px solid #ddd; background: #fff; color: #666; font-size: 12px; font-weight: bold; cursor: pointer; white-space: nowrap; }
+        .pf-switch { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+        .pf-sw-l { font-size: 12px; color: #888; margin-right: 2px; }
+        .pf-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid #d5dff2; background: #fff; color: #333; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .pf-chip i { font-style: normal; font-size: 11px; font-weight: 500; color: #8a97b4; }
+        .pf-chip:hover:not(.cur) { border-color: #4D97FF; color: #4D97FF; }
+        .pf-chip.cur { background: #eaf2ff; border-color: #4D97FF; color: #2a62c9; cursor: default; }
+        .pf-chip.add { border-style: dashed; color: #6b7a99; }
         .profile-acct-btn:hover { border-color: #4D97FF; color: #4D97FF; }
         .profile-avatar { width: 72px; height: 72px; border-radius: 50%; background: #e3ecfb; object-fit: cover; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 800; color: #4D97FF; }
         .profile-name { font-size: 22px; font-weight: 800; color: #333; word-break: break-all; }
@@ -9020,6 +9027,7 @@ var NT = {
   ja: { back: '← もどる', rankWeek: '今週', rankAll: '総合', rankEmpty: '今週はまだ評価がありません', rankStat: function(a, c, s) { return '★' + a + '（' + c + '件）' + (s ? ' ・保存 ' + s : ''); },
     genreAll: 'すべてのジャンル', genreTitle: 'ジャンル（あてはまるものを選ぶ。2人以上、または運営が選ぶと確定）', genreErr: 'ジャンルを保存できませんでした', genreMax: '投票できる数の上限に達しました',
     g_3d: '3D', g_physics: '物理', g_engine: 'ゲームエンジン', g_render: '描画・レンダリング', g_algorithm: 'アルゴリズム', g_math: '数学', g_tool: 'ツール', g_media: '映像・画像', g_audio: '音', g_ai: 'AI・機械学習', g_other: 'その他',
+    pfSwitch: 'アカウント切り替え', pfMain: '本垢', pfSub: 'サブ垢', pfAdd: 'サブ垢を追加', pfErr: '切り替えできませんでした',
     pProjects: '作品', pLoves: '合計 ♥', pAvg: '受けた評価', pPosts: 'チャット投稿', pGiven: 'つけた評価', pScratch: 'Scratchで見る', pAccount: 'アカウント / ログアウト', pNone: '収録されている作品はありません', pNoUser: 'このユーザーは収録されていません', pMore: 'もっと見る',
     aApps: '申請', aReports: '通報', aBans: '投稿禁止', aEmpty: 'ありません', aHide: '隠す', aRestore: '戻す', aDelete: '削除', aBan: '投稿禁止', aUnban: '解除', aBanName: 'ユーザー名', aBanAdd: '禁止する', aDone: '反映しました', aFail: '失敗しました', aReports2: '通報数', aHidden: '（非表示中）',
     sortLoves: 'ハート順', sortNewest: '新しい順', sortOldest: '古い順',
@@ -9027,6 +9035,7 @@ var NT = {
   en: { back: '← Back', rankWeek: 'This week', rankAll: 'All time', rankEmpty: 'No ratings this week yet', rankStat: function(a, c, s) { return '★' + a + ' (' + c + ')' + (s ? ' · saved ' + s : ''); },
     genreAll: 'All genres', genreTitle: 'Genres (pick any that fit; confirmed with 2 votes or one from staff)', genreErr: 'Could not save genre', genreMax: 'Vote limit reached',
     g_3d: '3D', g_physics: 'Physics', g_engine: 'Game engine', g_render: 'Rendering', g_algorithm: 'Algorithm', g_math: 'Math', g_tool: 'Tool', g_media: 'Image / video', g_audio: 'Audio', g_ai: 'AI / ML', g_other: 'Other',
+    pfSwitch: 'Switch account', pfMain: 'main', pfSub: 'sub', pfAdd: 'Add a sub account', pfErr: 'Could not switch accounts',
     pProjects: 'Projects', pLoves: 'Total ♥', pAvg: 'Ratings received', pPosts: 'Chat posts', pGiven: 'Ratings given', pScratch: 'View on Scratch', pAccount: 'Account / Log out', pNone: 'No projects included', pNoUser: 'This user is not included', pMore: 'Load more',
     aApps: 'Applications', aReports: 'Reports', aBans: 'Banned', aEmpty: 'Nothing here', aHide: 'Hide', aRestore: 'Restore', aDelete: 'Delete', aBan: 'Ban', aUnban: 'Unban', aBanName: 'Username', aBanAdd: 'Ban', aDone: 'Done', aFail: 'Failed', aReports2: 'Reports', aHidden: ' (hidden)',
     sortLoves: 'Most loved', sortNewest: 'Newest', sortOldest: 'Oldest',
@@ -9165,8 +9174,40 @@ function renderProfileAccount() {
     if (old) old.remove();
     if (loginUser && profileUser && String(loginUser.username).toLowerCase() === String(profileUser).toLowerCase()) {
         head.insertAdjacentHTML('beforeend', '<div class="profile-account"><button class="profile-acct-btn" onclick="openLogin()">' + esc(nt('pAccount')) + '</button></div>');
+        pfAcctLoad();
+    } else {
+        var sw = document.getElementById('pf-switch'); if (sw) sw.remove();
     }
 }
+// 自分のプロフィールに、サブ垢の切り替えを出す（本垢・サブ垢の一覧。押すと、その垢に切り替わる）
+async function pfAcctLoad() {
+    if (!apiEnabled() || !loginUser) return;
+    var who = profileUser;
+    try {
+        var S = await apiCall('GET', '/api/scratchlink/subs');
+        if (who !== profileUser) return;
+        var host = document.getElementById('profile-head'); if (!host) return;
+        var old = document.getElementById('pf-switch'); if (old) old.remove();
+        var accts = [S.owner].concat((S.subs || []).map(function(x) { return x.name; }));
+        var me = String(S.me).toLowerCase();
+        var chips = accts.map(function(n, i) {
+            var cur = String(n).toLowerCase() === me;
+            return cur ? '<span class="pf-chip cur">' + esc(n) + '<i>' + esc(nt(i === 0 ? 'pfMain' : 'pfSub')) + '</i></span>'
+                : '<button class="pf-chip" onclick="pfSwitch(\'' + esc(n).replace(/'/g, '') + '\')">' + esc(n) + '<i>' + esc(nt(i === 0 ? 'pfMain' : 'pfSub')) + '</i></button>';
+        }).join('');
+        host.insertAdjacentHTML('beforeend', '<div class="pf-switch" id="pf-switch"><span class="pf-sw-l">' + esc(nt('pfSwitch')) + '</span>' + chips +
+            (S.is_sub ? '' : '<button class="pf-chip add" onclick="pfAddSub()">+ ' + esc(nt('pfAdd')) + '</button>') + '</div>');
+    } catch (e) {}
+}
+async function pfSwitch(name) {
+    try {
+        var d = await apiCall('POST', '/api/scratchlink/subs/switch', { name: name });
+        loginUser = { username: d.username, id: d.id, token: d.token, expires_at: d.expires_at };
+        try { localStorage.setItem('twc_user', JSON.stringify(loginUser)); } catch (e) {}
+        location.reload();
+    } catch (e) { showToast(nt('pfErr')); }
+}
+function pfAddSub() { sl.tab = 'subs'; setMode('link'); slLoadSubs(); updateUrl(true); }
 
 async function renderProfile() {
     var u = profileUser;

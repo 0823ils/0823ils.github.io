@@ -809,7 +809,7 @@ async function approvedUsers(env) {
 
 
 // ---------- チャット ----------
-//   GET    /api/chat/messages?room=3d|math|physics|triangle  -> { messages: [...最新50件、古い順], is_admin }  (公開。管理者は非表示のものも見える)
+//   GET    /api/chat/messages?room=3d|math|physics|triangle|spec|music|lite  -> { messages: [...最新50件、古い順], is_admin }  (公開。管理者は非表示のものも見える)
 //   POST   /api/chat/messages { content }        -> { message }       (要ログイン。禁止ユーザー・連投は不可)
 //   DELETE /api/chat/messages/:id                -> { deleted }       (本人 or 管理者)
 //   POST   /api/chat/messages/:id/edit { content } -> { id, content, edited_at }  (本人のみ)
@@ -821,7 +821,7 @@ const CHAT_PAGE = 50;
 const CHAT_REPORT_HIDE = 3;       // この件数の通報で自動的に非表示にする
 const CHAT_MIN_INTERVAL = 2000;   // 連投の最短間隔(ms)
 const CHAT_PER_MINUTE = 15;       // 1分あたりの投稿数の上限
-const CHAT_ROOMS = ['general', '3d', 'math', 'physics', 'triangle', 'progress', 'feedback', 'voice'];  // 部屋（一般 / 3D / 数学 / 物理 / 三角形 / 進捗 / 意見 / 通話）。progress は一覧の画面で、メッセージは pg<ID> の部屋に入る
+const CHAT_ROOMS = ['general', '3d', 'math', 'physics', 'triangle', 'spec', 'music', 'lite', 'progress', 'feedback', 'voice'];  // 部屋（一般 / 3D / 数学 / 物理 / 三角形 / 進捗 / 意見 / 通話）。progress は一覧の画面で、メッセージは pg<ID> の部屋に入る
 
 function chatRoom(v) {
   const r = String(v || '3d');
@@ -2253,7 +2253,7 @@ async function pgListThreads(request, env) {
   await pgEnsureLinkCol(env);
   const rows = await env.DB.prepare(
     `SELECT * FROM progress_threads WHERE deleted = 0
-      ORDER BY MAX(COALESCE(last_update_at, 0), COALESCE(last_msg_at, 0), created_at) DESC, id DESC LIMIT ?`   -- 進捗の更新・メッセージ・作成のうち、一番新しいものの順
+      ORDER BY MAX(COALESCE(last_update_at, 0), COALESCE(last_msg_at, 0), created_at) DESC, id DESC LIMIT ?`
   ).bind(PG_LIST_MAX).all();
   const threads = [];
   for (const t of rows.results) threads.push(await pgThreadRow(env, t, true));
@@ -2944,7 +2944,7 @@ async function pushUnsubscribe(request, env) {
   return json({ ok: true });
 }
 
-const ROOM_LABELS = { general: '一般', '3d': '3D', math: '数学', physics: '物理', triangle: '三角形', feedback: '意見・要望' };
+const ROOM_LABELS = { general: '一般', '3d': '3D', math: '数学', physics: '物理', triangle: '三角形', spec: '仕様', music: '音楽', lite: '軽量化', feedback: '意見・要望' };
 
 // targets: Map(小文字のユーザー名 -> 'reply' | 'mention')（自分宛ては除いてある）
 // 送り先は、(1) 返信・メンションされた人（設定に関係なく届く）、(2) 通知の範囲が「すべてのメッセージ」の人（設定がない人も含む）。

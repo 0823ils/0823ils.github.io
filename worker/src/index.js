@@ -115,6 +115,7 @@ async function route(request, env) {
     if (method === 'PUT') return putSave(request, env, projectId);
     if (method === 'DELETE') return deleteSave(request, env, projectId);
   }
+  if (path === '/api/chat/presence' && method === 'POST') return chatPresence(request, env);
   if (path === '/api/chat/messages' && method === 'GET') return chatList(request, env, url);
   if (path === '/api/chat/messages' && method === 'POST') return chatPost(request, env);
   if (path === '/api/chat/translate' && method === 'POST') return translateChat(request, env);
@@ -3015,6 +3016,20 @@ async function pushTest(request, env) {
   return json({ enabled: true, devices: rows.results.length, results });
 }
 
+
+// ---------- オンラインのユーザー ----------
+//   POST /api/chat/presence -> { users:[{username}], count }   (要ログイン。開いている間、30秒ごとに呼ぶ。75秒途絶えたら、オフライン扱い)
+// 記憶は、サーバーのメモリだけ（DBに書かない）。家のサーバーのように、1つのプロセスで動くときに正確。
+const ONLINE_TTL = 75000;
+const ONLINE = new Map();   // 小文字のユーザー名 -> { name, at }
+async function chatPresence(request, env) {
+  const user = await requireUser(request, env);
+  const now = Date.now();
+  ONLINE.set(user.u.toLowerCase(), { name: user.u, at: now });
+  for (const [k, v] of ONLINE) if (now - v.at > ONLINE_TTL) ONLINE.delete(k);
+  const users = [...ONLINE.values()].sort((x, y) => x.name.localeCompare(y.name)).slice(0, 200).map(v => ({ username: v.name }));
+  return json({ users, count: ONLINE.size });
+}
 
 // ---------- Scratchの通知・クラウド変数の保存（家のサーバーと連携） ----------
 // 家のサーバーが、外向きの通信だけでこのAPIと話す（ポート開放は要らない）。

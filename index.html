@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
+<script>try { var _t = localStorage.getItem('twc_theme') || 'light'; if (_t === 'dark' || (_t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {}</script>
 <link rel="preconnect" href="https://macbook-pro.tail11d08f.ts.net" crossorigin>
 <link rel="preconnect" href="https://twc-api.twc-scratch.workers.dev" crossorigin>
     <meta charset="UTF-8">
@@ -283,6 +284,23 @@
 
         /* ===== チャット ===== */
         .chat-layout { display: flex; gap: 14px; height: calc(100vh - 250px); min-height: 420px; }
+        /* ダークテーマ: 画面全体の色を反転して、画像・動画・埋め込みだけ、もう一度反転して元に戻す */
+        html[data-theme="dark"] { background: #fff; filter: invert(1) hue-rotate(180deg); }
+        html[data-theme="dark"] img, html[data-theme="dark"] video, html[data-theme="dark"] canvas, html[data-theme="dark"] iframe, html[data-theme="dark"] .avatar, html[data-theme="dark"] .no-invert { filter: invert(1) hue-rotate(180deg); }
+        .theme-seg { display: inline-flex; border: 1px solid #d8deea; border-radius: 10px; overflow: hidden; }
+        .theme-seg button { border: none; background: #fff; color: #555; padding: 5px 11px; font-size: 12px; cursor: pointer; }
+        .theme-seg button.on { background: #4D97FF; color: #fff; }
+        /* オンラインの人 */
+        #chat-online { position: absolute; top: 6px; right: 100px; z-index: 5; }
+        #chat-section .chat-main { position: relative; }
+        #chat-online .co-btn { border: 1px solid #dfe5f1; background: #fff; color: #444; border-radius: 14px; padding: 4px 11px; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        #chat-online .co-dot { width: 8px; height: 8px; border-radius: 50%; background: #2fb457; display: inline-block; }
+        #chat-online .co-list { position: absolute; right: 0; top: 30px; width: 200px; max-height: 280px; overflow: auto; background: #fff; border: 1px solid #dfe5f1; border-radius: 12px; box-shadow: 0 6px 22px rgba(30, 50, 90, .16); padding: 6px; display: none; }
+        #chat-online.open .co-list { display: block; }
+        #chat-online .co-list div { padding: 6px 9px; font-size: 13px; border-radius: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        /* ドラッグ＆ドロップで添付 */
+        #chat-drop { position: fixed; inset: 0; z-index: 99999; display: none; align-items: center; justify-content: center; background: rgba(77, 151, 255, .18); border: 3px dashed #4D97FF; color: #1d5fd1; font-size: 22px; font-weight: 700; pointer-events: none; }
+        #chat-drop.show { display: flex; }
         .chat-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
         .chat-head { font-size: 15px; font-weight: bold; color: #444; padding: 2px 2px 10px; border-bottom: 1px solid #eee; }
         .chat-head span { color: #4D97FF; margin-right: 4px; }
@@ -1427,6 +1445,10 @@
                         <span class="tw-slider"></span>
                     </label>
                 </div>
+                <div class="header-menu-row" id="theme-row">
+                    <span class="header-tw-label" data-i18n="themeLabel">テーマ</span>
+                    <span class="theme-seg" id="theme-seg"></span>
+                </div>
                 <div class="header-menu-row" id="snd-row">
                     <span class="header-tw-label" data-i18n="soundLabel">通知音（新着・通話）</span>
                     <label class="tw-toggle">
@@ -1622,9 +1644,11 @@
         </div>
 
         <!-- 保存モード -->
+        <div id="chat-drop"></div>
         <div id="chat-section" style="display:none">
             <div class="chat-layout">
                 <div class="chat-main">
+                    <div id="chat-online" style="display:none"></div>
                     <div class="chat-head" id="chat-title"></div>
                     <div id="chat-search" class="chat-search" style="display:none"></div>
                     <div id="call-panel" class="call-panel" style="display:none"></div>
@@ -1723,7 +1747,7 @@ const LANG = {
         loadError: '読み込みエラー: ',
         twToggleLabel: 'TurboWarp で開く',
         trAutoLabel: 'チャットを自動翻訳',
-        soundLabel: '通知音（新着・通話）',
+        soundLabel: '通知音（新着・通話）', themeLabel: 'テーマ', themeLight: '明るい', themeDark: '暗い', themeAuto: '自動', onlineLabel: 'オンライン', onlineNone: 'いまオンラインの人はいません', dropHere: 'ここにドロップして添付', dropOne: '添付は、1つずつです。最初の1つだけ入れました',
         navExploreGroup: '見る・探す', navTalkGroup: '話す', navGuideGroup: '作り方・解説', navLinkGroup: 'Scratch連携',
         modeSearch: '検索',
         modeHome: 'ホーム', homeTitle: 'Technical Works Collection', homeSub: 'スクラッチ技術作品集',
@@ -1848,7 +1872,7 @@ const LANG = {
         loadError: 'Load error: ',
         twToggleLabel: 'Open in TurboWarp',
         trAutoLabel: 'Auto-translate chat',
-        soundLabel: 'Notification sounds',
+        soundLabel: 'Notification sounds', themeLabel: 'Theme', themeLight: 'Light', themeDark: 'Dark', themeAuto: 'Auto', onlineLabel: 'Online', onlineNone: 'Nobody is online right now', dropHere: 'Drop here to attach', dropOne: 'One attachment at a time. Only the first file was added',
         navExploreGroup: 'Explore & Discover', navTalkGroup: 'Talk', navGuideGroup: 'How-tos & Guides', navLinkGroup: 'Scratch link',
         modeSearch: 'Search',
         modeHome: 'Home', homeTitle: 'Technical Works Collection', homeSub: 'A collection of technical Scratch projects',
@@ -2610,6 +2634,7 @@ function setMode(mode, forcePush) {
     if (mode === 'chat') enterChat(); else leaveChat();
     if (mode === 'guide') enterGuide();
     if (mode === 'link') enterLink(); else leaveLink();
+    if (mode === 'chat') chatOnlineStart(); else chatOnlinePaint();
     if (mode === 'home') renderHome();
     if (mode === 'browse' && !browseInitialized) {
         browseInitialized = true;
@@ -7564,6 +7589,65 @@ document.addEventListener('paste', function(e) {
     // 添付の取り込みは、ファイルを選んだときと同じ処理を使う（圧縮・アップロード・プレビュー）
     chatVideoChosen({ files: [new File([f], 'paste-' + Date.now() + '.' + ext, { type: f.type })], value: '' });
 });
+
+// ===== テーマ（明るい / 暗い / 自動） =====
+function themeMode() { try { return localStorage.getItem('twc_theme') || 'light'; } catch (e) { return 'light'; } }
+function themeApply() {
+    var m = themeMode(), dark = m === 'dark' || (m === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+}
+function themeSet(m) { try { localStorage.setItem('twc_theme', m); } catch (e) {} themeApply(); themePaint(); }
+function themePaint() {
+    var el = document.getElementById('theme-seg'); if (!el) return;
+    var m = themeMode();
+    el.innerHTML = [['light', 'themeLight'], ['dark', 'themeDark'], ['auto', 'themeAuto']].map(function(z) { return '<button type="button" class="' + (m === z[0] ? 'on' : '') + '" onclick="themeSet(\'' + z[0] + '\')">' + esc(t(z[1])) + '</button>'; }).join('');
+}
+if (window.matchMedia) { try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function() { if (themeMode() === 'auto') themeApply(); }); } catch (e) {} }
+themeApply();
+document.addEventListener('DOMContentLoaded', themePaint);
+
+// ===== オンラインの人 =====
+var chatOnline = { users: [], timer: null, open: false };
+function chatOnlinePaint() {
+    var el = document.getElementById('chat-online'); if (!el) return;
+    if (!loginUser || currentMode !== 'chat') { el.style.display = 'none'; return; }
+    el.style.display = '';
+    el.className = chatOnline.open ? 'open' : '';
+    el.innerHTML = '<button type="button" class="co-btn" onclick="chatOnlineToggle(event)"><span class="co-dot"></span>' + esc(t('onlineLabel')) + ' ' + chatOnline.users.length + '</button>' +
+        '<div class="co-list">' + (chatOnline.users.length ? chatOnline.users.map(function(u) { return '<div>' + esc(u.username) + '</div>'; }).join('') : '<div>' + esc(t('onlineNone')) + '</div>') + '</div>';
+}
+function chatOnlineToggle(e) { if (e) e.stopPropagation(); chatOnline.open = !chatOnline.open; chatOnlinePaint(); }
+document.addEventListener('click', function(e) { if (chatOnline.open && !(e.target.closest && e.target.closest('#chat-online'))) { chatOnline.open = false; chatOnlinePaint(); } });
+async function chatOnlineBeat() {
+    if (!loginUser || currentMode !== 'chat' || document.hidden) return;
+    try { var d = await apiCall('POST', '/api/chat/presence', {}); chatOnline.users = d.users || []; chatOnlinePaint(); } catch (e) {}
+}
+function chatOnlineStart() { chatOnlinePaint(); chatOnlineBeat(); if (!chatOnline.timer) chatOnline.timer = setInterval(chatOnlineBeat, 30000); }
+document.addEventListener('visibilitychange', function() { if (!document.hidden) chatOnlineBeat(); });
+
+// ===== チャット画面のどこにでもドロップして添付 =====
+(function() {
+    var depth = 0;
+    function hasFiles(ev) { return ev.dataTransfer && Array.prototype.indexOf.call(ev.dataTransfer.types || [], 'Files') >= 0; }
+    function active() { return currentMode === 'chat' && loginUser && chatVideoEnabled; }
+    function box() { return document.getElementById('chat-drop'); }
+    document.addEventListener('dragenter', function(ev) {
+        if (!hasFiles(ev) || currentMode !== 'chat') return;
+        ev.preventDefault(); depth++;
+        if (active()) { var b = box(); b.textContent = t('dropHere'); b.classList.add('show'); }
+    });
+    document.addEventListener('dragover', function(ev) { if (hasFiles(ev) && currentMode === 'chat') ev.preventDefault(); });
+    document.addEventListener('dragleave', function(ev) { if (!hasFiles(ev)) return; depth = Math.max(0, depth - 1); if (!depth) box().classList.remove('show'); });
+    document.addEventListener('drop', function(ev) {
+        if (!hasFiles(ev) || currentMode !== 'chat') return;
+        ev.preventDefault(); depth = 0; box().classList.remove('show');
+        if (!active()) return;
+        var fs = ev.dataTransfer.files ? Array.prototype.slice.call(ev.dataTransfer.files) : [];
+        if (!fs.length) return;
+        chatVideoChosen({ files: [fs[0]], value: '' });   // 選んだときと同じ処理（圧縮・アップロード・プレビュー）
+        if (fs.length > 1) setChatMsg(t('dropOne'));
+    });
+})();
 
 // ===== 「↓ 新着」ボタン =====
 var chatNewCount = 0;        // 下に読んでいない新着が、何件あるか

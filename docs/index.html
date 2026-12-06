@@ -9559,7 +9559,7 @@ function markChatSeen() {
     if (loginUser && currentMode === 'chat' && !document.hidden && top > (chatReadSent[chatRoom] || 0)) {
         chatReadSent[chatRoom] = top;
         apiCall('POST', '/api/notifications/read', { room: chatRoom, upto: top })
-            .then(function(d) { if (d && typeof d.unread === 'number') setNotifBadge(d.unread); })
+            .then(function(d) { if (d && typeof d.unread === 'number') setNotifBadge(d.unread); chatCounts[chatRoom] = 0; updateNavDots(); })
             .catch(function() { chatReadSent[chatRoom] = 0; });
     }
     if (top > (chatSeen[chatRoom] || 0)) {
@@ -9573,6 +9573,7 @@ async function pollBackground() {
     try {
         var r = await apiCall('GET', '/api/chat/latest' + notifRoomQ());
         chatLatestMap = r.rooms || {}; chatCounts = r.by_room || {};
+        if (currentMode === 'chat' && !document.hidden && chatReadSent[chatRoom] && chatReadSent[chatRoom] >= (chatLatestMap[chatRoom] || 0)) chatCounts[chatRoom] = 0;   // 開いて読んだ部屋の数字は、古い応答で戻さない
         if (typeof r.unread === 'number') setNotifBadge(r.unread, true);
     } catch (e) { return; }
     updateNavDots();

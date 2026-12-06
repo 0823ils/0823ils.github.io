@@ -285,8 +285,9 @@
         /* ===== チャット ===== */
         .chat-layout { display: flex; gap: 14px; height: calc(100vh - 250px); min-height: 420px; }
         /* ダークテーマ: 画面全体の色を反転して、画像・動画・埋め込みだけ、もう一度反転して元に戻す */
-        html[data-theme="dark"] { background: #fff; filter: invert(1) hue-rotate(180deg); }
-        html[data-theme="dark"] img, html[data-theme="dark"] video, html[data-theme="dark"] canvas, html[data-theme="dark"] iframe, html[data-theme="dark"] .avatar, html[data-theme="dark"] .no-invert { filter: invert(1) hue-rotate(180deg); }
+        /* 絵文字も、画像と同じく元の色に戻す（--dk-h で色相をずらすと、絵文字の色が崩れるので 0 のまま） */
+        html[data-theme="dark"] { --dk-h: 0deg; background: #fff; filter: invert(1) hue-rotate(calc(180deg + var(--dk-h))); }
+        html[data-theme="dark"] img, html[data-theme="dark"] video, html[data-theme="dark"] canvas, html[data-theme="dark"] iframe, html[data-theme="dark"] .avatar, html[data-theme="dark"] .no-invert, html[data-theme="dark"] .rx-e, html[data-theme="dark"] .call-hand { filter: invert(1) hue-rotate(calc(180deg - var(--dk-h))); }
         .theme-seg { display: inline-flex; border: 1px solid #d8deea; border-radius: 10px; overflow: hidden; }
         .theme-seg button { border: none; background: #fff; color: #555; padding: 5px 11px; font-size: 12px; cursor: pointer; }
         .theme-seg button.on { background: #4D97FF; color: #fff; }
@@ -8507,7 +8508,7 @@ function rpList(ci) {
 var RP_RECENT = 'twc_react_recent';
 function rpRecent() { try { var a = JSON.parse(localStorage.getItem(RP_RECENT) || '[]'); return Array.isArray(a) ? a.filter(function(x) { return typeof x === 'string'; }).slice(0, 8) : []; } catch (e) { return []; } }
 function rpRemember(e) { try { var a = rpRecent().filter(function(x) { return x !== e; }); a.unshift(e); localStorage.setItem(RP_RECENT, JSON.stringify(a.slice(0, 8))); } catch (x) {} }
-function rpBtns(list) { return list.map(function(e) { return '<button data-e="' + esc(e) + '">' + esc(e) + '</button>'; }).join(''); }
+function rpBtns(list) { return list.map(function(e) { return '<button data-e="' + esc(e) + '"><span class="rx-e">' + esc(e) + '</span></button>'; }).join(''); }
 
 function chatReactPicker(ev, id) {
     ev.stopPropagation();
@@ -8518,7 +8519,7 @@ function chatReactPicker(ev, id) {
     p.id = 'react-picker'; p.className = 'react-picker full'; p.dataset.id = String(id);
     var quick = rpRecent(); REACT_EMOJIS.forEach(function(e) { if (quick.length < 8 && quick.indexOf(e) < 0) quick.push(e); });
     p.innerHTML = '<div class="rp-quick">' + rpBtns(quick.slice(0, 8)) + '</div>' +
-        '<div class="rp-tabs">' + RP_CATS.map(function(c, i) { return '<button type="button" data-t="' + i + '"' + (i === 0 ? ' class="on"' : '') + '>' + esc(c.i) + '</button>'; }).join('') + '</div>' +
+        '<div class="rp-tabs">' + RP_CATS.map(function(c, i) { return '<button type="button" data-t="' + i + '"' + (i === 0 ? ' class="on"' : '') + '><span class="rx-e">' + esc(c.i) + '</span></button>'; }).join('') + '</div>' +
         '<div class="rp-grid"></div>';
     document.body.appendChild(p);
     var grid = p.querySelector('.rp-grid');

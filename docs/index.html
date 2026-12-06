@@ -291,11 +291,12 @@
         .theme-seg button { border: none; background: #fff; color: #555; padding: 5px 11px; font-size: 12px; cursor: pointer; }
         .theme-seg button.on { background: #4D97FF; color: #fff; }
         /* オンラインの人 */
-        #chat-online { position: absolute; top: 6px; right: 100px; z-index: 5; }
+        #chat-online { position: relative; margin-left: auto; margin-right: 8px; z-index: 5; font-weight: normal; }
+        #chat-online + .chat-head-link { margin-left: 0; }
         #chat-section .chat-main { position: relative; }
-        #chat-online .co-btn { border: 1px solid #dfe5f1; background: #fff; color: #444; border-radius: 14px; padding: 4px 11px; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        #chat-online .co-btn { border: 1px solid #ddd; background: #fff; color: #555; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: normal; line-height: 1.2; white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
         #chat-online .co-dot { width: 8px; height: 8px; border-radius: 50%; background: #2fb457; display: inline-block; }
-        #chat-online .co-list { position: absolute; right: 0; top: 30px; width: 200px; max-height: 280px; overflow: auto; background: #fff; border: 1px solid #dfe5f1; border-radius: 12px; box-shadow: 0 6px 22px rgba(30, 50, 90, .16); padding: 6px; display: none; }
+        #chat-online .co-list { position: absolute; right: 0; top: 36px; width: 200px; max-height: 280px; overflow: auto; background: #fff; border: 1px solid #dfe5f1; border-radius: 12px; box-shadow: 0 6px 22px rgba(30, 50, 90, .16); padding: 6px; display: none; }
         #chat-online.open .co-list { display: block; }
         #chat-online .co-list div { padding: 6px 9px; font-size: 13px; border-radius: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         /* ドラッグ＆ドロップで添付 */
@@ -1648,7 +1649,6 @@
         <div id="chat-section" style="display:none">
             <div class="chat-layout">
                 <div class="chat-main">
-                    <div id="chat-online" style="display:none"></div>
                     <div class="chat-head" id="chat-title"></div>
                     <div id="chat-search" class="chat-search" style="display:none"></div>
                     <div id="call-panel" class="call-panel" style="display:none"></div>
@@ -7000,7 +7000,7 @@ function renderChatTabs() {
     document.getElementById('chat-title').innerHTML = '<span id="chat-title-t">' + esc(pgIsRoom(chatRoom) ? ((pgThread && pgThread.thread && pgThread.thread.title) || ct('room_progress')) : ct('room_' + chatRoom)) + '</span>' +
         (loginUser && apiEnabled() ? bellBtnHTML() : '') + '<button class="chat-head-link" onclick="chatSearchToggle()" title="' + esc(ct('search')) + '">' + SEARCH_SVG + '</button>' +
         '<button class="chat-head-link" onclick="copyShareLink()" title="' + esc(ct('copyLink')) + '">' + LINK_SVG + '</button>';
-    renderCallPanel(); callBadgeSync(); chatSearchRender(); pgSync();
+    renderCallPanel(); callBadgeSync(); chatSearchRender(); pgSync(); chatOnlinePaint();
 }
 
 function setChatRoom(r) {
@@ -7609,8 +7609,15 @@ document.addEventListener('DOMContentLoaded', themePaint);
 // ===== オンラインの人 =====
 var chatOnline = { users: [], timer: null, open: false };
 function chatOnlinePaint() {
-    var el = document.getElementById('chat-online'); if (!el) return;
-    if (!loginUser || currentMode !== 'chat') { el.style.display = 'none'; return; }
+    var head = document.getElementById('chat-title');
+    var el = document.getElementById('chat-online');
+    if (!head || !loginUser || currentMode !== 'chat') { if (el) el.style.display = 'none'; return; }
+    if (!el || el.parentNode !== head) {
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+        el = document.createElement('div'); el.id = 'chat-online';
+        var first = head.querySelector('.chat-head-link');
+        if (first) head.insertBefore(el, first); else head.appendChild(el);
+    }
     el.style.display = '';
     el.className = chatOnline.open ? 'open' : '';
     el.innerHTML = '<button type="button" class="co-btn" onclick="chatOnlineToggle(event)"><span class="co-dot"></span>' + esc(t('onlineLabel')) + ' ' + chatOnline.users.length + '</button>' +

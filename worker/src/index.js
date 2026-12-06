@@ -1393,6 +1393,8 @@ const NOTIF_VISIBLE = `FROM chat_notifications n
 const NOTIF_MSG_WHERE = `FROM chat_messages m
   WHERE m.deleted = 0 AND m.hidden = 0 AND lower(m.username) != ?
     AND NOT EXISTS (SELECT 1 FROM chat_notifications n WHERE n.message_id = m.id AND n.to_username = ?)`;
+// 部屋ごとの既読位置（その部屋を開いて読んだところまで）。「すべて」の既読位置は1つだけで、他の部屋の未読を越えられないので、部屋ごとにも持つ（ROOMSEEN）
+const NOTIF_ROOMSEEN = ` AND m.id > COALESCE((SELECT s.seen_id FROM notif_room_seen s WHERE s.username = ? AND s.room = m.room), 0)`;
 const NOTIF_MODES = ['all', 'mentions'];
 const NOTIF_UNREAD_CAP = 100;
 // 部屋ごとの通知オフ。オフにした部屋は、未読数・一覧・プッシュのどれにも出さない
@@ -1400,6 +1402,7 @@ let muteReady = false;
 async function muteInit(env) {
   if (muteReady) return;
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS notif_room_mute (username TEXT NOT NULL, room TEXT NOT NULL, PRIMARY KEY (username, room))').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS notif_room_seen (username TEXT NOT NULL, room TEXT NOT NULL, seen_id INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (username, room))').run();
   muteReady = true;
 }
 async function mutedRooms(env, me) {
@@ -1435,8 +1438,8 @@ async function unreadCount(env, user, prefs, room) {
   prefs = prefs || await notifPrefs(env, user);
   if (prefs.mode === 'all') {
     const q = await env.DB.prepare(
-      `SELECT COUNT(*) AS c FROM (SELECT 1 ${NOTIF_MSG_WHERE} AND m.room != ? AND m.room NOT IN (${inList(mu)}) AND m.id > ? LIMIT ${NOTIF_UNREAD_CAP})`
-    ).bind(me, me, ex, ...mu, prefs.seen).first();
+      `SELECT COUNT(*) AS c FROM (SELECT 1 ${NOTIF_MSG_WHERE}${NOTIF_ROOMSEEN} AND m.room != ? AND m.room NOT IN (${inList(mu)}) AND m.id > ? LIMIT ${NOTIF_UNREAD_CAP})`
+    ).bind(me, me, me, ex, ...mu, prefs.seen).first();
     n += q ? q.c : 0;
   }
   return n;
@@ -1451,7 +1454,7 @@ async function unreadByRoom(env, user, prefs) {
   for (const r of a.results) out[r.room] = r.c;
   prefs = prefs || await notifPrefs(env, user);
   if (prefs.mode === 'all') {
-    const b = await env.DB.prepare(`SELECT m.room AS room, COUNT(*) AS c ${NOTIF_MSG_WHERE} AND m.room NOT IN (${inList(mu)}) AND m.id > ? GROUP BY m.room`).bind(me, me, ...mu, prefs.seen).all();
+    const b = await env.DB.prepare(`SELECT m.room AS room, COUNT(*) AS c ${NOTIF_MSG_WHERE}${NOTIF_ROOMSEEN} AND m.room NOT IN (${inList(mu)}) AND m.id > ? GROUP BY m.room`).bind(me, me, me, ...mu, prefs.seen).all();
     for (const r of b.results) out[r.room] = (out[r.room] || 0) + r.c;
   }
   return out;
@@ -1471,9 +1474,9 @@ async function notifList(request, env) {
 
   if (prefs.mode === 'all') {
     const msgs = await env.DB.prepare(
-      `SELECT m.id, m.room, m.username, m.content, m.created_at ${NOTIF_MSG_WHERE} AND m.created_at > ? AND m.room NOT IN (${inList(mu)})
+      `SELECT m.id, m.room, m.username, m.content, m.created_at ${NOTIF_MSG_WHERE}${NOTIF_ROOMSEEN} AND m.created_at > ? AND m.room NOT IN (${inList(mu)})
         ORDER BY m.id DESC LIMIT ?`
-    ).bind(me, me, Date.now() - NOTIF_KEEP, ...mu, NOTIF_PAGE).all();
+    ).bind(me, me, me, Date.now() - NOTIF_KEEP, ...mu, NOTIF_PAGE).all();
     for (const r of msgs.results) {
       items.push({ id: 0, kind: 'message', message_id: r.id, room: r.room, from_username: r.username,
         snippet: String(r.content || '').replace(/\s+/g, ' ').slice(0, 80) || '[添付]',
@@ -1500,11 +1503,13 @@ async function notifRead(request, env) {
     // その部屋を開いて、upto までのメッセージを読んだとき。
     //   ・その部屋の返信・メンションの通知を、upto までは既読にする
     //   ・「すべてのメッセージ」の既読位置は、他の部屋に未読の発言があるときは、その手前までしか進めない（他の部屋の未読を消さないため）
+    await muteInit(env);
+    await env.DB.prepare('INSERT INTO notif_room_seen (username, room, seen_id) VALUES (?, ?, ?) ON CONFLICT(username, room) DO UPDATE SET seen_id = MAX(seen_id, excluded.seen_id)').bind(me, body.room, body.upto).run();
     await env.DB.batch([
       env.DB.prepare('UPDATE chat_notifications SET is_read = 1 WHERE to_username = ? AND room = ? AND message_id <= ? AND is_read = 0').bind(me, body.room, body.upto),
       env.DB.prepare(
-        `UPDATE notif_prefs SET all_seen_id = MAX(all_seen_id, MIN(?, ${LATEST}, COALESCE((SELECT MIN(m.id) - 1 ${NOTIF_MSG_WHERE} AND m.room != ? AND m.id > notif_prefs.all_seen_id), ?))) WHERE username = ?`
-      ).bind(body.upto, me, me, body.room, body.upto, me),
+        `UPDATE notif_prefs SET all_seen_id = MAX(all_seen_id, MIN(?, ${LATEST}, COALESCE((SELECT MIN(m.id) - 1 ${NOTIF_MSG_WHERE}${NOTIF_ROOMSEEN} AND m.room != ? AND m.id > notif_prefs.all_seen_id), ?))) WHERE username = ?`
+      ).bind(body.upto, me, me, me, body.room, body.upto, me),
     ]);
     return json({ unread: await unreadCount(env, user, undefined, body.room) });
   } else if (body.all === true) {

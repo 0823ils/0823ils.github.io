@@ -579,6 +579,7 @@
         .pg-thumb img { width: 100%; height: 100%; object-fit: cover; }
         .pg-thumb:not(:has(img)) { flex: 0 0 96px; width:96px; height:96px; font-size:24px; }
         .pg-body { flex: 1; min-width: 0; }
+        .pg-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #ff5b5b; margin-left: 7px; vertical-align: middle; }
         .pg-title { font-size: 15px; font-weight: 800; color: #2b3a55; overflow-wrap: anywhere; }
         .pg-by { font-size: 12px; color: #8a94a6; margin: 1px 0 3px; }
         .pg-desc { font-size: 13px; color: #55607a; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
@@ -7773,7 +7774,7 @@ async function loadChat(forceScroll, partialOk) {
 // 一覧（chatRoom === 'progress'）→ スレッド（chatRoom === 'pg<ID>'。中は、ふつうのチャット）。
 // 進捗の更新は、スレッドを作った本人だけ。画像・sb3 は最大2つ。
 var PG_ROOM_RE = /^pg(\d{1,9})$/;
-var pgList = null, pgListSig = '', pgThread = null, pgThreadId = 0, pgThreadAt = 0, pgListAt = 0, pgCollapsed = (window.innerWidth <= 640), pgAll = false, pgDetailMode = 'chat';
+var pgList = null, pgListSig = '', pgThread = null, pgThreadId = 0, pgThreadAt = 0, pgListAt = 0, pgCollapsed = false, pgAll = false, pgDetailMode = 'chat';
 var pgForm = null;        // { kind: 'thread'|'update', title, desc, link, text, files: [{name,size,status,progress,id,preview,sb3}], busy, err }
 function pgIsRoom(r) { return PG_ROOM_RE.test(r); }
 function pgRoomId(r) { var m = PG_ROOM_RE.exec(r); return m ? Number(m[1]) : 0; }
@@ -7820,7 +7821,7 @@ function pgSync() {
     if (pgForm && ((pgForm.kind === 'thread') !== list || (pgForm.kind === 'update' && pgForm.tid !== pgRoomId(chatRoom)))) pgForm = null;
     pgFormPaint();
     if (list) { pgThread = null; pgThreadId = 0; v.classList.remove('is-thread'); if (pgList) pgListPaint(); else document.getElementById('pg-main').innerHTML = ''; pgLoadList(true); }
-    else if (th) { var id = pgRoomId(chatRoom); if (id !== pgThreadId) { pgThread = null; pgThreadId = id; pgAll = false; } v.classList.add('is-thread'); pgThreadPaint(); pgLoadThread(true); }
+    else if (th) { var id = pgRoomId(chatRoom); if (id !== pgThreadId) { pgThread = null; pgThreadId = id; pgAll = false; } v.classList.add('is-thread'); pgSeenMark(id); pgThreadPaint(); pgLoadThread(true); }
     else { document.getElementById('pg-main').innerHTML = ''; }
 }
 function pgSetDetailMode(mode) {
@@ -7847,6 +7848,17 @@ async function pgLoadList(force) {
         if (sig !== pgListSig || !pgList) { pgList = d.threads; pgListSig = sig; pgListPaint(); }
     } catch (e) { setChatMsg(chatErr(e)); }
 }
+var PG_SEEN_KEY = 'twc_pg_seen';
+function pgSeenGet() { try { return JSON.parse(localStorage.getItem(PG_SEEN_KEY) || 'null'); } catch (e) { return null; } }
+function pgSeenSet(m) { try { localStorage.setItem(PG_SEEN_KEY, JSON.stringify(m)); } catch (e) {} }
+function pgActivity(t) { return Math.max(Number(t.last_update_at) || 0, Number(t.last_msg_at) || 0); }
+function pgSeenMark(id) { var m = pgSeenGet() || {}; m[id] = Date.now(); pgSeenSet(m); }
+function pgUnread(t) {
+    var m = pgSeenGet();
+    if (!m) { m = {}; (pgList || []).forEach(function(x) { m[x.id] = Date.now(); }); pgSeenSet(m); return false; }
+    if (pgThreadId === t.id) return false;
+    return m[t.id] === undefined ? !pgOwner(t) : pgActivity(t) > m[t.id];
+}
 function pgListPaint() {
     var el = document.getElementById('pg-main');
     if (!el || chatRoom !== 'progress') return;
@@ -7856,11 +7868,12 @@ function pgListPaint() {
     else h += '<div class="pg-cards">' + pgList.map(function(t) {
         var th = pgThumbOf(t), files = t.last && t.last.files ? t.last.files : [];
         var href = esc(chatLinkUrl('pg' + t.id));
-        return '<article class="pg-card">' +
+        var un = pgUnread(t);
+        return '<article class="pg-card' + (un ? ' pg-unread' : '') + '">' +
             '<div class="pg-card-main">' +
                 (th ? '<a class="pg-thumb" href="' + href + '" onclick="return pgCardClick(event,' + t.id + ')"><img loading="lazy" alt="" src="' + esc(th) + '"></a>' : '') +
                 '<div class="pg-body">' +
-                    '<a class="pg-card-link" href="' + href + '" onclick="return pgCardClick(event,' + t.id + ')"><div class="pg-title">' + esc(t.title) + '</div></a>' +
+                    '<a class="pg-card-link" href="' + href + '" onclick="return pgCardClick(event,' + t.id + ')"><div class="pg-title">' + esc(t.title) + (un ? '<i class="pg-dot" title="新しい動き"></i>' : '') + '</div></a>' +
                     '<div class="pg-by">@' + esc(t.username) + ' ・ ' + esc(pgAgo(t.created_at)) + '</div>' +
                     (t.description ? '<div class="pg-desc">' + esc(t.description) + '</div>' : '') +
                     (t.last ? '<div class="pg-last"><b>' + esc(ct('pg_upd_n').replace('{n}', t.update_count)) + '</b> ' + esc(pgAgo(t.last.created_at)) + ' ' + pgFilesChips(files) + '<div class="pg-last-t">' + pgLinkText(t.last.content || ct('pg_files_only')) + '</div></div>' :
@@ -7963,7 +7976,7 @@ function pgThreadPaint() {
     var h = '<div class="pg-top">' + back + '<span class="pg-sp"></span>' +
         (own || chatIsAdmin ? '<button class="pg-btn danger" onclick="pgDeleteThread()">' + esc(ct('pg_del_thread')) + '</button>' : '') +
         (own ? '<button class="pg-btn primary" onclick="pgFormOpen(\'update\')">' + esc(ct('pg_update_btn')) + '</button>' : '') +
-        '<button class="pg-btn" onclick="pgToggleCollapse()">' + esc(pgCollapsed ? ct('pg_expand') + ' (' + ups.length + ')' : ct('pg_collapse')) + '</button></div>';
+        '</div>';
     if (!pgCollapsed) {
         h += '<div class="pg-info">' + (t.cover ? '<img class="pg-cover" alt="" src="' + esc(t.cover) + '" onclick="chatImageOpen(this.src)">' : '') +
             '<div class="pg-info-b"><div class="pg-title">' + esc(t.title) + '</div><div class="pg-by">@' + esc(t.username) + ' ・ ' + esc(pgAgo(t.created_at)) + '</div>' +

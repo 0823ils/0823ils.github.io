@@ -8076,6 +8076,7 @@ function chatKeepIds(box) {
     var keep = {}, any = false;
     function add(el) { var m = el.closest('.chat-msg'); if (m && m.id) { keep[m.id] = 1; any = true; } }
     box.querySelectorAll('.sb3-card.open').forEach(add);
+    box.querySelectorAll('.chat-embed iframe, .chat-msg iframe').forEach(add);   // YouTube・ニコニコ・Scratchの埋め込みも、止めない
     box.querySelectorAll('video').forEach(function(v) { if (!v.paused || (v.currentTime > 0 && !v.ended)) add(v); });
     return any ? keep : null;
 }

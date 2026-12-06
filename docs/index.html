@@ -393,6 +393,22 @@
         .call-vid { position: absolute; inset: 0; display: block; }
         .call-vid video, .call-cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
         .call-cam.mine { transform: scaleX(-1); }
+        .call-cam.mine.back { transform: none; }
+        .cam-pv-bg { position: fixed; inset: 0; z-index: 100000; background: rgba(15,20,35,.62); display: flex; align-items: center; justify-content: center; padding: 16px; }
+        .cam-pv-box { width: 100%; max-width: 460px; max-height: 100%; overflow: auto; background: #fff; color: #222; border-radius: 18px; padding: 20px 20px 16px; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+        .cam-pv-box h3 { margin: 0 0 4px; font-size: 18px; }
+        .cam-pv-box p { margin: 0 0 12px; font-size: 13px; color: #6b7690; line-height: 1.5; }
+        .cam-pv-view { position: relative; aspect-ratio: 16 / 10; background: #0d1220; border-radius: 12px; overflow: hidden; }
+        .cam-pv-view video { width: 100%; height: 100%; object-fit: cover; display: block; transform: scaleX(-1); }
+        .cam-pv-view video.back { transform: none; }
+        .cam-pv-load { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; color: #cfd8ee; font-size: 13px; }
+        .cam-pv-row { display: flex; gap: 8px; margin-top: 12px; }
+        .cam-pv-row select { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 9px 12px; border: 1px solid #cfdcf5; border-radius: 10px; background: #fff; }
+        .cam-pv-flip { flex: none; padding: 0 14px; border: 1px solid #cfdcf5; border-radius: 10px; background: #fff; font: inherit; font-size: 13px; font-weight: 700; color: #3a6fd6; cursor: pointer; }
+        .cam-pv-act { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+        .cam-pv-act button { padding: 10px 20px; border-radius: 999px; border: 1px solid #cfdcf5; background: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; color: #555; }
+        .cam-pv-act button.ok { background: #4D97FF; border-color: #4D97FF; color: #fff; }
+        .cam-pv-act button:disabled { opacity: .45; cursor: default; }
         .call-tile.has-vid .call-av { display: none; }
         .call-tile .call-nm, .call-tile .call-off, .call-tile .call-st, .call-tile .call-kick, .call-tile .call-hand { z-index: 4; }
         .call-tile .call-av { width: 25%; max-width: 76px; min-width: 44px; height: auto; aspect-ratio: 1; border-radius: 50%; box-shadow: none !important; background: #3a3c46; }
@@ -2695,6 +2711,7 @@ var callBusy = false, callErrMsg = '';
 var MIC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 var SHARE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M12 13V8M9.5 10.5L12 8l2.5 2.5"/></svg>';
 var CC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 10a2.2 2.2 0 1 0 0 4M16.5 10a2.2 2.2 0 1 0 0 4"/></svg>';
+var FLIP_CAM_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.2 13a3 3 0 015.3-1.2M14.8 14a3 3 0 01-5.3 1.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14.8 10v2h-2M9.2 16v-2h2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 var CAM_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="M15.5 10.5l6-3.5v10l-6-3.5z"/></svg>';
 var CAM_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="M15.5 10.5l6-3.5v10l-6-3.5zM3 3l18 18"/></svg>';
 var CHAT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.4A8 8 0 1 1 21 12z"/></svg>';
@@ -2858,6 +2875,7 @@ function renderCallPanel() {
             callReactHTML() + '<div class="call-capbar" id="call-capbar"></div>' +
             '<div class="call-ctl"><button class="call-btn mute' + (call.muted ? ' on' : '') + '" onclick="callToggleMute()">' + (call.muted ? MIC_OFF_SVG : MIC_SVG) + '<span>' + esc(call.muted ? ct('call_unmute') : ct('call_mute')) + '</span></button>' +
             '<button class="call-btn cam' + (call.cam ? ' on' : '') + '" onclick="callCamToggle()">' + (call.cam ? CAM_SVG : CAM_OFF_SVG) + '<span>' + esc(ct(call.cam ? 'call_cam_off' : 'call_cam')) + '</span></button>' +
+            (call.cam && (call.camCount || 0) >= 2 ? '<button class="call-btn cam" onclick="callCamFlip()" title="' + esc(ct('call_cam_flip')) + '">' + FLIP_CAM_SVG + '<span>' + esc(ct('call_cam_flip')) + '</span></button>' : '') +
             callShareBtnHTML() +
             '<button class="call-btn hand-btn' + (call.hand ? ' on-y' : '') + '" onclick="callHandToggle()">' + HAND_SVG + '<span>' + esc(ct(call.hand ? 'call_hand_down' : 'call_hand')) + '</span></button>' +
             '<button class="call-btn react-btn' + (call.reactOpen ? ' on-y' : '') + '" onclick="callReactToggle()">' + SMILE_SVG + '<span>' + esc(ct('call_react')) + '</span></button>' +
@@ -3125,30 +3143,138 @@ function callRemovePeer(st, uid) {
 // ----- ビデオ（カメラ）: 自分のタイルに映像を出し、同じ通話のつながりで、ほかの人へ送る -----
 function callMakeVideo(stream, mine) {
     var v = document.createElement('video');
-    v.autoplay = true; v.muted = true; v.setAttribute('playsinline', ''); v.className = 'call-cam' + (mine ? ' mine' : '');
+    v.autoplay = true; v.muted = true; v.setAttribute('playsinline', ''); v.className = 'call-cam' + (mine ? ' mine' : '') + (mine && callCamIsBack(stream) ? ' back' : '');
     v.srcObject = stream;
     var pr = v.play(); if (pr && pr.catch) pr.catch(function() {});
     return v;
 }
-async function callCamToggle() {
+function callCamIsBack(stream) {
+    var tr = stream && stream.getVideoTracks && stream.getVideoTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {};
+    return st.facingMode === 'environment';
+}
+function callCamConstraints(devId, facing) {
+    var v = { width: { ideal: 640 }, height: { ideal: 400 }, frameRate: { ideal: 24, max: 30 } };
+    if (devId) v.deviceId = { exact: devId }; else v.facingMode = facing || 'user';
+    return { video: v, audio: false };
+}
+async function callCamDevices() {
+    try { return (await navigator.mediaDevices.enumerateDevices()).filter(function(d) { return d.kind === 'videoinput'; }); } catch (e) { return []; }
+}
+// カメラをオンにするときは、まず「共有しますか？」と、どう映るかのプレビューを出す
+function callCamToggle() {
     var st = call;
     if (!st || st.camBusy) return;
     if (st.cam) { callCamStop(st); return; }
-    st.camBusy = true;
+    callPvOpen();
+}
+var camPv = null;
+function callPvOpen() {
+    if (camPv || !call) return;
+    camPv = { stream: null, seq: 0, devs: [], devId: '' };
+    var el = document.createElement('div');
+    el.className = 'cam-pv-bg'; el.id = 'cam-pv';
+    el.innerHTML = '<div class="cam-pv-box" role="dialog" aria-modal="true" aria-labelledby="cam-pv-t"><h3 id="cam-pv-t">' + esc(ct('call_pv_title')) + '</h3><p>' + esc(ct('call_pv_desc')) + '</p>' +
+        '<div class="cam-pv-view"><video id="cam-pv-v" autoplay muted playsinline></video><div class="cam-pv-load" id="cam-pv-load">' + esc(ct('call_pv_loading')) + '</div></div>' +
+        '<div class="cam-pv-row" id="cam-pv-row" style="display:none"><select id="cam-pv-sel" onchange="callPvStart(this.value)" aria-label="' + esc(ct('call_pv_cam')) + '"></select><button class="cam-pv-flip" onclick="callPvFlip()">' + esc(ct('call_pv_flip')) + '</button></div>' +
+        '<div class="cam-pv-act"><button onclick="callPvClose()">' + esc(ct('call_pv_cancel')) + '</button><button class="ok" id="cam-pv-ok" onclick="callPvShare()" disabled>' + esc(ct('call_pv_share')) + '</button></div></div>';
+    el.addEventListener('click', function(e) { if (e.target === el) callPvClose(); });
+    document.body.appendChild(el);
+    document.addEventListener('keydown', callPvKey);
+    callPvStart('');
+}
+function callPvKey(e) { if (e.key === 'Escape') callPvClose(); }
+async function callPvStart(devId) {
+    var pv = camPv; if (!pv) return;
+    var seq = ++pv.seq, load = document.getElementById('cam-pv-load'), ok = document.getElementById('cam-pv-ok'), v = document.getElementById('cam-pv-v');
+    if (ok) ok.disabled = true;
+    if (load) { load.style.display = ''; load.textContent = ct('call_pv_loading'); }
+    if (pv.stream) { pv.stream.getTracks().forEach(function(t) { try { t.stop(); } catch (e) {} }); pv.stream = null; if (v) v.srcObject = null; }   // 前のカメラを止めてから、次を開く（スマホは同時に2つ開けない）
     var s;
-    try { s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 400 }, frameRate: { ideal: 24, max: 30 } }, audio: false }); }
-    catch (e) { st.camBusy = false; if (e && e.name !== 'AbortError') { callErrMsg = ct('call_e_cam'); renderCallPanel(); } return; }
-    st.camBusy = false;
+    try { s = await navigator.mediaDevices.getUserMedia(callCamConstraints(devId, 'user')); }
+    catch (e) {
+        if (camPv !== pv || seq !== pv.seq) return;
+        if (load) load.textContent = ct(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'call_pv_denied' : 'call_e_cam');
+        return;
+    }
+    if (camPv !== pv || seq !== pv.seq) { s.getTracks().forEach(function(t) { try { t.stop(); } catch (e) {} }); return; }
+    pv.stream = s;
+    v = document.getElementById('cam-pv-v');
+    if (v) { v.srcObject = s; v.classList.toggle('back', callCamIsBack(s)); var pr = v.play(); if (pr && pr.catch) pr.catch(function() {}); }
+    if (load) load.style.display = 'none';
+    if (ok) ok.disabled = false;
+    var tr = s.getVideoTracks()[0], cur = tr && tr.getSettings ? tr.getSettings().deviceId : '';
+    pv.devId = cur || devId || '';
+    var devs = await callCamDevices();                 // 許可が出たあとなら、カメラの名前も取れる
+    if (camPv !== pv || seq !== pv.seq) return;
+    pv.devs = devs;
+    var sel = document.getElementById('cam-pv-sel'), row = document.getElementById('cam-pv-row');
+    if (sel && row) {
+        sel.innerHTML = devs.map(function(d, i) { return '<option value="' + esc(d.deviceId) + '"' + (d.deviceId === pv.devId ? ' selected' : '') + '>' + esc(d.label || (ct('call_pv_cam') + ' ' + (i + 1))) + '</option>'; }).join('');
+        row.style.display = devs.length >= 2 ? '' : 'none';
+    }
+}
+function callPvFlip() {
+    var pv = camPv; if (!pv || pv.devs.length < 2) return;
+    var i = 0; pv.devs.forEach(function(d, k) { if (d.deviceId === pv.devId) i = k; });
+    callPvStart(pv.devs[(i + 1) % pv.devs.length].deviceId);
+}
+function callPvClose() {
+    var pv = camPv; if (!pv) return;
+    camPv = null;
+    if (pv.stream) pv.stream.getTracks().forEach(function(t) { try { t.stop(); } catch (e) {} });
+    document.removeEventListener('keydown', callPvKey);
+    var el = document.getElementById('cam-pv'); if (el) el.remove();
+}
+function callPvShare() {
+    var pv = camPv; if (!pv || !pv.stream) return;
+    var s = pv.stream; pv.stream = null;               // 映像は、そのまま通話で使う（開き直さない）
+    callPvClose();
+    var st = call;
+    if (!st || st.closed || st.cam) { s.getTracks().forEach(function(t) { try { t.stop(); } catch (e) {} }); return; }
+    callCamStart(st, s);
+}
+function callCamStart(st, s) {
     var tr = s.getVideoTracks()[0];
-    if (call !== st || st.closed || !tr || st.cam) { s.getTracks().forEach(function(t) { try { t.stop(); } catch (e) {} }); return; }
+    if (!tr) return;
     try { tr.contentHint = 'motion'; } catch (e) {}
     callErrMsg = '';
     st.cam = s; st.camEl = callMakeVideo(s, true);
+    try { st.camDev = tr.getSettings().deviceId || ''; } catch (e) { st.camDev = ''; }
     tr.onended = function() { if (call === st && st.cam === s) callCamStop(st); };
     if (!st.camMsid) st.camMsid = new MediaStream();                      // ビデオの「印」になる stream（つなぎ直さなくても、同じ印で映像を差し替える）
     callBroadcast(st, { k: 'cam', on: true, sid: st.camMsid.id });        // 先に「これがビデオ」と知らせてから、映像をつなぐ
     Object.keys(st.peers).forEach(function(k) { callCamAttach(st, st.peers[k]); });
+    callCamDevices().then(function(d) { st.camCount = d.length; if (call === st) renderCallPanel(); });
     renderCallPanel();
+}
+// 通話中に、カメラを切り替える（インカメ ⇄ 外カメ、または、ほかのカメラ）。つなぎ直さず、映像だけ差し替える
+async function callCamFlip() {
+    var st = call;
+    if (!st || !st.cam || st.camBusy) return;
+    var devs = await callCamDevices();
+    if (devs.length < 2 || !st.cam) return;
+    var i = 0; devs.forEach(function(d, k) { if (d.deviceId === st.camDev) i = k; });
+    var next = devs[(i + 1) % devs.length].deviceId, prev = st.camDev;
+    st.camBusy = true;
+    var old = st.cam;
+    old.getTracks().forEach(function(t) { t.onended = null; try { t.stop(); } catch (e) {} });     // スマホは、カメラを2つ同時に開けないので、先に止める
+    var s = null;
+    try { s = await navigator.mediaDevices.getUserMedia(callCamConstraints(next, 'user')); }
+    catch (e) { try { s = await navigator.mediaDevices.getUserMedia(callCamConstraints(prev, 'user')); } catch (e2) {} callErrMsg = ct('call_e_cam'); }
+    st.camBusy = false;
+    if (call !== st || st.closed) { if (s) s.getTracks().forEach(function(t) { try { t.stop(); } catch (e) {} }); return; }
+    if (!s) { st.cam = null; st.camEl = null; callCamStopSend(st); renderCallPanel(); return; }
+    var tr = s.getVideoTracks()[0];
+    try { tr.contentHint = 'motion'; } catch (e) {}
+    st.cam = s; st.camEl = callMakeVideo(s, true);
+    try { st.camDev = tr.getSettings().deviceId || next; } catch (e) { st.camDev = next; }
+    tr.onended = function() { if (call === st && st.cam === s) callCamStop(st); };
+    Object.keys(st.peers).forEach(function(k) { var p = st.peers[k]; if (p.camSender) p.camSender.replaceTrack(tr).catch(function() {}); else callCamAttach(st, p); });
+    renderCallPanel();
+}
+function callCamStopSend(st) {
+    Object.keys(st.peers).forEach(function(k) { var p = st.peers[k]; if (p.camSender) p.camSender.replaceTrack(null).catch(function() {}); });
+    callBroadcast(st, { k: 'cam', on: false });
 }
 function callCamAttach(st, p) {
     if (!st.cam || !p.pc || p.camSender) return;
@@ -6571,7 +6697,8 @@ async function notifReadAll() {
 
 // ===== チャット =====
 var CHAT_T = {
-    ja: { room_progress: '私の作品・進捗', pg_sort: '進捗が新しい順 → 新しいメッセージ順', pg_new: '＋ 作品を追加', pg_empty: 'まだ作品がありません。最初の作品を追加してみましょう', pg_login: 'ログインすると作品を追加できます', pg_no_update: 'まだ進捗はありません', pg_upd_n: '進捗 {n}件', pg_files_only: '（画像・ファイル）', pg_update_btn: '進捗を更新', pg_back: '← 作品一覧', pg_title_ph: '作品名（必須・60字まで）', pg_desc_ph: '作品の説明（任意）', pg_link_ph: '作品のリンク（任意・Scratch／GitHub／YouTubeなど）', pg_cover: '画像を追加（任意）', pg_create: '作品を追加する', pg_post: '進捗を投稿', pg_cancel: 'キャンセル', pg_add_file: '画像・動画・sb3を追加（{n}/{m}）', pg_upd_ph: '今回の進捗（どこまでできた？）', pg_del_thread: '作品を削除', pg_confirm_thread: 'この作品を削除しますか？（進捗とチャットも消えます）', pg_del_upd: '削除', pg_edit_upd: '編集', pg_video: '動画', pg_run_sb3: 'SB3を実行', pg_close_player: 'プレイヤーを閉じる', pg_editing: '進捗を編集', pg_confirm_upd: 'この進捗を削除しますか？', pg_open_scratch: 'Scratchの作品を見る', pg_open_link: 'リンクを開く', pg_collapse: 'たたむ', pg_expand: 'ひらく', pg_uploading: '送信中…', pg_gone: 'この作品は見つかりません', pg_more: 'ほか{n}件を見る', pg_less: '閉じる', pg_e_type: '画像・動画（MP4/WebM/MOV）または .sb3 を選んでください（表紙は画像のみ）', pg_now: 'たった今', pg_min: '{n}分前', pg_hour: '{n}時間前', pg_day: '{n}日前', e_empty_title: '作品名を入れてください', e_bad_scratch: 'Scratchの作品のリンクの形が正しくありません', e_bad_link: 'URLの形式を確認してください（http:// または https://）', e_too_many_files: '添付は最大2つまでです', e_thread_not_found: 'この作品は見つかりません', e_forbidden: 'この操作はできません', e_not_found: '見つかりません', e_video_not_found: '添付が見つかりません。もう一度選んでください', call_chat: 'チャット', call_watch: '画面共有を見る', call_unwatch: '見ない', call_cam: 'ビデオ開始', call_cam_off: 'ビデオ停止', call_e_cam: 'カメラを使えませんでした（許可を確認してください）', cap_head: '字幕', call_tts_head: '読み上げ', call_react: 'リアクション', call_more: '字幕・設定', call_hand: '手を挙げる', call_hand_down: '手を下ろす', call_hand_up: '{name} さんが手を挙げています', cap_view: '字幕を見る', cap_send: '自分の声を字幕にする', cap_lang: '話す言葉', cap_tr: '{lang}に訳す', cap_ja: '日本語', cap_en: 'English', cap_nosup: 'このブラウザは、声の字幕に対応していません（Chrome・Edgeで使えます）', cap_note: 'ブラウザの音声認識で文字にして、通話の人に送ります（音声は、ブラウザの提供元に送られることがあります）', cap_err: '字幕を始められませんでした（マイクの許可を確認してください）', cap_you: 'あなた', search: '投稿を検索', search_ph: '探したい言葉（2文字以上）', search_room: 'この部屋', search_all: 'すべての部屋', search_go: '検索', search_none: '見つかりませんでした', search_more: 'もっと見る', search_short: '2文字以上で入力してください', search_err: '検索できませんでした。しばらくしてからもう一度', search_close: '閉じる', room_voice: '通話', call_title: '通話ルーム', call_unsupported: 'このブラウザ（または、この画面）では、通話を使えません', call_now: 'いま {n}人が通話中', call_nobody: 'いまは誰もいません。入って話しましょう',
+    ja: { call_pv_title: 'カメラを共有しますか？', call_pv_desc: '相手には、下の映像がそのまま映ります。', call_pv_loading: 'カメラを準備しています…', call_pv_denied: 'カメラの使用が許可されていません。ブラウザの設定で許可してください。', call_pv_cam: 'カメラ', call_pv_flip: '切り替え', call_pv_cancel: 'キャンセル', call_pv_share: '共有する', call_cam_flip: 'カメラ切替',
+        room_progress: '私の作品・進捗', pg_sort: '何か新しい動きがあった順', pg_new: '＋ 作品を追加', pg_empty: 'まだ作品がありません。最初の作品を追加してみましょう', pg_login: 'ログインすると作品を追加できます', pg_no_update: 'まだ進捗はありません', pg_upd_n: '進捗 {n}件', pg_files_only: '（画像・ファイル）', pg_update_btn: '進捗を更新', pg_back: '← 作品一覧', pg_title_ph: '作品名（必須・60字まで）', pg_desc_ph: '作品の説明（任意）', pg_link_ph: '作品のリンク（任意・Scratch／GitHub／YouTubeなど）', pg_cover: '画像を追加（任意）', pg_create: '作品を追加する', pg_post: '進捗を投稿', pg_cancel: 'キャンセル', pg_add_file: '画像・動画・sb3を追加（{n}/{m}）', pg_upd_ph: '今回の進捗（どこまでできた？）', pg_del_thread: '作品を削除', pg_confirm_thread: 'この作品を削除しますか？（進捗とチャットも消えます）', pg_del_upd: '削除', pg_edit_upd: '編集', pg_video: '動画', pg_run_sb3: 'SB3を実行', pg_close_player: 'プレイヤーを閉じる', pg_editing: '進捗を編集', pg_confirm_upd: 'この進捗を削除しますか？', pg_open_scratch: 'Scratchの作品を見る', pg_open_link: 'リンクを開く', pg_collapse: 'たたむ', pg_expand: 'ひらく', pg_uploading: '送信中…', pg_gone: 'この作品は見つかりません', pg_more: 'ほか{n}件を見る', pg_less: '閉じる', pg_e_type: '画像・動画（MP4/WebM/MOV）または .sb3 を選んでください（表紙は画像のみ）', pg_now: 'たった今', pg_min: '{n}分前', pg_hour: '{n}時間前', pg_day: '{n}日前', e_empty_title: '作品名を入れてください', e_bad_scratch: 'Scratchの作品のリンクの形が正しくありません', e_bad_link: 'URLの形式を確認してください（http:// または https://）', e_too_many_files: '添付は最大2つまでです', e_thread_not_found: 'この作品は見つかりません', e_forbidden: 'この操作はできません', e_not_found: '見つかりません', e_video_not_found: '添付が見つかりません。もう一度選んでください', call_chat: 'チャット', call_watch: '画面共有を見る', call_unwatch: '見ない', call_cam: 'ビデオ開始', call_cam_off: 'ビデオ停止', call_e_cam: 'カメラを使えませんでした（許可を確認してください）', cap_head: '字幕', call_tts_head: '読み上げ', call_react: 'リアクション', call_more: '字幕・設定', call_hand: '手を挙げる', call_hand_down: '手を下ろす', call_hand_up: '{name} さんが手を挙げています', cap_view: '字幕を見る', cap_send: '自分の声を字幕にする', cap_lang: '話す言葉', cap_tr: '{lang}に訳す', cap_ja: '日本語', cap_en: 'English', cap_nosup: 'このブラウザは、声の字幕に対応していません（Chrome・Edgeで使えます）', cap_note: 'ブラウザの音声認識で文字にして、通話の人に送ります（音声は、ブラウザの提供元に送られることがあります）', cap_err: '字幕を始められませんでした（マイクの許可を確認してください）', cap_you: 'あなた', search: '投稿を検索', search_ph: '探したい言葉（2文字以上）', search_room: 'この部屋', search_all: 'すべての部屋', search_go: '検索', search_none: '見つかりませんでした', search_more: 'もっと見る', search_short: '2文字以上で入力してください', search_err: '検索できませんでした。しばらくしてからもう一度', search_close: '閉じる', room_voice: '通話', call_title: '通話ルーム', call_unsupported: 'このブラウザ（または、この画面）では、通話を使えません', call_now: 'いま {n}人が通話中', call_nobody: 'いまは誰もいません。入って話しましょう',
           call_join: '通話に参加', call_joining: '接続中…', call_full: '満員です（最大{n}人）', call_login: 'ログインすると、通話に参加できます', call_talking: '{n}人で通話中', call_wait: 'ほかの人が入るのを待っています',
           call_share: '画面を共有', call_share_cam: 'カメラを共有', call_tts_note: '通話ルームのチャットに書かれた文字を、読み上げます（自分の発言は読みません）', call_unshare: '共有をやめる', call_sharing_you: 'あなたが画面を共有しています', call_sharing: '{name} さんが画面を共有中', call_share_full: '全画面',
           call_share_unsupported: 'このブラウザでは、画面共有を使えません（PCのChrome・Edgeなどで使えます）', call_share_busy: '同時に共有できるのは{n}人までです', call_e_share: '画面共有を始められませんでした',
@@ -6599,7 +6726,8 @@ var CHAT_T = {
           banned_done: ' さんを投稿禁止にしました',
           e_too_fast: '送信が速すぎます。少し待ってください', e_banned: '投稿が禁止されています', e_empty: 'メッセージを入力してください',
           e_own_message: '自分のメッセージは通報できません', e_other: 'エラーが発生しました' },
-    en: { room_progress: 'My Projects & Progress', pg_sort: 'Newest progress first → newest message', pg_new: '+ Add project', pg_empty: 'No projects yet. Add the first one!', pg_login: 'Log in to add a project', pg_no_update: 'No progress yet', pg_upd_n: '{n} updates', pg_files_only: '(image / file)', pg_update_btn: 'Post progress', pg_back: '← All projects', pg_title_ph: 'Project name (required, max 60)', pg_desc_ph: 'Description (optional)', pg_link_ph: 'Project link (optional: Scratch, GitHub, YouTube, etc.)', pg_cover: 'Add an image (optional)', pg_create: 'Add project', pg_post: 'Post update', pg_cancel: 'Cancel', pg_add_file: 'Add image / video / sb3 ({n}/{m})', pg_upd_ph: 'What did you get done?', pg_del_thread: 'Delete project', pg_confirm_thread: 'Delete this project? (Its progress and chat will be removed)', pg_del_upd: 'Delete', pg_edit_upd: 'Edit', pg_video: 'Video', pg_run_sb3: 'Run SB3', pg_close_player: 'Close player', pg_editing: 'Edit progress', pg_confirm_upd: 'Delete this update?', pg_open_scratch: 'View on Scratch', pg_open_link: 'Open link', pg_collapse: 'Collapse', pg_expand: 'Expand', pg_uploading: 'Sending…', pg_gone: 'This project was not found', pg_more: 'Show {n} more', pg_less: 'Show less', pg_e_type: 'Choose an image, video (MP4/WebM/MOV), or .sb3 (the cover must be an image)', pg_now: 'just now', pg_min: '{n}m ago', pg_hour: '{n}h ago', pg_day: '{n}d ago', e_empty_title: 'Please enter a project name', e_bad_scratch: 'That does not look like a Scratch project link', e_bad_link: 'Please check the URL (http:// or https://).', e_too_many_files: 'Up to 2 attachments', e_thread_not_found: 'Project not found', e_forbidden: 'You cannot do that', e_not_found: 'Not found', e_video_not_found: 'Attachment not found. Please choose it again', call_chat: 'Chat', call_watch: 'Watch screen share', call_unwatch: 'Hide', call_cam: 'Start video', call_cam_off: 'Stop video', call_e_cam: 'Could not use the camera (check permission)', cap_head: 'Captions', call_tts_head: 'Read aloud', call_react: 'Reactions', call_more: 'Captions', call_hand: 'Raise hand', call_hand_down: 'Lower hand', call_hand_up: '{name} raised a hand', cap_view: 'Show captions', cap_send: 'Caption my voice', cap_lang: 'I speak', cap_tr: 'Translate to {lang}', cap_ja: '日本語', cap_en: 'English', cap_nosup: 'This browser does not support voice captions (use Chrome or Edge)', cap_note: 'Captions are made by your browser\'s speech recognition and sent to people in the call (audio may be sent to the browser vendor).', cap_err: 'Could not start captions (check microphone permission)', cap_you: 'You', search: 'Search posts', search_ph: 'Words to find (2+ characters)', search_room: 'This room', search_all: 'All rooms', search_go: 'Search', search_none: 'No results', search_more: 'Show more', search_short: 'Enter at least 2 characters', search_err: 'Search failed. Please try again later', search_close: 'Close', room_voice: 'Voice', call_title: 'Voice room', call_unsupported: 'Voice calls are not available in this browser', call_now: '{n} in the call', call_nobody: 'Nobody here yet. Join and say hi!',
+    en: { call_pv_title: 'Share your camera?', call_pv_desc: 'Others will see exactly this video.', call_pv_loading: 'Starting the camera…', call_pv_denied: 'Camera access is blocked. Allow it in your browser settings.', call_pv_cam: 'Camera', call_pv_flip: 'Switch', call_pv_cancel: 'Cancel', call_pv_share: 'Share', call_cam_flip: 'Switch camera',
+        room_progress: 'My Projects & Progress', pg_sort: 'Newest progress first → newest message', pg_new: '+ Add project', pg_empty: 'No projects yet. Add the first one!', pg_login: 'Log in to add a project', pg_no_update: 'No progress yet', pg_upd_n: '{n} updates', pg_files_only: '(image / file)', pg_update_btn: 'Post progress', pg_back: '← All projects', pg_title_ph: 'Project name (required, max 60)', pg_desc_ph: 'Description (optional)', pg_link_ph: 'Project link (optional: Scratch, GitHub, YouTube, etc.)', pg_cover: 'Add an image (optional)', pg_create: 'Add project', pg_post: 'Post update', pg_cancel: 'Cancel', pg_add_file: 'Add image / video / sb3 ({n}/{m})', pg_upd_ph: 'What did you get done?', pg_del_thread: 'Delete project', pg_confirm_thread: 'Delete this project? (Its progress and chat will be removed)', pg_del_upd: 'Delete', pg_edit_upd: 'Edit', pg_video: 'Video', pg_run_sb3: 'Run SB3', pg_close_player: 'Close player', pg_editing: 'Edit progress', pg_confirm_upd: 'Delete this update?', pg_open_scratch: 'View on Scratch', pg_open_link: 'Open link', pg_collapse: 'Collapse', pg_expand: 'Expand', pg_uploading: 'Sending…', pg_gone: 'This project was not found', pg_more: 'Show {n} more', pg_less: 'Show less', pg_e_type: 'Choose an image, video (MP4/WebM/MOV), or .sb3 (the cover must be an image)', pg_now: 'just now', pg_min: '{n}m ago', pg_hour: '{n}h ago', pg_day: '{n}d ago', e_empty_title: 'Please enter a project name', e_bad_scratch: 'That does not look like a Scratch project link', e_bad_link: 'Please check the URL (http:// or https://).', e_too_many_files: 'Up to 2 attachments', e_thread_not_found: 'Project not found', e_forbidden: 'You cannot do that', e_not_found: 'Not found', e_video_not_found: 'Attachment not found. Please choose it again', call_chat: 'Chat', call_watch: 'Watch screen share', call_unwatch: 'Hide', call_cam: 'Start video', call_cam_off: 'Stop video', call_e_cam: 'Could not use the camera (check permission)', cap_head: 'Captions', call_tts_head: 'Read aloud', call_react: 'Reactions', call_more: 'Captions', call_hand: 'Raise hand', call_hand_down: 'Lower hand', call_hand_up: '{name} raised a hand', cap_view: 'Show captions', cap_send: 'Caption my voice', cap_lang: 'I speak', cap_tr: 'Translate to {lang}', cap_ja: '日本語', cap_en: 'English', cap_nosup: 'This browser does not support voice captions (use Chrome or Edge)', cap_note: 'Captions are made by your browser\'s speech recognition and sent to people in the call (audio may be sent to the browser vendor).', cap_err: 'Could not start captions (check microphone permission)', cap_you: 'You', search: 'Search posts', search_ph: 'Words to find (2+ characters)', search_room: 'This room', search_all: 'All rooms', search_go: 'Search', search_none: 'No results', search_more: 'Show more', search_short: 'Enter at least 2 characters', search_err: 'Search failed. Please try again later', search_close: 'Close', room_voice: 'Voice', call_title: 'Voice room', call_unsupported: 'Voice calls are not available in this browser', call_now: '{n} in the call', call_nobody: 'Nobody here yet. Join and say hi!',
           call_join: 'Join call', call_joining: 'Connecting…', call_full: 'Full (max {n})', call_login: 'Log in to join the call', call_talking: '{n} in the call', call_wait: 'Waiting for others to join',
           call_share: 'Share screen', call_share_cam: 'Share camera', call_tts_note: 'Messages in the call room chat are read aloud (your own are not).', call_unshare: 'Stop sharing', call_sharing_you: 'You are sharing your screen', call_sharing: '{name} is sharing their screen', call_share_full: 'Fullscreen',
           call_share_unsupported: 'Screen sharing is not available in this browser (use Chrome or Edge on a computer)', call_share_busy: 'Up to {n} people can share at once', call_e_share: 'Could not start screen sharing',

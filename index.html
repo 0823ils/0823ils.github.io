@@ -6788,10 +6788,16 @@ function swOpen() {
 }
 function swClose() { var el = document.getElementById('sw-bg'); if (el) el.remove(); }
 function swPaint() {
-    var box = document.getElementById('sw-box'); if (!box) return;
+    var box = document.getElementById('sw-box'), inl = document.getElementById('sw-inline');
+    if (!box && !inl) return;
     var keep = document.getElementById('sw-in'), val = keep ? keep.value : '';
+    var html = swBodyHTML(!!box);
+    if (box) box.innerHTML = html; else inl.innerHTML = html;
+    var inp = document.getElementById('sw-in'); if (inp) inp.value = val;
+}
+function swBodyHTML(modal) {
     var title = {}; swState.watches.forEach(function(w) { title[w.studio_id] = w.title || w.studio_id; });
-    box.innerHTML = '<h3>' + esc(swt('title')) + '</h3><p class="sw-desc">' + esc(swt('desc')) + '</p>' +
+    return '<h3>' + esc(swt('title')) + '</h3><p class="sw-desc">' + esc(swt('desc')) + '</p>' +
         '<form class="sw-add" onsubmit="swAdd(event)"><input id="sw-in" inputmode="numeric" autocomplete="off" placeholder="' + esc(swt('ph')) + '"><button type="submit">' + esc(swt('add')) + '</button></form><div class="sw-err" id="sw-err"></div>' +
         (swState.watches.length ? swState.watches.map(function(w) {
             var sid = esc(w.studio_id);
@@ -6805,8 +6811,7 @@ function swPaint() {
             var head = e.kind === 'follow' ? '<b>' + esc(swt('ev_follow')) + '</b> ' + esc(e.snippet) : '<b>' + esc(e.actor || '?') + '</b>' + esc(swt('ev_' + e.kind)) + '<br>' + esc(e.snippet);
             return '<a class="sw-ev' + (e.read ? '' : ' unread') + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + head + '<span class="sw-t">' + esc((title[e.studio_id] || e.studio_id) + ' · ' + swTime(e.created_at)) + '</span></a>';
         }).join('') : '<div class="sw-empty">' + esc(swt('none')) + '</div>') +
-        '<div style="text-align:right;margin-top:12px"><button class="sw-close" onclick="swClose()">' + esc(swt('close')) + '</button></div>';
-    var inp = document.getElementById('sw-in'); if (inp) inp.value = val;
+        (modal ? '<div style="text-align:right;margin-top:12px"><button class="sw-close" onclick="swClose()">' + esc(swt('close')) + '</button></div>' : '');
 }
 async function swAdd(ev) {
     ev.preventDefault();
@@ -10002,13 +10007,15 @@ function slPaint() {
         '<div class="sl-tabs">' + [['notify', 'tNotify'], ['cloud', 'tCloud'], ['rules', 'tRules'], ['subs', 'tSubs']].map(function(z) { return '<button class="sl-tab' + (sl.tab === z[0] ? ' on' : '') + '" onclick="slTab(\'' + z[0] + '\')">' + esc(slt(z[1])) + '</button>'; }).join('') + '</div>' +
         '<div class="sl-body">' + body + '</div></div>';
     if (sl.tab === 'cloud') { var c = ov.querySelector('.sl-chart'); if (c && sl.hist) slChart(c); }
+    if (sl.tab === 'notify' && !sl.swAsked) { sl.swAsked = true; swLoad(true); }
 }
 function slNotifyHtml() {
     var m = sl.mine;
     return '<div class="sl-card"><h3>' + esc(slt('nTitle')) + '</h3><label class="sl-sw"><input type="checkbox" ' + (m.notify ? 'checked ' : '') + 'onchange="slNotify(this.checked)"> <span>' + esc(slt('nSw')) + '</span></label>' +
         '<div class="sl-sub">' + esc(slt('nHow')) + '</div></div>' +
         '<div class="sl-card"><table><tr><th>' + esc(slt('nLast')) + '</th><td class="num">' + (m.notify && m.last_count != null ? esc(m.last_count) : '—') + '</td></tr>' +
-        '<tr><th>' + esc(slt('nAt')) + '</th><td>' + (m.notify && m.checked_at ? esc(slFmt(m.checked_at)) : esc(slt('nNone'))) + '</td></tr></table></div>';
+        '<tr><th>' + esc(slt('nAt')) + '</th><td>' + (m.notify && m.checked_at ? esc(slFmt(m.checked_at)) : esc(slt('nNone'))) + '</td></tr></table></div>' +
+        '<div class="sl-card sw-inline" id="sw-inline">' + swBodyHTML(false) + '</div>';
 }
 function slCloudHtml() {
     var m = sl.mine, cur = m.projects.filter(function(p) { return p.id === sl.pid; })[0];

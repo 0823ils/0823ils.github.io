@@ -159,6 +159,13 @@ async function route(request, env) {
   if (path === '/api/notifications' && method === 'GET') return notifList(request, env);
   if (path === '/api/notifications/count' && method === 'GET') return notifCount(request, env);
   if (path === '/api/notifications/read' && method === 'POST') return notifRead(request, env);
+  if (path === '/api/chat/studio-watch') {
+    if (method === 'GET') return swList(request, env);
+    if (method === 'POST') return swAdd(request, env);
+    if (method === 'PUT') return swUpdate(request, env);
+    if (method === 'DELETE') return swRemove(request, env, url);
+  }
+  if (path === '/api/chat/studio-watch/read' && method === 'POST') return swRead(request, env);
   if (path === '/api/chat/tutorials' && method === 'GET') return tutList(request, env, url);
   if (path === '/api/chat/tutorials' && method === 'POST') return tutAdd(request, env);
   if (path === '/api/chat/tutorials/collect' && method === 'POST') return tutCollectNow(request, env);
@@ -1565,6 +1572,153 @@ async function notifSettingsPut(request, env) {
 }
 
 
+
+// ---------- スタジオ通知 ----------
+// 好きなスタジオのIDを登録すると、コメント・フォロー（フォロワーの増加）・作品の追加を通知する。
+//   GET    /api/chat/studio-watch            -> { watches: [{ studio_id, title, on_comment, on_follow, on_project }], events: [...], unread }
+//   POST   /api/chat/studio-watch { studio_id }                      -> { watch }  （登録。いまの状態を基準にするので、昔のものは通知しない）
+//   PUT    /api/chat/studio-watch { studio_id, on_comment?, on_follow?, on_project? } -> { ok }
+//   DELETE /api/chat/studio-watch?studio_id=                         -> { ok }
+//   POST   /api/chat/studio-watch/read                               -> { ok }     （すべて既読）
+// Scratch の API は、一覧が開かれたとき（5分に1回まで）に見に行く。cron は要らない。
+// Scratch は、だれがフォローしたかを公開していないので、フォローは「フォロワーが+N人」で知らせる。
+const SW_INTERVAL = 5 * 60 * 1000;
+const SW_MAX = 10;
+const SW_KEEP = 30 * 24 * 60 * 60 * 1000;
+const SW_MAX_EVENTS_PER_CHECK = 10;
+let swReady = false;
+async function swInit(env) {
+  if (swReady) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS studio_watch (username TEXT NOT NULL, studio_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT \'\', on_comment INTEGER NOT NULL DEFAULT 1, on_follow INTEGER NOT NULL DEFAULT 1, on_project INTEGER NOT NULL DEFAULT 1, last_comment_id INTEGER NOT NULL DEFAULT 0, followers INTEGER NOT NULL DEFAULT 0, projects TEXT NOT NULL DEFAULT \'[]\', checked_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (username, studio_id))').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS studio_events (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, studio_id TEXT NOT NULL, kind TEXT NOT NULL, actor TEXT NOT NULL DEFAULT \'\', snippet TEXT NOT NULL DEFAULT \'\', created_at INTEGER NOT NULL, is_read INTEGER NOT NULL DEFAULT 0)').run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_studio_events_user ON studio_events (username, id)').run();
+  swReady = true;
+}
+function swId(v) { const t = String(v || '').trim().match(/(?:studios\/)?(\d{1,12})/); return t ? t[1] : ''; }
+async function swFetchJson(url) {
+  const r = await fetch(url, { headers: { 'User-Agent': 'scratch-twc/1.0' } });
+  if (r.status === 404) throw new HttpError(404, 'studio_not_found');
+  if (!r.ok) throw new Error('http ' + r.status);
+  return r.json();
+}
+// スタジオの、いまの様子を取る（必要なものだけ）
+async function swSnapshot(id, need) {
+  const info = await swFetchJson(`${SCRATCH_API}/studios/${id}`);
+  const out = { title: String(info.title || '').slice(0, 100), followers: Number(info.stats && info.stats.followers) || 0, comments: null, projects: null };
+  if (need.comment) {
+    try { const l = await swFetchJson(`${SCRATCH_API}/studios/${id}/comments?limit=20`); if (Array.isArray(l)) out.comments = l; } catch (e) { if (e instanceof HttpError) throw e; }
+  }
+  if (need.project) {
+    try { const l = await swFetchJson(`${SCRATCH_API}/studios/${id}/projects/?limit=40`); if (Array.isArray(l)) out.projects = l; } catch (e) { if (e instanceof HttpError) throw e; }
+  }
+  return out;
+}
+function swTrim(t) { return String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80); }
+// 1つの登録を見に行って、新しいことがあれば通知を作る。first=true のときは、基準を決めるだけ
+async function swCheck(env, w, first) {
+  const need = { comment: !!w.on_comment || first, project: !!w.on_project || first };
+  const snap = await swSnapshot(w.studio_id, need);
+  const now = Date.now();
+  const me = w.username;
+  const ev = [];
+  let lastC = w.last_comment_id, seen = [];
+  try { seen = JSON.parse(w.projects || '[]'); } catch (e) { seen = []; }
+  if (snap.comments) {
+    const maxC = snap.comments.reduce((m, c) => Math.max(m, Number(c.id) || 0), 0);
+    if (!first && w.on_comment) {
+      const fresh = snap.comments.filter(c => Number(c.id) > lastC && String(c.author && c.author.username || '').toLowerCase() !== me).sort((a, b) => a.id - b.id);
+      for (const c of fresh.slice(-SW_MAX_EVENTS_PER_CHECK)) ev.push(['comment', c.author && c.author.username || '', swTrim(c.content)]);
+    }
+    if (maxC > lastC) lastC = maxC;
+  }
+  if (snap.projects) {
+    const ids = snap.projects.map(p => String(p.id));
+    if (!first && w.on_project) {
+      const known = new Set(seen);
+      for (const p of snap.projects.filter(p => !known.has(String(p.id))).slice(0, SW_MAX_EVENTS_PER_CHECK)) {
+        ev.push(['project', String(p.username || p.author && p.author.username || p.actor_id || ''), swTrim(p.title) || String(p.id)]);
+      }
+    }
+    seen = Array.from(new Set(ids.concat(seen))).slice(0, 200);
+  }
+  if (!first && w.on_follow && snap.followers > w.followers && w.followers > 0) ev.push(['follow', '', '+' + (snap.followers - w.followers) + ' / ' + snap.followers]);
+  const stmts = [env.DB.prepare('UPDATE studio_watch SET title = ?, last_comment_id = ?, followers = ?, projects = ?, checked_at = ? WHERE username = ? AND studio_id = ?')
+    .bind(snap.title || w.title, lastC, snap.followers, JSON.stringify(seen), now, me, w.studio_id)];
+  for (const [kind, actor, snippet] of ev) {
+    stmts.push(env.DB.prepare('INSERT INTO studio_events (username, studio_id, kind, actor, snippet, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(me, w.studio_id, kind, actor, snippet, now));
+  }
+  await env.DB.batch(stmts);
+  return snap.title;
+}
+async function swEnsureFresh(env, me) {
+  const now = Date.now();
+  const rows = (await env.DB.prepare('SELECT * FROM studio_watch WHERE username = ? AND checked_at < ?').bind(me, now - SW_INTERVAL).all()).results || [];
+  await Promise.all(rows.map(async (w) => {
+    try { await swCheck(env, w, false); }
+    catch (e) { await env.DB.prepare('UPDATE studio_watch SET checked_at = ? WHERE username = ? AND studio_id = ?').bind(now - SW_INTERVAL + 60 * 1000, me, w.studio_id).run(); }   // 失敗したら、1分後にまた
+  }));
+}
+async function swList(request, env) {
+  const user = await requireUser(request, env);
+  const me = user.u.toLowerCase();
+  await swInit(env);
+  await swEnsureFresh(env, me);
+  const watches = ((await env.DB.prepare('SELECT studio_id, title, on_comment, on_follow, on_project FROM studio_watch WHERE username = ? ORDER BY rowid').bind(me).all()).results || [])
+    .map(w => ({ studio_id: w.studio_id, title: w.title, on_comment: !!w.on_comment, on_follow: !!w.on_follow, on_project: !!w.on_project }));
+  const events = ((await env.DB.prepare('SELECT id, studio_id, kind, actor, snippet, created_at, is_read FROM studio_events WHERE username = ? ORDER BY id DESC LIMIT 50').bind(me).all()).results || [])
+    .map(e => ({ id: e.id, studio_id: e.studio_id, kind: e.kind, actor: e.actor, snippet: e.snippet, created_at: e.created_at, read: !!e.is_read }));
+  const unread = (await env.DB.prepare('SELECT COUNT(*) AS c FROM studio_events WHERE username = ? AND is_read = 0').bind(me).first()).c;
+  await env.DB.prepare('DELETE FROM studio_events WHERE created_at < ?').bind(Date.now() - SW_KEEP).run();
+  return json({ watches, events, unread });
+}
+async function swAdd(request, env) {
+  const user = await requireUser(request, env);
+  const me = user.u.toLowerCase();
+  const body = await readJson(request);
+  const id = swId(body && body.studio_id);
+  if (!id) throw new HttpError(400, 'bad_studio');
+  await swInit(env);
+  const n = (await env.DB.prepare('SELECT COUNT(*) AS c FROM studio_watch WHERE username = ?').bind(me).first()).c;
+  const ex = await env.DB.prepare('SELECT 1 FROM studio_watch WHERE username = ? AND studio_id = ?').bind(me, id).first();
+  if (ex) throw new HttpError(409, 'already');
+  if (n >= SW_MAX) throw new HttpError(400, 'too_many');
+  try { await swSnapshot(id, {}); } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(502, 'scratch_unreachable'); }
+  await env.DB.prepare('INSERT INTO studio_watch (username, studio_id) VALUES (?, ?)').bind(me, id).run();
+  let title = '';
+  try { title = await swCheck(env, { username: me, studio_id: id, title: '', on_comment: 1, on_follow: 1, on_project: 1, last_comment_id: 0, followers: 0, projects: '[]' }, true); }
+  catch (e) { await env.DB.prepare('DELETE FROM studio_watch WHERE username = ? AND studio_id = ?').bind(me, id).run(); throw (e instanceof HttpError ? e : new HttpError(502, 'scratch_unreachable')); }
+  return json({ watch: { studio_id: id, title, on_comment: true, on_follow: true, on_project: true } }, 201);
+}
+async function swUpdate(request, env) {
+  const user = await requireUser(request, env);
+  const me = user.u.toLowerCase();
+  const body = await readJson(request);
+  const id = swId(body && body.studio_id);
+  if (!id) throw new HttpError(400, 'bad_studio');
+  await swInit(env);
+  for (const k of ['on_comment', 'on_follow', 'on_project']) {
+    if (typeof body[k] === 'boolean') await env.DB.prepare(`UPDATE studio_watch SET ${k} = ? WHERE username = ? AND studio_id = ?`).bind(body[k] ? 1 : 0, me, id).run();
+  }
+  return json({ ok: true });
+}
+async function swRemove(request, env, url) {
+  const user = await requireUser(request, env);
+  const me = user.u.toLowerCase();
+  const id = swId(url.searchParams.get('studio_id'));
+  if (!id) throw new HttpError(400, 'bad_studio');
+  await swInit(env);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM studio_watch WHERE username = ? AND studio_id = ?').bind(me, id),
+    env.DB.prepare('DELETE FROM studio_events WHERE username = ? AND studio_id = ?').bind(me, id),
+  ]);
+  return json({ ok: true });
+}
+async function swRead(request, env) {
+  const user = await requireUser(request, env);
+  await swInit(env);
+  await env.DB.prepare('UPDATE studio_events SET is_read = 1 WHERE username = ? AND is_read = 0').bind(user.u.toLowerCase()).run();
+  return json({ ok: true });
+}
 
 // ---------- 外部チュートリアル（YouTube・サイトのリンクを集めて表示） ----------
 //   GET  /api/chat/tutorials?q=&offset=   -> { items: [{ id, url, kind, yt_id, title, thumb, source, origin }], more }

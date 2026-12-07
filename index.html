@@ -967,6 +967,34 @@
         .header-menu.notif-menu { width: 360px; min-width: 0; max-width: calc(100vw - 16px); padding: 0; }
         .notif-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; font-size: 13px; font-weight: bold; border-bottom: 1px solid #f0f0f0; }
         .notif-head button { border: none; background: none; color: #4D97FF; font-size: 12px; cursor: pointer; }
+        .sw-entry { display: flex; width: 100%; align-items: center; justify-content: space-between; padding: 9px 14px; border: none; border-bottom: 1px solid #f0f0f0; background: #f7faff; color: #3a6fd6; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-align: left; }
+        .sw-entry:hover { background: #eef4ff; }
+        .sw-n { min-width: 18px; padding: 1px 6px; border-radius: 999px; background: #ff5a5f; color: #fff; font-size: 11px; text-align: center; }
+        .sw-n:empty { display: none; }
+        .sw-bg { position: fixed; inset: 0; z-index: 100000; background: rgba(15,20,35,.55); display: flex; align-items: center; justify-content: center; padding: 14px; }
+        .sw-box { width: 100%; max-width: 560px; max-height: 100%; overflow: auto; background: #fff; color: #222; border-radius: 16px; padding: 18px 18px 14px; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+        .sw-box h3 { margin: 0 0 4px; font-size: 17px; }
+        .sw-box .sw-desc { margin: 0 0 12px; font-size: 12.5px; color: #6b7690; line-height: 1.5; }
+        .sw-add { display: flex; gap: 8px; margin-bottom: 12px; }
+        .sw-add input { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 9px 12px; border: 1px solid #cfdcf5; border-radius: 10px; }
+        .sw-add button, .sw-close { padding: 9px 16px; border: none; border-radius: 10px; background: #4D97FF; color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+        .sw-close { background: #fff; color: #555; border: 1px solid #cfdcf5; border-radius: 999px; }
+        .sw-item { border: 1px solid #e3ebfa; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+        .sw-item-h { display: flex; align-items: center; gap: 8px; }
+        .sw-item-h a { flex: 1; min-width: 0; font-weight: 700; font-size: 14px; color: #3a6fd6; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sw-item-h small { color: #8a94a6; font-size: 11px; }
+        .sw-del { border: none; background: none; color: #c0392b; font-size: 12px; cursor: pointer; }
+        .sw-tg { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
+        .sw-tg label { display: flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer; }
+        .sw-h { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 6px; font-size: 13px; font-weight: 700; }
+        .sw-h button { border: none; background: none; color: #4D97FF; font-size: 12px; cursor: pointer; }
+        .sw-ev { display: block; padding: 7px 8px; border-radius: 8px; font-size: 13px; color: inherit; text-decoration: none; line-height: 1.4; }
+        .sw-ev.unread { background: #eef4ff; }
+        .sw-ev:hover { background: #e6efff; }
+        .sw-ev b { font-weight: 700; }
+        .sw-ev .sw-t { color: #8a94a6; font-size: 11px; display: block; }
+        .sw-empty { color: #8a94a6; font-size: 13px; padding: 8px 2px; }
+        .sw-err { color: #c0392b; font-size: 12.5px; min-height: 16px; margin-bottom: 6px; }
         .notif-list { max-height: 60vh; overflow-y: auto; overscroll-behavior: contain; }
         .notif-item { padding: 9px 14px; font-size: 13px; line-height: 1.45; cursor: pointer; border-bottom: 1px solid #f6f6f6; overflow-wrap: anywhere; }
         .notif-item:hover { background: #f5f8ff; }
@@ -1418,6 +1446,7 @@
             </button>
             <div class="header-menu notif-menu" id="notif-menu" onclick="event.stopPropagation()">
                 <div class="notif-head"><span id="notif-title">通知</span><button id="notif-readall" onclick="notifReadAll()">すべて既読</button></div>
+                <button type="button" class="sw-entry" id="sw-entry" onclick="swOpen()"><span id="sw-entry-t">スタジオ通知</span><span class="sw-n" id="sw-entry-n"></span></button>
                 <div class="notif-list" id="notif-list"></div>
             </div>
         </div>
@@ -6605,7 +6634,7 @@ function toggleNotifMenu(e) {
     if (!on) return;
     m.classList.add('open');
     document.getElementById('notif-btn').classList.add('open');
-    loadNotifs();
+    loadNotifs(); swBadge(); swLoad(true);
 }
 
 function notifTime(ts) {
@@ -6722,6 +6751,86 @@ async function notifReadAll() {
         loadNotifs();
     } catch (e) {}
 }
+
+// ===== スタジオ通知（登録したスタジオの、コメント・フォロー・作品追加） =====
+var swState = { watches: [], events: [], unread: 0 };
+var SW_T = {
+    ja: { title: 'スタジオ通知', desc: 'スタジオのIDかURLを登録すると、コメント・フォロー・作品の追加を知らせます（5分ごとに確認）。フォローは、Scratchが人を公開していないので「+N人」で表示します。', ph: 'スタジオのIDまたはURL', add: '登録', c: 'コメント', f: 'フォロー', p: '作品追加', del: '解除', events: '新着', all: 'すべて既読', none: 'まだ通知はありません', noWatch: 'まだスタジオを登録していません',
+        ev_comment: 'さんがコメント', ev_project: 'さんが作品を追加', ev_follow: 'フォロワーが増えました', close: '閉じる', login: 'ログインすると使えます', e_not_found: 'そのスタジオは見つかりません', e_already: 'もう登録しています', e_too_many: '登録できるのは10件までです', e_bad: 'IDかURLを入れてください', e_other: 'うまくいきませんでした。あとでもう一度試してください', entry: 'スタジオ通知' },
+    en: { title: 'Studio alerts', desc: 'Add a studio ID or URL to get alerts for comments, follows and new projects (checked every 5 minutes). Scratch does not publish who followed, so follows show as "+N".', ph: 'Studio ID or URL', add: 'Add', c: 'Comments', f: 'Follows', p: 'New projects', del: 'Remove', events: 'Recent', all: 'Mark all read', none: 'No alerts yet', noWatch: 'No studios added yet',
+        ev_comment: ' commented', ev_project: ' added a project', ev_follow: 'New followers', close: 'Close', login: 'Log in to use this', e_not_found: 'Studio not found', e_already: 'Already added', e_too_many: 'You can add up to 10', e_bad: 'Enter a studio ID or URL', e_other: 'Something went wrong. Try again later', entry: 'Studio alerts' }
+};
+function swt(k) { var d = SW_T[currentLang === 'en' ? 'en' : 'ja']; return d[k] || SW_T.ja[k] || k; }
+function swBadge() {
+    var n = swState.unread || 0;
+    var e = document.getElementById('sw-entry-n'); if (e) e.textContent = n ? String(n > 99 ? '99+' : n) : '';
+    var t = document.getElementById('sw-entry-t'); if (t) t.textContent = swt('entry');
+    var en = document.getElementById('sw-entry'); if (en) en.style.display = (loginUser && apiEnabled()) ? '' : 'none';
+}
+async function swLoad(quiet) {
+    if (!loginUser || !apiEnabled()) { swBadge(); return; }
+    try { var d = await apiCall('GET', '/api/chat/studio-watch'); swState = { watches: d.watches || [], events: d.events || [], unread: d.unread || 0 }; }
+    catch (e) { if (!quiet) swErr(swt('e_other')); }
+    swBadge();
+    if (document.getElementById('sw-box')) swPaint();
+}
+function swErr(m) { var e = document.getElementById('sw-err'); if (e) e.textContent = m || ''; }
+function swTime(ts) { var d = new Date(ts); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+function swOpen() {
+    if (!loginUser || !apiEnabled()) { showToast(swt('login')); return; }
+    closeHeaderMenus();
+    if (document.getElementById('sw-bg')) return;
+    var el = document.createElement('div'); el.className = 'sw-bg'; el.id = 'sw-bg';
+    el.innerHTML = '<div class="sw-box" id="sw-box" role="dialog" aria-modal="true"></div>';
+    el.addEventListener('click', function(e) { if (e.target === el) swClose(); });
+    document.body.appendChild(el);
+    swPaint(); swLoad();
+}
+function swClose() { var el = document.getElementById('sw-bg'); if (el) el.remove(); }
+function swPaint() {
+    var box = document.getElementById('sw-box'); if (!box) return;
+    var keep = document.getElementById('sw-in'), val = keep ? keep.value : '';
+    var title = {}; swState.watches.forEach(function(w) { title[w.studio_id] = w.title || w.studio_id; });
+    box.innerHTML = '<h3>' + esc(swt('title')) + '</h3><p class="sw-desc">' + esc(swt('desc')) + '</p>' +
+        '<form class="sw-add" onsubmit="swAdd(event)"><input id="sw-in" inputmode="numeric" autocomplete="off" placeholder="' + esc(swt('ph')) + '"><button type="submit">' + esc(swt('add')) + '</button></form><div class="sw-err" id="sw-err"></div>' +
+        (swState.watches.length ? swState.watches.map(function(w) {
+            var sid = esc(w.studio_id);
+            function tg(k, key) { return '<label><input type="checkbox"' + (w[k] ? ' checked' : '') + ' onchange="swToggle(\'' + sid + '\',\'' + k + '\',this)">' + esc(swt(key)) + '</label>'; }
+            return '<div class="sw-item"><div class="sw-item-h"><a href="https://scratch.mit.edu/studios/' + sid + '/" target="_blank" rel="noopener">' + esc(w.title || w.studio_id) + '</a><small>#' + sid + '</small><button class="sw-del" onclick="swDel(\'' + sid + '\')">' + esc(swt('del')) + '</button></div>' +
+                '<div class="sw-tg">' + tg('on_comment', 'c') + tg('on_follow', 'f') + tg('on_project', 'p') + '</div></div>';
+        }).join('') : '<div class="sw-empty">' + esc(swt('noWatch')) + '</div>') +
+        '<div class="sw-h"><span>' + esc(swt('events')) + '</span>' + (swState.unread ? '<button onclick="swReadAll()">' + esc(swt('all')) + '</button>' : '') + '</div>' +
+        (swState.events.length ? swState.events.map(function(e) {
+            var url = e.kind === 'comment' ? 'https://scratch.mit.edu/studios/' + e.studio_id + '/comments/' : (e.kind === 'project' ? 'https://scratch.mit.edu/studios/' + e.studio_id + '/' : 'https://scratch.mit.edu/studios/' + e.studio_id + '/');
+            var head = e.kind === 'follow' ? '<b>' + esc(swt('ev_follow')) + '</b> ' + esc(e.snippet) : '<b>' + esc(e.actor || '?') + '</b>' + esc(swt('ev_' + e.kind)) + '<br>' + esc(e.snippet);
+            return '<a class="sw-ev' + (e.read ? '' : ' unread') + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + head + '<span class="sw-t">' + esc((title[e.studio_id] || e.studio_id) + ' · ' + swTime(e.created_at)) + '</span></a>';
+        }).join('') : '<div class="sw-empty">' + esc(swt('none')) + '</div>') +
+        '<div style="text-align:right;margin-top:12px"><button class="sw-close" onclick="swClose()">' + esc(swt('close')) + '</button></div>';
+    var inp = document.getElementById('sw-in'); if (inp) inp.value = val;
+}
+async function swAdd(ev) {
+    ev.preventDefault();
+    var inp = document.getElementById('sw-in'), v = inp ? inp.value.trim() : '';
+    if (!v) return;
+    swErr('');
+    try { await apiCall('POST', '/api/chat/studio-watch', { studio_id: v }); if (inp) inp.value = ''; await swLoad(); }
+    catch (e) {
+        var m = String(e && (e.message || e.error || e) || '');
+        swErr(swt(/not_found/.test(m) ? 'e_not_found' : /already/.test(m) ? 'e_already' : /too_many/.test(m) ? 'e_too_many' : /bad_studio/.test(m) ? 'e_bad' : 'e_other'));
+    }
+}
+async function swToggle(id, key, el) {
+    var body = { studio_id: id }; body[key] = el.checked;
+    try { await apiCall('PUT', '/api/chat/studio-watch', body); swState.watches.forEach(function(w) { if (w.studio_id === id) w[key] = el.checked; }); }
+    catch (e) { el.checked = !el.checked; swErr(swt('e_other')); }
+}
+async function swDel(id) {
+    try { await apiCall('DELETE', '/api/chat/studio-watch?studio_id=' + encodeURIComponent(id)); await swLoad(); } catch (e) { swErr(swt('e_other')); }
+}
+async function swReadAll() {
+    try { await apiCall('POST', '/api/chat/studio-watch/read', {}); swState.unread = 0; swState.events.forEach(function(e) { e.read = true; }); swBadge(); swPaint(); } catch (e) {}
+}
+setInterval(function() { if (!document.hidden && loginUser && apiEnabled()) swLoad(true); }, 5 * 60 * 1000);
 
 // ===== チャット =====
 var CHAT_T = {

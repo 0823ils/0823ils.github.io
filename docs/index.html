@@ -85,7 +85,7 @@
         }
 
         .container { width: 100%; max-width: 700px; background: white; padding: 24px 30px 30px; border-radius: 15px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); margin: 20px 0 20px; transition: max-width 0.2s; }
-        body.mode-chat .container { max-width: 940px; }
+        body.mode-chat .container { max-width: min(1500px, 98vw); }   /* チャットは、画面いっぱいに広く使う（Discordのように） */
 
         /* ===== ヘッダー ===== */
         .site-header { position: fixed; top: 0; left: 0; right: 0; z-index: 100; background: #4D97FF; box-shadow: 0 2px 12px rgba(77,151,255,0.35); }
@@ -1063,7 +1063,8 @@
         .react-picker .rp-grid .rp-none { grid-column: 1 / -1; color: #8a94a6; font-size: 12px; padding: 16px 8px; }
         .react-picker .rp-grid button:hover { transform: none; }
         /* ===== チャットの大きさ調整（PCは小さめ・スマホは大きめ。Discordくらいの密度） ===== */
-        body.mode-chat .container { padding: 16px 20px 18px; margin-top: 12px; }
+        body.mode-chat .container { padding: 14px 24px 16px; margin-top: 10px; margin-bottom: 10px; }
+        @media (max-width: 900px) { body.mode-chat .container { padding: 12px 12px 14px; max-width: 100vw; border-radius: 0; } }
         .chat-layout { height: calc(100vh - 176px); gap: 12px; }
         .chat-main { min-height: 0; }
         #chat-list { min-height: 0; }

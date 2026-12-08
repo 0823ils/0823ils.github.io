@@ -42,6 +42,7 @@ export default {
     let res;
     try {
       CTX.set(request, ctx);
+      swStartLoop(env);
       res = await route(request, env);
     } catch (e) {
       if (e instanceof HttpError) res = json({ error: e.code }, e.status);
@@ -1648,7 +1649,41 @@ async function swCheck(env, w, first) {
     stmts.push(env.DB.prepare('INSERT INTO studio_events (username, studio_id, kind, actor, snippet, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(me, w.studio_id, kind, actor, snippet, now));
   }
   await env.DB.batch(stmts);
+  if (ev.length) await swPush(env, me, w.studio_id, snap.title || w.title, ev).catch(e => console.error('studio push', e));
   return snap.title;
+}
+// 新しいことがあったら、その人の端末にプッシュ通知を送る（アプリを閉じていても届く）
+async function swPush(env, me, studioId, title, ev) {
+  if (!env.VAPID_PRIVATE_JWK) return;
+  const subs = (await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE username = ? LIMIT 10').bind(me).all()).results || [];
+  if (!subs.length) return;
+  const LB = { comment: 'コメント', project: '作品追加', follow: 'フォロー' };
+  const first = ev[0];
+  const body = ev.length === 1
+    ? (first[0] === 'follow' ? 'フォロワーが増えました ' + first[2] : (first[1] || '?') + ' さんの' + LB[first[0]] + '\n' + first[2])
+    : ev.length + '件の新着（' + [...new Set(ev.map(e => LB[e[0]]))].join('・') + '）';
+  await Promise.allSettled(subs.map(async (sub) => {
+    const status = await sendPush(env, sub, { title: title || 'スタジオ通知', body, url: 'https://scratch.mit.edu/studios/' + studioId + '/', tag: 'studio-' + studioId });
+    if (status === 404 || status === 410) await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(sub.endpoint).run();
+  }));
+}
+// 家のサーバー（Node）では、画面を開いていなくても、30秒ごとに見に行く。Cloudflare 上では動かさない
+let swLoop = false;
+function swStartLoop(env) {
+  if (swLoop || typeof process === 'undefined' || !process.versions || !process.versions.node || typeof setInterval !== 'function') return;
+  swLoop = true;
+  const tick = async () => {
+    try {
+      await swInit(env);
+      const rows = (await env.DB.prepare('SELECT * FROM studio_watch WHERE checked_at < ? ORDER BY checked_at LIMIT 30').bind(Date.now() - SW_INTERVAL).all()).results || [];
+      for (const w of rows) {
+        try { await swCheck(env, w, false); }
+        catch (e) { await env.DB.prepare('UPDATE studio_watch SET checked_at = ? WHERE username = ? AND studio_id = ?').bind(Date.now() - SW_INTERVAL + 60 * 1000, w.username, w.studio_id).run(); }
+      }
+    } catch (e) { console.error('studio loop', e); }
+  };
+  const t = setInterval(tick, SW_INTERVAL);
+  if (t && t.unref) t.unref();
 }
 async function swEnsureFresh(env, me) {
   const now = Date.now();

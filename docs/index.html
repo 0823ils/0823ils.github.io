@@ -806,7 +806,8 @@
         .pf-sw-btn:hover, .pf-sw-btn[aria-expanded="true"] { border-color: #4D97FF; box-shadow: 0 0 0 3px rgba(77,151,255,.14); }
         .pf-sw-btn .pf-caret { width: 8px; height: 8px; border-right: 2px solid #8a97b4; border-bottom: 2px solid #8a97b4; transform: rotate(45deg) translateY(-2px); transition: transform .15s; }
         .pf-sw-btn[aria-expanded="true"] .pf-caret { transform: rotate(-135deg) translateY(-2px); }
-        .pf-av { flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 800; }
+        .pf-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .pf-av { flex: none; width: 28px; height: 28px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 800; }
         .pf-sw-t { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
         .pf-sw-t small { font-size: 10.5px; font-weight: 600; color: #8a97b4; }
         .pf-menu { position: absolute; z-index: 30; left: 0; top: calc(100% + 6px); min-width: 250px; max-width: min(340px, 92vw); padding: 6px; border: 1px solid #e3ebfa; border-radius: 14px; background: #fff; box-shadow: 0 12px 34px rgba(30,50,100,.18); }
@@ -819,6 +820,7 @@
         .pf-row .pf-nm small { font-size: 11px; font-weight: 600; color: #8a97b4; }
         .pf-row .pf-ck { width: 10px; height: 6px; border-left: 2.5px solid #2a62c9; border-bottom: 2.5px solid #2a62c9; transform: rotate(-45deg) translateY(-2px); }
         .pf-row.add { color: #3a6fd6; border-top: 1px solid #eef1f7; border-radius: 0 0 10px 10px; margin-top: 4px; padding-top: 11px; }
+        .pf-row .pf-av { width: 34px; height: 34px; }
         .pf-row.add .pf-av { background: #eef3fc; color: #3a6fd6; font-size: 18px; font-weight: 600; }
         .pf-sw-l { font-size: 12px; color: #888; margin-right: 2px; }
         .pf-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid #d5dff2; background: #fff; color: #333; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -9608,7 +9610,7 @@ async function pfAcctLoad() {
         var me = String(S.me).toLowerCase();
         var AVC = ['#4D97FF', '#59c07a', '#ff8c1a', '#a06cd5', '#e5588d', '#20b2aa'];
         function avc(n) { var h = 0; for (var k = 0; k < n.length; k++) h = (h * 31 + n.charCodeAt(k)) >>> 0; return AVC[h % AVC.length]; }
-        function av(n) { return '<span class="pf-av" style="background:' + avc(String(n)) + '">' + esc(String(n).charAt(0).toUpperCase()) + '</span>'; }
+        function av(n) { return '<span class="pf-av" data-n="' + esc(String(n)) + '" style="background:' + avc(String(n)) + '">' + esc(String(n).charAt(0).toUpperCase()) + '</span>'; }
         var curName = S.me, curIdx = 0;
         var rows = accts.map(function(n, i) {
             var cur = String(n).toLowerCase() === me; if (cur) curIdx = i;
@@ -9618,6 +9620,15 @@ async function pfAcctLoad() {
         host.insertAdjacentHTML('beforeend', '<div class="pf-switch" id="pf-switch"><button class="pf-sw-btn" id="pf-sw-btn" aria-haspopup="true" aria-expanded="false" onclick="pfMenuToggle(event)">' + av(curName) +
             '<span class="pf-sw-t"><span>' + esc(curName) + '</span><small>' + esc(nt('pfSwitch')) + '</small></span><span class="pf-caret"></span></button>' +
             '<div class="pf-menu" id="pf-menu" hidden>' + rows + (S.is_sub ? '' : '<button class="pf-row add" onclick="pfAddSub()"><span class="pf-av">+</span><span class="pf-nm"><b>' + esc(nt('pfAdd')) + '</b></span></button>') + '</div></div>');
+        // Scratchのアイコン画像に差し替える（取れなければ、頭文字のまま）
+        document.querySelectorAll('#pf-switch .pf-av[data-n]').forEach(function(el) {
+            resolveUserId(el.dataset.n).then(function(id) {
+                if (!id || !el.isConnected) return;
+                var im = new Image();
+                im.onload = function() { if (el.isConnected) { el.textContent = ''; el.style.background = '#e3ecfb'; im.alt = ''; el.appendChild(im); } };
+                im.src = 'https://uploads.scratch.mit.edu/get_image/user/' + encodeURIComponent(id) + '_90x90.png';
+            }).catch(function() {});
+        });
     } catch (e) {}
 }
 function pfMenuToggle(e) {

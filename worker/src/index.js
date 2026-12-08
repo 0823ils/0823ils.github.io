@@ -1580,9 +1580,9 @@ async function notifSettingsPut(request, env) {
 //   PUT    /api/chat/studio-watch { studio_id, on_comment?, on_follow?, on_project? } -> { ok }
 //   DELETE /api/chat/studio-watch?studio_id=                         -> { ok }
 //   POST   /api/chat/studio-watch/read                               -> { ok }     （すべて既読）
-// Scratch の API は、一覧が開かれたとき（5分に1回まで）に見に行く。cron は要らない。
+// Scratch の API は、一覧が開かれたとき（30秒に1回まで）に見に行く。cron は要らない。
 // Scratch は、だれがフォローしたかを公開していないので、フォローは「フォロワーが+N人」で知らせる。
-const SW_INTERVAL = 5 * 60 * 1000;
+const SW_INTERVAL = 30 * 1000;   // Scratch には「変わったら知らせる」仕組みがないので、30秒ごとに見に行く
 const SW_MAX = 10;
 const SW_KEEP = 30 * 24 * 60 * 60 * 1000;
 const SW_MAX_EVENTS_PER_CHECK = 10;

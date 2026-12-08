@@ -6755,9 +6755,9 @@ async function notifReadAll() {
 // ===== スタジオ通知（登録したスタジオの、コメント・フォロー・作品追加） =====
 var swState = { watches: [], events: [], unread: 0 };
 var SW_T = {
-    ja: { title: 'スタジオ通知', desc: 'スタジオのIDかURLを登録すると、コメント・フォロー・作品の追加を知らせます（5分ごとに確認）。フォローは、Scratchが人を公開していないので「+N人」で表示します。', ph: 'スタジオのIDまたはURL', add: '登録', c: 'コメント', f: 'フォロー', p: '作品追加', del: '解除', events: '新着', all: 'すべて既読', none: 'まだ通知はありません', noWatch: 'まだスタジオを登録していません',
+    ja: { title: 'スタジオ通知', desc: 'スタジオのIDかURLを登録すると、コメント・フォロー・作品の追加を知らせます（30秒ごとに確認）。フォローは、Scratchが人を公開していないので「+N人」で表示します。', ph: 'スタジオのIDまたはURL', add: '登録', c: 'コメント', f: 'フォロー', p: '作品追加', del: '解除', events: '新着', all: 'すべて既読', none: 'まだ通知はありません', noWatch: 'まだスタジオを登録していません',
         ev_comment: 'さんがコメント', ev_project: 'さんが作品を追加', ev_follow: 'フォロワーが増えました', close: '閉じる', login: 'ログインすると使えます', e_not_found: 'そのスタジオは見つかりません', e_already: 'もう登録しています', e_too_many: '登録できるのは10件までです', e_bad: 'IDかURLを入れてください', e_other: 'うまくいきませんでした。あとでもう一度試してください', entry: 'スタジオ通知' },
-    en: { title: 'Studio alerts', desc: 'Add a studio ID or URL to get alerts for comments, follows and new projects (checked every 5 minutes). Scratch does not publish who followed, so follows show as "+N".', ph: 'Studio ID or URL', add: 'Add', c: 'Comments', f: 'Follows', p: 'New projects', del: 'Remove', events: 'Recent', all: 'Mark all read', none: 'No alerts yet', noWatch: 'No studios added yet',
+    en: { title: 'Studio alerts', desc: 'Add a studio ID or URL to get alerts for comments, follows and new projects (checked every 30 seconds). Scratch does not publish who followed, so follows show as "+N".', ph: 'Studio ID or URL', add: 'Add', c: 'Comments', f: 'Follows', p: 'New projects', del: 'Remove', events: 'Recent', all: 'Mark all read', none: 'No alerts yet', noWatch: 'No studios added yet',
         ev_comment: ' commented', ev_project: ' added a project', ev_follow: 'New followers', close: 'Close', login: 'Log in to use this', e_not_found: 'Studio not found', e_already: 'Already added', e_too_many: 'You can add up to 10', e_bad: 'Enter a studio ID or URL', e_other: 'Something went wrong. Try again later', entry: 'Studio alerts' }
 };
 function swt(k) { var d = SW_T[currentLang === 'en' ? 'en' : 'ja']; return d[k] || SW_T.ja[k] || k; }
@@ -6835,7 +6835,8 @@ async function swDel(id) {
 async function swReadAll() {
     try { await apiCall('POST', '/api/chat/studio-watch/read', {}); swState.unread = 0; swState.events.forEach(function(e) { e.read = true; }); swBadge(); swPaint(); } catch (e) {}
 }
-setInterval(function() { if (!document.hidden && loginUser && apiEnabled()) swLoad(true); }, 5 * 60 * 1000);
+setInterval(function() { if (!document.hidden && loginUser && apiEnabled()) swLoad(true); }, 30 * 1000);
+document.addEventListener('visibilitychange', function() { if (!document.hidden && loginUser && apiEnabled()) swLoad(true); });
 
 // ===== チャット =====
 var CHAT_T = {

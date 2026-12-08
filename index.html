@@ -973,8 +973,8 @@
         .sw-n:empty { display: none; }
         .sw-bg { position: fixed; inset: 0; z-index: 100000; background: rgba(15,20,35,.55); display: flex; align-items: center; justify-content: center; padding: 14px; }
         .sw-box { width: 100%; max-width: 560px; max-height: 100%; overflow: auto; background: #fff; color: #222; border-radius: 16px; padding: 18px 18px 14px; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
-        .sw-box h3 { margin: 0 0 4px; font-size: 17px; }
-        .sw-box .sw-desc { margin: 0 0 12px; font-size: 12.5px; color: #6b7690; line-height: 1.5; }
+        .sw-box h3, .sw-inline h3 { margin: 0 0 4px; font-size: 17px; }
+        .sw-box .sw-desc, .sw-inline .sw-desc { margin: 0 0 12px; font-size: 12.5px; color: #6b7690; line-height: 1.5; }
         .sw-add { display: flex; gap: 8px; margin-bottom: 12px; }
         .sw-add input { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 9px 12px; border: 1px solid #cfdcf5; border-radius: 10px; }
         .sw-add button, .sw-close { padding: 9px 16px; border: none; border-radius: 10px; background: #4D97FF; color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
@@ -6772,7 +6772,7 @@ async function swLoad(quiet) {
     try { var d = await apiCall('GET', '/api/chat/studio-watch'); swState = { watches: d.watches || [], events: d.events || [], unread: d.unread || 0 }; }
     catch (e) { if (!quiet) swErr(swt('e_other')); }
     swBadge();
-    if (document.getElementById('sw-box')) swPaint();
+    swPaint();
 }
 function swErr(m) { var e = document.getElementById('sw-err'); if (e) e.textContent = m || ''; }
 function swTime(ts) { var d = new Date(ts); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }

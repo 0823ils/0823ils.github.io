@@ -994,7 +994,38 @@
         .sw-ev b { font-weight: 700; }
         .sw-ev .sw-t { color: #8a94a6; font-size: 11px; display: block; }
         .sw-empty { color: #8a94a6; font-size: 13px; padding: 8px 2px; }
-        .sw-err { color: #c0392b; font-size: 12.5px; min-height: 16px; margin-bottom: 6px; }
+        .sw-err { color: #c0392b; font-size: 12.5px; }
+        .sw-err:empty { display: none; }
+        .sw-err { margin: -4px 0 10px; }
+        .sw-box h3, .sw-inline h3 { margin: 0 0 6px; font-size: 14px; }
+        .sw-box .sw-desc, .sw-inline .sw-desc { margin: 0 0 12px; font-size: 12.5px; color: #777; line-height: 1.7; }
+        .sw-add { margin-bottom: 14px; }
+        .sw-add input { height: 40px; padding: 0 14px; background: #fff; }
+        .sw-add input:focus { outline: none; border-color: #4D97FF; box-shadow: 0 0 0 3px rgba(77,151,255,.18); }
+        .sw-add button { height: 40px; padding: 0 20px; }
+        .sw-item { background: #fff; border: 1px solid #e6ebf5; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+        .sw-item-h { align-items: baseline; }
+        .sw-item-h a { font-size: 14px; }
+        .sw-item-h small { padding: 1px 8px; border-radius: 999px; background: #f0f4fb; color: #6b7690; font-size: 11px; }
+        .sw-del { padding: 2px 6px; border-radius: 6px; color: #9aa3b5; font-size: 12px; }
+        .sw-del:hover { background: #fdecea; color: #c0392b; }
+        .sw-tg { gap: 8px; margin-top: 10px; }
+        .sw-tg label { position: relative; padding: 6px 14px; border: 1px solid #d8e2f5; border-radius: 999px; background: #fff; color: #6b7690; font-size: 12.5px; font-weight: 700; user-select: none; transition: background .12s, border-color .12s, color .12s; }
+        .sw-tg label input { position: absolute; opacity: 0; pointer-events: none; }
+        .sw-tg label:has(input:checked) { background: #eaf2ff; border-color: #4D97FF; color: #2f6fd0; }
+        .sw-tg label:has(input:focus-visible) { box-shadow: 0 0 0 3px rgba(77,151,255,.3); }
+        .sw-h { margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid #eef1f7; font-size: 13px; }
+        .sw-evs { border: 1px solid #e6ebf5; border-radius: 12px; background: #fff; overflow: hidden; }
+        .sw-ev { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 0; border-bottom: 1px solid #f0f3f9; }
+        .sw-ev:last-child { border-bottom: none; }
+        .sw-ev.unread { background: #f3f8ff; }
+        .sw-k { flex: none; margin-top: 1px; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; color: #fff; background: #4D97FF; }
+        .sw-k.project { background: #59c07a; }
+        .sw-k.follow { background: #ff8c1a; }
+        .sw-ev-b { flex: 1; min-width: 0; word-break: break-word; }
+        .sw-ev .sw-t { margin-top: 2px; }
+        .sw-empty { padding: 14px 4px; text-align: center; }
+        .sw-evs .sw-empty { padding: 18px 12px; }
         .notif-list { max-height: 60vh; overflow-y: auto; overscroll-behavior: contain; }
         .notif-item { padding: 9px 14px; font-size: 13px; line-height: 1.45; cursor: pointer; border-bottom: 1px solid #f6f6f6; overflow-wrap: anywhere; }
         .notif-item:hover { background: #f5f8ff; }
@@ -6756,9 +6787,9 @@ async function notifReadAll() {
 var swState = { watches: [], events: [], unread: 0 };
 var SW_T = {
     ja: { title: 'スタジオ通知', desc: 'スタジオのIDかURLを登録すると、コメント・フォロー・作品の追加を知らせます（30秒ごとに確認）。フォローは、Scratchが人を公開していないので「+N人」で表示します。', ph: 'スタジオのIDまたはURL', add: '登録', c: 'コメント', f: 'フォロー', p: '作品追加', del: '解除', events: '新着', all: 'すべて既読', none: 'まだ通知はありません', noWatch: 'まだスタジオを登録していません',
-        ev_comment: 'さんがコメント', ev_project: 'さんが作品を追加', ev_follow: 'フォロワーが増えました', close: '閉じる', login: 'ログインすると使えます', e_not_found: 'そのスタジオは見つかりません', e_already: 'もう登録しています', e_too_many: '登録できるのは10件までです', e_bad: 'IDかURLを入れてください', e_other: 'うまくいきませんでした。あとでもう一度試してください', entry: 'スタジオ通知' },
+        ev_comment: 'さんがコメント', ev_project: 'さんが作品を追加', ev_follow: 'フォロワーが増えました', k_comment: 'コメント', k_project: '作品', k_follow: 'フォロー', close: '閉じる', login: 'ログインすると使えます', e_not_found: 'そのスタジオは見つかりません', e_already: 'もう登録しています', e_too_many: '登録できるのは10件までです', e_bad: 'IDかURLを入れてください', e_other: 'うまくいきませんでした。あとでもう一度試してください', entry: 'スタジオ通知' },
     en: { title: 'Studio alerts', desc: 'Add a studio ID or URL to get alerts for comments, follows and new projects (checked every 30 seconds). Scratch does not publish who followed, so follows show as "+N".', ph: 'Studio ID or URL', add: 'Add', c: 'Comments', f: 'Follows', p: 'New projects', del: 'Remove', events: 'Recent', all: 'Mark all read', none: 'No alerts yet', noWatch: 'No studios added yet',
-        ev_comment: ' commented', ev_project: ' added a project', ev_follow: 'New followers', close: 'Close', login: 'Log in to use this', e_not_found: 'Studio not found', e_already: 'Already added', e_too_many: 'You can add up to 10', e_bad: 'Enter a studio ID or URL', e_other: 'Something went wrong. Try again later', entry: 'Studio alerts' }
+        ev_comment: ' commented', ev_project: ' added a project', ev_follow: 'New followers', k_comment: 'Comment', k_project: 'Project', k_follow: 'Follow', close: 'Close', login: 'Log in to use this', e_not_found: 'Studio not found', e_already: 'Already added', e_too_many: 'You can add up to 10', e_bad: 'Enter a studio ID or URL', e_other: 'Something went wrong. Try again later', entry: 'Studio alerts' }
 };
 function swt(k) { var d = SW_T[currentLang === 'en' ? 'en' : 'ja']; return d[k] || SW_T.ja[k] || k; }
 function swBadge() {
@@ -6806,11 +6837,11 @@ function swBodyHTML(modal) {
                 '<div class="sw-tg">' + tg('on_comment', 'c') + tg('on_follow', 'f') + tg('on_project', 'p') + '</div></div>';
         }).join('') : '<div class="sw-empty">' + esc(swt('noWatch')) + '</div>') +
         '<div class="sw-h"><span>' + esc(swt('events')) + '</span>' + (swState.unread ? '<button onclick="swReadAll()">' + esc(swt('all')) + '</button>' : '') + '</div>' +
-        (swState.events.length ? swState.events.map(function(e) {
+        (swState.events.length ? '<div class="sw-evs">' + swState.events.map(function(e) {
             var url = e.kind === 'comment' ? 'https://scratch.mit.edu/studios/' + e.studio_id + '/comments/' : (e.kind === 'project' ? 'https://scratch.mit.edu/studios/' + e.studio_id + '/' : 'https://scratch.mit.edu/studios/' + e.studio_id + '/');
             var head = e.kind === 'follow' ? '<b>' + esc(swt('ev_follow')) + '</b> ' + esc(e.snippet) : '<b>' + esc(e.actor || '?') + '</b>' + esc(swt('ev_' + e.kind)) + '<br>' + esc(e.snippet);
-            return '<a class="sw-ev' + (e.read ? '' : ' unread') + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + head + '<span class="sw-t">' + esc((title[e.studio_id] || e.studio_id) + ' · ' + swTime(e.created_at)) + '</span></a>';
-        }).join('') : '<div class="sw-empty">' + esc(swt('none')) + '</div>') +
+            return '<a class="sw-ev' + (e.read ? '' : ' unread') + '" href="' + esc(url) + '" target="_blank" rel="noopener"><span class="sw-k ' + esc(e.kind) + '">' + esc(swt('k_' + e.kind)) + '</span><span class="sw-ev-b">' + head + '<span class="sw-t">' + esc((title[e.studio_id] || e.studio_id) + ' · ' + swTime(e.created_at)) + '</span></span></a>';
+        }).join('') + '</div>' : '<div class="sw-evs"><div class="sw-empty">' + esc(swt('none')) + '</div></div>') +
         (modal ? '<div style="text-align:right;margin-top:12px"><button class="sw-close" onclick="swClose()">' + esc(swt('close')) + '</button></div>' : '');
 }
 async function swAdd(ev) {

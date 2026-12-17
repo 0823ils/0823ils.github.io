@@ -2224,6 +2224,10 @@ async function initDB() {
 
 // ===== 作品ページ =====
 var ppId = null, ppDist = null, ppPlaying = false, ppFailed = false;
+function goProject(id) {
+    id = Number(id);
+    if (Number.isInteger(id) && id > 0) location.assign('/project/' + id);
+}
 function openProjectPage(id) {
     id = Number(id);
     if (!Number.isInteger(id)) return;
@@ -2379,11 +2383,11 @@ function shortAddRows(rows) {
         var d = document.createElement('section');
         d.className = 'sh-slide'; d.setAttribute('data-i', i); d.setAttribute('data-id', p.id);
         d.innerHTML = '<div class="sh-stage"><img class="sh-thumb" alt="" loading="lazy" src="https://cdn2.scratch.mit.edu/get_image/project/' + Number(p.id) + '_480x360.png"><div class="sh-embed"></div><div class="sh-sheet" id="sh-sheet-' + Number(p.id) + '"></div></div>' +
-            '<div class="sh-info"><div class="sh-title" onclick="openProjectPage(' + Number(p.id) + ')">' + esc(p.title) + '</div>' +
+            '<div class="sh-info"><div class="sh-title" onclick="goProject(' + Number(p.id) + ')">' + esc(p.title) + '</div>' +
             '<div class="sh-sub">' + avatarImg(p.author_id, 18, p.author_username) + ' ' + esc(p.author_username) + ' ' + statHTML(p.loves) + '</div>' +
             '<div class="sh-stars" id="sh-stars-' + Number(p.id) + '"></div>' +
             '<button class="tw-warn-btn tw-warn-btn-cancel" style="width:auto;padding:6px 12px;margin:0" onclick="shortToggleInfo(' + Number(p.id) + ')">' + esc(nt('shInfo')) + '</button>' +
-            '<button class="tw-warn-btn tw-warn-btn-scratch" style="width:auto;padding:6px 12px;margin:0" onclick="openProjectPage(' + Number(p.id) + ')">' + esc(nt('shPage')) + '</button>' + '<button class="sh-link" title="' + esc(nt('shLink')) + '" onclick="shortCopy(' + Number(p.id) + ')">' + LINK_SVG + '</button></div>';
+            '<button class="tw-warn-btn tw-warn-btn-scratch" style="width:auto;padding:6px 12px;margin:0" onclick="goProject(' + Number(p.id) + ')">' + esc(nt('shPage')) + '</button>' + '<button class="sh-link" title="' + esc(nt('shLink')) + '" onclick="shortCopy(' + Number(p.id) + ')">' + LINK_SVG + '</button></div>';
         feed.appendChild(d);
         shortStars(p.id);
         if (shortObs) shortObs.observe(d);
@@ -2550,7 +2554,7 @@ function esc(s) {
     return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-function openProject(id, hasTw) { openProjectPage(id); }
+function openProject(id, hasTw) { goProject(id); }
 function openProjectExternal(id, hasTw) {
     const tw = document.getElementById('tw-toggle-cb').checked;
     if (tw) {

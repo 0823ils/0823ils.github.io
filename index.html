@@ -72,9 +72,10 @@
         .nav-state-proxies { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
         .nav-state-proxy { position: absolute !important; width: 1px !important; height: 1px !important; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip-path: inset(50%) !important; white-space: nowrap !important; border: 0 !important; pointer-events: none !important; }
         body.header-no-subnav { padding-top: 64px !important; }
-        #boost-section { margin: 0 -16px; }
-        #boost-frame { display: block; width: 100%; height: calc(100vh - 64px); height: calc(100dvh - 64px); border: 0; background: #fff; }
-        body.mode-boost { overflow-x: hidden; }
+        body.mode-boost { overflow: hidden; padding-top: 0 !important; }
+        body.mode-boost .site-header { display: none !important; }
+        #boost-section { position: fixed; inset: 0; z-index: 50; background: #fff; }
+        #boost-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
         .navigation-menu { position: fixed !important; inset: 0 auto 0 0; width: min(320px, 84vw); min-width: 0; height: 100vh; height: 100dvh; max-height: none; overflow-y: auto; padding: 22px 14px; border-radius: 0 16px 16px 0; background: #fff; box-shadow: 8px 0 32px rgba(0,0,0,.18); z-index: 1201; display: block; visibility: hidden; transform: translateX(-105%); transition: transform .26s ease, visibility 0s linear .26s; }
         .navigation-menu.open { display: block; visibility: visible; transform: translateX(0); transition: transform .26s ease, visibility 0s; }
         .navigation-menu::before { content: 'メニュー'; display: block; padding: 8px 12px 18px; color: #8793a5; font-size: 12px; font-weight: 800; }
@@ -10027,6 +10028,7 @@ async function enterLink() {
     if (sl && sl.tab === 'rules') slLoadRules();
     if (sl && sl.tab === 'subs') slLoadSubs();
 }
+window.addEventListener('message', function(e) { if (e.data && e.data.twc === 'menu' && currentMode === 'boost') toggleNavigationMenu(); });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
     if (f && !f.getAttribute('src')) f.setAttribute('src', 'sbexeboost/');

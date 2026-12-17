@@ -7415,7 +7415,7 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><button type="button" id="twcMenuBtn" class="brand-mark" aria-label="メニュー" style="border:0;cursor:pointer;font-size:18px;font-weight:800;padding:0">▶</button><span>TWC-SbexeBoost</span></div><script>(function(){var b=document.getElementById("twcMenuBtn");if(window.parent!==window){b.textContent="☰";b.onclick=function(){window.parent.postMessage({twc:"menu"},"*")}}else{b.style.cursor="default"}})();</script>
+    <div class="brand"><button type="button" id="twcMenuBtn" class="brand-mark" aria-label="メニュー" style="border:0;cursor:pointer;font-size:18px;font-weight:800;padding:0">▶</button><span id="twcHomeBtn" style="cursor:pointer" title="ホームへ">TWC-SbexeBoost</span></div><script>(function(){var h=document.getElementById("twcHomeBtn");h.onclick=function(){if(window.parent!==window)window.parent.postMessage({twc:"home"},"*")};var b=document.getElementById("twcMenuBtn");if(window.parent!==window){b.textContent="☰";b.onclick=function(){window.parent.postMessage({twc:"menu"},"*")}}else{b.style.cursor="default"}})();</script>
     <div class="header-center-group">
       <div class="load-row">
         <button id="openFileButton" type="button">SB3を開く</button>

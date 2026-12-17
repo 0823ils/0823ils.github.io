@@ -10028,10 +10028,10 @@ async function enterLink() {
     if (sl && sl.tab === 'rules') slLoadRules();
     if (sl && sl.tab === 'subs') slLoadSubs();
 }
-window.addEventListener('message', function(e) { if (e.data && e.data.twc === 'menu' && currentMode === 'boost') toggleNavigationMenu(); });
+window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'sbexeboost/');
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'sbexeboost/?v=3');
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

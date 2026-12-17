@@ -2,38 +2,153 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>scratch TWC</title>
+<style>
+body{margin:0;font-family:sans-serif;background:#fff;color:#111}
+#nf{text-align:center;padding:48px}
+iframe{display:block;width:100%;height:88vh;border:0}
+#info{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:20px}
+.h{font-weight:bold;margin:20px 0 8px}
+.star{font-size:40px;border:0;background:none;color:#ddd;cursor:pointer;padding:2px 4px}
+.star.on{color:#f5b301}
+.link{border:0;background:none;color:#4D97FF;cursor:pointer;padding:0;font-size:14px}
+.row{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px}
+.s{width:28px;color:#f5b301}.n{width:44px;text-align:right;color:#666}
+.bar{flex:1;height:10px;background:#eef1f6;border-radius:5px;overflow:hidden}.bar div{height:100%;background:#f5b301}
+a{color:#4D97FF}
+</style>
 <script>
 (function () {
   var p = location.pathname;
   if (p.indexOf('/scratch-TWC/') === 0) {
     location.replace(p.slice('/scratch-TWC'.length) + location.search + location.hash);
+    return;
   }
   var m = p.match(/^\/project\/(\d{1,12})\/?$/);
-  if (m) {
-    // URLは /project/ID のまま、SbexeBoostを全画面で表示する
-    document.addEventListener('DOMContentLoaded', function () {
-      document.title = 'SbexeBoost - ' + m[1];
-      document.body.style.cssText = 'margin:0;padding:0;overflow:hidden';
-      var f = document.createElement('iframe');
-      f.src = '/sbexeboost/?v=3' + location.search.replace(/^\?/, '&') + '#' + m[1];
-      f.title = 'SbexeBoost';
-      f.allow = 'fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope';
-      f.allowFullscreen = true;
-      f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff';
-      document.body.innerHTML = '';
-      document.body.appendChild(f);
-      // SbexeBoost内のメニュー／ホームボタンはサイトのトップへ
-      window.addEventListener('message', function (e) {
-        if (e.source === f.contentWindow && e.data && (e.data.twc === 'home' || e.data.twc === 'menu')) location.href = '/';
-      });
-    });
+  if (!m) return;
+  var id = m[1], API = 'https://twc-api.twc-scratch.workers.dev';
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
   }
+  function user() {
+    try {
+      var u = JSON.parse(localStorage.getItem('twc_user'));
+      return u && u.token && u.expires_at > Date.now() ? u : null;
+    } catch (e) { return null; }
+  }
+  function api(method, path, body) {
+    var h = {}, u = user();
+    if (u) h.Authorization = 'Bearer ' + u.token;
+    if (body) h['Content-Type'] = 'application/json';
+    return fetch(API + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (d) {
+          if (r.status === 401) { try { localStorage.removeItem('twc_user'); } catch (e) {} }
+          if (!r.ok) { var err = new Error(d.error || 'HTTP ' + r.status); err.status = r.status; throw err; }
+          return d;
+        });
+      });
+  }
+
+  function rating(box) {
+    var data = null, message = '';
+    function send(method, score) {
+      api(method, '/api/ratings/' + id, score ? { score: score } : null)
+        .then(function () { message = score ? '評価しました' : '評価を取り消しました'; load(); })
+        .catch(function (e) {
+          message = e.message === 'own_project' ? '自分の作品は評価できません' : e.status === 401 ? 'もう一度ログインしてください' : '評価できませんでした';
+          draw();
+        });
+    }
+    function draw() {
+      box.textContent = '';
+      box.appendChild(el('div', 'h', 'この作品を評価'));
+      if (user()) {
+        var stars = el('div');
+        for (var i = 1; i <= 5; i++) (function (i) {
+          var b = el('button', 'star' + (data && data.mine >= i ? ' on' : ''), '★');
+          b.onclick = function () { send('PUT', i); };
+          stars.appendChild(b);
+        })(i);
+        box.appendChild(stars);
+        if (data && data.mine) {
+          var c = el('button', 'link', '評価を取り消す');
+          c.onclick = function () { send('DELETE'); };
+          box.appendChild(c);
+        }
+      } else {
+        var a = el('a', '', '評価するにはログインしてください（作品ページへ）');
+        a.href = '/?m=p&id=' + id;
+        box.appendChild(a);
+      }
+      box.appendChild(el('div', '', message));
+      var dist = data && (data.dist || [0, 0, 0, 0, 0]);
+      var total = dist ? dist.reduce(function (s, n) { return s + n; }, 0) : 0;
+      var sum = dist ? dist.reduce(function (s, n, i) { return s + n * (i + 1); }, 0) : 0;
+      box.appendChild(el('div', 'h', '評価の内訳' + (total ? ' ・ ★' + (sum / total).toFixed(1) + '（' + total + '件）' : '')));
+      if (!data) return box.appendChild(el('div', '', '読み込み中…'));
+      if (!total) return box.appendChild(el('div', '', 'まだ評価がありません'));
+      var max = Math.max.apply(null, dist);
+      for (var s = 5; s >= 1; s--) {
+        var row = el('div', 'row'), bar = el('div', 'bar'), fill = el('div');
+        fill.style.width = Math.round(dist[s - 1] / max * 100) + '%';
+        bar.appendChild(fill);
+        row.append(el('span', 's', '★' + s), bar, el('span', 'n', dist[s - 1] + '人'));
+        box.appendChild(row);
+      }
+    }
+    function load() {
+      api('GET', '/api/ratings/detail?id=' + id)
+        .then(function (d) { data = d; draw(); })
+        .catch(function () { message = '評価を読み込めませんでした（再読み込みしてください）'; draw(); });
+    }
+    draw();
+    load();
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    document.title = 'SbexeBoost - ' + id;
+    var f = el('iframe');
+    f.src = '/sbexeboost/?v=3' + location.search.replace(/^\?/, '&') + '#' + id;
+    f.title = 'SbexeBoost';
+    f.allow = 'fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope';
+    f.allowFullscreen = true;
+    var info = el('div');
+    info.id = 'info';
+    document.body.textContent = '';
+    document.body.append(f, info);
+    window.addEventListener('message', function (e) {
+      if (e.source === f.contentWindow && e.data && (e.data.twc === 'home' || e.data.twc === 'menu')) location.href = '/';
+    });
+
+    // 収録されている作品（/p/ID.html がある）だけ、題名と評価を出す
+    fetch('/p/' + id + '.html').then(function (r) { return r.ok ? r.text() : null; }).then(function (t) {
+      if (!t) return;
+      var h1 = new DOMParser().parseFromString(t, 'text/html').querySelector('h1');
+      if (h1) {
+        document.title = h1.textContent + ' - scratch TWC';
+        info.appendChild(el('h1', '', h1.textContent));
+      }
+      var a = el('a', '', '作者・使い方などを見る');
+      a.href = '/?m=p&id=' + id;
+      var box = el('div');
+      info.append(a, box);
+      rating(box);
+    }).catch(function () {});
+  });
 })();
 </script>
 </head>
-<body style="font-family:sans-serif;text-align:center;padding:48px">
+<body>
+<div id="nf">
 <h1>ページが見つかりません</h1>
 <p><a href="/">scratch TWC のトップへ</a></p>
+</div>
 </body>
 </html>

@@ -46,7 +46,9 @@ iframe{display:block;width:100%;height:100vh;height:100dvh;border:0}
       });
   }
 
-  var CSS = '#twc-info{box-sizing:border-box;width:100%;max-width:1100px;margin:12px auto;padding:16px 20px;background:#fff;border-radius:16px;color:#111;font-size:14px;text-align:left}' +
+  var CSS = '.project-meta{display:none!important}' +
+    '#twc-info .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 16px}#twc-info .cols>div{display:flex;flex-direction:column;min-width:0}#twc-info .cols .text{flex:1}' +
+    '#twc-info{box-sizing:border-box;width:100%;max-width:1100px;margin:12px auto;padding:16px 20px;background:#fff;border-radius:16px;color:#111;font-size:14px;text-align:left}' +
     '#twc-info .title{font-size:22px;font-weight:bold}#twc-info .h{font-weight:bold;margin:20px 0 8px}' +
     '#twc-info .text{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef1fa;border-radius:10px;padding:12px 16px;line-height:1.7}' +
     '#twc-info a{color:#4D97FF}#twc-info .link{border:0;background:none;color:#4D97FF;cursor:pointer;padding:0;font-size:14px}' +
@@ -96,7 +98,12 @@ iframe{display:block;width:100%;height:100vh;height:100dvh;border:0}
       var author = (sc && sc.author) || (local && local.author) || '';
       if (title) {
         document.title = title + ' - scratch TWC';
-        head.appendChild(el('div', 'title', title));
+        var name = el('div', 'title'), link = el('a', '', title);
+        link.href = 'https://scratch.mit.edu/projects/' + id + '/';
+        link.target = '_blank';
+        link.rel = 'noopener';
+        name.appendChild(link);
+        head.appendChild(name);
       }
       if (author) {
         var line = el('div', '', '作者: ');
@@ -107,10 +114,13 @@ iframe{display:block;width:100%;height:100vh;height:100dvh;border:0}
         head.appendChild(line);
       }
       if (sc) {
+        how.className = 'cols';
         [['使い方', sc.instructions], ['メモとクレジット', sc.description]].forEach(function (x) {
           var box = el('div', 'text');
           linkify(box, x[1] || '（なし）');
-          how.append(el('div', 'h', x[0]), box);
+          var col = el('div');
+          col.append(el('div', 'h', x[0]), box);
+          how.appendChild(col);
         });
       } else {
         how.appendChild(el('div', 'h', '使い方などを読み込めませんでした'));

@@ -72,6 +72,9 @@
         .nav-state-proxies { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
         .nav-state-proxy { position: absolute !important; width: 1px !important; height: 1px !important; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip-path: inset(50%) !important; white-space: nowrap !important; border: 0 !important; pointer-events: none !important; }
         body.header-no-subnav { padding-top: 64px !important; }
+        #boost-section { margin: 0 -16px; }
+        #boost-frame { display: block; width: 100%; height: calc(100vh - 64px); height: calc(100dvh - 64px); border: 0; background: #fff; }
+        body.mode-boost { overflow-x: hidden; }
         .navigation-menu { position: fixed !important; inset: 0 auto 0 0; width: min(320px, 84vw); min-width: 0; height: 100vh; height: 100dvh; max-height: none; overflow-y: auto; padding: 22px 14px; border-radius: 0 16px 16px 0; background: #fff; box-shadow: 8px 0 32px rgba(0,0,0,.18); z-index: 1201; display: block; visibility: hidden; transform: translateX(-105%); transition: transform .26s ease, visibility 0s linear .26s; }
         .navigation-menu.open { display: block; visibility: visible; transform: translateX(0); transition: transform .26s ease, visibility 0s; }
         .navigation-menu::before { content: 'メニュー'; display: block; padding: 8px 12px 18px; color: #8793a5; font-size: 12px; font-weight: 800; }
@@ -1591,6 +1594,7 @@
     <button type="button" class="drawer-category-btn" onclick="selectDrawerCategory('talk')" data-i18n="navTalkGroup">話す</button>
     <button type="button" class="drawer-category-btn" onclick="selectDrawerCategory('guide')" data-i18n="navGuideGroup">作り方・解説</button>
     <button type="button" class="drawer-category-btn" id="drawer-link-btn" onclick="selectDrawerCategory('link')" data-i18n="navLinkGroup">Scratch連携</button>
+    <button type="button" class="drawer-category-btn" id="drawer-boost-btn" onclick="selectDrawerCategory('boost')">SbexeBoost</button>
 </nav>
 
 <!-- サイトを開いてすぐ出す「通知をオンにしますか？」（ログイン中で、まだ設定していない端末だけ） -->
@@ -1800,6 +1804,7 @@
         <!-- 作り方・解説 -->
         <div id="guide-section" style="display:none"><div id="gd-body"></div></div>
         <div id="link-section" style="display:none"><div id="sl-ov"></div></div>
+        <div id="boost-section" style="display:none"><iframe id="boost-frame" title="SbexeBoost" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope" allowfullscreen></iframe></div>
 
         <!-- 作品ページ -->
         <div id="project-section" style="display:none">
@@ -2714,7 +2719,7 @@ function toggleFilter(prefix) {
 let currentMode = 'search';
 let browseInitialized = false;
 
-var MODE_SECTIONS = { home: 'home-section', search: 'search-section', browse: 'browse-section', rank: 'rank-section', chat: 'chat-section', saved: 'saved-section', user: 'user-section', project: 'project-section', guide: 'guide-section', link: 'link-section', short: 'short-section', admin: 'admin-section' };
+var MODE_SECTIONS = { home: 'home-section', search: 'search-section', browse: 'browse-section', rank: 'rank-section', chat: 'chat-section', saved: 'saved-section', user: 'user-section', project: 'project-section', guide: 'guide-section', link: 'link-section', boost: 'boost-section', short: 'short-section', admin: 'admin-section' };
 var MODE_TABS = { home: 'mode-home-btn', search: 'mode-search-btn', browse: 'mode-browse-btn', rank: 'mode-rank-btn', short: 'mode-short-btn', guide: 'mode-guide-btn', chat: 'mode-chat-btn', saved: 'mode-saved-btn', admin: 'mode-admin-btn' };
 var prevMode = 'browse';
 
@@ -2722,18 +2727,20 @@ function setMode(mode, forcePush) {
     var changedMode = mode !== currentMode;
     if ((mode === 'user' || mode === 'project') && currentMode !== 'user' && currentMode !== 'project') prevMode = currentMode;
     currentMode = mode;
-    var modeCategory = ({ home:'explore', search:'explore', browse:'explore', rank:'explore', short:'explore', saved:'explore', chat:'talk', guide:'guide', link:'link', admin:'talk' })[mode];
+    var modeCategory = ({ home:'explore', search:'explore', browse:'explore', rank:'explore', short:'explore', saved:'explore', chat:'talk', guide:'guide', link:'link', boost:'boost', admin:'talk' })[mode];
     if (modeCategory) setHeaderCategory(modeCategory);
     Object.keys(MODE_SECTIONS).forEach(function(k) { document.getElementById(MODE_SECTIONS[k]).style.display = k === mode ? '' : 'none'; });
     Object.keys(MODE_TABS).forEach(function(k) { document.getElementById(MODE_TABS[k]).classList.toggle('active', k === mode); });
     document.body.classList.toggle('mode-chat', mode === 'chat');
     document.body.classList.toggle('mode-guide', mode === 'guide');
+    document.body.classList.toggle('mode-boost', mode === 'boost');
     document.body.classList.toggle('mode-project', mode === 'project');
     document.body.classList.toggle('mode-short', mode === 'short');
     if (mode === 'short') enterShort(); else leaveShort();
     if (mode === 'chat') enterChat(); else leaveChat();
     if (mode === 'guide') enterGuide();
     if (mode === 'link') enterLink(); else leaveLink();
+    if (mode === 'boost') enterBoost();
     if (mode === 'chat') chatOnlineStart(); else chatOnlinePaint();
     if (mode === 'home') renderHome();
     if (mode === 'browse' && !browseInitialized) {
@@ -6302,6 +6309,7 @@ async function applyDefaultView() {
     if (st && st.m === 'p') { prevMode = 'browse'; openProjectPage(st.id); return; }
     if (st && st.m === 'r') { rankPeriod = st.p; setMode('rank'); return; }
     if (st && st.m === 'g' && apiEnabled()) { gdFromUrl(st); return; }
+    if (st && st.m === 'x') { setMode('boost'); return; }
     if (st && st.m === 'l' && apiEnabled()) { slPending = st; setMode('link'); return; }
     if (st && st.m === 'c' && apiEnabled()) {
         if (st.room) { chatRoom = st.room; try { localStorage.setItem('twc_chat_room', st.room); } catch (e) {} }
@@ -6380,6 +6388,8 @@ function shareParams() {
         if (gd.view === 'read' && gd.openId) p.set('id', gd.openId);
         else if (gd.view === 'list') { if (gd.sort === 'hot') p.set('sort', 'hot'); put('tag', gd.tag); put('q', gd.q); }
         else if (gd.view === 'ext') { p.set('ext', '1'); put('tq', tut.q); }   // 外部チュートリアルのページ
+    } else if (currentMode === 'boost') {
+        p.set('m', 'x');
     } else if (currentMode === 'link') {
         p.set('m', 'l');
         if (sl && sl.tab && sl.tab !== 'notify') p.set('tab', sl.tab);
@@ -6427,6 +6437,7 @@ window.addEventListener('popstate', function() {
         else if (st && st.m === 'u') openProfile(st.u);
         else if (st && st.m === 'r') { rankPeriod = st.p; setMode('rank'); }
         else if (st && st.m === 'g' && apiEnabled()) gdFromUrl(st);
+        else if (st && st.m === 'x') setMode('boost');
         else if (st && st.m === 'l' && apiEnabled()) { slPending = st; setMode('link'); }
         else if (st && st.m === 'c' && apiEnabled()) setMode('chat');
         else if (st && st.m === 's') setMode('search');
@@ -6463,6 +6474,7 @@ function readUrlState() {
     if (m === 'h') return { m: 'h', id: /^\d{1,12}$/.test(p.get('id') || '') ? Number(p.get('id')) : 0 };
     if (m === 'g') return { m: 'g', id: /^\d{1,9}$/.test(p.get('id') || '') ? Number(p.get('id')) : 0, sort: p.get('sort') === 'hot' ? 'hot' : 'new', tag: (p.get('tag') || '').slice(0, 20), q: (p.get('q') || '').slice(0, 60), ext: p.get('ext') === '1', tq: (p.get('tq') || '').slice(0, 60) };
     if (m === 'l') return { m: 'l', tab: ['cloud', 'rules', 'subs'].indexOf(p.get('tab')) >= 0 ? p.get('tab') : 'notify', pid: /^\d{1,12}$/.test(p.get('pid') || '') ? Number(p.get('pid')) : 0, vname: (p.get('var') || '').slice(0, 100) };
+    if (m === 'x') return { m: 'x' };
     if (m === 'r') return { m: 'r', p: p.get('p') === 'all' ? 'all' : 'week' };
     if (m === 'c') return { m: 'c', room: chatRoomOK(p.get('room') || '') ? p.get('room') : '', msg: /^\d{1,12}$/.test(p.get('msg') || '') ? Number(p.get('msg')) : 0 };
     if (m !== 's' && m !== 'b') return null;
@@ -6536,11 +6548,11 @@ function updateSortOptions() {
 // ===== ヘッダーの設定メニュー =====
 var currentHeaderCategory = 'explore';
 function setHeaderCategory(category) {
-    if (['explore', 'talk', 'guide', 'link'].indexOf(category) < 0) return;
+    if (['explore', 'talk', 'guide', 'link', 'boost'].indexOf(category) < 0) return;
     currentHeaderCategory = category;
     var headerNav = document.getElementById('header-mode-nav');
-    if (headerNav) headerNav.style.display = category === 'link' ? 'none' : '';
-    document.body.classList.toggle('header-no-subnav', category === 'link');
+    if (headerNav) headerNav.style.display = (category === 'link' || category === 'boost') ? 'none' : '';
+    document.body.classList.toggle('header-no-subnav', category === 'link' || category === 'boost');
     ['explore', 'talk', 'guide'].forEach(function(key) {
         var tabs = document.getElementById('header-mode-tabs-' + key);
         if (tabs) tabs.style.display = key === category ? '' : 'none';
@@ -6550,13 +6562,14 @@ function setHeaderCategory(category) {
     var chatRooms = document.getElementById('chat-tabs');
     if (chatRooms) chatRooms.style.display = chatActive ? 'contents' : 'none';
     document.querySelectorAll('.drawer-category-btn').forEach(function(btn, i) {
-        btn.classList.toggle('active', ['explore', 'talk', 'guide', 'link'][i] === category);
+        btn.classList.toggle('active', ['explore', 'talk', 'guide', 'link', 'boost'][i] === category);
     });
 }
 function selectDrawerCategory(category) {
-    if (['explore', 'talk', 'guide', 'link'].indexOf(category) < 0) return;
+    if (['explore', 'talk', 'guide', 'link', 'boost'].indexOf(category) < 0) return;
     closeHeaderMenus();
     if (category === 'link') { setHeaderCategory('link'); setMode('link', true); return; }
+    if (category === 'boost') { setHeaderCategory('boost'); setMode('boost', true); return; }
     if (category === 'explore') {
         setMode('browse', true);
         return;
@@ -10013,6 +10026,10 @@ async function enterLink() {
     if (sl && sl.vname && sl.tab === 'cloud' && sl.hist == null) slVar(sl.vname);
     if (sl && sl.tab === 'rules') slLoadRules();
     if (sl && sl.tab === 'subs') slLoadSubs();
+}
+function enterBoost() {
+    var f = document.getElementById('boost-frame');
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'sbexeboost/');
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

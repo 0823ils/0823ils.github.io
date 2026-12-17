@@ -222,7 +222,7 @@ const TABS=[['sum','概要'],['fn','関数別'],['scr','スクリプト別'],['p
 function toggle(){shown=!shown;box.style.display=shown?'block':'none';if(shown)render();}
 btn.onclick=toggle;
 addEventListener('keydown',e=>{if(e.key==='F2'){e.preventDefault();toggle();}},true);
-function boot(){document.head.appendChild(st);document.body.appendChild(box);document.body.appendChild(sw);document.body.appendChild(btn);box.addEventListener('click',e=>{const t=e.target.dataset&&e.target.dataset.tab;if(t){tab=t;render();}const a=e.target.dataset&&e.target.dataset.act;if(a)act(a);});}
+function boot(){document.head.appendChild(st);document.body.appendChild(box);(function(){var p=document.querySelector('#advancedMenu .advanced-panel'),d=document.createElement('div');d.className='settings-section';d.innerHTML='<h3>計測</h3>';[sw,btn].forEach(function(b){b.style.cssText+=';position:static!important;display:inline-block!important;margin:0 8px 0 0';d.appendChild(b);});updateBtn();(p||document.body).appendChild(d);})();box.addEventListener('click',e=>{const t=e.target.dataset&&e.target.dataset.tab;if(t){tab=t;render();}const a=e.target.dataset&&e.target.dataset.act;if(a)act(a);});}
 if(document.body)boot();else addEventListener('DOMContentLoaded',boot);
 const f1=x=>x.toFixed(1),f2=x=>x.toFixed(2),f3=x=>x.toFixed(3);
 function bar(v,max,w){return '<span class="bar" style="width:'+Math.max(1,Math.round(v/(max||1)*(w||80)))+'px"></span>';}
@@ -36255,7 +36255,7 @@ body:has(#inspectorBackdrop:not(.hidden)) #tws,body:has(#inspectorBackdrop:not(.
   root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up);
   root.addEventListener('contextmenu', e => e.preventDefault());
   window.addEventListener('blur', releaseAll);
-  document.body.append(root, tg); setView(mode);
+  document.body.append(root); setView(mode);
   const touchy = (navigator.maxTouchPoints > 0) && !window.matchMedia('(pointer:fine)').matches;
   const saved = LS('tw_kb_on');
   setMode(saved === '1' || (saved === null && touchy));

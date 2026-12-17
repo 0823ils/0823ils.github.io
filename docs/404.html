@@ -9,6 +9,26 @@
   if (p.indexOf('/scratch-TWC/') === 0) {
     location.replace(p.slice('/scratch-TWC'.length) + location.search + location.hash);
   }
+  var m = p.match(/^\/project\/(\d{1,12})\/?$/);
+  if (m) {
+    // URLは /project/ID のまま、SbexeBoostを全画面で表示する
+    document.addEventListener('DOMContentLoaded', function () {
+      document.title = 'SbexeBoost - ' + m[1];
+      document.body.style.cssText = 'margin:0;padding:0;overflow:hidden';
+      var f = document.createElement('iframe');
+      f.src = '/sbexeboost/?v=3' + location.search.replace(/^\?/, '&') + '#' + m[1];
+      f.title = 'SbexeBoost';
+      f.allow = 'fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope';
+      f.allowFullscreen = true;
+      f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff';
+      document.body.innerHTML = '';
+      document.body.appendChild(f);
+      // SbexeBoost内のメニュー／ホームボタンはサイトのトップへ
+      window.addEventListener('message', function (e) {
+        if (e.source === f.contentWindow && e.data && (e.data.twc === 'home' || e.data.twc === 'menu')) location.href = '/';
+      });
+    });
+  }
 })();
 </script>
 </head>

@@ -7,17 +7,7 @@
 <style>
 body{margin:0;font-family:sans-serif;background:#fff;color:#111}
 #nf{text-align:center;padding:48px}
-iframe{display:block;width:100%;height:88vh;border:0}
-#info{max-width:720px;margin:0 auto;padding:16px}
-h1{font-size:20px}
-.h{font-weight:bold;margin:20px 0 8px}
-.star{font-size:40px;border:0;background:none;color:#ddd;cursor:pointer;padding:2px 4px}
-.star.on{color:#f5b301}
-.link{border:0;background:none;color:#4D97FF;cursor:pointer;padding:0;font-size:14px}
-.row{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px}
-.s{width:28px;color:#f5b301}.n{width:44px;text-align:right;color:#666}
-.bar{flex:1;height:10px;background:#eef1f6;border-radius:5px;overflow:hidden}.bar div{height:100%;background:#f5b301}
-a{color:#4D97FF}
+iframe{display:block;width:100%;height:100vh;height:100dvh;border:0}
 </style>
 <script>
 (function () {
@@ -56,6 +46,79 @@ a{color:#4D97FF}
       });
   }
 
+  var CSS = '#twc-info{box-sizing:border-box;width:100%;max-width:1100px;margin:12px auto;padding:16px 20px;background:#fff;border-radius:16px;color:#111;font-size:14px;text-align:left}' +
+    '#twc-info .title{font-size:22px;font-weight:bold}#twc-info .h{font-weight:bold;margin:20px 0 8px}' +
+    '#twc-info .text{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef1fa;border-radius:10px;padding:12px 16px;line-height:1.7}' +
+    '#twc-info a{color:#4D97FF}#twc-info .link{border:0;background:none;color:#4D97FF;cursor:pointer;padding:0;font-size:14px}' +
+    '#twc-info .star{font-size:40px;border:0;background:none;color:#ddd;cursor:pointer;padding:2px 4px}#twc-info .star.on{color:#f5b301}' +
+    '#twc-info .row{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px}' +
+    '#twc-info .s{width:28px;color:#f5b301}#twc-info .n{width:44px;text-align:right;color:#666}' +
+    '#twc-info .bar{flex:1;height:10px;background:#eef1f6;border-radius:5px;overflow:hidden}#twc-info .bar div{height:100%;background:#f5b301}';
+
+  // URLはリンクにする（本文はHTMLとして解釈しない）
+  function linkify(box, text) {
+    String(text || '').split(/(https?:\/\/[^\s<]+)/).forEach(function (part, i) {
+      if (i % 2) {
+        var a = el('a', '', part);
+        a.href = part; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        box.appendChild(a);
+      } else box.appendChild(document.createTextNode(part));
+    });
+  }
+
+  // 収録作品かどうか（/p/ID.html がある）
+  function collected() {
+    return fetch('/p/' + id + '.html').then(function (r) { return r.ok ? r.text() : null; }).then(function (t) {
+      if (!t) return null;
+      var d = new DOMParser().parseFromString(t, 'text/html');
+      var h1 = d.querySelector('h1'), a = d.querySelector('p.meta a');
+      return { title: h1 ? h1.textContent : '', author: a ? a.textContent : '' };
+    }).catch(function () { return null; });
+  }
+
+  // SbexeBoostのタイトルのバーの下に、作者・使い方・メモ・評価を入れる
+  function addInfo(doc) {
+    var bar = doc.querySelector('.project-meta');
+    if (!bar) return;
+    var style = doc.createElement('style');
+    style.textContent = CSS;
+    doc.head.appendChild(style);
+    var info = el('div'), head = el('div'), how = el('div'), rate = el('div');
+    info.id = 'twc-info';
+    info.append(head, how, rate);
+    bar.after(info);
+    Promise.all([
+      collected(),
+      fetch(API + '/api/scratch/project?id=' + id).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+    ]).then(function (res) {
+      var local = res[0], sc = res[1];
+      var title = (sc && sc.title) || (local && local.title) || '';
+      var author = (sc && sc.author) || (local && local.author) || '';
+      if (title) {
+        document.title = title + ' - scratch TWC';
+        head.appendChild(el('div', 'title', title));
+      }
+      if (author) {
+        var line = el('div', '', '作者: ');
+        var a = el('a', '', author);
+        a.href = '/?m=u&u=' + encodeURIComponent(author);
+        a.target = '_top';
+        line.appendChild(a);
+        head.appendChild(line);
+      }
+      if (sc) {
+        [['使い方', sc.instructions], ['メモとクレジット', sc.description]].forEach(function (x) {
+          var box = el('div', 'text');
+          linkify(box, x[1] || '（なし）');
+          how.append(el('div', 'h', x[0]), box);
+        });
+      } else {
+        how.appendChild(el('div', 'h', '使い方などを読み込めませんでした'));
+      }
+      if (local) rating(rate);
+    });
+  }
+
   function rating(box) {
     var data = null, message = '';
     function send(method, score) {
@@ -85,6 +148,7 @@ a{color:#4D97FF}
       } else {
         var a = el('a', '', '評価するにはログインしてください（作品ページへ）');
         a.href = '/?m=p&id=' + id;
+        a.target = '_top';
         box.appendChild(a);
       }
       box.appendChild(el('div', '', message));
@@ -119,28 +183,12 @@ a{color:#4D97FF}
     f.title = 'SbexeBoost';
     f.allow = 'fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope';
     f.allowFullscreen = true;
-    var info = el('div');
-    info.id = 'info';
+    f.addEventListener('load', function () { addInfo(f.contentDocument); });
     document.body.textContent = '';
-    document.body.append(f, info);
+    document.body.append(f);
     window.addEventListener('message', function (e) {
       if (e.source === f.contentWindow && e.data && (e.data.twc === 'home' || e.data.twc === 'menu')) location.href = '/';
     });
-
-    // 収録されている作品（/p/ID.html がある）だけ、題名と評価を出す
-    fetch('/p/' + id + '.html').then(function (r) { return r.ok ? r.text() : null; }).then(function (t) {
-      if (!t) return;
-      var h1 = new DOMParser().parseFromString(t, 'text/html').querySelector('h1');
-      if (h1) {
-        document.title = h1.textContent + ' - scratch TWC';
-        info.appendChild(el('h1', '', h1.textContent));
-      }
-      var a = el('a', '', '作者・使い方などを見る');
-      a.href = '/?m=p&id=' + id;
-      var box = el('div');
-      info.append(a, box);
-      rating(box);
-    }).catch(function () {});
   });
 })();
 </script>

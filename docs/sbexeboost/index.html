@@ -41647,7 +41647,7 @@ var dev=null,fmt,cv=document.createElement('canvas'),ctx,cache=new Map(),R={},bu
 cv.width=480;cv.height=360;
 function say(m){console.warn('[raster]',m);var d=R.d||(R.d=document.body.appendChild(document.createElement('pre')));
   d.style.cssText='position:fixed;left:4px;bottom:4px;z-index:99999;max-width:90vw;max-height:40vh;overflow:auto;background:#300;color:#fbb;font:11px monospace;padding:6px;white-space:pre-wrap';d.textContent='[gpu] '+m;d.onclick=function(){d.remove();R.d=null;};}
-if(navigator.gpu)navigator.gpu.requestAdapter({powerPreference:'high-performance'}).then(function(a){if(!a)throw new Error('__nogpu');return a.requestDevice({requiredLimits:{maxStorageBufferBindingSize:a.limits.maxStorageBufferBindingSize,maxBufferSize:a.limits.maxBufferSize}});}).then(function(d){
+if(navigator.gpu)navigator.gpu.requestAdapter({powerPreference:'high-performance'}).then(function(a){if(!a)throw new Error('__nogpu');var rq={requiredLimits:{maxStorageBufferBindingSize:a.limits.maxStorageBufferBindingSize,maxBufferSize:a.limits.maxBufferSize}};if(/[?&]gputime/.test(location.search)&&a.features&&a.features.has('timestamp-query')){rq.requiredFeatures=['timestamp-query'];R.ts=true;}return a.requestDevice(rq);}).then(function(d){
   dev=d;d.addEventListener('uncapturederror',function(e){say(e.error.message);});d.lost.then(function(i){say('GPUが停止しました: '+i.message);});}).catch(function(e){if(e&&e.message==='__nogpu')return;say(e.message);});
 function translate(target,proc){
   var bl=target.blocks,lists=[],vars=[],temps=[],loop=null,loopExpr='idx',usesPen=false,n=0,calling={},tinit={},writes={},rcp={},splitUsed=false,wl={},pat=false;calling[proc]=true;
@@ -41867,7 +41867,7 @@ function cntRel(a,E,st,op){var r;
   return r;}
 var NPIX=172800;
 var skin=null,draw=null,cv2=null,c2=null;
-function show(rt,viaG){var r=rt.renderer;if(!cv2){cv2=document.createElement('canvas');cv2.width=480;cv2.height=360;c2=cv2.getContext('2d');}
+function show(rt,viaG){var r=rt.renderer;if(viaG&&skin!==null&&R.shT===R.tick&&performance.now()-R.shW<30){return;}R.shT=R.tick;R.shW=performance.now();if(!cv2){cv2=document.createElement('canvas');cv2.width=480;cv2.height=360;c2=cv2.getContext('2d');}
   if(viaG){c2.clearRect(0,0,480,360);c2.drawImage(cvG,0,0);}else if(R.img&&(R.nopack||skin===null))c2.putImageData(R.img,0,0);
   if(skin===null){skin=r.createBitmapSkin(cv2,1);try{var sk=r._allSkins&&r._allSkins[skin];if(sk&&sk._silhouette)sk._silhouette.update=function(){};}catch(_){}draw=r.createDrawable('pen');r.updateDrawableSkinId(draw,skin);
     rt.on('PROJECT_STOP_ALL',function(){r.updateDrawableVisible(draw,false);});}
@@ -41893,11 +41893,16 @@ function tuneRec(k,ch,dt){var T=k.tn;if(!T||T.hold>0||FORCE||R.nosplit)return;
   else if(T.st===1){if(T.r[64]<0.9*T.r[16]){T.best=64;done=true;}else{T.st=2;T.q=[4,4];}}
   else if(T.st===2){if(T.r[4]<0.9*T.r[16]){T.best=4;T.st=3;T.q=[1,1];}else{T.best=16;done=true;}}
   else{T.best=T.r[1]<0.9*T.r[4]?1:4;done=true;}
-  if(done){T.hold=240;T.st=0;T.q=[16,16];T.r={};}}
+  if(done){T.hold=(T.tuned=(T.tuned||0)+1)<2?240:20000;T.st=0;T.q=[16,16];T.r={};}}
 R.nosync=/[?&]nosync/.test(location.search);
+/* ?depth=N : GPUに先行させるフレーム数(既定1=今まで通り)。2〜4にすると、完了通知の待ち時間を次のフレームの準備と重ねられる。
+   ?multi   : 1回のtickの中で、先行できる分だけ反復を続ける(表示は最後の1枚。計算するfpsは増えるが、見える更新は画面のリフレッシュレートまで) */
+R.depth=Math.max(1,Math.min(8,+((/[?&]depth=(\d+)/.exec(location.search)||[])[1]||1)));
+R.multi=/[?&]multi/.test(location.search);
+R.lim=function(){return Math.min(48,Math.max(3,(R.per||4)*R.depth-1));};
 function syncHook(rt){if(R.hooked===rt||!rt||!rt.sequencer)return;R.hooked=rt;var sq=rt.sequencer,orig=sq.stepThreads;
   /* GPU(三角形/描画)が終わるまで Scratch 側を進めない: ループの速さ=実際に画面へ届く速さ になり、fps も GPU 分を含む */
-  sq.stepThreads=function(){if(!R.nosync&&(R.busyl||R.busyp||R.pend>3)){var t=performance.now();if(!R.holdT)R.holdT=t;if(t-R.holdT<1500)return [];}R.holdT=0;
+  sq.stepThreads=function(){if(!R.nosync&&(R.busyl||R.busyp||R.pend>R.lim())){var t=performance.now();if(!R.holdT)R.holdT=t;if(t-R.holdT<1500)return [];}R.holdT=0;
     try{return orig.apply(this,arguments);}finally{if(R.tmOff){R.tmOff=false;rt.turboMode=true;}}};}
 /* GPUへ仕事を投げたフレームは、そこで終わらせる。
    ターボモードの stepThreads は1回の呼び出しの中で全スレッドを何周もするため、そのままだと
@@ -41931,34 +41936,38 @@ R.seq=0;R.shown=0;R.rg=[];var RING=Math.max(1,Math.min(4,+((/[?&]ring=(\d+)/.exe
 function upd(){var n=0;for(var i=0;i<R.rg.length;i++)if(R.rg[i].busy)n++;R.busyp=n>=RING;}
 function acq(){var rg=R.rg,i;for(i=0;i<rg.length;i++)if(!rg[i].busy){rg[i].busy=true;upd();return rg[i];}
   var s={b:dev.createBuffer({size:691200,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ}),busy:true};rg.push(s);upd();return s;}
+function qDone(cb){(R._dq||(R._dq=[])).push(cb);if(!R._dp){R._dp=1;queueMicrotask(function(){var q=R._dq;R._dq=[];R._dp=0;dev.queue.onSubmittedWorkDone().then(function(){q.forEach(function(f){f(0);});},function(){q.forEach(function(f){f(1);});});});}}
 function run(k,target){syncHook(target.runtime);
   R.calls=(R.calls||0)+1;if(k.pen&&R.busyp){R.skip=(R.skip||0)+1;endFrame(target.runtime);return true;}
   try{target.runtime.requestRedraw();}catch(_){}
   var n=k.count(target);if(!(n>=0)||!isFinite(n))return false;n=Math.round(n);var a0=k.ind?(+((target.lookupVariableById(k.ind.f.id)||{}).value)||0):0;
   var get=function(f){return target.lookupVariableById(f.id);};
-  var lo=k.lists.map(get),ms=target.runtime.getMonitorState(),ent=[],cr=cpuReadSet(target.runtime);
+  var kc=k._c;if(!kc||kc.t!==target||kc.lo.indexOf(undefined)>=0||kc.lo.indexOf(null)>=0||kc.vo.indexOf(undefined)>=0||kc.vo.indexOf(null)>=0)kc=k._c={t:target,lo:k.lists.map(get),vo:k.vars.map(get)};
+  var lo=kc.lo,tn=performance.now();if(!R._mt||tn-R._mt>200||R._mr!==target.runtime){R._ms=target.runtime.getMonitorState();R._mt=tn;R._mr=target.runtime;}var ms=R._ms,ent=[],cr=cpuReadSet(target.runtime);
   lo.forEach(function(lobj,i){var l=lobj.value,e=alloc(lobj,l.length),mo=ms.get(lobj.id),vis=!!(mo&&mo.get&&mo.get('visible'));if(k.wl[i])e.gw=true;
     if(!e.clean||e.len!==l.length||(lobj._monitorUpToDate!==true&&!vis)||(vis&&!e.gw)){var f=new Float32Array(l.length);for(var j=0;j<l.length;j++)f[j]=+l[j]||0;dev.queue.writeBuffer(S.buf,e.off*4,f);if(!vis)lobj._monitorUpToDate=true;e.clean=true;e.len=l.length;}
     e.vis=vis;ent.push(e);});
-  var nv=k.vars.length,nl=lo.length,P=new Float32Array(Math.max(4,3+nv+2*nl));P[0]=n;R.fr=((R.fr||0)+1)%16000000;P[1+nv+2*nl]=R.fr;var CH=k.split?chooseCH(k,n):1;P[2+nv+2*nl]=CH;
-  k.vars.forEach(function(f,i){P[1+i]=+get(f).value||0;});ent.forEach(function(e,i){P[1+nv+2*i]=e.off;P[2+nv+2*i]=e.len;});
+  var nv=k.vars.length,nl=lo.length,PL=Math.max(4,3+nv+2*nl),P=(k._P&&k._P.length===PL)?k._P:(k._P=new Float32Array(PL));P[0]=n;R.fr=((R.fr||0)+1)%16000000;P[1+nv+2*nl]=R.fr;var CH=k.split?chooseCH(k,n):1;P[2+nv+2*nl]=CH;
+  kc.vo.forEach(function(f,i){P[1+i]=+f.value||0;});ent.forEach(function(e,i){P[1+nv+2*i]=e.off;P[2+nv+2*i]=e.len;});
   var U=GPUBufferUsage,S2=U.STORAGE|U.COPY_DST,pb=buffer('P'+k.id,P.byteLength,S2),zb=buffer('Zp',691200,S2|U.COPY_SRC),cb=buffer('Cp',691200,S2|U.COPY_SRC);
   dev.queue.writeBuffer(pb,0,P);if(k.pen)dev.queue.writeBuffer(zb,0,R.clear||(R.clear=new Uint32Array(172800).fill(0xffffffff)));
   var bind=function(pipe,list){var bc=pipe.__bg||(pipe.__bg=[]);for(var q=0;q<bc.length;q++){var e0=bc[q].l;if(e0.length===list.length&&e0.every(function(x,j){return x===list[j];}))return bc[q].g;}var g=dev.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:list.map(function(b,i){return {binding:i,resource:{buffer:b}};})});if(bc.length>8)bc.shift();bc.push({l:list.slice(),g:g});return g;};
   var direct=k.pen&&R.dir&&directInit(),usePack=!R.nopack&&k.pen&&!direct,ib=null,slot=null;
-  var enc=dev.createCommandEncoder(),cp=enc.beginComputePass();
+  var enc=dev.createCommandEncoder(),tsI=-1;if(R.ts){try{if(!R.tq){R.tq={qs:dev.createQuerySet({type:'timestamp',count:128}),rb:dev.createBuffer({size:1024,usage:GPUBufferUsage.QUERY_RESOLVE|GPUBufferUsage.COPY_SRC}),n:0,m:{}};}if(k.tsi==null){k.tsi=R.tq.n<64?R.tq.n++:-1;}tsI=k.tsi;}catch(_){R.ts=false;}}
+  var cp=tsI>=0?enc.beginComputePass({timestampWrites:{querySet:R.tq.qs,beginningOfPassWriteIndex:tsI*2,endOfPassWriteIndex:tsI*2+1}}):enc.beginComputePass();
   (k.two?[k.depth,k.color]:[k.depth]).forEach(function(p){cp.setPipeline(p);cp.setBindGroup(0,bind(p,[S.buf,pb,zb,cb]));cp.dispatchWorkgroups(Math.ceil(n*CH/64));});
   if(usePack){ib=buffer('Ip',691200,S2|U.COPY_SRC);var pp=packPipe();cp.setPipeline(pp);cp.setBindGroup(0,bind(pp,[zb,cb,ib]));cp.dispatchWorkgroups(2700);}
   cp.end();
-  if(direct){var rp=enc.beginRenderPass({colorAttachments:[{view:ctxG.getCurrentTexture().createView(),loadOp:'clear',clearValue:{r:0,g:0,b:0,a:0},storeOp:'store'}]});rp.setPipeline(R.showP);rp.setBindGroup(0,dev.createBindGroup({layout:R.showP.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:zb}},{binding:1,resource:{buffer:cb}}]}));rp.draw(3);rp.end();}
+  var tsMb=null;if(tsI>=0){var q=R.tq;if(!q.m[tsI])q.m[tsI]={b:dev.createBuffer({size:16,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ}),busy:false};if(!q.m[tsI].busy){tsMb=q.m[tsI];tsMb.busy=true;enc.resolveQuerySet(q.qs,tsI*2,2,q.rb,tsI*16);enc.copyBufferToBuffer(q.rb,tsI*16,tsMb.b,0,16);}}
+  if(direct){var rp=enc.beginRenderPass({colorAttachments:[{view:ctxG.getCurrentTexture().createView(),loadOp:'clear',clearValue:{r:0,g:0,b:0,a:0},storeOp:'store'}]});rp.setPipeline(R.showP);if(!R._sbg||R._sbz!==zb||R._sbc!==cb){R._sbg=dev.createBindGroup({layout:R.showP.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:zb}},{binding:1,resource:{buffer:cb}}]});R._sbz=zb;R._sbc=cb;}rp.setBindGroup(0,R._sbg);rp.draw(3);rp.end();}
   if(k.pen&&!direct){if(usePack){slot=acq();enc.copyBufferToBuffer(ib,0,slot.b,0,691200);}
     else{if(!R.rbZp){R.rbZp=dev.createBuffer({size:691200,usage:U.COPY_DST|U.MAP_READ});R.rbCp=dev.createBuffer({size:691200,usage:U.COPY_DST|U.MAP_READ});}enc.copyBufferToBuffer(zb,0,R.rbZp,0,691200);enc.copyBufferToBuffer(cb,0,R.rbCp,0,691200);}}
   var rbl=[];ent.forEach(function(e,i){if(!k.wl[i]||e.rb||!(e.vis||cr.has(lo[i].id))||e.len<1)return;var sz=e.len*4,sb=dev.createBuffer({size:sz,usage:U.COPY_DST|U.MAP_READ});enc.copyBufferToBuffer(S.buf,e.off*4,sb,0,sz);e.rb=true;rbl.push([i,sb]);});
   var startRB=function(){rbl.forEach(function(r){var i=r[0],sb=r[1];sb.mapAsync(GPUMapMode.READ).then(function(){var f=new Float32Array(sb.getMappedRange().slice(0));sb.unmap();sb.destroy();var l=lo[i].value;for(var j=0;j<l.length&&j<f.length;j++)l[j]=f[j];lo[i]._monitorUpToDate=ent[i].vis?false:true;ent[i].rb=false;}).catch(function(e){ent[i].rb=false;say(e.message);});});};
-  var T0=performance.now(),tg=0;dev.queue.submit([enc.finish()]);startRB();if(k.ind){var iv=target.lookupVariableById(k.ind.f.id);if(iv)iv.value=a0+n*k.ind.st;}
-  if(!k.pen){R.pend=(R.pend||0)+1;if(R.pend>=3)endFrame(target.runtime);dev.queue.onSubmittedWorkDone().then(function(){R.pend--;var d=performance.now()-T0;R.stat={ch:CH,ms:d,n:n,split:!!k.split,gpu:d,ap:0};(R.sk||(R.sk={}))[k.id]=R.stat;(R.done||(R.done={}))[k.id]=((R.done||{})[k.id]||0)+1;if(k.split)tuneRec(k,CH,d);},function(){R.pend--;});return true;}
-  if(direct){R.pend=(R.pend||0)+1;show(target.runtime,true);endFrame(target.runtime);
-    dev.queue.onSubmittedWorkDone().then(function(){R.pend--;var d=performance.now()-T0;R.stat={ch:CH,ms:d,n:n,split:!!k.split,gpu:d,ap:0};(R.sk||(R.sk={}))[k.id]=R.stat;(R.done||(R.done={}))[k.id]=((R.done||{})[k.id]||0)+1;if(k.split)tuneRec(k,CH,d);},function(){R.pend--;});return true;}
+  var T0=performance.now(),tg=0;R.sub=(R.sub||0)+1;dev.queue.submit([enc.finish()]);startRB();if(tsMb){tsMb.b.mapAsync(GPUMapMode.READ).then(function(){var u=new BigUint64Array(tsMb.b.getMappedRange().slice(0));tsMb.b.unmap();tsMb.busy=false;var ms=Number(u[1]-u[0])/1e6;if(ms>=0&&ms<1e4)(R.gt||(R.gt={}))[k.id]=ms;}).catch(function(){tsMb.busy=false;});}if(k.ind){var iv=target.lookupVariableById(k.ind.f.id);if(iv)iv.value=a0+n*k.ind.st;}
+  if(!k.pen){R.pend=(R.pend||0)+1;if(!R.multi&&R.pend>=3)endFrame(target.runtime);(k.split?function(f){dev.queue.onSubmittedWorkDone().then(function(){f(0);},function(){f(1);});}:qDone)(function(er){R.pend--;if(er)return;var d=performance.now()-T0;R.stat={ch:CH,ms:d,n:n,split:!!k.split,gpu:d,ap:0};(R.sk||(R.sk={}))[k.id]=R.stat;(R.done||(R.done={}))[k.id]=((R.done||{})[k.id]||0)+1;if(k.split)tuneRec(k,CH,d);});return true;}
+  if(direct){R.pend=(R.pend||0)+1;var pp0=(R.sub||0)-(R.subP||0);if(pp0>0&&pp0<64)R.per=pp0;R.subP=R.sub||0;show(target.runtime,true);if(!R.multi||R.pend>=R.lim())endFrame(target.runtime);
+    (k.split?function(f){dev.queue.onSubmittedWorkDone().then(function(){f(0);},function(){f(1);});}:qDone)(function(er){R.pend--;if(er)return;var d=performance.now()-T0;R.stat={ch:CH,ms:d,n:n,split:!!k.split,gpu:d,ap:0};(R.sk||(R.sk={}))[k.id]=R.stat;(R.done||(R.done={}))[k.id]=((R.done||{})[k.id]||0)+1;if(k.split)tuneRec(k,CH,d);});return true;}
   dev.queue.onSubmittedWorkDone().then(function(){tg=performance.now()-T0;});
   var fin=function(){var dtm=performance.now()-T0;R.stat={ch:CH,ms:dtm,n:n,split:!!k.split,gpu:tg,ap:0};(R.sk||(R.sk={}))[k.id]=R.stat;if(k.split)tuneRec(k,CH,dtm);};
   if(!usePack)R.busyp=true;
@@ -41990,14 +41999,15 @@ function kernel(target,name,silent){var c=target.blocks._cache;if(c.__rasterS!==
   catch(e){warn(target,name,e.message);(R.stt||(R.stt={}))[LB]='通常実行: '+e.message;m[name]=null;}return m[name];}
 /* コンパイルされたスクリプトから呼ばれる: gpu コメント付きループをGPUで実行できたら true(CPUのループは飛ばす) */
 R.L=function(thread,id){if(R.off||!navigator.gpu||!dev)return false;var t=thread.target,k=kernel(t,'@'+id,true);if(!k||k.bad)return false;
-  try{return run(k,t)!==false;}catch(e){k.bad=true;say(e.message);return false;}};
+  var c0=performance.now();try{return run(k,t)!==false;}catch(e){k.bad=true;say(e.message);return false;}finally{R.cpuMs=(R.cpuMs||0)+performance.now()-c0;R.cpuN=(R.cpuN||0)+1;}};
+R.tick=0;(function tk(){R.tick=(R.tick+1)%1e9;requestAnimationFrame(tk);})();
 window.__raster=R;
 if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,calls:0};setInterval(function(){var o=R.ov;if(!o){if(!document.body)return;o=R.ov=document.body.appendChild(document.createElement('pre'));o.style.cssText='position:fixed;right:4px;top:4px;z-index:99998;background:rgba(0,0,0,.7);color:#9f9;font:11px monospace;padding:4px;margin:0;pointer-events:none';}
   var now=performance.now(),dt=(now-pv.t)/1000,D=R.done||{},sk=((R.skip||0)-pv.skip)/dt,cl=((R.calls||0)-pv.calls)/dt;
   var lines=Object.keys(R.sk||{}).map(function(k){var v=R.sk[k],hz=((D[k]||0)-(pv.d[k]||0))/dt;pv.d[k]=D[k]||0;
     return k+'  n='+v.n+(v.split?'  分担='+v.ch:'')+'\n   全体 '+v.ms.toFixed(1)+'ms = GPU '+(v.gpu||0).toFixed(1)+' + 読戻し/待ち '+Math.max(0,v.ms-(v.gpu||0)).toFixed(1)+' ;反映(JS) '+(v.ap||0).toFixed(1)+'ms\n   実際に画面へ届いた更新: '+hz.toFixed(1)+' 回/秒';});
   pv.t=now;pv.skip=R.skip||0;pv.calls=R.calls||0;
-  o.textContent=(lines.join('\n')||'raster: 待機中')+'\n'+Object.keys(R.stt||{}).map(function(k){return (/^GPU/.test(R.stt[k])?'GPU ':'CPU ')+k+'  '+R.stt[k];}).join('\n')+'\n呼び出し '+cl.toFixed(0)+'回/秒 のうち、GPU処理中で読み飛ばし '+sk.toFixed(0)+'回/秒';},1000);}
+  o.textContent=(lines.join('\n')||'raster: 待機中')+'\n'+Object.keys(R.stt||{}).map(function(k){return (/^GPU/.test(R.stt[k])?'GPU ':'CPU ')+k+'  '+R.stt[k];}).join('\n')+'\n呼び出し '+cl.toFixed(0)+'回/秒 のうち、GPU処理中で読み飛ばし '+sk.toFixed(0)+'回/秒'+'\nJSがrun()に使った時間 '+(((R.cpuMs||0)-(pv.cm||0))/Math.max(1,(R.cpuN||0)-(pv.cn||0))).toFixed(2)+'ms/回 ・合計 '+(((R.cpuMs||0)-(pv.cm||0))/dt/10).toFixed(1)+'%(1秒あたり) ・先行 depth='+R.depth+(R.multi?' multi':'')+' ・1反復のGPU投入 '+(R.per||0)+'件'+(R.gt?'\nGPU実測(ms): '+Object.keys(R.gt).map(function(q){return q.split('#').pop()+'='+R.gt[q].toFixed(2)}).join(' '):'');pv.cm=R.cpuMs||0;pv.cn=R.cpuN||0;},1000);}
 })();
 </script>
 

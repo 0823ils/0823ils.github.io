@@ -553,6 +553,29 @@
         /* 画面（パネル）の幅に合わせて、文字・アイコン・余白を自動で調整する */
         /* #進捗（スレッド） */
         #pg-view { display: none; }
+        #chat-section.co-room .chat-main > #chat-list, #chat-section.co-room .chat-main > #chat-msg, #chat-section.co-room .chat-main > #chat-reply-bar, #chat-section.co-room .chat-main > #chat-attach-bar,
+        #chat-section.co-room .chat-main > #chat-typing, #chat-section.co-room .chat-main > #chat-input-wrap, #chat-section.co-room .chat-main > #chat-search, #chat-section.co-room .chat-main > #call-panel, #chat-section.co-room .chat-head .chat-head-link { display: none !important; }
+        #co-view { margin-top: 10px; flex: 1; overflow-y: auto; font-size: 14px; }
+        .co-hero { padding: 16px; border-radius: 14px; background: linear-gradient(135deg, #eaf2ff, #f4eeff); margin-bottom: 14px; }
+        .co-hero h3 { margin: 0 0 6px; font-size: 17px; }
+        .co-hero p { margin: 0 0 12px; color: #55627a; line-height: 1.6; }
+        .co-name { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+        .co-name input { flex: 1; min-width: 140px; max-width: 260px; padding: 9px 12px; border: 1px solid #cfd8ea; border-radius: 10px; font-size: 14px; background: #fff; }
+        .co-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .co-btn { border: 0; border-radius: 10px; padding: 10px 16px; font-size: 14px; font-weight: 800; cursor: pointer; background: #4d97ff; color: #fff; }
+        .co-btn.sub { background: #fff; color: #3b6fd1; border: 1px solid #c5d6f5; }
+        .co-btn:disabled { opacity: .5; cursor: default; }
+        .co-rooms-h { font-weight: 800; margin: 4px 2px 8px; color: #44516b; }
+        .co-room-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #e3e9f5; border-radius: 12px; margin-bottom: 8px; background: #fff; }
+        .co-room-main { flex: 1; min-width: 0; }
+        .co-room-title { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .co-room-names { color: #7a869c; font-size: 12px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .co-room-n { color: #3b6fd1; font-weight: 800; white-space: nowrap; }
+        .co-empty { color: #8a96ac; padding: 18px 4px; }
+        .co-note { color: #8a96ac; font-size: 12px; margin-top: 10px; line-height: 1.6; }
+        #co-overlay { position: fixed; inset: 0; z-index: 2000; background: #fff; }
+        #co-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+        body.co-open { overflow: hidden; }
         #chat-section.pg-list .chat-main > #chat-list, #chat-section.pg-list .chat-main > #chat-msg, #chat-section.pg-list .chat-main > #chat-reply-bar, #chat-section.pg-list .chat-main > #chat-attach-bar,
         #chat-section.pg-list .chat-main > #chat-typing, #chat-section.pg-list .chat-main > #chat-input-wrap, #chat-section.pg-list .chat-main > #chat-search, #chat-section.pg-list .chat-head .chat-head-link { display: none !important; }
         #pg-view { margin-top: 8px; font-size: 14px; }
@@ -1759,6 +1782,7 @@
                     <div id="call-panel" class="call-panel" style="display:none"></div>
                     <div id="pg-detail-switch" style="display:none"></div>
                     <div id="pg-view"><div id="pg-main"></div></div>
+                    <div id="co-view" style="display:none"></div>
                     <div id="pg-form"></div>
                     <div id="chat-list"></div>
                     <div class="login-msg" id="chat-msg"></div>
@@ -1805,6 +1829,7 @@
         <!-- 作り方・解説 -->
         <div id="guide-section" style="display:none"><div id="gd-body"></div></div>
         <div id="link-section" style="display:none"><div id="sl-ov"></div></div>
+        <div id="co-overlay" style="display:none"><iframe id="co-frame" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe></div>
         <div id="boost-section" style="display:none"><iframe id="boost-frame" title="SbexeBoost" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope" allowfullscreen></iframe></div>
 
         <!-- 作品ページ -->
@@ -6319,6 +6344,7 @@ async function applyDefaultView() {
     if (st && st.m === 'c' && apiEnabled()) {
         if (st.room) { chatRoom = st.room; try { localStorage.setItem('twc_chat_room', st.room); } catch (e) {} }
         if (st.msg) { chatJumpTo = st.msg; chatAround = st.msg; }
+        if (st.join && st.room === 'collab') coPending = st.join;
         setMode('chat');
         return;
     }
@@ -6402,6 +6428,7 @@ function shareParams() {
         if (sl && sl.tab === 'cloud' && sl.vname) p.set('var', sl.vname);
     } else if (currentMode === 'chat') {
         p.set('m', 'c'); p.set('room', chatRoom);
+        if (chatRoom === 'collab' && coJoin) p.set('join', coJoin);
     } else {
         return null;   // ホーム・保存タブは、URLに条件を付けない
     }
@@ -6481,7 +6508,7 @@ function readUrlState() {
     if (m === 'l') return { m: 'l', tab: ['cloud', 'rules', 'subs'].indexOf(p.get('tab')) >= 0 ? p.get('tab') : 'notify', pid: /^\d{1,12}$/.test(p.get('pid') || '') ? Number(p.get('pid')) : 0, vname: (p.get('var') || '').slice(0, 100) };
     if (m === 'x') return { m: 'x' };
     if (m === 'r') return { m: 'r', p: p.get('p') === 'all' ? 'all' : 'week' };
-    if (m === 'c') return { m: 'c', room: chatRoomOK(p.get('room') || '') ? p.get('room') : '', msg: /^\d{1,12}$/.test(p.get('msg') || '') ? Number(p.get('msg')) : 0 };
+    if (m === 'c') return { m: 'c', join: /^[a-z0-9]{6,16}$/.test(p.get('join') || '') ? p.get('join') : '', room: chatRoomOK(p.get('room') || '') ? p.get('room') : '', msg: /^\d{1,12}$/.test(p.get('msg') || '') ? Number(p.get('msg')) : 0 };
     if (m !== 's' && m !== 'b') return null;
     var sort = p.get('sort');
     if (['random', 'loves', 'newest', 'oldest', 'skill', 'fewest', 'relevance'].indexOf(sort) === -1) sort = null;
@@ -6927,7 +6954,7 @@ document.addEventListener('visibilitychange', function() { if (!document.hidden 
 // ===== チャット =====
 var CHAT_T = {
     ja: { call_pv_title: 'カメラを共有しますか？', call_pv_desc: '相手には、下の映像がそのまま映ります。', call_pv_loading: 'カメラを準備しています…', call_pv_denied: 'カメラの使用が許可されていません。ブラウザの設定で許可してください。', call_pv_cam: 'カメラ', call_pv_flip: '切り替え', call_pv_cancel: 'キャンセル', call_pv_share: '共有する', call_cam_flip: 'カメラ切替',
-        room_progress: '私の作品・進捗', pg_sort: '何か新しい動きがあった順', pg_new: '＋ 作品を追加', pg_empty: 'まだ作品がありません。最初の作品を追加してみましょう', pg_login: 'ログインすると作品を追加できます', pg_no_update: 'まだ進捗はありません', pg_upd_n: '進捗 {n}件', pg_files_only: '（画像・ファイル）', pg_update_btn: '進捗を更新', pg_back: '← 作品一覧', pg_title_ph: '作品名（必須・60字まで）', pg_desc_ph: '作品の説明（任意）', pg_link_ph: '作品のリンク（任意・Scratch／GitHub／YouTubeなど）', pg_cover: '画像を追加（任意）', pg_create: '作品を追加する', pg_post: '進捗を投稿', pg_cancel: 'キャンセル', pg_add_file: '画像・動画・sb3を追加（{n}/{m}）', pg_upd_ph: '今回の進捗（どこまでできた？）', pg_del_thread: '作品を削除', pg_confirm_thread: 'この作品を削除しますか？（進捗とチャットも消えます）', pg_del_upd: '削除', pg_edit_upd: '編集', pg_video: '動画', pg_run_sb3: 'SB3を実行', pg_close_player: 'プレイヤーを閉じる', pg_editing: '進捗を編集', pg_confirm_upd: 'この進捗を削除しますか？', pg_open_scratch: 'Scratchの作品を見る', pg_open_link: 'リンクを開く', pg_collapse: 'たたむ', pg_expand: 'ひらく', pg_uploading: '送信中…', pg_gone: 'この作品は見つかりません', pg_more: 'ほか{n}件を見る', pg_less: '閉じる', pg_e_type: '画像・動画（MP4/WebM/MOV）または .sb3 を選んでください（表紙は画像のみ）', pg_now: 'たった今', pg_min: '{n}分前', pg_hour: '{n}時間前', pg_day: '{n}日前', e_empty_title: '作品名を入れてください', e_bad_scratch: 'Scratchの作品のリンクの形が正しくありません', e_bad_link: 'URLの形式を確認してください（http:// または https://）', e_too_many_files: '添付は最大2つまでです', e_thread_not_found: 'この作品は見つかりません', e_forbidden: 'この操作はできません', e_not_found: '見つかりません', e_video_not_found: '添付が見つかりません。もう一度選んでください', call_chat: 'チャット', call_watch: '画面共有を見る', call_unwatch: '見ない', call_cam: 'ビデオ開始', call_cam_off: 'ビデオ停止', call_e_cam: 'カメラを使えませんでした（許可を確認してください）', cap_head: '字幕', call_tts_head: '読み上げ', call_react: 'リアクション', call_more: '字幕・設定', call_hand: '手を挙げる', call_hand_down: '手を下ろす', call_hand_up: '{name} さんが手を挙げています', cap_view: '字幕を見る', cap_send: '自分の声を字幕にする', cap_lang: '話す言葉', cap_tr: '{lang}に訳す', cap_ja: '日本語', cap_en: 'English', cap_nosup: 'このブラウザは、声の字幕に対応していません（Chrome・Edgeで使えます）', cap_note: 'ブラウザの音声認識で文字にして、通話の人に送ります（音声は、ブラウザの提供元に送られることがあります）', cap_err: '字幕を始められませんでした（マイクの許可を確認してください）', cap_you: 'あなた', search: '投稿を検索', search_ph: '探したい言葉（2文字以上）', search_room: 'この部屋', search_all: 'すべての部屋', search_go: '検索', search_none: '見つかりませんでした', search_more: 'もっと見る', search_short: '2文字以上で入力してください', search_err: '検索できませんでした。しばらくしてからもう一度', search_close: '閉じる', room_voice: '通話', call_title: '通話ルーム', call_unsupported: 'このブラウザ（または、この画面）では、通話を使えません', call_now: 'いま {n}人が通話中', call_nobody: 'いまは誰もいません。入って話しましょう',
+        room_progress: '私の作品・進捗', pg_sort: '何か新しい動きがあった順', pg_new: '＋ 作品を追加', pg_empty: 'まだ作品がありません。最初の作品を追加してみましょう', pg_login: 'ログインすると作品を追加できます', pg_no_update: 'まだ進捗はありません', pg_upd_n: '進捗 {n}件', pg_files_only: '（画像・ファイル）', pg_update_btn: '進捗を更新', pg_back: '← 作品一覧', pg_title_ph: '作品名（必須・60字まで）', pg_desc_ph: '作品の説明（任意）', pg_link_ph: '作品のリンク（任意・Scratch／GitHub／YouTubeなど）', pg_cover: '画像を追加（任意）', pg_create: '作品を追加する', pg_post: '進捗を投稿', pg_cancel: 'キャンセル', pg_add_file: '画像・動画・sb3を追加（{n}/{m}）', pg_upd_ph: '今回の進捗（どこまでできた？）', pg_del_thread: '作品を削除', pg_confirm_thread: 'この作品を削除しますか？（進捗とチャットも消えます）', pg_del_upd: '削除', pg_edit_upd: '編集', pg_video: '動画', pg_run_sb3: 'SB3を実行', pg_close_player: 'プレイヤーを閉じる', pg_editing: '進捗を編集', pg_confirm_upd: 'この進捗を削除しますか？', pg_open_scratch: 'Scratchの作品を見る', pg_open_link: 'リンクを開く', pg_collapse: 'たたむ', pg_expand: 'ひらく', pg_uploading: '送信中…', pg_gone: 'この作品は見つかりません', pg_more: 'ほか{n}件を見る', pg_less: '閉じる', pg_e_type: '画像・動画（MP4/WebM/MOV）または .sb3 を選んでください（表紙は画像のみ）', pg_now: 'たった今', pg_min: '{n}分前', pg_hour: '{n}時間前', pg_day: '{n}日前', e_empty_title: '作品名を入れてください', e_bad_scratch: 'Scratchの作品のリンクの形が正しくありません', e_bad_link: 'URLの形式を確認してください（http:// または https://）', e_too_many_files: '添付は最大2つまでです', e_thread_not_found: 'この作品は見つかりません', e_forbidden: 'この操作はできません', e_not_found: '見つかりません', e_video_not_found: '添付が見つかりません。もう一度選んでください', call_chat: 'チャット', call_watch: '画面共有を見る', call_unwatch: '見ない', call_cam: 'ビデオ開始', call_cam_off: 'ビデオ停止', call_e_cam: 'カメラを使えませんでした（許可を確認してください）', cap_head: '字幕', call_tts_head: '読み上げ', call_react: 'リアクション', call_more: '字幕・設定', call_hand: '手を挙げる', call_hand_down: '手を下ろす', call_hand_up: '{name} さんが手を挙げています', cap_view: '字幕を見る', cap_send: '自分の声を字幕にする', cap_lang: '話す言葉', cap_tr: '{lang}に訳す', cap_ja: '日本語', cap_en: 'English', cap_nosup: 'このブラウザは、声の字幕に対応していません（Chrome・Edgeで使えます）', cap_note: 'ブラウザの音声認識で文字にして、通話の人に送ります（音声は、ブラウザの提供元に送られることがあります）', cap_err: '字幕を始められませんでした（マイクの許可を確認してください）', cap_you: 'あなた', search: '投稿を検索', search_ph: '探したい言葉（2文字以上）', search_room: 'この部屋', search_all: 'すべての部屋', search_go: '検索', search_none: '見つかりませんでした', search_more: 'もっと見る', search_short: '2文字以上で入力してください', search_err: '検索できませんでした。しばらくしてからもう一度', search_close: '閉じる', room_voice: '通話', room_collab: '共同編集', call_title: '通話ルーム', call_unsupported: 'このブラウザ（または、この画面）では、通話を使えません', call_now: 'いま {n}人が通話中', call_nobody: 'いまは誰もいません。入って話しましょう',
           call_join: '通話に参加', call_joining: '接続中…', call_full: '満員です（最大{n}人）', call_login: 'ログインすると、通話に参加できます', call_talking: '{n}人で通話中', call_wait: 'ほかの人が入るのを待っています',
           call_share: '画面を共有', call_share_cam: 'カメラを共有', call_tts_note: '通話ルームのチャットに書かれた文字を、読み上げます（自分の発言は読みません）', call_unshare: '共有をやめる', call_sharing_you: 'あなたが画面を共有しています', call_sharing: '{name} さんが画面を共有中', call_share_full: '全画面',
           call_share_unsupported: 'このブラウザでは、画面共有を使えません（PCのChrome・Edgeなどで使えます）', call_share_busy: '同時に共有できるのは{n}人までです', call_e_share: '画面共有を始められませんでした',
@@ -6956,7 +6983,7 @@ var CHAT_T = {
           e_too_fast: '送信が速すぎます。少し待ってください', e_banned: '投稿が禁止されています', e_empty: 'メッセージを入力してください',
           e_own_message: '自分のメッセージは通報できません', e_other: 'エラーが発生しました' },
     en: { call_pv_title: 'Share your camera?', call_pv_desc: 'Others will see exactly this video.', call_pv_loading: 'Starting the camera…', call_pv_denied: 'Camera access is blocked. Allow it in your browser settings.', call_pv_cam: 'Camera', call_pv_flip: 'Switch', call_pv_cancel: 'Cancel', call_pv_share: 'Share', call_cam_flip: 'Switch camera',
-        room_progress: 'My Projects & Progress', pg_sort: 'Newest progress first → newest message', pg_new: '+ Add project', pg_empty: 'No projects yet. Add the first one!', pg_login: 'Log in to add a project', pg_no_update: 'No progress yet', pg_upd_n: '{n} updates', pg_files_only: '(image / file)', pg_update_btn: 'Post progress', pg_back: '← All projects', pg_title_ph: 'Project name (required, max 60)', pg_desc_ph: 'Description (optional)', pg_link_ph: 'Project link (optional: Scratch, GitHub, YouTube, etc.)', pg_cover: 'Add an image (optional)', pg_create: 'Add project', pg_post: 'Post update', pg_cancel: 'Cancel', pg_add_file: 'Add image / video / sb3 ({n}/{m})', pg_upd_ph: 'What did you get done?', pg_del_thread: 'Delete project', pg_confirm_thread: 'Delete this project? (Its progress and chat will be removed)', pg_del_upd: 'Delete', pg_edit_upd: 'Edit', pg_video: 'Video', pg_run_sb3: 'Run SB3', pg_close_player: 'Close player', pg_editing: 'Edit progress', pg_confirm_upd: 'Delete this update?', pg_open_scratch: 'View on Scratch', pg_open_link: 'Open link', pg_collapse: 'Collapse', pg_expand: 'Expand', pg_uploading: 'Sending…', pg_gone: 'This project was not found', pg_more: 'Show {n} more', pg_less: 'Show less', pg_e_type: 'Choose an image, video (MP4/WebM/MOV), or .sb3 (the cover must be an image)', pg_now: 'just now', pg_min: '{n}m ago', pg_hour: '{n}h ago', pg_day: '{n}d ago', e_empty_title: 'Please enter a project name', e_bad_scratch: 'That does not look like a Scratch project link', e_bad_link: 'Please check the URL (http:// or https://).', e_too_many_files: 'Up to 2 attachments', e_thread_not_found: 'Project not found', e_forbidden: 'You cannot do that', e_not_found: 'Not found', e_video_not_found: 'Attachment not found. Please choose it again', call_chat: 'Chat', call_watch: 'Watch screen share', call_unwatch: 'Hide', call_cam: 'Start video', call_cam_off: 'Stop video', call_e_cam: 'Could not use the camera (check permission)', cap_head: 'Captions', call_tts_head: 'Read aloud', call_react: 'Reactions', call_more: 'Captions', call_hand: 'Raise hand', call_hand_down: 'Lower hand', call_hand_up: '{name} raised a hand', cap_view: 'Show captions', cap_send: 'Caption my voice', cap_lang: 'I speak', cap_tr: 'Translate to {lang}', cap_ja: '日本語', cap_en: 'English', cap_nosup: 'This browser does not support voice captions (use Chrome or Edge)', cap_note: 'Captions are made by your browser\'s speech recognition and sent to people in the call (audio may be sent to the browser vendor).', cap_err: 'Could not start captions (check microphone permission)', cap_you: 'You', search: 'Search posts', search_ph: 'Words to find (2+ characters)', search_room: 'This room', search_all: 'All rooms', search_go: 'Search', search_none: 'No results', search_more: 'Show more', search_short: 'Enter at least 2 characters', search_err: 'Search failed. Please try again later', search_close: 'Close', room_voice: 'Voice', call_title: 'Voice room', call_unsupported: 'Voice calls are not available in this browser', call_now: '{n} in the call', call_nobody: 'Nobody here yet. Join and say hi!',
+        room_progress: 'My Projects & Progress', pg_sort: 'Newest progress first → newest message', pg_new: '+ Add project', pg_empty: 'No projects yet. Add the first one!', pg_login: 'Log in to add a project', pg_no_update: 'No progress yet', pg_upd_n: '{n} updates', pg_files_only: '(image / file)', pg_update_btn: 'Post progress', pg_back: '← All projects', pg_title_ph: 'Project name (required, max 60)', pg_desc_ph: 'Description (optional)', pg_link_ph: 'Project link (optional: Scratch, GitHub, YouTube, etc.)', pg_cover: 'Add an image (optional)', pg_create: 'Add project', pg_post: 'Post update', pg_cancel: 'Cancel', pg_add_file: 'Add image / video / sb3 ({n}/{m})', pg_upd_ph: 'What did you get done?', pg_del_thread: 'Delete project', pg_confirm_thread: 'Delete this project? (Its progress and chat will be removed)', pg_del_upd: 'Delete', pg_edit_upd: 'Edit', pg_video: 'Video', pg_run_sb3: 'Run SB3', pg_close_player: 'Close player', pg_editing: 'Edit progress', pg_confirm_upd: 'Delete this update?', pg_open_scratch: 'View on Scratch', pg_open_link: 'Open link', pg_collapse: 'Collapse', pg_expand: 'Expand', pg_uploading: 'Sending…', pg_gone: 'This project was not found', pg_more: 'Show {n} more', pg_less: 'Show less', pg_e_type: 'Choose an image, video (MP4/WebM/MOV), or .sb3 (the cover must be an image)', pg_now: 'just now', pg_min: '{n}m ago', pg_hour: '{n}h ago', pg_day: '{n}d ago', e_empty_title: 'Please enter a project name', e_bad_scratch: 'That does not look like a Scratch project link', e_bad_link: 'Please check the URL (http:// or https://).', e_too_many_files: 'Up to 2 attachments', e_thread_not_found: 'Project not found', e_forbidden: 'You cannot do that', e_not_found: 'Not found', e_video_not_found: 'Attachment not found. Please choose it again', call_chat: 'Chat', call_watch: 'Watch screen share', call_unwatch: 'Hide', call_cam: 'Start video', call_cam_off: 'Stop video', call_e_cam: 'Could not use the camera (check permission)', cap_head: 'Captions', call_tts_head: 'Read aloud', call_react: 'Reactions', call_more: 'Captions', call_hand: 'Raise hand', call_hand_down: 'Lower hand', call_hand_up: '{name} raised a hand', cap_view: 'Show captions', cap_send: 'Caption my voice', cap_lang: 'I speak', cap_tr: 'Translate to {lang}', cap_ja: '日本語', cap_en: 'English', cap_nosup: 'This browser does not support voice captions (use Chrome or Edge)', cap_note: 'Captions are made by your browser\'s speech recognition and sent to people in the call (audio may be sent to the browser vendor).', cap_err: 'Could not start captions (check microphone permission)', cap_you: 'You', search: 'Search posts', search_ph: 'Words to find (2+ characters)', search_room: 'This room', search_all: 'All rooms', search_go: 'Search', search_none: 'No results', search_more: 'Show more', search_short: 'Enter at least 2 characters', search_err: 'Search failed. Please try again later', search_close: 'Close', room_voice: 'Voice', room_collab: 'Co-editing', call_title: 'Voice room', call_unsupported: 'Voice calls are not available in this browser', call_now: '{n} in the call', call_nobody: 'Nobody here yet. Join and say hi!',
           call_join: 'Join call', call_joining: 'Connecting…', call_full: 'Full (max {n})', call_login: 'Log in to join the call', call_talking: '{n} in the call', call_wait: 'Waiting for others to join',
           call_share: 'Share screen', call_share_cam: 'Share camera', call_tts_note: 'Messages in the call room chat are read aloud (your own are not).', call_unshare: 'Stop sharing', call_sharing_you: 'You are sharing your screen', call_sharing: '{name} is sharing their screen', call_share_full: 'Fullscreen',
           call_share_unsupported: 'Screen sharing is not available in this browser (use Chrome or Edge on a computer)', call_share_busy: 'Up to {n} people can share at once', call_e_share: 'Could not start screen sharing',
@@ -6988,7 +7015,7 @@ var CHAT_T = {
 var chatTimer = null;
 var chatSig = '';
 var chatIsAdmin = false;
-var CHAT_ROOMS = ['general', '3d', 'math', 'physics', 'triangle', 'spec', 'music', 'lite', 'video', 'progress', 'feedback', 'voice'];
+var CHAT_ROOMS = ['general', '3d', 'math', 'physics', 'triangle', 'spec', 'music', 'lite', 'video', 'progress', 'feedback', 'voice', 'collab'];
 var chatRoom = 'general';
 var chatReplyTo = null;   // { id, username, content }
 var chatMsgs = [];        // 表示中のメッセージ
@@ -7204,7 +7231,7 @@ function renderChatTabs() {
     document.getElementById('chat-title').innerHTML = '<span id="chat-title-t">' + esc(pgIsRoom(chatRoom) ? ((pgThread && pgThread.thread && pgThread.thread.title) || ct('room_progress')) : ct('room_' + chatRoom)) + '</span>' +
         (loginUser && apiEnabled() ? bellBtnHTML() : '') + '<button class="chat-head-link" onclick="chatSearchToggle()" title="' + esc(ct('search')) + '">' + SEARCH_SVG + '</button>' +
         '<button class="chat-head-link" onclick="copyShareLink()" title="' + esc(ct('copyLink')) + '">' + LINK_SVG + '</button>';
-    renderCallPanel(); callBadgeSync(); chatSearchRender(); pgSync(); chatOnlinePaint();
+    renderCallPanel(); callBadgeSync(); chatSearchRender(); pgSync(); collabSync(); chatOnlinePaint();
 }
 
 function setChatRoom(r) {
@@ -7925,6 +7952,7 @@ function chatScrollBottom() {
 }
 async function loadChat(forceScroll, partialOk) {
     if (chatRoom === 'progress') { pgLoadList(false); return; }
+    if (chatRoom === 'collab') return;
     if (pgIsRoom(chatRoom)) pgLoadThread(false);
     try {
         var room = chatRoom;
@@ -8027,6 +8055,112 @@ function pgSync() {
     else if (th) { var id = pgRoomId(chatRoom); if (id !== pgThreadId) { pgThread = null; pgThreadId = id; pgAll = false; } v.classList.add('is-thread'); pgSeenMark(id); pgThreadPaint(); pgLoadThread(true); }
     else { document.getElementById('pg-main').innerHTML = ''; }
 }
+// ===== 共同編集（みんなで同じプロジェクトのブロックを、リアルタイムに組む） =====
+var coList = null, coTimer = 0, coJoin = '', coPending = '', coBusy = false;
+function coName() {
+    var el = document.getElementById('co-name-in');
+    var v = el ? el.value.trim() : '';
+    if (!v) { if (loginUser && loginUser.username) v = loginUser.username; else try { v = localStorage.getItem('twc_co_name') || ''; } catch (e) {} }
+    return v.replace(/[<>]/g, '').slice(0, 20);
+}
+function collabSync() {
+    var sec = document.getElementById('chat-section'), v = document.getElementById('co-view');
+    if (!sec || !v) return;
+    var on = chatRoom === 'collab' && currentMode === 'chat';
+    sec.classList.toggle('co-room', chatRoom === 'collab');
+    v.style.display = chatRoom === 'collab' ? 'block' : 'none';
+    clearInterval(coTimer); coTimer = 0;
+    if (!on) return;
+    coPaint();
+    coLoad();
+    coTimer = setInterval(function() { if (chatRoom !== 'collab' || currentMode !== 'chat' || document.hidden) return; coLoad(); }, 5000);
+    if (coPending) { var id = coPending; coPending = ''; coOpen(id, 'blank'); }
+}
+async function coLoad() {
+    if (!TWC_CHAT_API) return;
+    try {
+        var r = await fetch(TWC_CHAT_API + '/api/collab/rooms', { cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        var d = await r.json();
+        coList = d.rooms || [];
+    } catch (e) { coList = coList || null; if (coList === null) coList = 'err'; }
+    coPaintRooms();
+}
+function coPaint() {
+    var v = document.getElementById('co-view');
+    if (!v || chatRoom !== 'collab') return;
+    var nm = coName();
+    if (!document.getElementById('co-name-in')) {
+        v.innerHTML = '<div class="co-hero"><h3>みんなでブロックを組む</h3>' +
+            '<p>同じプロジェクトを、何人かで同時に開いて、リアルタイムにブロックを組めます。ログインしていなくても、名前を入れるだけで入れます。</p>' +
+            '<div class="co-name"><label for="co-name-in"><b>名前</b></label><input id="co-name-in" maxlength="20" placeholder="表示される名前" value="' + esc(nm) + '" oninput="try{localStorage.setItem(\'twc_co_name\',this.value.trim())}catch(e){}"></div>' +
+            '<div class="co-actions"><button class="co-btn" onclick="coCreate(\'blank\')">＋ 空のプロジェクトで、部屋を作る</button><button class="co-btn sub" onclick="coCreate(\'pick\')">SB3・Scratchの作品で、部屋を作る</button></div>' +
+            '<div class="co-note">部屋の人がいなくなって30分たつと、部屋は消えます。プロジェクトは自動では保存されないので、大事なものは、編集画面の保存（SB3）で書き出してください。</div></div>' +
+            '<div class="co-rooms-h">いま開いている部屋</div><div id="co-rooms"></div>';
+    }
+    coPaintRooms();
+}
+function coPaintRooms() {
+    var el = document.getElementById('co-rooms');
+    if (!el) return;
+    if (!TWC_CHAT_API) { el.innerHTML = '<div class="co-empty">この機能は、いまのサーバーでは使えません。</div>'; return; }
+    if (coList === 'err') { el.innerHTML = '<div class="co-empty">サーバーにつなげません（サーバーが古いままか、止まっています）。</div>'; return; }
+    if (!coList) { el.innerHTML = '<div class="co-empty">読み込み中…</div>'; return; }
+    if (!coList.length) { el.innerHTML = '<div class="co-empty">まだ部屋がありません。上のボタンで作ってみましょう。</div>'; return; }
+    el.innerHTML = coList.map(function(r) {
+        return '<div class="co-room-card"><div class="co-room-main"><div class="co-room-title">' + esc(r.title) + '</div>' +
+            '<div class="co-room-names">' + (r.names && r.names.length ? esc(r.names.join('、')) : '（だれもいません）') + '</div></div>' +
+            '<span class="co-room-n">' + Number(r.count) + '人</span>' +
+            '<button class="co-btn" onclick="coOpen(\'' + esc(r.id) + '\',\'blank\')">参加</button></div>';
+    }).join('');
+}
+async function coCreate(mode) {
+    if (coBusy) return;
+    var name = coName();
+    if (!name) { showToast('先に、名前を入れてください'); var i = document.getElementById('co-name-in'); if (i) i.focus(); return; }
+    coBusy = true;
+    try {
+        var r = await fetch(TWC_CHAT_API + '/api/collab/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: name + 'の部屋' }) });
+        var d = await r.json();
+        if (!r.ok || !d.id) throw new Error(d && d.error || ('HTTP ' + r.status));
+        coOpen(d.id, mode);
+    } catch (e) { showToast('部屋を作れませんでした'); }
+    coBusy = false;
+}
+function coOpen(id, mode) {
+    if (!/^[a-z0-9]{6,16}$/.test(id)) return;
+    var name = coName();
+    if (!name) { coPending = id; showToast('先に、名前を入れてください'); coPaint(); var i = document.getElementById('co-name-in'); if (i) i.focus(); return; }
+    try { localStorage.setItem('twc_co_name', name); } catch (e) {}
+    coJoin = id;
+    var f = document.getElementById('co-frame');
+    f.src = 'sbexeboost/?v=5&collab=' + id + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    document.getElementById('co-overlay').style.display = 'block';
+    document.body.classList.add('co-open');
+    updateUrl();
+}
+function coClose() {
+    var f = document.getElementById('co-frame');
+    f.src = 'about:blank';
+    document.getElementById('co-overlay').style.display = 'none';
+    document.body.classList.remove('co-open');
+    coJoin = '';
+    updateUrl();
+    coLoad();
+}
+function coLinkCopy() {
+    if (!coJoin) return;
+    var url = location.href.split(/[?#]/)[0] + '?m=c&room=collab&join=' + coJoin;
+    var done = function() { showToast(t('shareCopied')); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function() { showToast(url); });
+    else showToast(url);
+}
+window.addEventListener('message', function(e) {
+    var d = e.data;
+    if (!d || !document.getElementById('co-frame') || e.source !== document.getElementById('co-frame').contentWindow) return;
+    if (d.twc === 'collab-exit') coClose();
+    else if (d.twc === 'collab-link') coLinkCopy();
+});
 function pgSetDetailMode(mode) {
     if (!pgIsRoom(chatRoom) || (mode !== 'chat' && mode !== 'info')) return;
     pgDetailMode = mode;
@@ -9778,7 +9912,7 @@ async function checkAdminTab() {
 
 // --- チャットの未読（画面を見ていない間も、部屋ごとの最新IDを時々だけ確認する） ---
 var chatSeen = {}, chatLatestMap = {}, chatCounts = {};
-function chatSeenQ() { var a = []; CHAT_ROOMS.forEach(function(r) { if (chatSeen[r] !== undefined && !roomMuted(r)) a.push(r + ':' + chatSeen[r]); }); return a.join(','); }
+function chatSeenQ() { var a = []; CHAT_ROOMS.forEach(function(r) { if (r !== 'collab' && chatSeen[r] !== undefined && !roomMuted(r)) a.push(r + ':' + chatSeen[r]); }); return a.join(','); }
 try { chatSeen = JSON.parse(localStorage.getItem('twc_chat_seen') || '{}') || {}; } catch (e) {}
 var chatReadSent = {};   // 部屋ごとに、サーバーへ「ここまで読んだ」と伝えたID
 function markChatSeen() {
@@ -9814,6 +9948,7 @@ function chatRoomUnread(r) {
 function updateNavDots() {
     var any = false;
     CHAT_ROOMS.forEach(function(r) {
+        if (r === 'collab') return;
         var un = chatRoomUnread(r) && !roomMuted(r) && !(currentMode === 'chat' && r === chatRoom);
         if (un) any = true;
         var b = document.querySelector('#chat-tabs [data-r="' + r + '"]');
@@ -9836,7 +9971,7 @@ function initUnread() {
         chatLatestMap = r.rooms || {}; chatCounts = r.by_room || {};
         if (typeof r.unread === 'number') setNotifBadge(r.unread, true);
         var ch = false;
-        CHAT_ROOMS.forEach(function(k) { if (chatSeen[k] === undefined) { chatSeen[k] = chatLatestMap[k] || 0; ch = true; } });
+        CHAT_ROOMS.forEach(function(k) { if (k !== 'collab' && chatSeen[k] === undefined) { chatSeen[k] = chatLatestMap[k] || 0; ch = true; } });
         if (ch) try { localStorage.setItem('twc_chat_seen', JSON.stringify(chatSeen)); } catch (e) {}
         updateNavDots();
     }).catch(function() {});

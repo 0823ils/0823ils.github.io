@@ -35646,6 +35646,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       }
     }
 
+    window.__twLoadProject = loadProjectData; window.__twOpenInspector = openInspector;
     const scratchTitles = new Map();
     const twDecodeName = str => { try { return decodeURIComponent(str); } catch (_) { return str; } };
     async function twFetchJson(url, ms) {
@@ -43242,5 +43243,6 @@ html body .stage-controlbar{gap:4px}
  html body .inspector-workspace-toolbar>*{flex:none!important}
 }
 </style>
+<script src="collab.js?v=3"></script>
 </body>
 </html>

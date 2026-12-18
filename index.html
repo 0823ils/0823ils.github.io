@@ -8134,7 +8134,7 @@ function coOpen(id, mode) {
     try { localStorage.setItem('twc_co_name', name); } catch (e) {}
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'sbexeboost/?v=5&collab=' + id + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'sbexeboost/?v=6&collab=' + id + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     updateUrl();

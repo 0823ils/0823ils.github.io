@@ -21,14 +21,14 @@
   var vmRef = function () { return window.__scaf && window.__scaf.vm; };
 
   // ---------- 表示（上の小さなバー） ----------
-  // 1段階目はブロックだけが同期される。同期されない操作（スプライトの追加・削除、編集画面を閉じる）は、隠す
+  // 編集画面を閉じるボタンは、隠す（退出は、下のバーから）
   var hide = document.createElement('style');
-  hide.textContent = '#closeInspectorButton,.tw10-add,.tw10-del{display:none!important}';
+  hide.textContent = '#closeInspectorButton{display:none!important}';
   document.head.appendChild(hide);
   var bar = document.createElement('div');
   bar.id = 'twc-co-bar';
   bar.style.cssText = 'position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:2147483000;display:flex;gap:10px;align-items:center;max-width:min(94vw,720px);padding:7px 8px 7px 14px;border-radius:999px;background:rgba(20,30,50,.92);color:#fff;font:600 13px/1.3 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.3)';
-  bar.innerHTML = '<span id="twc-co-dot" style="width:9px;height:9px;border-radius:50%;background:#f5a623;flex:none"></span><span id="twc-co-text" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">接続中…</span><button id="twc-co-link" type="button" style="flex:none;border:0;border-radius:999px;padding:6px 12px;background:#4d97ff;color:#fff;font:700 12px system-ui;cursor:pointer">リンク</button><button id="twc-co-exit" type="button" style="flex:none;border:0;border-radius:999px;padding:6px 12px;background:#ff5b5b;color:#fff;font:700 12px system-ui;cursor:pointer">退出</button>';
+  bar.innerHTML = '<span id="twc-co-dot" style="width:9px;height:9px;border-radius:50%;background:#f5a623;flex:none"></span><span id="twc-co-text" title=\"ブロック・スプライト・コスチューム・音の編集が、みんなに同期されます\" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">接続中…</span><button id="twc-co-link" type="button" style="flex:none;border:0;border-radius:999px;padding:6px 12px;background:#4d97ff;color:#fff;font:700 12px system-ui;cursor:pointer">リンク</button><button id="twc-co-exit" type="button" style="flex:none;border:0;border-radius:999px;padding:6px 12px;background:#ff5b5b;color:#fff;font:700 12px system-ui;cursor:pointer">退出</button>';
   function mountBar() { if (document.body && !bar.isConnected) document.body.appendChild(bar); }
   if (document.body) mountBar(); else document.addEventListener('DOMContentLoaded', mountBar);
   var statusMsg = '';
@@ -131,6 +131,7 @@
     ready = true; status('');
     try { window.__twOpenInspector(); } catch (e) { console.warn(e); }
     startWatch();
+    hookVm();
     // 読み込み中に届いた操作を、順番に再生する
     var b = buffer.slice().sort(function (a, c) { return a.seq - c.seq; }); buffer = [];
     b.forEach(applyRecord);
@@ -181,7 +182,10 @@
       flushTimer = 0;
       if (sending || !queue.length) return;
       sending = true;
-      var batch = queue.slice(0, 50);
+      queue = queue.filter(function (q) { return !q.skip; });
+      var batch = [];
+      for (var qi = 0; qi < queue.length && batch.length < 50 && !queue[qi].pending; qi++) batch.push({ ln: queue[qi].ln, t: queue[qi].t, e: queue[qi].e });
+      if (!batch.length) { sending = false; return; }
       try {
         var r = await jpost('op', { room: ROOM, cid: CID, ops: batch });
         if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -189,7 +193,7 @@
         failures = 0;
       } catch (_) { sending = false; setTimeout(flush, 1200); return; }
       sending = false;
-      if (queue.length) flush();
+      if (queue.length && !queue[0].pending) flush();
     }, 40);
   }
 
@@ -210,7 +214,8 @@
     if (!ready) { buffer.push(rec); return; }
     applyRecord(rec);
   }
-  var applyQ = [], drainTimer = 0;
+  var applyQ = [], draining = false;
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   function applyRecord(rec) {
     if (rec.seq <= appliedSeq) return;
     appliedSeq = rec.seq;
@@ -225,15 +230,25 @@
     if (!ws || !window.__twxTarget || window.__twxTarget() !== tg) return false;
     return !(ws.listeners_ && vm && ws.listeners_.indexOf(vm.blockListener) >= 0);
   }
-  function drain() {
-    if (drainTimer) return;
-    while (applyQ.length) {
-      var rec = applyQ[0], tg = findTarget(rec.t);
-      if (tg && wsBusy(tg)) { drainTimer = setTimeout(function () { drainTimer = 0; drain(); }, 120); return; }
-      applyQ.shift();
-      if (window.__twcDebug) console.log('[collab] op', JSON.stringify(rec));
-      try { applyOp(rec); } catch (e) { console.warn('[collab] 操作を再生できませんでした', e, rec); }
-    }
+  async function drain() {
+    if (draining) return;
+    draining = true;
+    try {
+      while (applyQ.length) {
+        var rec = applyQ[0];
+        if (rec.e && rec.e.type === 'vm') {
+          applyQ.shift();
+          if (window.__twcDebug) console.log('[collab] vm', JSON.stringify(rec.e));
+          try { await applyVm(rec.e); } catch (e) { console.warn('[collab] 操作を再生できませんでした', e, rec); }
+          continue;
+        }
+        var tg = findTarget(rec.t);
+        if (tg && wsBusy(tg)) { await sleep(120); continue; }
+        applyQ.shift();
+        if (window.__twcDebug) console.log('[collab] op', JSON.stringify(rec));
+        try { applyOp(rec); } catch (e) { console.warn('[collab] 操作を再生できませんでした', e, rec); }
+      }
+    } finally { draining = false; }
   }
 
   function applyOp(rec) {
@@ -270,6 +285,7 @@
   async function donate(d) {
     if (!ready) return;
     var vm = vmRef(); if (!vm) return;
+    for (var w = 0; w < 60 && (queue.some(function (q) { return q.pending; }) || applyQ.length || draining); w++) await sleep(100);   // 追加中のスプライトなどが終わるまで待つ
     var seq = appliedSeq, own = ln, zip, origToJSON = vm.toJSON;
     // ブロックのIDを、そのまま残して保存する（ふつうの保存は、IDを短く付け替えてしまい、相手の操作が合わなくなる）
     vm.toJSON = function (t, A) { return origToJSON.call(this, t, Object.assign({}, A, { allowOptimization: false })); };
@@ -278,6 +294,237 @@
       var data = await zip.generateAsync({ type: 'arraybuffer', mimeType: 'application/x.scratch.sb3' });
       await fetch(url('snapshot', 'room=' + ROOM + '&cid=' + CID + '&req=' + d.req + '&seq=' + seq + '&own=' + own), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: data });
     } catch (e) { console.warn('[collab] プロジェクトを渡せませんでした', e); }
+  }
+
+  // ===================== スプライト・コスチューム・音の同期 =====================
+  // アプリが呼ぶVMの関数を、包んで、呼ばれたら相手にも伝える。相手側では、包む前の関数を、直接呼ぶ（送り返さないため）
+  var ORIG = {}, depth = 0, hooked = false, uploaded = {}, assetCache = {};
+  var rand = function () { return Array.from(crypto.getRandomValues(new Uint8Array(6))).map(function (b) { return b.toString(16).padStart(2, '0'); }).join(''); };
+
+  function reserve(build) {           // 送る順番を、いまの位置に確保しておき、中身は、素材の送信が終わってから入れる
+    var ent = { ln: ++ln, t: null, e: null, pending: true };
+    queue.push(ent);
+    Promise.resolve().then(build).then(function (e) { if (e) ent.e = e; else ent.skip = true; },
+      function (err) { console.warn('[collab] 送れませんでした', err); ent.skip = true; })
+      .then(function () { ent.pending = false; flush(); });
+  }
+  async function putAsset(key, bytes) {
+    if (uploaded[key]) return;
+    var last;
+    for (var k = 0; k < 3; k++) {
+      try {
+        var r = await fetch(url('asset', 'room=' + ROOM + '&cid=' + CID + '&key=' + encodeURIComponent(key)), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes });
+        if (r.ok) { uploaded[key] = 1; return; }
+        last = new Error('HTTP ' + r.status);
+        if (r.status === 413) break;
+      } catch (e) { last = e; }
+      await sleep(400);
+    }
+    throw last;
+  }
+  async function getAsset(key) {
+    if (assetCache[key]) return assetCache[key];
+    var last;
+    for (var k = 0; k < 4; k++) {
+      try {
+        var r = await fetch(url('asset', 'room=' + ROOM + '&key=' + encodeURIComponent(key)));
+        if (r.ok) return (assetCache[key] = new Uint8Array(await r.arrayBuffer()));
+        last = new Error('HTTP ' + r.status);
+      } catch (e) { last = e; }
+      await sleep(500);
+    }
+    throw last;
+  }
+  var sprites = function () { return vmRef().runtime.targets.filter(function (x) { return x.isOriginal && !x.isStage; }); };
+  var byId = function (id) { return vmRef().runtime.getTargetById(id); };
+  var info = function (x, snd) {
+    var o = { name: x.name, dataFormat: x.dataFormat, md5ext: x.md5 || (x.assetId + '.' + x.dataFormat) };
+    if (snd) { o.rate = x.rate; o.sampleCount = x.sampleCount; } else { o.rcx = x.rotationCenterX; o.rcy = x.rotationCenterY; o.res = x.bitmapResolution; }
+    return o;
+  };
+  async function sendAsset(x) {
+    var bytes = x.asset && x.asset.data;
+    if (!bytes) throw new Error('素材のデータがありません');
+    await putAsset(info(x).md5ext, bytes);
+  }
+  async function exportSpriteBytes(tg) {
+    var vm = vmRef(), o = vm.toJSON, p;
+    vm.toJSON = function (t, A) { return o.call(this, t, Object.assign({}, A, { allowOptimization: false })); };   // ブロックのIDを残す
+    try { p = vm.exportSprite(tg.id, 'arraybuffer'); } finally { vm.toJSON = o; }
+    return new Uint8Array(await p);
+  }
+  function newSpritesSince(before) { return sprites().filter(function (x) { return before.indexOf(x) < 0; }); }
+  function spriteAdded(before) {
+    return async function () {
+      var items = [], list = newSpritesSince(before);
+      for (var i = 0; i < list.length; i++) {
+        var key = 'spr-' + rand() + '.sprite3';
+        await putAsset(key, await exportSpriteBytes(list[i]));
+        items.push({ key: key, name: list[i].sprite.name });
+      }
+      return items.length ? { type: 'vm', k: 'spr_add', items: items } : null;
+    };
+  }
+  var costumesOf = function (tg) { return tg.sprite.costumes; };
+  var soundsOf = function (tg) { return tg.sprite.sounds; };
+
+  function hookVm() {
+    var vm = vmRef(); if (!vm || hooked) return;
+    hooked = true;
+    function wrap(name, make) {
+      var o = vm[name]; if (typeof o !== 'function') return;
+      ORIG[name] = o;
+      vm[name] = function () {
+        var args = arguments, self = this;
+        if (depth > 0 || !ready) return o.apply(self, args);
+        var pre = null; try { pre = make.call(self, args); } catch (_) {}
+        depth++; var r; try { r = o.apply(self, args); } finally { depth--; }
+        if (pre) { var after = Promise.resolve(r); reserve(function () { return after.then(function (res) { return pre(res); }); }); }
+        return r;
+      };
+    }
+    // --- スプライト ---
+    wrap('addSprite', function () { return spriteAdded(sprites()); });
+    wrap('duplicateSprite', function () { return spriteAdded(sprites()); });
+    wrap('renameSprite', function (a) {
+      var tg = byId(a[0]), old = tg && tg.sprite && tg.sprite.name; if (!tg || tg.isStage) return null;
+      return function () { return tg.sprite.name !== old ? { type: 'vm', k: 'spr_ren', n: old, to: tg.sprite.name } : null; };
+    });
+    wrap('reorderTarget', function () { return function () { return { type: 'vm', k: 'spr_order', names: sprites().map(function (x) { return x.sprite.name; }) }; }; });
+    (function () {   // 削除は、「取り消し」で戻したときも、相手に伝える
+      var o = vm.deleteSprite; if (typeof o !== 'function') return; ORIG.deleteSprite = o;
+      vm.deleteSprite = function (id) {
+        var tg = byId(id), name = tg && tg.sprite && tg.sprite.name;
+        if (depth > 0 || !ready || !tg || tg.isStage) return o.apply(this, arguments);
+        var restore; depth++; try { restore = o.apply(this, arguments); } finally { depth--; }
+        reserve(function () { return { type: 'vm', k: 'spr_del', n: name }; });
+        if (typeof restore !== 'function') return restore;
+        return function () {
+          var before = sprites(), rr = restore.apply(this, arguments);
+          var after = Promise.resolve(rr); reserve(function () { return after.then(spriteAdded(before)); });
+          return rr;
+        };
+      };
+    })();
+    // --- コスチューム（背景も同じ） ---
+    wrap('addCostume', function (a) {
+      var tg = a[2] ? byId(a[2]) : vm.editingTarget; if (!tg) return null;
+      var n = costumesOf(tg).length;
+      return async function () {
+        var cs = costumesOf(tg); if (cs.length <= n) return null;
+        var c = cs[cs.length - 1]; await sendAsset(c);
+        return { type: 'vm', k: 'cos_add', t: targetKey(tg), c: info(c) };
+      };
+    });
+    wrap('deleteCostume', function (a) { var tg = vm.editingTarget, i = a[0], t = targetKey(tg); return function () { return { type: 'vm', k: 'cos_del', t: t, i: i }; }; });
+    wrap('renameCostume', function (a) { var tg = vm.editingTarget, i = a[0], to = a[1], t = targetKey(tg); return function () { return { type: 'vm', k: 'cos_ren', t: t, i: i, to: costumesOf(tg)[i] ? costumesOf(tg)[i].name : to }; }; });
+    wrap('reorderCostume', function (a) { var tg = byId(a[0]), t = targetKey(tg), i = a[1], j = a[2]; return function () { return { type: 'vm', k: 'cos_order', t: t, i: i, j: j }; }; });
+    wrap('duplicateCostume', function (a) { var tg = vm.editingTarget, t = targetKey(tg), i = a[0]; return function () { return { type: 'vm', k: 'cos_dup', t: t, i: i }; }; });
+    ['updateSvg', 'updateBitmap'].forEach(function (nm) {
+      wrap(nm, function (a) {
+        var tg = vm.editingTarget, i = a[0], t = targetKey(tg);
+        return async function () { var c = costumesOf(tg)[i]; if (!c) return null; await sendAsset(c); return { type: 'vm', k: 'cos_set', t: t, i: i, c: info(c) }; };
+      });
+    });
+    // --- 音 ---
+    wrap('addSound', function (a) {
+      var tg = a[1] ? byId(a[1]) : vm.editingTarget; if (!tg) return null;
+      var n = soundsOf(tg).length;
+      return async function () {
+        var ss = soundsOf(tg); if (ss.length <= n) return null;
+        var c = ss[ss.length - 1]; await sendAsset(c);
+        return { type: 'vm', k: 'snd_add', t: targetKey(tg), c: info(c, true) };
+      };
+    });
+    wrap('deleteSound', function (a) { var tg = vm.editingTarget, i = a[0], t = targetKey(tg); return function () { return { type: 'vm', k: 'snd_del', t: t, i: i }; }; });
+    wrap('renameSound', function (a) { var tg = vm.editingTarget, i = a[0], to = a[1], t = targetKey(tg); return function () { return { type: 'vm', k: 'snd_ren', t: t, i: i, to: soundsOf(tg)[i] ? soundsOf(tg)[i].name : to }; }; });
+    wrap('reorderSound', function (a) { var tg = byId(a[0]), t = targetKey(tg), i = a[1], j = a[2]; return function () { return { type: 'vm', k: 'snd_order', t: t, i: i, j: j }; }; });
+    wrap('duplicateSound', function (a) { var tg = vm.editingTarget, t = targetKey(tg), i = a[0]; return function () { return { type: 'vm', k: 'snd_dup', t: t, i: i }; }; });
+    wrap('updateSoundBuffer', function (a) {
+      var tg = vm.editingTarget, i = a[0], t = targetKey(tg);
+      return async function () { var c = soundsOf(tg)[i]; if (!c) return null; await sendAsset(c); return { type: 'vm', k: 'snd_set', t: t, i: i, c: info(c, true) }; };
+    });
+  }
+
+  // ---------- 相手の、スプライト・コスチューム・音の操作を再生する ----------
+  function withEditing(tg, fn) {      // VMの関数は「いま編集中のスプライト」に作用するので、一瞬だけ差し替える（画面の選択は動かさない）
+    var vm = vmRef(), prev = vm.editingTarget;
+    vm.editingTarget = tg;
+    try { return fn(); } finally { vm.editingTarget = prev; }
+  }
+  async function withEditingAsync(tg, fn) {   // 複製のように、あとから続きの処理が走るものは、終わるまで差し替えたままにする
+    var vm = vmRef(), prev = vm.editingTarget;
+    vm.editingTarget = tg;
+    try { return await fn(); } finally { vm.editingTarget = prev; }
+  }
+  function makeAsset(snd, fmt, bytes) {
+    var st = vmRef().runtime.storage, AT = st.AssetType;
+    var type = snd ? AT.Sound : (fmt === 'svg' ? AT.ImageVector : AT.ImageBitmap);
+    var a = st.createAsset(type, fmt, bytes, null, true);
+    try { st.cache(type, fmt, bytes, a.assetId); } catch (_) {}
+    return a;
+  }
+  async function costumeObj(c, snd) {
+    var bytes = await getAsset(c.md5ext), a = makeAsset(snd, c.dataFormat, bytes);
+    var o = { name: c.name, dataFormat: c.dataFormat, asset: a, md5: a.assetId + '.' + c.dataFormat, assetId: a.assetId };
+    if (snd) { o.rate = c.rate; o.sampleCount = c.sampleCount; o.format = ''; }
+    else { o.rotationCenterX = c.rcx; o.rotationCenterY = c.rcy; o.bitmapResolution = c.res || 1; }
+    return o;
+  }
+  function uiRefresh() {     // 編集画面のスプライト一覧・コスチューム・音の一覧を、最新にする
+    var b = document.getElementById('inspectorBackdrop');
+    if (!b || b.classList.contains('hidden') || !window.__twRenderInspector) return;
+    try { window.__twRenderInspector(); } catch (_) {}
+  }
+  async function applyVm(e) {
+    var vm = vmRef(), rt = vm.runtime, prev = vm.editingTarget, tg;
+    if (e.t) { tg = findTarget(e.t); if (!tg) return; }
+    switch (e.k) {
+      case 'spr_add':
+        for (var q = 0; q < e.items.length; q++) {
+          var it = e.items[q], before = sprites();
+          await ORIG.addSprite.call(vm, await getAsset(it.key));
+          var nt = newSpritesSince(before)[0];
+          if (nt && nt.sprite.name !== it.name && !sprites().some(function (x) { return x !== nt && x.sprite.name === it.name; })) ORIG.renameSprite.call(vm, nt.id, it.name);
+        }
+        if (prev && rt.targets.indexOf(prev) >= 0 && vm.editingTarget !== prev) vm.setEditingTarget(prev.id);   // 相手が追加しても、自分の画面は動かさない
+        break;
+      case 'spr_del': { var d = findTarget({ s: 0, n: e.n }); if (d) { ORIG.deleteSprite.call(vm, d.id); if (prev === d) { var nx = sprites()[0] || rt.getTargetForStage(); if (nx) vm.setEditingTarget(nx.id); } } break; }
+      case 'spr_ren': { var r = findTarget({ s: 0, n: e.n }); if (r && !sprites().some(function (x) { return x.sprite.name === e.to; })) ORIG.renameSprite.call(vm, r.id, e.to); break; }
+      case 'spr_order': {
+        var mine = sprites(), order = e.names.map(function (n) { return mine.filter(function (x) { return x.sprite.name === n; })[0]; }).filter(Boolean);
+        mine.forEach(function (x) { if (order.indexOf(x) < 0) order.push(x); });
+        var others = rt.targets.filter(function (x) { return !(x.isOriginal && !x.isStage); }), stage = others.filter(function (x) { return x.isStage; }), rest = others.filter(function (x) { return !x.isStage; });
+        rt.targets.splice(0, rt.targets.length); Array.prototype.push.apply(rt.targets, stage.concat(order, rest));
+        break;
+      }
+      case 'cos_add': { var co = await costumeObj(e.c); await ORIG.addCostume.call(vm, co.md5, co, tg.id); break; }
+      case 'cos_del': withEditing(tg, function () { ORIG.deleteCostume.call(vm, e.i); }); break;
+      case 'cos_ren': withEditing(tg, function () { ORIG.renameCostume.call(vm, e.i, e.to); }); break;
+      case 'cos_order': ORIG.reorderCostume.call(vm, tg.id, e.i, e.j); break;
+      case 'cos_dup': await withEditingAsync(tg, function () { return ORIG.duplicateCostume.call(vm, e.i); }); break;
+      case 'cos_set': {   // 新しいのを足して、元の位置に動かし、古いのを消す
+        var n = costumesOf(tg).length, o1 = await costumeObj(e.c);
+        await ORIG.addCostume.call(vm, o1.md5, o1, tg.id);
+        ORIG.reorderCostume.call(vm, tg.id, n, e.i);
+        withEditing(tg, function () { ORIG.deleteCostume.call(vm, e.i + 1); });
+        break;
+      }
+      case 'snd_add': { var so = await costumeObj(e.c, true); await ORIG.addSound.call(vm, so, tg.id); break; }
+      case 'snd_del': withEditing(tg, function () { ORIG.deleteSound.call(vm, e.i); }); break;
+      case 'snd_ren': withEditing(tg, function () { ORIG.renameSound.call(vm, e.i, e.to); }); break;
+      case 'snd_order': ORIG.reorderSound.call(vm, tg.id, e.i, e.j); break;
+      case 'snd_dup': await withEditingAsync(tg, function () { return ORIG.duplicateSound.call(vm, e.i); }); break;
+      case 'snd_set': {
+        var m = soundsOf(tg).length, o2 = await costumeObj(e.c, true);
+        await ORIG.addSound.call(vm, o2, tg.id);
+        ORIG.reorderSound.call(vm, tg.id, m, e.i);
+        withEditing(tg, function () { ORIG.deleteSound.call(vm, e.i + 1); });
+        break;
+      }
+    }
+    try { vm.emitTargetsUpdate(false); } catch (_) {}
+    if (e.k.indexOf('spr_') === 0 || !tg || vm.editingTarget === tg) uiRefresh();
   }
 
   window.__twcCollab = { cid: CID, room: ROOM, state: function () { return { ready: ready, appliedSeq: appliedSeq, ln: ln, queued: queue.length, peers: peers.length, donor: donor }; } };

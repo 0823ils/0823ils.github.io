@@ -8,6 +8,8 @@
 //     POST snapshot?room&cid&req&seq&own  -> （本文: sb3のバイト列）部屋の人が、新しい人のために、いまの状態を渡す
 //     GET  snapshot?req                   -> sb3のバイト列（ヘッダー X-Seq / X-Own / X-Donor）
 //     POST op { room, cid, ops:[{ln,t,e}] } -> { ok, seq }   （受け取った順に番号を付けて、全員（本人も）に配る）
+//     POST asset?room&cid&key             -> （本文: 画像・音・スプライトのバイト列）部屋の素材置き場に入れる（最大32MB）
+//     GET  asset?room&key                 -> 素材のバイト列
 //     POST leave { room, cid }            -> { ok }
 //   部屋は、全員がいなくなって30分たつと、消える。メモリだけで持つ（再起動で消える）。
 import { randomBytes } from 'node:crypto';
@@ -17,6 +19,9 @@ const CID_RE = /^[A-Za-z0-9_-]{6,40}$/;
 const SNAP_MAX = 64 * 1024 * 1024;
 const OP_BODY_MAX = 512 * 1024;
 const LOG_MAX = 20000;
+const ASSET_MAX = 32 * 1024 * 1024;
+const ROOM_ASSETS_MAX = 256 * 1024 * 1024;
+const KEY_RE = /^[A-Za-z0-9_.-]{1,90}$/;
 
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, n);
 
@@ -76,7 +81,7 @@ export function createCollabHub(deps = {}) {
         if (rooms.size >= maxRooms) { const e = new Error('too_many_rooms'); e.status = 429; throw e; }
       }
       let id; do { id = randomBytes(5).toString('hex'); } while (rooms.has(id));
-      rooms.set(id, { id, title: clean(title, 40) || '共同編集', created: now(), emptyAt: now(), seq: 0, logStart: 1, log: [], lastLn: new Map(), peers: new Map() });
+      rooms.set(id, { id, title: clean(title, 40) || '共同編集', created: now(), emptyAt: now(), seq: 0, logStart: 1, log: [], lastLn: new Map(), peers: new Map(), assets: new Map(), assetBytes: 0 });
       return { id };
     },
     sweep() {
@@ -197,6 +202,27 @@ export function createCollabHub(deps = {}) {
           if (room.log.length > LOG_MAX) { const cut = room.log.length - LOG_MAX; room.log.splice(0, cut); room.logStart = room.log[0].seq; }
           peer.seen = now(); room.emptyAt = now();
           return json(200, { ok: true, seq: room.seq, dup: !ops.length || room.lastLn.get(cid) === last });
+        }
+
+        if (sub === 'asset' && req.method === 'POST') {
+          const room = roomOf(url.searchParams.get('room'));
+          const cid = url.searchParams.get('cid') || '', key = url.searchParams.get('key') || '';
+          if (!room || !CID_RE.test(cid) || !KEY_RE.test(key)) return json(400, { error: 'bad_request' });
+          if (!room.peers.has(cid)) { for await (const _ of req) { /* 読み捨て */ } return json(403, { error: 'not_in_room' }); }
+          if (room.assets.has(key)) { for await (const _ of req) { /* すでにある */ } return json(200, { ok: true, dup: true }); }
+          const buf = await body(ASSET_MAX);
+          if (room.assetBytes + buf.length > ROOM_ASSETS_MAX) return json(413, { error: 'room_full' });
+          room.assets.set(key, buf); room.assetBytes += buf.length;
+          return json(200, { ok: true });
+        }
+
+        if (sub === 'asset' && req.method === 'GET') {
+          const room = roomOf(url.searchParams.get('room')), key = url.searchParams.get('key') || '';
+          const buf = room && KEY_RE.test(key) ? room.assets.get(key) : null;
+          if (!buf) return json(404, { error: 'no_asset' });
+          res.writeHead(200, { ...cors, 'Content-Type': 'application/octet-stream', 'Cache-Control': 'private, max-age=3600', 'Content-Length': buf.length });
+          res.end(buf);
+          return true;
         }
 
         if (sub === 'leave' && req.method === 'POST') {

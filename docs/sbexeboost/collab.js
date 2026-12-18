@@ -56,6 +56,18 @@
   function mountBar() { if (document.body && !bar.isConnected) document.body.appendChild(bar); }
   if (document.body) mountBar(); else document.addEventListener('DOMContentLoaded', mountBar);
   var statusMsg = '';
+  // Scratch のアイコン: 名前から Scratch のユーザーIDを調べて表示する（いない名前や、つながらないときは、頭文字のまま）
+  var avaCache = {}; try { avaCache = JSON.parse(sessionStorage.getItem('twc_co_ava') || '{}') || {}; } catch (_) {}
+  function avaId(name) {
+    var k = String(name || '').trim().toLowerCase();
+    if (!k || !/^[a-z0-9_-]{1,40}$/.test(k)) return 0;
+    if (avaCache[k] !== undefined) return avaCache[k];
+    avaCache[k] = 0;
+    fetch('https://api.scratch.mit.edu/users/' + encodeURIComponent(k)).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (d && d.id) { avaCache[k] = d.id; try { sessionStorage.setItem('twc_co_ava', JSON.stringify(avaCache)); } catch (_) {} paint(); }
+    }).catch(function () {});
+    return 0;
+  }
   function paint() {
     var t = document.getElementById('twc-co-text'), d = document.getElementById('twc-co-dot');
     if (!t) return;
@@ -68,6 +80,7 @@
       var a = document.createElement('span'), me = p.cid === CID, w = me ? myWhere() : whereOf(p.cid);
       a.className = 'av' + (me ? ' me' : ''); a.style.background = colorOf(p.cid);
       a.textContent = String(p.name || '?').trim().charAt(0).toUpperCase() || '?';
+      var aid = avaId(p.name); if (aid) { a.textContent = ''; a.style.backgroundImage = 'url(https://uploads.scratch.mit.edu/get_image/user/' + aid + '_60x60.png)'; a.style.backgroundSize = 'cover'; a.style.backgroundPosition = 'center'; }
       a.title = (me ? p.name + '（あなた）' : p.name) + (w ? ' ・ ' + w + ' を編集中' : '');
       t.appendChild(a);
     });

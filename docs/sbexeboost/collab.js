@@ -33,6 +33,13 @@
   bar.id = 'twc-co-bar';
   bar.style.cssText = 'position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:2147483000;display:flex;gap:10px;align-items:center;max-width:min(94vw,720px);padding:7px 8px 7px 14px;border-radius:999px;background:rgba(20,30,50,.92);color:#fff;font:600 13px/1.3 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.3)';
   bar.innerHTML = '<span id="twc-co-dot" style="width:9px;height:9px;border-radius:50%;background:#f5a623;flex:none"></span><span id="twc-co-text" title=\"ブロック・スプライト・コスチューム・音の編集が、みんなに同期されます\" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">接続中…</span><button id="twc-co-link" type="button" style="flex:none;border:0;border-radius:999px;padding:6px 12px;background:#4d97ff;color:#fff;font:700 12px system-ui;cursor:pointer">リンク</button><button id="twc-co-exit" type="button" style="flex:none;border:0;border-radius:999px;padding:6px 12px;background:#ff5b5b;color:#fff;font:700 12px system-ui;cursor:pointer">退出</button>';
+  // 下のバーのボタンは、色と形をそろえる（設定・リンクは、うすい白。退出だけ赤）
+  var barCss = document.createElement('style');
+  barCss.textContent = '#twc-co-bar button{flex:none;border:0;border-radius:999px;padding:0 14px;height:30px;background:rgba(255,255,255,.14);color:#fff;font:700 12px/30px system-ui,sans-serif;cursor:pointer;transition:background .15s}' +
+    '#twc-co-bar button:hover{background:rgba(255,255,255,.26)}#twc-co-bar #twc-co-exit{background:#e5484d}#twc-co-bar #twc-co-exit:hover{background:#f0595e}' +
+    '#twc-co-bar{height:44px;box-sizing:border-box;border:1px solid rgba(255,255,255,.08);backdrop-filter:blur(8px)}';
+  document.head.appendChild(barCss);
+  Array.prototype.forEach.call(bar.querySelectorAll('button'), function (b) { b.removeAttribute('style'); });
   function mountBar() { if (document.body && !bar.isConnected) document.body.appendChild(bar); }
   if (document.body) mountBar(); else document.addEventListener('DOMContentLoaded', mountBar);
   var statusMsg = '';
@@ -792,7 +799,7 @@
   var checked = false, panel = null;
   var setBtn = document.createElement('button');
   setBtn.id = 'twc-co-set'; setBtn.type = 'button'; setBtn.textContent = '設定';
-  setBtn.style.cssText = 'display:none;flex:none;border:0;border-radius:999px;padding:6px 12px;background:#6b7a99;color:#fff;font:700 12px system-ui;cursor:pointer';
+  setBtn.style.display = 'none';
   (function () { var lk = bar.querySelector('#twc-co-link'); if (lk) bar.insertBefore(setBtn, lk); else bar.appendChild(setBtn); })();
   setBtn.addEventListener('click', function () { openSettings(); });
 

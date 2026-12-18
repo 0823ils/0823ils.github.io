@@ -598,7 +598,8 @@
         .co-dk-in button { border: 0; border-radius: 12px; padding: 0 14px; background: #3b6fd1; color: #fff; font-weight: 800; cursor: pointer; }
         .co-dk-empty { color: #8a95ab; text-align: center; font-size: 13px; padding: 20px 8px; }
         #co-dk-tog { position: absolute; right: 12px; bottom: 14px; z-index: 4; border: 0; border-radius: 999px; padding: 11px 18px; background: #3b6fd1; color: #fff; font-weight: 800; font-size: 14px; cursor: pointer; box-shadow: 0 4px 14px rgba(40,70,140,.35); }
-        #co-overlay.chat-on #co-dk-tog { display: none; }
+        #co-overlay.chat-on #co-dk-tog, #co-overlay.chat-on #co-dk-home { display: none; }
+        #co-dk-home { position: absolute; right: 120px; bottom: 14px; z-index: 4; border: 0; border-radius: 999px; padding: 11px 16px; background: #fff; color: #33415c; font-weight: 800; font-size: 14px; cursor: pointer; box-shadow: 0 4px 14px rgba(40,70,140,.25); }
         #co-dk-tog i { font-style: normal; background: #e5484d; border-radius: 99px; padding: 1px 7px; margin-left: 6px; font-size: 12px; }
         @media (max-width: 700px) {
             #co-overlay.chat-on #co-frame { width: 100%; height: 42%; }
@@ -1857,7 +1858,7 @@
         <!-- 作り方・解説 -->
         <div id="guide-section" style="display:none"><div id="gd-body"></div></div>
         <div id="link-section" style="display:none"><div id="sl-ov"></div></div>
-        <div id="co-overlay" style="display:none"><iframe id="co-frame" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe><div id="co-dock"><div class="co-dk-h"><span>この部屋のチャット</span><span class="sp"></span><button onclick="coChatToggle(false)">隠す</button></div><div class="co-dk-call" id="co-dk-call"></div><div id="co-dk-list"></div><div class="co-dk-in"><textarea id="co-dk-text" placeholder="メッセージ（Enterで送信）" maxlength="2000"></textarea><button onclick="coChatSend()">送信</button></div></div><button id="co-dk-tog" onclick="coChatToggle(true)">チャット<i id="co-dk-badge" style="display:none">0</i></button></div>
+        <div id="co-overlay" style="display:none"><iframe id="co-frame" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe><div id="co-dock"><div class="co-dk-h"><span>この部屋のチャット</span><span class="sp"></span><button onclick="coGoHome()">ホームへ</button><button onclick="coChatToggle(false)">隠す</button></div><div class="co-dk-call" id="co-dk-call"></div><div id="co-dk-list"></div><div class="co-dk-in"><textarea id="co-dk-text" placeholder="メッセージ（Enterで送信）" maxlength="2000"></textarea><button onclick="coChatSend()">送信</button></div></div><button id="co-dk-home" onclick="coGoHome()">ホームへ</button><button id="co-dk-tog" onclick="coChatToggle(true)">チャット<i id="co-dk-badge" style="display:none">0</i></button></div>
         <div id="boost-section" style="display:none"><iframe id="boost-frame" title="SbexeBoost" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope" allowfullscreen></iframe></div>
 
         <!-- 作品ページ -->
@@ -8197,6 +8198,7 @@ function coChatStop() {
     if (call && call.room && /^co/.test(call.room)) callLeave();
     document.getElementById('co-overlay').classList.remove('chat-on');
 }
+function coGoHome() { coClose(); setMode('home'); }
 function coChatToggle(on) {
     coChat.on = !!on;
     document.getElementById('co-overlay').classList.toggle('chat-on', coChat.on);

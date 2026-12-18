@@ -62,7 +62,7 @@
     while (t.firstChild) t.removeChild(t.firstChild);
     if (statusMsg) { var sm = document.createElement('span'); sm.textContent = statusMsg; sm.style.cssText = 'white-space:nowrap;padding-right:4px'; t.appendChild(sm); d.style.background = '#f5a623'; return; }
     d.style.background = '#38d26b';
-    var rt = document.createElement('span'); rt.className = 'rt'; rt.textContent = (ACCESS === 'private' ? '🔒 ' : '') + (ROOMTITLE || '共同編集'); rt.title = rt.textContent; t.appendChild(rt);
+    var rt = document.createElement('span'); rt.className = 'rt'; var rtName = ROOMTITLE || '共同編集'; if (ACCESS === 'private') rt.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:4px"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'; rt.appendChild(document.createTextNode(rtName)); rt.title = rtName + (ACCESS === 'private' ? '（入れる人を限定）' : ''); t.appendChild(rt);
     var list = peers.length ? peers : [{ cid: CID, name: NAME }];
     list.slice(0, 6).forEach(function (p) {
       var a = document.createElement('span'), me = p.cid === CID, w = me ? myWhere() : whereOf(p.cid);

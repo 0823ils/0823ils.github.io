@@ -8146,7 +8146,7 @@ function coPaintRooms() {
     if (!coList) { el.innerHTML = '<div class="co-empty">読み込み中…</div>'; return; }
     if (!coList.length) { el.innerHTML = '<div class="co-empty">まだ部屋がありません。上のボタンで作ってみましょう。</div>'; return; }
     el.innerHTML = coList.map(function(r) {
-        return '<div class="co-room-card"><div class="co-room-main"><div class="co-room-title">' + (r.access === 'private' ? '🔒 ' : '') + esc(r.title) + '</div>' +
+        return '<div class="co-room-card"><div class="co-room-main"><div class="co-room-title">' + (r.access === 'private' ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:4px"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' : '') + esc(r.title) + '</div>' +
             '<div class="co-room-names">' + (r.names && r.names.length ? esc(r.names.join('、')) : '（だれもいません）') + '</div></div>' +
             '<span class="co-room-n">' + Number(r.count) + '人</span>' +
             '<button class="co-btn" onclick="coOpen(\'' + esc(r.id) + '\',\'blank\')">参加</button></div>';
@@ -8177,7 +8177,7 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'sbexeboost/?v=11&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'sbexeboost/?v=12&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coChatInit();

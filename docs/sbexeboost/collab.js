@@ -163,6 +163,12 @@
       if (e.oldCoordinate) j.oldCoordinate = Math.round(e.oldCoordinate.x) + ',' + Math.round(e.oldCoordinate.y);
     }
     if (e.type === 'create' && !j.ids) j.ids = e.ids;
+    // ブロックに付けたコメントは、Blocklyの送受信で、位置・最小化・文字が抜け落ち、変更の中身も項目名が食い違っている。ここで補う
+    if (e.type === 'comment_create') {
+      if (e.xy) j.xy = { x: e.xy.x, y: e.xy.y };
+      j.minimized = !!e.minimized; j.text = e.text; j.width = e.width; j.height = e.height;
+    }
+    if (e.type === 'comment_change') j.newValue = e.newContents_;
     // 数字などの入力欄（影ブロック）は、プロジェクトを保存・読み込みすると、IDが付け替わる。
     // そこで、影ブロックの変更は「親のブロックの、何番目の入力欄か」で相手に伝える
     if (e.type === 'change') {
@@ -268,6 +274,11 @@
     } finally { draining = false; }
   }
 
+  function fixComment(ev, j) {          // 受け取った側で、補った分を戻す
+    if (j.type !== 'comment_create') return;
+    if (j.xy) ev.xy = j.xy;
+    ev.minimized = !!j.minimized; ev.text = j.text; ev.width = j.width; ev.height = j.height;
+  }
   function applyOp(rec) {
     var Blockly = window.Blockly, vm = vmRef();
     if (!Blockly || !vm) return;
@@ -282,7 +293,7 @@
     }
     if (shown) {
       var ws = window.__inspWS;
-      var ev = Blockly.Events.fromJson(j, ws);
+      var ev = Blockly.Events.fromJson(j, ws); fixComment(ev, j);
       var prevGroup = Blockly.Events.getGroup(), prevUndo = Blockly.Events.recordUndo;
       Blockly.Events.setGroup(MARK); Blockly.Events.recordUndo = false;
       try { ev.run(true); } finally { Blockly.Events.setGroup(prevGroup || false); Blockly.Events.recordUndo = prevUndo; }
@@ -290,7 +301,7 @@
     }
     // 見ていないスプライト: プロジェクトの中身（VM）だけに反映する
     if ((j.type === 'var_create' || j.type === 'var_delete' || j.type === 'var_rename') && j.isLocal) return;
-    var ev2 = Blockly.Events.fromJson(j, { id: 'twc-collab' });
+    var ev2 = Blockly.Events.fromJson(j, { id: 'twc-collab' }); fixComment(ev2, j);
     if (j.type === 'move') {
       ev2.oldParentId = j.oldParentId; ev2.oldInputName = j.oldInputName;
       if (j.oldCoordinate) { var c = String(j.oldCoordinate).split(','); ev2.oldCoordinate = { x: parseFloat(c[0]), y: parseFloat(c[1]) }; }

@@ -834,7 +834,7 @@ const CHAT_ROOMS = ['general', '3d', 'math', 'physics', 'triangle', 'spec', 'mus
 
 function chatRoom(v) {
   const r = String(v || '3d');
-  if (!CHAT_ROOMS.includes(r) && !/^pg\d{1,9}$/.test(r)) throw new HttpError(400, 'bad_room');   // pg<ID> は、進捗スレッドの部屋
+  if (!CHAT_ROOMS.includes(r) && !/^pg\d{1,9}$/.test(r) && !/^co[a-z0-9]{6,16}$/.test(r)) throw new HttpError(400, 'bad_room');   // pg<ID> は、進捗スレッドの部屋
   return r;
 }
 

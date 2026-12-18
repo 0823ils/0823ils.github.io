@@ -9,6 +9,7 @@
   if (!ROOM || !/^[a-z0-9]{6,16}$/.test(ROOM)) return;
   var API = String(P.get('api') || '').replace(/\/+$/, '');
   var NAME = String(P.get('name') || 'ゲスト').slice(0, 20);
+  var OK = String(P.get('ok') || '').replace(/[^a-z0-9]/g, '');
   var NEWMODE = P.get('new') === 'pick' ? 'pick' : 'blank';
   var CID = 'c' + Array.from(crypto.getRandomValues(new Uint8Array(9))).map(function (b) { return b.toString(36).padStart(2, '0'); }).join('');
   var MARK = 'twc-collab';                       // リモートの操作を再生している間の、印（自分の操作と区別して、送り返さない）
@@ -76,7 +77,7 @@
 
   function connect() {
     if (closedByUs) return;
-    var q = 'room=' + ROOM + '&cid=' + CID + '&name=' + encodeURIComponent(NAME) + (ready ? '&since=' + appliedSeq : '');
+    var q = 'room=' + ROOM + '&cid=' + CID + '&name=' + encodeURIComponent(NAME) + (OK ? '&ok=' + OK : '') + (ready ? '&since=' + appliedSeq : '');
     es = new EventSource(url('stream', q));
     es.addEventListener('open', function () { failures = 0; });
     es.addEventListener('hello', function (ev) { onHello(JSON.parse(ev.data)); });

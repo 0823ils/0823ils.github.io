@@ -581,6 +581,14 @@
         #co-overlay.chat-on #co-dock { display: flex; }
         .co-dk-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #fff; border-bottom: 1px solid #e3e9f5; font-weight: 800; }
         .co-dk-h .sp { flex: 1; }
+        #co-dk-set { padding: 12px; background: #fff; border-bottom: 1px solid #e3e9f5; font-size: 13px; max-height: 60%; overflow-y: auto; }
+        #co-dk-set label { display: block; font-weight: 700; margin-top: 8px; color: #44516b; }
+        #co-dk-set input[type=text], #co-dk-set input:not([type]), #co-dk-set textarea { width: 100%; box-sizing: border-box; margin-top: 4px; border: 1px solid #d3dcef; border-radius: 10px; padding: 8px 10px; font: inherit; }
+        .co-st-r label { font-weight: 500; margin-top: 4px; }
+        .co-st-r input { width: auto !important; margin-right: 6px; }
+        .co-st-b { display: flex; gap: 8px; margin-top: 10px; }
+        .co-st-b button { border: 0; border-radius: 10px; padding: 8px 14px; font-weight: 800; cursor: pointer; background: #eef2fb; }
+        .co-st-b button.go { background: #3b6fd1; color: #fff; }
         .co-dk-h button, .co-dk-call button { border: 0; border-radius: 10px; padding: 7px 12px; font-weight: 800; font-size: 13px; cursor: pointer; background: #eef2fb; color: #33415c; }
         .co-dk-call { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fff; border-bottom: 1px solid #e3e9f5; font-size: 12px; color: #6b7893; flex-wrap: wrap; }
         .co-dk-call button.go { background: #3b6fd1; color: #fff; }
@@ -1858,7 +1866,7 @@
         <!-- 作り方・解説 -->
         <div id="guide-section" style="display:none"><div id="gd-body"></div></div>
         <div id="link-section" style="display:none"><div id="sl-ov"></div></div>
-        <div id="co-overlay" style="display:none"><iframe id="co-frame" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe><div id="co-dock"><div class="co-dk-h"><span>この部屋のチャット</span><span class="sp"></span><button onclick="coGoHome()">ホームへ</button><button onclick="coChatToggle(false)">隠す</button></div><div class="co-dk-call" id="co-dk-call"></div><div id="co-dk-list"></div><div class="co-dk-in"><textarea id="co-dk-text" placeholder="メッセージ（Enterで送信）" maxlength="2000"></textarea><button onclick="coChatSend()">送信</button></div></div><button id="co-dk-home" onclick="coGoHome()">ホームへ</button><button id="co-dk-tog" onclick="coChatToggle(true)">チャット<i id="co-dk-badge" style="display:none">0</i></button></div>
+        <div id="co-overlay" style="display:none"><iframe id="co-frame" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe><div id="co-dock"><div class="co-dk-h"><span>この部屋のチャット</span><span class="sp"></span><button onclick="coSetOpen()" id="co-dk-setb" style="display:none">部屋の設定</button><button onclick="coGoHome()">ホームへ</button><button onclick="coChatToggle(false)">隠す</button></div><div id="co-dk-set" style="display:none"></div><div class="co-dk-call" id="co-dk-call"></div><div id="co-dk-list"></div><div class="co-dk-in"><textarea id="co-dk-text" placeholder="メッセージ（Enterで送信）" maxlength="2000"></textarea><button onclick="coChatSend()">送信</button></div></div><button id="co-dk-home" onclick="coGoHome()">ホームへ</button><button id="co-dk-tog" onclick="coChatToggle(true)">チャット<i id="co-dk-badge" style="display:none">0</i></button></div>
         <div id="boost-section" style="display:none"><iframe id="boost-frame" title="SbexeBoost" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope" allowfullscreen></iframe></div>
 
         <!-- 作品ページ -->
@@ -8152,18 +8160,23 @@ async function coCreate(mode) {
         var r = await fetch(TWC_CHAT_API + '/api/collab/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: name + 'の部屋' }) });
         var d = await r.json();
         if (!r.ok || !d.id) throw new Error(d && d.error || ('HTTP ' + r.status));
+        try { localStorage.setItem('twc_co_key_' + d.id, d.key || ''); } catch (e) {}
         coOpen(d.id, mode);
     } catch (e) { showToast('部屋を作れませんでした'); }
     coBusy = false;
 }
-function coOpen(id, mode) {
+async function coOpen(id, mode) {
     if (!/^[a-z0-9]{6,16}$/.test(id)) return;
     var name = coName();
     if (!name) { coPending = id; showToast('先に、名前を入れてください'); coPaint(); var i = document.getElementById('co-name-in'); if (i) i.focus(); return; }
     try { localStorage.setItem('twc_co_name', name); } catch (e) {}
+    var key = coKey(id), info = null;
+    try { var ir = await fetch(TWC_CHAT_API + '/api/collab/room-info?room=' + id + '&name=' + encodeURIComponent(name) + (key ? '&ok=' + key : ''), { cache: 'no-store' }); if (ir.ok) info = await ir.json(); else if (ir.status === 404) { showToast('この部屋は、もうありません'); return; } } catch (e) {}
+    if (info && !info.allowed) { showToast('この部屋は、入れる人が決まっています。部屋を作った人に、「' + name + '」を追加してもらってください'); return; }
+    coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'sbexeboost/?v=7&collab=' + id + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'sbexeboost/?v=8&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coChatInit();
@@ -8179,6 +8192,31 @@ function coClose() {
     updateUrl();
     coLoad();
 }
+var coInfo = null;
+function coKey(id) { try { return (localStorage.getItem('twc_co_key_' + id) || '').replace(/[^a-z0-9]/g, ''); } catch (e) { return ''; } }
+async function coSetOpen() {
+    var box = document.getElementById('co-dk-set');
+    if (!box) return;
+    if (box.style.display === 'block') { box.style.display = 'none'; return; }
+    var key = coKey(coJoin), nm = coName(), d = null;
+    try { var r = await fetch(TWC_CHAT_API + '/api/collab/room-info?room=' + coJoin + '&name=' + encodeURIComponent(nm) + '&ok=' + key, { cache: 'no-store' }); d = await r.json(); } catch (e) {}
+    if (!d || !d.owner) { showToast('設定できるのは、部屋を作った人だけです'); return; }
+    box.innerHTML = '<label>部屋の名前<input id="co-st-t" maxlength="40" value="' + esc(d.title) + '"></label>' +
+        '<label>入れる人</label><div class="co-st-r"><label><input type="radio" name="co-st-a" value="open"' + (d.access !== 'private' ? ' checked' : '') + '> 誰でも入れる（一覧に出る）</label>' +
+        '<label><input type="radio" name="co-st-a" value="private"' + (d.access === 'private' ? ' checked' : '') + '> 特定の人だけ（一覧に出ない）</label></div>' +
+        '<label>入れる人の名前（カンマか改行で区切る。自分は常に入れます）<textarea id="co-st-l" rows="3">' + esc((d.allow || []).join('\n')) + '</textarea></label>' +
+        '<div class="co-st-b"><button onclick="coSetSave()" class="go">保存</button><button onclick="coSetOpen()">閉じる</button></div>';
+    box.style.display = 'block';
+}
+async function coSetSave() {
+    var t = document.getElementById('co-st-t').value, a = (document.querySelector('input[name="co-st-a"]:checked') || {}).value || 'open';
+    var l = document.getElementById('co-st-l').value.split(/[,\n、]/).map(function(x) { return x.trim(); }).filter(Boolean);
+    try {
+        var r = await fetch(TWC_CHAT_API + '/api/collab/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: coJoin, key: coKey(coJoin), title: t, access: a, allow: l }) });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        showToast('保存しました'); document.getElementById('co-dk-set').style.display = 'none'; coLoad();
+    } catch (e) { showToast('保存できませんでした（サーバーを更新してください）'); }
+}
 var coChat = { on: false, msgs: [], last: 0, timer: 0, unread: 0, busy: false, room: '' };
 function coCallRoom() { return document.body.classList.contains('co-open') && coJoin ? 'co' + coJoin : ''; }
 function coChatInit() {
@@ -8187,6 +8225,8 @@ function coChatInit() {
     var wide = window.innerWidth > 700, saved = null;
     try { saved = localStorage.getItem('twc_co_chat'); } catch (e) {}
     coChatToggle(saved === null ? wide : saved === '1');
+    var sb = document.getElementById('co-dk-setb'); if (sb) sb.style.display = coKey(coJoin) ? '' : 'none';
+    document.getElementById('co-dk-set').style.display = 'none';
     coChatPaintCall();
     coChat.timer = setInterval(coChatLoad, 3000);
     var ta = document.getElementById('co-dk-text');

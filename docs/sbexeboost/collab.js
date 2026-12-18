@@ -762,7 +762,7 @@
     if (ov) return;
     LOCK_EVS.forEach(function (n) { document.addEventListener(n, onLockCheck, { capture: true, passive: false }); });
     ov = document.createElement('div'); ov.id = 'twc-co-ov';
-    ov.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:2147482000';
+    ov.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:2147483600';
     document.body.appendChild(ov);
     document.addEventListener('pointermove', onPointer, true);
     document.addEventListener('pointerdown', onPointer, true);     // タップしただけでも、位置を送る

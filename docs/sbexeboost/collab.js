@@ -11,6 +11,8 @@
   var NAME = String(P.get('name') || 'ゲスト').slice(0, 20);
   var OK = String(P.get('ok') || '').replace(/[^a-z0-9]/g, '');
   var NEWMODE = P.get('new') === 'pick' ? 'pick' : 'blank';
+  var OKEY = (function () { var k = P.get('ok') || ''; if (!k) { try { k = localStorage.getItem('twc_co_key_' + ROOM) || ''; } catch (_) {} } return /^[a-f0-9]{8,64}$/.test(k) ? k : ''; })();   // 部屋を作った人の合言葉（作った人のブラウザにだけ、保存されている）
+  var ROOMTITLE = '', ACCESS = 'open', IS_OWNER = false;
   var CID = 'c' + Array.from(crypto.getRandomValues(new Uint8Array(9))).map(function (b) { return b.toString(36).padStart(2, '0'); }).join('');
   var MARK = 'twc-collab';                       // リモートの操作を再生している間の、印（自分の操作と区別して、送り返さない）
   var WHITELIST = { create: 1, delete: 1, change: 1, move: 1, var_create: 1, var_delete: 1, var_rename: 1, comment_create: 1, comment_change: 1, comment_move: 1, comment_delete: 1 };
@@ -41,7 +43,7 @@
     if (statusMsg) { t.textContent = statusMsg; d.style.background = '#f5a623'; return; }
     d.style.background = '#38d26b';
     var list = peers.length ? peers : [{ cid: CID, name: NAME }];
-    t.appendChild(document.createTextNode('共同編集 · ' + list.length + '人: '));
+    t.appendChild(document.createTextNode((ACCESS === 'private' ? '🔒 ' : '') + (ROOMTITLE || '共同編集') + ' · ' + list.length + '人: '));
     list.forEach(function (p) {
       var chip = document.createElement('span'), dot = document.createElement('span');
       chip.style.cssText = 'display:inline-flex;align-items:center;gap:4px;margin-right:10px';
@@ -77,7 +79,8 @@
 
   function connect() {
     if (closedByUs) return;
-    var q = 'room=' + ROOM + '&cid=' + CID + '&name=' + encodeURIComponent(NAME) + (OK ? '&ok=' + OK : '') + (ready ? '&since=' + appliedSeq : '');
+    if (!checked) { checked = true; precheck().then(function (ok) { if (ok) connect(); }); return; }   // 先に、部屋があるか・入れるかを調べる
+    var q = 'room=' + ROOM + '&cid=' + CID + '&name=' + encodeURIComponent(NAME) + (OK ? '&ok=' + OK : '') + (ready ? '&since=' + appliedSeq : '') + (OKEY ? '&ok=' + encodeURIComponent(OKEY) : '');
     es = new EventSource(url('stream', q));
     es.addEventListener('open', function () { failures = 0; });
     es.addEventListener('hello', function (ev) { onHello(JSON.parse(ev.data)); });
@@ -85,6 +88,9 @@
     es.addEventListener('left', function (ev) { var d = JSON.parse(ev.data); peers = peers.filter(function (p) { return p.cid !== d.cid; }); delete pres[d.cid]; paint(); });
     es.addEventListener('pres', function (ev) { onPres(JSON.parse(ev.data)); });
     es.addEventListener('op', function (ev) { onOp(JSON.parse(ev.data)); });
+    es.addEventListener('meta', function (ev) { var d = JSON.parse(ev.data); if (d.title) ROOMTITLE = d.title; if (d.access) ACCESS = d.access; paint(); });
+    es.addEventListener('closed', function () { gone('この部屋は、作った人が削除しました'); });
+    es.addEventListener('kicked', function () { gone('この部屋は、入れる人が限られました。作った人に、あなたの名前を許可してもらってください'); });
     es.addEventListener('snap_req', function (ev) { donate(JSON.parse(ev.data)); });
     es.addEventListener('snap_ready', function (ev) { receiveSnapshot(JSON.parse(ev.data)); });
     es.addEventListener('snap_fail', function () { status('他の人から、プロジェクトを受け取れませんでした。いったん退出して、入り直してください'); });
@@ -101,6 +107,7 @@
 
   function onHello(d) {
     peers = (d.peers || []).slice();
+    if (d.title) ROOMTITLE = d.title;
     pres = {}; Object.keys(d.pres || {}).forEach(function (c) { pres[c] = { p: d.pres[c], at: Date.now() }; });
     sentP = '';                                                    // つなぎ直したら、自分の様子も送り直す
     if (!peers.some(function (p) { return p.cid === CID; })) peers.push({ cid: CID, name: NAME });
@@ -778,6 +785,113 @@
     LOCK_EVS.forEach(function (n) { document.removeEventListener(n, onLockCheck, true); });
     if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
     ov = null; els = {};
+  }
+
+
+  // ---------- 部屋の設定（作った人だけ） ----------
+  var checked = false, panel = null;
+  var setBtn = document.createElement('button');
+  setBtn.id = 'twc-co-set'; setBtn.type = 'button'; setBtn.textContent = '設定';
+  setBtn.style.cssText = 'display:none;flex:none;border:0;border-radius:999px;padding:6px 12px;background:#6b7a99;color:#fff;font:700 12px system-ui;cursor:pointer';
+  (function () { var lk = bar.querySelector('#twc-co-link'); if (lk) bar.insertBefore(setBtn, lk); else bar.appendChild(setBtn); })();
+  setBtn.addEventListener('click', function () { openSettings(); });
+
+  function precheck() {   // 入る前に、部屋があるか・入れるか・自分が作った人か、を調べる
+    var q = 'room=' + ROOM + '&name=' + encodeURIComponent(NAME) + (OKEY ? '&ok=' + encodeURIComponent(OKEY) : '');
+    return fetch(url('room-info', q), { cache: 'no-store' }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (r.status === 404 && d && d.error === 'no_room') { closedByUs = true; status('この部屋は、見つかりません（削除されたかもしれません）'); return false; }
+        if (r.ok) {
+          if (d.title) ROOMTITLE = d.title;
+          if (d.access) ACCESS = d.access;
+          IS_OWNER = !!d.owner; setBtn.style.display = IS_OWNER ? '' : 'none';
+          if (d.allowed === false) { closedByUs = true; status('この部屋は、入れる人が決まっています。作った人に、「' + NAME + '」を許可してもらってください'); return false; }
+        }
+        return true;
+      });
+    }, function () { return true; });
+  }
+  function gone(msg) {   // 部屋が消えた / 外された
+    leave(); status(msg); IS_OWNER = false; setBtn.style.display = 'none'; closeSettings();
+    setTimeout(function () { try { parent.postMessage({ twc: 'collab-exit' }, '*'); } catch (_) {} }, 6000);
+  }
+  function closeSettings() { if (panel && panel.parentNode) panel.parentNode.removeChild(panel); panel = null; }
+  function el(tag, css, text) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; return e; }
+  function openSettings() {
+    if (panel) { closeSettings(); return; }
+    var BTN = 'border:0;border-radius:999px;padding:8px 16px;font:700 13px system-ui;cursor:pointer;';
+    panel = el('div', 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483100;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);font:14px/1.5 system-ui,sans-serif');
+    var box = el('div', 'width:min(92vw,430px);max-height:88vh;overflow:auto;box-sizing:border-box;background:#fff;color:#222;border-radius:14px;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.4)');
+    panel.appendChild(box);
+    box.appendChild(el('div', 'font-weight:800;font-size:16px;margin-bottom:10px', '部屋の設定'));
+
+    box.appendChild(el('label', 'display:block;font-weight:700;margin:8px 0 4px', '部屋の名前'));
+    var tin = el('input', 'width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #bbb;border-radius:8px;font:inherit');
+    tin.maxLength = 40; tin.value = ROOMTITLE; box.appendChild(tin);
+
+    box.appendChild(el('div', 'font-weight:700;margin:14px 0 4px', '入れる人'));
+    var rOpen = document.createElement('input'), rPriv = document.createElement('input');
+    rOpen.type = rPriv.type = 'radio'; rOpen.name = rPriv.name = 'twc-co-access';
+    var l1 = el('label', 'display:block;margin:2px 0'), l2 = el('label', 'display:block;margin:2px 0');
+    l1.appendChild(rOpen); l1.appendChild(document.createTextNode(' 誰でも入れる（部屋の一覧に出ます）'));
+    l2.appendChild(rPriv); l2.appendChild(document.createTextNode(' 指定した人だけ（部屋の一覧に出ません）'));
+    box.appendChild(l1); box.appendChild(l2);
+    var ta = el('textarea', 'width:100%;box-sizing:border-box;min-height:84px;margin-top:6px;padding:8px 10px;border:1px solid #bbb;border-radius:8px;font:inherit;resize:vertical');
+    ta.placeholder = '入れる人の名前（1行に1人）';
+    box.appendChild(ta);
+    var hint = el('div', 'font-size:12px;color:#666;margin-top:4px', '名前は、その人が入るときに入れる名前と同じにしてください（大文字・小文字は区別しません）。あなた（部屋を作った人）は、いつでも入れます。');
+    box.appendChild(hint);
+    var sync = function () { ta.style.display = rPriv.checked ? '' : 'none'; hint.style.display = rPriv.checked ? '' : 'none'; };
+    rOpen.addEventListener('change', sync); rPriv.addEventListener('change', sync);
+    rOpen.checked = ACCESS !== 'private'; rPriv.checked = ACCESS === 'private'; sync();
+
+    var msg = el('div', 'min-height:20px;margin-top:10px;font-weight:700;color:#1a7f37');
+    box.appendChild(msg);
+    var row = el('div', 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px');
+    var save = el('button', BTN + 'background:#4d97ff;color:#fff', '保存'), close = el('button', BTN + 'background:#e6e9ef;color:#333', '閉じる');
+    var del = el('button', BTN + 'background:#fff;color:#d33;border:1px solid #d33;margin-left:auto', '部屋を削除');
+    save.type = close.type = del.type = 'button';
+    row.appendChild(save); row.appendChild(close); row.appendChild(del); box.appendChild(row);
+    document.body.appendChild(panel);
+    panel.addEventListener('click', function (e) { if (e.target === panel) closeSettings(); });
+    close.addEventListener('click', closeSettings);
+
+    var say = function (t, bad) { msg.textContent = t; msg.style.color = bad ? '#d33' : '#1a7f37'; };
+    fetch(url('room-info', 'room=' + ROOM + '&name=' + encodeURIComponent(NAME) + '&ok=' + encodeURIComponent(OKEY)), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!panel || !d) return;
+      if (d.title) tin.value = d.title;
+      if (d.access) { rOpen.checked = d.access !== 'private'; rPriv.checked = d.access === 'private'; sync(); }
+      if (Array.isArray(d.allow)) ta.value = d.allow.join('\n');
+    }).catch(function () {});
+
+    var warned = '';
+    save.addEventListener('click', function () {
+      var allow = ta.value.split(/[\n,、]+/).map(function (s) { return s.trim(); }).filter(Boolean), acc = rPriv.checked ? 'private' : 'open';
+      if (acc === 'private') {   // いま入っている人で、外れる人がいるときは、一度、知らせる
+        var low = allow.map(function (s) { return s.toLowerCase(); });
+        var out = peers.filter(function (p) { return p.cid !== CID && low.indexOf(String(p.name || '').toLowerCase()) < 0; }).map(function (p) { return p.name; });
+        var sig = out.join('\u0001');
+        if (out.length && warned !== sig) { warned = sig; say(out.join('、') + ' さんが、部屋から外れます。よければ、もう一度「保存」を押してください', true); return; }
+      }
+      save.disabled = true; say('保存しています…');
+      jpost('settings', { room: ROOM, key: OKEY, title: tin.value.trim(), access: acc, allow: allow }).then(function (r) { return r.json().then(function (d) { return { r: r, d: d }; }); }).then(function (x) {
+        save.disabled = false;
+        if (!x.r.ok) { say(x.d && x.d.error === 'not_owner' ? 'この部屋を作った人だけが、変えられます' : '保存できませんでした', true); return; }
+        ROOMTITLE = x.d.title || ROOMTITLE; ACCESS = x.d.access || ACCESS; paint(); warned = '';
+        say('保存しました');
+      }).catch(function () { save.disabled = false; say('サーバーにつなげません', true); });
+    });
+    var armed = 0;
+    del.addEventListener('click', function () {
+      if (!armed) { armed = setTimeout(function () { armed = 0; del.textContent = '部屋を削除'; }, 5000); del.textContent = 'もう一度押すと、部屋と作品が消えます'; return; }
+      clearTimeout(armed); armed = 0; del.disabled = true; say('削除しています…');
+      jpost('delete', { room: ROOM, key: OKEY }).then(function (r) {
+        if (!r.ok) { del.disabled = false; del.textContent = '部屋を削除'; say('削除できませんでした', true); return; }
+        try { localStorage.removeItem('twc_co_key_' + ROOM); } catch (_) {}
+        gone('部屋を削除しました');
+        try { parent.postMessage({ twc: 'collab-exit' }, '*'); } catch (_) {}
+      }).catch(function () { del.disabled = false; del.textContent = '部屋を削除'; say('サーバーにつなげません', true); });
+    });
   }
 
   window.__twcCollab = { cid: CID, room: ROOM, state: function () { return { ready: ready, appliedSeq: appliedSeq, ln: ln, queued: queue.length, peers: peers.length, donor: donor, pres: pres, me: myP, draw: dbg }; }, locked: function () { return lockedNodes().length; } };

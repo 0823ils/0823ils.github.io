@@ -42,7 +42,7 @@ export function createCollabHub(deps = {}) {
   const rdir = (id) => path.join(dir, id);
   const writeAtomic = (file, buf) => { const t = file + '.tmp'; fs.writeFileSync(t, buf); fs.renameSync(t, file); };
   const metaOf = (r) => ({ id: r.id, title: r.title, created: r.created, seq: r.seq, snapSeq: r.snapSeq, snapDonor: r.snapDonor, snapOwn: r.snapOwn, hasSnap: !!r.hasSnap, ownerKey: r.ownerKey || '', access: r.access || 'open', allow: r.allow || [] });
-  const saveMeta = (r) => { try { fs.mkdirSync(path.join(rdir(r.id), 'assets'), { recursive: true }); writeAtomic(path.join(rdir(r.id), 'meta.json'), JSON.stringify(metaOf(r))); } catch (e) { console.warn('[collab] 保存できません', e.message); } };
+  const saveMeta = (r) => { if (r.deleted) return; try { fs.mkdirSync(path.join(rdir(r.id), 'assets'), { recursive: true }); writeAtomic(path.join(rdir(r.id), 'meta.json'), JSON.stringify(metaOf(r))); } catch (e) { console.warn('[collab] 保存できません', e.message); } };
   const idleMs = Number(deps.idleMs) || 30 * 60 * 1000;
   const graceMs = Number(deps.graceMs) || 20 * 1000;
   const donorWaitMs = Number(deps.donorWaitMs) || 15 * 1000;
@@ -112,6 +112,7 @@ export function createCollabHub(deps = {}) {
     if (room.saveTimer.unref) room.saveTimer.unref();
   }
   function storeSnapshot(room, buf, seq, own, cid) {
+    if (room.deleted) return false;
     try {
       fs.mkdirSync(rdir(room.id), { recursive: true });
       writeAtomic(path.join(rdir(room.id), 'snap.sb3'), buf);
@@ -214,8 +215,26 @@ export function createCollabHub(deps = {}) {
           if (b.access === 'open' || b.access === 'private') room.access = b.access;
           if (Array.isArray(b.allow)) room.allow = [...new Set(b.allow.map(x => clean(x, 20).toLowerCase()).filter(Boolean))].slice(0, 100);
           saveMeta(room);
+          if (room.access === 'private') for (const p of [...room.peers.values()]) {
+            if (p.owner || room.allow.includes(String(p.name || '').toLowerCase())) continue;
+            send(p, 'kicked', { reason: 'private' }); try { p.res && p.res.end(); } catch {} dropPeer(room, p.cid);
+          }
           toAll(room, 'meta', { title: room.title, access: room.access });
           return json(200, { title: room.title, access: room.access, allow: room.allow });
+        }
+
+        if (sub === 'delete' && req.method === 'POST') {
+          let b = {}; try { b = JSON.parse((await body(2048)).toString() || '{}'); } catch {}
+          const room = roomOf(b.room);
+          if (!room) return json(404, { error: 'no_room' });
+          if (!room.ownerKey || b.key !== room.ownerKey) return json(403, { error: 'not_owner' });
+          room.deleted = true; room.dirty = false;
+          toAll(room, 'closed', { reason: 'deleted' });
+          for (const p of room.peers.values()) { if (p.timer) clearTimeout(p.timer); if (p.wait) clearTimeout(p.wait); try { p.res && p.res.end(); } catch {} p.res = null; }
+          if (room.saveTimer) { clearTimeout(room.saveTimer); room.saveTimer = null; }
+          rooms.delete(room.id);
+          try { fs.rmSync(rdir(room.id), { recursive: true, force: true }); } catch (e) { console.warn('[collab] 部屋のフォルダを消せません', e.message); }
+          return json(200, { ok: true });
         }
 
         if (sub === 'stream' && req.method === 'GET') {
@@ -233,8 +252,8 @@ export function createCollabHub(deps = {}) {
           res.writeHead(200, { ...cors, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
           res.write('retry: 3000\n\n');
           const isNew = !peer;
-          if (peer) { if (peer.res) { try { peer.res.end(); } catch {} } if (peer.timer) clearTimeout(peer.timer); peer.res = res; peer.name = name; peer.gone = 0; }
-          else { peer = { cid, name, res, joined: now(), gone: 0, needsSnap: false }; room.peers.set(cid, peer); }
+          if (peer) { if (peer.res) { try { peer.res.end(); } catch {} } if (peer.timer) clearTimeout(peer.timer); peer.res = res; peer.name = name; peer.gone = 0; peer.owner = isOwner; }
+          else { peer = { cid, name, res, joined: now(), gone: 0, needsSnap: false, owner: isOwner }; room.peers.set(cid, peer); }
           room.emptyAt = now();
           const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch {} }, 20000);
           req.on('close', () => {

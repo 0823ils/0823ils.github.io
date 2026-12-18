@@ -8321,6 +8321,9 @@ window.addEventListener('message', function(e) {
     if (!d || !document.getElementById('co-frame') || e.source !== document.getElementById('co-frame').contentWindow) return;
     if (d.twc === 'collab-exit') coClose();
     else if (d.twc === 'collab-link') coLinkCopy();
+    // 共同編集の画面の上の「TWC-SbexeBoost」(ホームへ)と「≡」(メニュー)。共同編集の画面を閉じて(部屋からは退出)、外側のページの動きにつなぐ /* co-home */
+    else if (d.twc === 'home') { coClose(); closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); }
+    else if (d.twc === 'menu') { coClose(); toggleNavigationMenu(); }
 });
 function pgSetDetailMode(mode) {
     if (!pgIsRoom(chatRoom) || (mode !== 'chat' && mode !== 'info')) return;

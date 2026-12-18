@@ -576,6 +576,34 @@
         #co-overlay { position: fixed; inset: 0; z-index: 2000; background: #fff; }
         #co-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
         body.co-open { overflow: hidden; }
+        #co-overlay.chat-on #co-frame { width: calc(100% - 330px); }
+        #co-dock { position: absolute; top: 0; right: 0; bottom: 0; width: 330px; display: none; flex-direction: column; background: #f6f8fd; border-left: 1px solid #dfe6f4; z-index: 3; }
+        #co-overlay.chat-on #co-dock { display: flex; }
+        .co-dk-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #fff; border-bottom: 1px solid #e3e9f5; font-weight: 800; }
+        .co-dk-h .sp { flex: 1; }
+        .co-dk-h button, .co-dk-call button { border: 0; border-radius: 10px; padding: 7px 12px; font-weight: 800; font-size: 13px; cursor: pointer; background: #eef2fb; color: #33415c; }
+        .co-dk-call { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fff; border-bottom: 1px solid #e3e9f5; font-size: 12px; color: #6b7893; flex-wrap: wrap; }
+        .co-dk-call button.go { background: #3b6fd1; color: #fff; }
+        .co-dk-call button.off { background: #e5484d; color: #fff; }
+        .co-dk-call button.on { background: #fde8e8; color: #c0262c; }
+        #co-dk-list { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+        .co-dk-m { max-width: 92%; align-self: flex-start; }
+        .co-dk-m.me { align-self: flex-end; }
+        .co-dk-m b { display: block; font-size: 11px; color: #7a869c; margin: 0 4px 2px; }
+        .co-dk-m.me b { text-align: right; }
+        .co-dk-m span { display: inline-block; padding: 7px 11px; border-radius: 14px; background: #fff; border: 1px solid #e3e9f5; white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.45; }
+        .co-dk-m.me span { background: #3b6fd1; color: #fff; border-color: #3b6fd1; }
+        .co-dk-in { display: flex; gap: 6px; padding: 8px; background: #fff; border-top: 1px solid #e3e9f5; }
+        .co-dk-in textarea { flex: 1; resize: none; height: 40px; border: 1px solid #d3dcef; border-radius: 12px; padding: 9px 11px; font: inherit; font-size: 14px; }
+        .co-dk-in button { border: 0; border-radius: 12px; padding: 0 14px; background: #3b6fd1; color: #fff; font-weight: 800; cursor: pointer; }
+        .co-dk-empty { color: #8a95ab; text-align: center; font-size: 13px; padding: 20px 8px; }
+        #co-dk-tog { position: absolute; right: 12px; bottom: 14px; z-index: 4; border: 0; border-radius: 999px; padding: 11px 18px; background: #3b6fd1; color: #fff; font-weight: 800; font-size: 14px; cursor: pointer; box-shadow: 0 4px 14px rgba(40,70,140,.35); }
+        #co-overlay.chat-on #co-dk-tog { display: none; }
+        #co-dk-tog i { font-style: normal; background: #e5484d; border-radius: 99px; padding: 1px 7px; margin-left: 6px; font-size: 12px; }
+        @media (max-width: 700px) {
+            #co-overlay.chat-on #co-frame { width: 100%; height: 42%; }
+            #co-dock { top: auto; height: 58%; width: 100%; border-left: 0; border-top: 1px solid #dfe6f4; }
+        }
         #chat-section.pg-list .chat-main > #chat-list, #chat-section.pg-list .chat-main > #chat-msg, #chat-section.pg-list .chat-main > #chat-reply-bar, #chat-section.pg-list .chat-main > #chat-attach-bar,
         #chat-section.pg-list .chat-main > #chat-typing, #chat-section.pg-list .chat-main > #chat-input-wrap, #chat-section.pg-list .chat-main > #chat-search, #chat-section.pg-list .chat-head .chat-head-link { display: none !important; }
         #pg-view { margin-top: 8px; font-size: 14px; }
@@ -1829,7 +1857,7 @@
         <!-- 作り方・解説 -->
         <div id="guide-section" style="display:none"><div id="gd-body"></div></div>
         <div id="link-section" style="display:none"><div id="sl-ov"></div></div>
-        <div id="co-overlay" style="display:none"><iframe id="co-frame" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe></div>
+        <div id="co-overlay" style="display:none"><iframe id="co-frame" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe><div id="co-dock"><div class="co-dk-h"><span>この部屋のチャット</span><span class="sp"></span><button onclick="coChatToggle(false)">隠す</button></div><div class="co-dk-call" id="co-dk-call"></div><div id="co-dk-list"></div><div class="co-dk-in"><textarea id="co-dk-text" placeholder="メッセージ（Enterで送信）" maxlength="2000"></textarea><button onclick="coChatSend()">送信</button></div></div><button id="co-dk-tog" onclick="coChatToggle(true)">チャット<i id="co-dk-badge" style="display:none">0</i></button></div>
         <div id="boost-section" style="display:none"><iframe id="boost-frame" title="SbexeBoost" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope" allowfullscreen></iframe></div>
 
         <!-- 作品ページ -->
@@ -3091,11 +3119,11 @@ async function callJoin() {
         try { local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); }
         catch (me) { if (me && me.message === 'insecure') throw me; noMic = true; local = new MediaStream(); }   // マイクなし（拒否・未接続）でも、聞くだけで入れる
         var ice = await apiCall('GET', '/api/chat/call/ice');
-        var st = { room: CALL_ROOM, local: local, ice: ice.iceServers, peers: {}, muted: noMic, noMic: noMic, sid: callRand(), closed: false, ctl: null, pingT: null, levelT: null, ctx: null, localAn: null, screen: null, shares: {}, noWatch: {}, sharer: null, shareEl: null, ttsLog: [], ttsLast: 0, hand: false, cam: null, camEl: null, reactOpen: false, moreOpen: false, reactAt: 0, rec: null, capLines: [], capSeq: 0, capInterimAt: 0, capErr: '' };
+        var st = { room: coCallRoom() || CALL_ROOM, local: local, ice: ice.iceServers, peers: {}, muted: noMic, noMic: noMic, sid: callRand(), closed: false, ctl: null, pingT: null, levelT: null, ctx: null, localAn: null, screen: null, shares: {}, noWatch: {}, sharer: null, shareEl: null, ttsLog: [], ttsLast: 0, hand: false, cam: null, camEl: null, reactOpen: false, moreOpen: false, reactAt: 0, rec: null, capLines: [], capSeq: 0, capInterimAt: 0, capErr: '' };
         call = st;
         try { var AC = window.AudioContext || window.webkitAudioContext; st.ctx = new AC(); st.ctx.resume(); st.localAn = callAnalyser(st, local); } catch (e) {}
         await callOpenStream(st);                                 // 合図を受け取る道を先に開く（取りこぼさないため）
-        var j = await apiCall('POST', '/api/chat/call/join', { room: CALL_ROOM });
+        var j = await apiCall('POST', '/api/chat/call/join', { room: st.room });
         if (st.closed) return;
         if (noMic) apiCall('POST', '/api/chat/call/state', { muted: true }).catch(function() {});
         j.peers.forEach(function(p) { if (!st.peers[p.uid]) callAddPeer(st, p, true); });
@@ -8137,6 +8165,7 @@ function coOpen(id, mode) {
     f.src = 'sbexeboost/?v=7&collab=' + id + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
+    coChatInit();
     updateUrl();
 }
 function coClose() {
@@ -8144,10 +8173,100 @@ function coClose() {
     f.src = 'about:blank';
     document.getElementById('co-overlay').style.display = 'none';
     document.body.classList.remove('co-open');
+    coChatStop();
     coJoin = '';
     updateUrl();
     coLoad();
 }
+var coChat = { on: false, msgs: [], last: 0, timer: 0, unread: 0, busy: false, room: '' };
+function coCallRoom() { return document.body.classList.contains('co-open') && coJoin ? 'co' + coJoin : ''; }
+function coChatInit() {
+    coChatStop();
+    coChat.room = 'co' + coJoin; coChat.msgs = []; coChat.last = 0; coChat.unread = 0;
+    var wide = window.innerWidth > 700, saved = null;
+    try { saved = localStorage.getItem('twc_co_chat'); } catch (e) {}
+    coChatToggle(saved === null ? wide : saved === '1');
+    coChatPaintCall();
+    coChat.timer = setInterval(coChatLoad, 3000);
+    var ta = document.getElementById('co-dk-text');
+    ta.onkeydown = function(e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); coChatSend(); } };
+    coChatLoad();
+}
+function coChatStop() {
+    clearInterval(coChat.timer); coChat.timer = 0;
+    if (call && call.room && /^co/.test(call.room)) callLeave();
+    document.getElementById('co-overlay').classList.remove('chat-on');
+}
+function coChatToggle(on) {
+    coChat.on = !!on;
+    document.getElementById('co-overlay').classList.toggle('chat-on', coChat.on);
+    try { localStorage.setItem('twc_co_chat', on ? '1' : '0'); } catch (e) {}
+    if (on) { coChat.unread = 0; coChatBadge(); coChatPaint(true); }
+}
+function coChatBadge() {
+    var b = document.getElementById('co-dk-badge');
+    if (!b) return;
+    b.style.display = coChat.unread ? '' : 'none'; b.textContent = coChat.unread > 99 ? '99+' : coChat.unread;
+}
+async function coChatLoad() {
+    if (!coJoin || document.hidden) return;
+    var room = coChat.room;
+    try {
+        var d = await apiCall('GET', '/api/chat/messages?room=' + room + (coChat.last ? '&since=' + coChat.last : ''));
+        if (room !== coChat.room) return;
+        var have = {}; coChat.msgs.forEach(function(m) { have[m.id] = 1; });
+        var fresh = (d.messages || []).filter(function(m) { return !have[m.id]; });
+        if (!fresh.length) { if (!coChat.msgs.length && !coChat.painted) coChatPaint(); return; }
+        coChat.msgs = coChat.msgs.concat(fresh).slice(-200);
+        coChat.last = coChat.msgs[coChat.msgs.length - 1].id;
+        var me = loginUser ? loginUser.username : '';
+        if (!coChat.on) { coChat.unread += fresh.filter(function(m) { return m.username !== me; }).length; coChatBadge(); }
+        coChatPaint(true);
+    } catch (e) {}
+}
+function coChatPaint(scroll) {
+    var el = document.getElementById('co-dk-list');
+    if (!el) return;
+    coChat.painted = true;
+    var me = loginUser ? loginUser.username : '', near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    el.innerHTML = coChat.msgs.length ? coChat.msgs.map(function(m) {
+        return '<div class="co-dk-m' + (m.username === me ? ' me' : '') + '"><b>' + esc(m.username) + '</b><span>' + esc(m.content || '') + '</span></div>';
+    }).join('') : '<div class="co-dk-empty">まだ発言がありません。この部屋の人だけに見えます。</div>' + (loginUser ? '' : '');
+    if (scroll && (near || coChat.msgs.length < 2 || coChat.justSent)) el.scrollTop = el.scrollHeight;
+    coChat.justSent = false;
+    var ta = document.getElementById('co-dk-text');
+    if (ta) ta.placeholder = loginUser ? 'メッセージ（Enterで送信）' : '書き込むには、ログインしてください';
+    if (ta) ta.disabled = !loginUser;
+}
+async function coChatSend() {
+    var ta = document.getElementById('co-dk-text');
+    if (!ta || coChat.busy || !loginUser) { if (!loginUser) showToast('チャットに書くには、ログインしてください'); return; }
+    var text = ta.value.trim();
+    if (!text) return;
+    coChat.busy = true;
+    try {
+        await apiCall('POST', '/api/chat/messages', { content: text, room: coChat.room, client_id: 'co' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) });
+        ta.value = ''; coChat.justSent = true;
+        await coChatLoad();
+    } catch (e) { showToast('送れませんでした（サーバーが未対応の可能性があります）'); }
+    coChat.busy = false;
+}
+function coChatPaintCall() {
+    var el = document.getElementById('co-dk-call');
+    if (!el || !coJoin) return;
+    var mine = !!call && !call.closed && /^co/.test(call.room || '');
+    var users = callRoster[coChat.room] || [];
+    var h = '';
+    if (!loginUser) h = '通話するには、ログインしてください';
+    else if (mine) {
+        var n = 1 + Object.keys(call.peers).length;
+        h = '<button class="' + (call.muted ? 'on' : '') + '" onclick="callToggleMute();coChatPaintCall()">' + (call.muted ? 'ミュート中' : 'マイクON') + '</button><button class="off" onclick="callLeave();coChatPaintCall()">退出</button><span>通話中 ' + n + '人</span>';
+    } else if (call && !call.closed) h = '別の通話に参加中です';
+    else h = '<button class="go" onclick="coCallJoin()"' + (callBusy ? ' disabled' : '') + '>通話に参加</button><span>' + (users.length ? '通話中 ' + users.length + '人' : '通話はまだ誰もいません') + (callErrMsg ? ' / ' + esc(callErrMsg) : '') + '</span>';
+    el.innerHTML = h;
+}
+async function coCallJoin() { await callJoin(); coChatPaintCall(); }
+setInterval(function() { if (coJoin && document.body.classList.contains('co-open')) { try { coChatPaintCall(); } catch (e) {} } }, 2000);
 function coLinkCopy() {
     if (!coJoin) return;
     var url = location.href.split(/[?#]/)[0] + '?m=c&room=collab&join=' + coJoin;

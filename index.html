@@ -8247,10 +8247,10 @@ async function coChatSend() {
     if (!text) return;
     coChat.busy = true;
     try {
-        await apiCall('POST', '/api/chat/messages', { content: text, room: coChat.room, client_id: 'co' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) });
+        await apiCall('POST', '/api/chat/messages', { content: text, room: coChat.room, client_id: Array.from(crypto.getRandomValues(new Uint8Array(16))).map(function(x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('') });
         ta.value = ''; coChat.justSent = true;
         await coChatLoad();
-    } catch (e) { showToast('送れませんでした（サーバーが未対応の可能性があります）'); }
+    } catch (e) { showToast('送れませんでした（' + (e && e.message || '') + '）'); }
     coChat.busy = false;
 }
 function coChatPaintCall() {

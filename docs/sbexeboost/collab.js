@@ -19,6 +19,7 @@
   var buffer = [], donor = '', donorOwn = 0;
   var peers = [], es = null, failures = 0, closedByUs = false;
   var vmRef = function () { return window.__scaf && window.__scaf.vm; };
+  var pres = {};                                 // 他の人の、カーソル・見ているスプライト・選んでいるブロック
 
   // ---------- 表示（上の小さなバー） ----------
   // 編集画面を閉じるボタンは、隠す（退出は、下のバーから）
@@ -27,17 +28,29 @@
   document.head.appendChild(hide);
   var bar = document.createElement('div');
   bar.id = 'twc-co-bar';
-  bar.style.cssText = 'position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:2147483000;display:flex;gap:10px;align-items:center;max-width:min(94vw,720px);padding:7px 8px 7px 14px;border-radius:999px;background:rgba(20,30,50,.92);color:#fff;font:600 13px/1.3 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.3)';
+  bar.style.cssText = 'position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:2147483000;display:flex;gap:10px;align-items:center;max-width:min(94vw,860px);padding:7px 8px 7px 14px;border-radius:999px;background:rgba(20,30,50,.92);color:#fff;font:600 13px/1.3 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.3)';
   bar.innerHTML = '<span id="twc-co-dot" style="width:9px;height:9px;border-radius:50%;background:#f5a623;flex:none"></span><span id="twc-co-text" title=\"ブロック・スプライト・コスチューム・音の編集が、みんなに同期されます\" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">接続中…</span><button id="twc-co-link" type="button" style="flex:none;border:0;border-radius:999px;padding:6px 12px;background:#4d97ff;color:#fff;font:700 12px system-ui;cursor:pointer">リンク</button><button id="twc-co-exit" type="button" style="flex:none;border:0;border-radius:999px;padding:6px 12px;background:#ff5b5b;color:#fff;font:700 12px system-ui;cursor:pointer">退出</button>';
   function mountBar() { if (document.body && !bar.isConnected) document.body.appendChild(bar); }
   if (document.body) mountBar(); else document.addEventListener('DOMContentLoaded', mountBar);
   var statusMsg = '';
+  var escH = function (x) { return String(x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var TAB_JA = { scripts: 'コード', variables: '変数', costumes: 'コスチューム', sounds: '音' };
+  function whereText(t, tab) {
+    if (!t) return '';
+    return (t.s ? 'ステージ' : (t.n || '?')) + (tab && tab !== 'scripts' ? ' · ' + (t.s && tab === 'costumes' ? '背景' : TAB_JA[tab] || '') : '');
+  }
   function paint() {
     var t = document.getElementById('twc-co-text'), d = document.getElementById('twc-co-dot');
     if (!t) return;
-    var names = peers.map(function (p) { return p.cid === CID ? p.name + '(あなた)' : p.name; });
-    t.textContent = statusMsg || ('共同編集 · ' + (names.length || 1) + '人: ' + (names.join('、') || NAME));
-    d.style.background = statusMsg ? '#f5a623' : '#38d26b';
+    if (statusMsg) { t.style.cssText = 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; t.textContent = statusMsg; d.style.background = '#f5a623'; return; }
+    t.style.cssText = 'min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px;line-height:1.35';
+    var list = peers.length ? peers : [{ cid: CID, name: NAME }];
+    t.innerHTML = '<span>共同編集 · ' + list.length + '人</span>' + list.map(function (p) {
+      var me = p.cid === CID, pr = me ? myLoc() : pres[p.cid], loc = pr ? whereText(pr.t, pr.tab) : '';
+      return '<span style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap"><i style="width:9px;height:9px;border-radius:50%;background:' + colorOf(p.cid) + ';display:inline-block"></i>' +
+        escH(p.name) + (me ? '(あなた)' : '') + (loc ? '<span style="opacity:.7;font-weight:500">' + escH(loc) + '</span>' : '') + '</span>';
+    }).join('');
+    d.style.background = '#38d26b';
   }
   function status(s) { statusMsg = s || ''; paint(); }
   bar.addEventListener('click', function (e) {
@@ -68,8 +81,9 @@
     es.addEventListener('open', function () { failures = 0; });
     es.addEventListener('hello', function (ev) { onHello(JSON.parse(ev.data)); });
     es.addEventListener('join', function (ev) { var d = JSON.parse(ev.data); peers = peers.filter(function (p) { return p.cid !== d.cid; }).concat([d]); paint(); });
-    es.addEventListener('left', function (ev) { var d = JSON.parse(ev.data); peers = peers.filter(function (p) { return p.cid !== d.cid; }); paint(); });
+    es.addEventListener('left', function (ev) { var d = JSON.parse(ev.data); peers = peers.filter(function (p) { return p.cid !== d.cid; }); delete pres[d.cid]; paint(); drawPres(); });
     es.addEventListener('op', function (ev) { onOp(JSON.parse(ev.data)); });
+    es.addEventListener('presence', function (ev) { onPresence(JSON.parse(ev.data)); });
     es.addEventListener('snap_req', function (ev) { donate(JSON.parse(ev.data)); });
     es.addEventListener('snap_ready', function (ev) { receiveSnapshot(JSON.parse(ev.data)); });
     es.addEventListener('snap_fail', function () { status('他の人から、プロジェクトを受け取れませんでした。いったん退出して、入り直してください'); });
@@ -416,7 +430,6 @@
         return { type: 'vm', k: 'cos_add', t: targetKey(tg), c: info(c) };
       };
     });
-    wrap('deleteCostume', function (a) { var tg = vm.editingTarget, i = a[0], t = targetKey(tg); return function () { return { type: 'vm', k: 'cos_del', t: t, i: i }; }; });
     wrap('renameCostume', function (a) { var tg = vm.editingTarget, i = a[0], to = a[1], t = targetKey(tg); return function () { return { type: 'vm', k: 'cos_ren', t: t, i: i, to: costumesOf(tg)[i] ? costumesOf(tg)[i].name : to }; }; });
     wrap('reorderCostume', function (a) { var tg = byId(a[0]), t = targetKey(tg), i = a[1], j = a[2]; return function () { return { type: 'vm', k: 'cos_order', t: t, i: i, j: j }; }; });
     wrap('duplicateCostume', function (a) { var tg = vm.editingTarget, t = targetKey(tg), i = a[0]; return function () { return { type: 'vm', k: 'cos_dup', t: t, i: i }; }; });
@@ -425,6 +438,29 @@
         var tg = vm.editingTarget, i = a[0], t = targetKey(tg);
         return async function () { var c = costumesOf(tg)[i]; if (!c) return null; await sendAsset(c); return { type: 'vm', k: 'cos_set', t: t, i: i, c: info(c) }; };
       });
+    });
+    // 削除は、「取り消し（復元）」で戻したときも、相手に伝える（復元は、いちばん後ろに戻る）
+    ['Costume', 'Sound'].forEach(function (K) {
+      var nm = 'delete' + K, snd = K === 'Sound', o = vm[nm]; if (typeof o !== 'function') return; ORIG[nm] = o;
+      var listOf = snd ? soundsOf : costumesOf;
+      vm[nm] = function (i) {
+        var tg = vm.editingTarget;
+        if (depth > 0 || !ready || !tg) return o.apply(this, arguments);
+        var t = targetKey(tg), restore;
+        depth++; try { restore = o.apply(this, arguments); } finally { depth--; }
+        reserve(function () { return { type: 'vm', k: snd ? 'snd_del' : 'cos_del', t: t, i: i }; });
+        if (typeof restore !== 'function') return restore;
+        return function () {
+          var n = listOf(tg).length, rr;
+          depth++; try { rr = restore.apply(this, arguments); } finally { depth--; }
+          reserve(async function () {
+            var l = listOf(tg); if (l.length <= n) return null;
+            var c = l[l.length - 1]; await sendAsset(c);
+            return { type: 'vm', k: snd ? 'snd_add' : 'cos_add', t: t, c: info(c, snd) };
+          });
+          return rr;
+        };
+      };
     });
     // --- 音 ---
     wrap('addSound', function (a) {
@@ -436,7 +472,6 @@
         return { type: 'vm', k: 'snd_add', t: targetKey(tg), c: info(c, true) };
       };
     });
-    wrap('deleteSound', function (a) { var tg = vm.editingTarget, i = a[0], t = targetKey(tg); return function () { return { type: 'vm', k: 'snd_del', t: t, i: i }; }; });
     wrap('renameSound', function (a) { var tg = vm.editingTarget, i = a[0], to = a[1], t = targetKey(tg); return function () { return { type: 'vm', k: 'snd_ren', t: t, i: i, to: soundsOf(tg)[i] ? soundsOf(tg)[i].name : to }; }; });
     wrap('reorderSound', function (a) { var tg = byId(a[0]), t = targetKey(tg), i = a[1], j = a[2]; return function () { return { type: 'vm', k: 'snd_order', t: t, i: i, j: j }; }; });
     wrap('duplicateSound', function (a) { var tg = vm.editingTarget, t = targetKey(tg), i = a[0]; return function () { return { type: 'vm', k: 'snd_dup', t: t, i: i }; }; });
@@ -445,6 +480,141 @@
       return async function () { var c = soundsOf(tg)[i]; if (!c) return null; await sendAsset(c); return { type: 'vm', k: 'snd_set', t: t, i: i, c: info(c, true) }; };
     });
   }
+
+
+  // ===================== 他の人のカーソルと、いま誰がどこを触っているか =====================
+  var COLORS = ['#e5484d', '#2f80ed', '#12a150', '#e08a00', '#8e4ec6', '#0e9aa7', '#d6409f', '#6e7b8b'];
+  function colorOf(cid) { var h = 0; for (var i = 0; i < cid.length; i++) h = (h * 31 + cid.charCodeAt(i)) >>> 0; return COLORS[h % COLORS.length]; }
+  var selBtn = function () { return document.querySelector('#inspectorTargets .inspector-target-button.is-selected'); };
+  function viewTarget() { var b = selBtn(), vm = vmRef(); return b && vm ? vm.runtime.getTargetById(b.dataset.twId) : null; }
+  function viewTab() { var a = document.querySelector('#inspectorBackdrop [data-inspector-tab].is-active'); return a ? a.dataset.inspectorTab : ''; }
+  function myLoc() { var tg = viewTarget(); return { t: tg ? targetKey(tg) : null, tab: viewTab() }; }
+  function sameT(a, b) { return !!a && !!b && !!a.s === !!b.s && (a.s || a.n === b.n); }
+  function wsView() {       // いま見ているブロックの画面の、位置の情報
+    var ws = window.__inspWS; if (!ws || !ws.getParentSvg || !ws.getCanvas) return null;
+    try {
+      var svg = ws.getParentSvg(), r = svg.getBoundingClientRect(), m = ws.getCanvas().getScreenCTM();
+      if (!m || r.width < 10 || r.height < 10) return null;
+      return { ws: ws, r: r, m: m };
+    } catch (_) { return null; }
+  }
+  var lastMouse = null, presSig = '', presAt = 0, presBusy = false, presTimer = 0;
+  function myPresence() {
+    var loc = myLoc(), p = { t: loc.t, tab: loc.tab, x: null, y: null, sel: '' };
+    var v = wsView();
+    if (v && loc.tab === 'scripts' && sameT(loc.t, window.__twxTarget && window.__twxTarget() ? targetKey(window.__twxTarget()) : null)) {
+      if (lastMouse && lastMouse.x >= v.r.left && lastMouse.x <= v.r.right && lastMouse.y >= v.r.top && lastMouse.y <= v.r.bottom && performance.now() - lastMouse.at < 6000) {
+        var inv = v.m.inverse();
+        p.x = Math.round((inv.a * lastMouse.x + inv.c * lastMouse.y + inv.e) * 10) / 10;
+        p.y = Math.round((inv.b * lastMouse.x + inv.d * lastMouse.y + inv.f) * 10) / 10;
+      }
+      try { var sb = window.Blockly && window.Blockly.selected; if (sb && sb.workspace === v.ws && sb.id) p.sel = String(sb.id); } catch (_) {}
+    }
+    return p;
+  }
+  async function sendPres(force) {
+    if (!ready || closedByUs || presBusy) return;
+    var p = myPresence(), sig = JSON.stringify(p), now = performance.now();
+    if (!force && sig === presSig && now - presAt < 4000) return;      // 変わっていなければ、4秒に1回だけ「いるよ」と送る
+    presBusy = true; presSig = sig; presAt = now;
+    try { await jpost('presence', { room: ROOM, cid: CID, p: p }); } catch (_) {}
+    presBusy = false;
+  }
+  function presSoon() { if (presTimer) return; presTimer = setTimeout(function () { presTimer = 0; sendPres(false); }, 70); }
+  document.addEventListener('pointermove', function (e) { lastMouse = { x: e.clientX, y: e.clientY, at: performance.now() }; if (ready) presSoon(); }, true);
+  document.addEventListener('pointerleave', function () { lastMouse = null; presSoon(); }, true);
+  setInterval(function () { if (ready && !document.hidden) { sendPres(false); paintIfMoved(); } }, 300);
+
+  function onPresence(d) {
+    if (!d || d.cid === CID) return;
+    pres[d.cid] = { name: d.name, t: d.t, x: d.x, y: d.y, sel: d.sel, tab: d.tab, at: Date.now() };
+    paintIfMoved(); drawPres();
+  }
+  var barSig = '';
+  function paintIfMoved() {       // 場所の表示は、誰かが動いたときだけ描き直す
+    var me = myLoc(), sig = JSON.stringify([me, peers.map(function (p) { var r = pres[p.cid]; return r ? [p.cid, r.t, r.tab] : p.cid; })]);
+    if (sig !== barSig) { barSig = sig; paint(); markSprites(); }
+  }
+
+  // 画面に、他の人のカーソルと、選んでいるブロックの枠を出す
+  var layer = null, curEls = {}, selEls = {}, raf = 0;
+  var CURSOR_SVG = '<svg width="16" height="20" viewBox="0 0 16 20" style="display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))"><path d="M1.5 1.2 L1.5 15.2 L5.2 11.7 L8 18.2 L10.6 17.1 L7.8 10.7 L13 10.7 Z" fill="COLOR" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+  function ensureLayer() {
+    if (layer && layer.isConnected) return layer;
+    layer = document.createElement('div'); layer.id = 'twc-co-layer';
+    layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483050;overflow:hidden';
+    var st = document.createElement('style');
+    st.textContent = '.twc-co-cur{position:absolute;left:0;top:0;transition:transform .09s linear,opacity .15s;will-change:transform}' +
+      '.twc-co-tag{position:absolute;left:13px;top:15px;padding:1px 7px;border-radius:9px;color:#fff;font:700 11px/1.5 system-ui,sans-serif;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.3)}' +
+      '.twc-co-sel{position:absolute;box-sizing:border-box;border-radius:6px;transition:left .08s,top .08s,width .08s,height .08s}' +
+      '.twc-co-sel b{position:absolute;left:-2px;bottom:100%;padding:0 6px;border-radius:6px 6px 6px 0;color:#fff;font:700 10px/1.5 system-ui,sans-serif;white-space:nowrap}' +
+      '.twc-co-sd{position:absolute;right:3px;top:3px;display:flex;gap:2px;pointer-events:none}.twc-co-sd i{width:9px;height:9px;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.18)}';
+    layer.appendChild(st);
+    (document.body || document.documentElement).appendChild(layer);
+    return layer;
+  }
+  function drawPres() {
+    if (raf) return;
+    raf = requestAnimationFrame(function () {
+      raf = 0;
+      var now = Date.now(), ids = Object.keys(pres);
+      ids.forEach(function (c) { if (now - pres[c].at > 20000) delete pres[c]; });     // 20秒、何も届かなければ、いなくなったとみなす
+      ids = Object.keys(pres);
+      var v = wsView(), tgt = window.__twxTarget && window.__twxTarget(), mine = tgt ? targetKey(tgt) : null, here = v && viewTab() === 'scripts' && mine;
+      var L = ensureLayer(), seenC = {}, seenS = {};
+      if (here) ids.forEach(function (c) {
+        var r = pres[c]; if (!sameT(r.t, mine) || r.tab !== 'scripts') return;
+        var col = colorOf(c);
+        if (r.x != null && r.y != null) {
+          var sx = v.m.a * r.x + v.m.c * r.y + v.m.e, sy = v.m.b * r.x + v.m.d * r.y + v.m.f;
+          if (sx >= v.r.left && sx <= v.r.right && sy >= v.r.top && sy <= v.r.bottom) {
+            var el = curEls[c];
+            if (!el) { el = curEls[c] = document.createElement('div'); el.className = 'twc-co-cur'; el.innerHTML = CURSOR_SVG.replace('COLOR', col) + '<span class="twc-co-tag" style="background:' + col + '"></span>'; el.lastChild.textContent = r.name; L.appendChild(el); }
+            else if (el.lastChild.textContent !== r.name) el.lastChild.textContent = r.name;
+            el.style.transform = 'translate(' + Math.round(sx) + 'px,' + Math.round(sy) + 'px)'; el.style.opacity = '1'; seenC[c] = 1;
+          }
+        }
+        if (r.sel) {
+          var blk = null; try { blk = v.ws.getBlockById(r.sel); } catch (_) {}
+          var path = blk && (blk.svgPath_ || blk.getSvgRoot && blk.getSvgRoot());
+          if (path && blk.isShadow && !blk.isShadow()) {
+            var b = path.getBoundingClientRect();
+            if (b.width > 0 && b.right > v.r.left && b.left < v.r.right && b.bottom > v.r.top && b.top < v.r.bottom) {
+              var se = selEls[c];
+              if (!se) { se = selEls[c] = document.createElement('div'); se.className = 'twc-co-sel'; se.style.border = '2px solid ' + col; se.innerHTML = '<b style="background:' + col + '"></b>'; se.firstChild.textContent = r.name; L.appendChild(se); }
+              se.style.left = (b.left - 2) + 'px'; se.style.top = (b.top - 2) + 'px'; se.style.width = (b.width + 4) + 'px'; se.style.height = (b.height + 4) + 'px'; seenS[c] = 1;
+            }
+          }
+        }
+      });
+      Object.keys(curEls).forEach(function (c) { if (!seenC[c]) { curEls[c].remove(); delete curEls[c]; } });
+      Object.keys(selEls).forEach(function (c) { if (!seenS[c]) { selEls[c].remove(); delete selEls[c]; } });
+      if (ids.length || Object.keys(curEls).length) drawPres();      // 誰かいる間は、自分が画面を動かしても、カーソルがついてくるように、毎フレーム合わせる
+    });
+  }
+  // スプライト一覧に、そのスプライトを見ている人の色の点を付ける
+  var sprMo = null, sprTimer = 0;
+  function markSprites() {
+    var side = document.getElementById('inspectorTargets'); if (!side) return;
+    side.querySelectorAll('.twc-co-sd').forEach(function (x) { x.remove(); });
+    var by = {};
+    Object.keys(pres).forEach(function (c) { var r = pres[c], tg = r.t && findTarget(r.t); if (tg) (by[tg.id] = by[tg.id] || []).push({ c: c, name: r.name }); });
+    Object.keys(by).forEach(function (id) {
+      var btn = side.querySelector('.inspector-target-button[data-tw-id="' + String(id).replace(/"/g, '') + '"]'); if (!btn) return;
+      if (getComputedStyle(btn).position === 'static') btn.style.position = 'relative';
+      var box = document.createElement('span'); box.className = 'twc-co-sd'; box.title = by[id].map(function (x) { return x.name; }).join('、');
+      by[id].slice(0, 4).forEach(function (x) { var i = document.createElement('i'); i.style.background = colorOf(x.c); box.appendChild(i); });
+      btn.appendChild(box);
+    });
+  }
+  setInterval(function () {      // スプライト一覧が作り直されたら、点を付け直す
+    var side = document.getElementById('inspectorTargets');
+    if (!side || sprMo) return;
+    sprMo = new MutationObserver(function () { clearTimeout(sprTimer); sprTimer = setTimeout(markSprites, 60); });
+    sprMo.observe(side, { childList: true });
+    markSprites();
+  }, 1000);
+  window.addEventListener('resize', function () { drawPres(); });
 
   // ---------- 相手の、スプライト・コスチューム・音の操作を再生する ----------
   function withEditing(tg, fn) {      // VMの関数は「いま編集中のスプライト」に作用するので、一瞬だけ差し替える（画面の選択は動かさない）

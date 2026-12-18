@@ -10,6 +10,7 @@
 //     POST op { room, cid, ops:[{ln,t,e}] } -> { ok, seq }   （受け取った順に番号を付けて、全員（本人も）に配る）
 //     POST asset?room&cid&key             -> （本文: 画像・音・スプライトのバイト列）部屋の素材置き場に入れる（最大32MB）
 //     GET  asset?room&key                 -> 素材のバイト列
+//     POST presence { room, cid, p }      -> { ok }   （カーソルの位置・見ているスプライト・選んでいるブロック。記録せず、他の人にだけ配る）
 //     POST leave { room, cid }            -> { ok }
 //   部屋は、全員がいなくなって30分たつと、消える。メモリだけで持つ（再起動で消える）。
 import { randomBytes } from 'node:crypto';
@@ -22,6 +23,14 @@ const LOG_MAX = 20000;
 const ASSET_MAX = 32 * 1024 * 1024;
 const ROOM_ASSETS_MAX = 256 * 1024 * 1024;
 const KEY_RE = /^[A-Za-z0-9_.-]{1,90}$/;
+const PRES_MAX = 4096;
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-1e7, Math.min(1e7, Math.round(v * 10) / 10)) : null);
+// 受け取った presence を、決まった形だけにそろえる（中身は、そのまま画面に出すので、余計なものは捨てる）
+function cleanPres(p) {
+  p = p && typeof p === 'object' ? p : {};
+  const t = p.t && typeof p.t === 'object' ? { s: p.t.s ? 1 : 0, n: clean(p.t.n, 60) } : null;
+  return { t, x: num(p.x), y: num(p.y), sel: p.sel ? clean(p.sel, 80) : '', tab: ['scripts', 'variables', 'costumes', 'sounds'].includes(p.tab) ? p.tab : '' };
+}
 
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, n);
 
@@ -151,6 +160,7 @@ export function createCollabHub(deps = {}) {
           const needs = others.length > 0;
           send(peer, 'hello', { seq: room.seq, peers: names(room), title: room.title, first: !needs, resumed: false, max: maxPeers });
           toAll(room, 'join', { cid, name }, cid);
+          for (const o of others) if (o.pres) send(peer, 'presence', { cid: o.cid, name: o.name, ...o.pres });
           if (needs) { peer.needsSnap = true; askDonor(room, peer); }
           return true;
         }
@@ -202,6 +212,16 @@ export function createCollabHub(deps = {}) {
           if (room.log.length > LOG_MAX) { const cut = room.log.length - LOG_MAX; room.log.splice(0, cut); room.logStart = room.log[0].seq; }
           peer.seen = now(); room.emptyAt = now();
           return json(200, { ok: true, seq: room.seq, dup: !ops.length || room.lastLn.get(cid) === last });
+        }
+
+        if (sub === 'presence' && req.method === 'POST') {
+          let b; try { b = JSON.parse((await body(PRES_MAX)).toString()); } catch { return json(400, { error: 'bad_json' }); }
+          const room = roomOf(b && b.room);
+          const peer = room && room.peers.get(String(b.cid || ''));
+          if (!peer) return json(403, { error: 'not_in_room' });
+          peer.pres = cleanPres(b.p); peer.seen = now();
+          toAll(room, 'presence', { cid: peer.cid, name: peer.name, ...peer.pres }, peer.cid);
+          return json(200, { ok: true });
         }
 
         if (sub === 'asset' && req.method === 'POST') {

@@ -2,7 +2,7 @@
 //   ブロックの操作（Blocklyのイベント）を、部屋の全員に、順番をそろえて配る。ログインは不要（誰でも入れる）。
 //   新しく入った人には、すでに部屋にいる人が「いまのプロジェクト（sb3）」を渡す。サーバーは、それを仲介するだけ。
 //   API（すべて /api/collab/ の下）:
-//     GET  rooms                          -> { rooms:[{id,title,count,names}], max }
+//     GET  rooms[?name=名前&ok=部屋ID:鍵,…] -> { rooms:[{id,title,access,count,names}], max }   （「特定の人だけ」の部屋は、名前が入れる人に入っている人と、鍵を持つ作った人にだけ出る）
 //     POST create { title }               -> { id }
 //     GET  stream?room&cid&name[&since]   -> SSE。event: hello / join / left / op / snap_req / snap_ready / snap_fail / resync
 //     POST snapshot?room&cid&req&seq&own  -> （本文: sb3のバイト列）部屋の人が、新しい人のために、いまの状態を渡す
@@ -152,8 +152,11 @@ export function createCollabHub(deps = {}) {
 
   const hub = {
     max: maxPeers,
-    list() {
-      return [...rooms.values()].filter(r => r.access !== 'private').map(r => ({ id: r.id, title: r.title, saved: !!r.hasSnap, count: live(r).length, names: live(r).map(p => p.name).slice(0, 8), at: r.created }))
+    // who = { name, keys:{部屋ID:作成者の鍵} }。「特定の人だけ」の部屋は、作った人と、入れる人に決めた人にだけ、一覧に出す
+    list(who) {
+      const nm = clean(who && who.name, 20).toLowerCase(), keys = (who && who.keys) || {};
+      const visible = (r) => r.access !== 'private' || (!!r.ownerKey && keys[r.id] === r.ownerKey) || (!!nm && r.allow.includes(nm));
+      return [...rooms.values()].filter(visible).map(r => ({ id: r.id, title: r.title, access: r.access, saved: !!r.hasSnap, count: live(r).length, names: live(r).map(p => p.name).slice(0, 8), at: r.created }))
         .sort((a, b) => b.count - a.count || b.at - a.at);
     },
     create(title) {
@@ -192,7 +195,11 @@ export function createCollabHub(deps = {}) {
         return Buffer.concat(chunks);
       };
       try {
-        if (sub === 'rooms' && req.method === 'GET') return json(200, { rooms: hub.list(), max: maxPeers });
+        if (sub === 'rooms' && req.method === 'GET') {
+          const keys = {};
+          for (const kv of String(url.searchParams.get('ok') || '').split(',').slice(0, 200)) { const m = /^([a-z0-9]{6,16}):([a-f0-9]{6,64})$/.exec(kv); if (m) keys[m[1]] = m[2]; }
+          return json(200, { rooms: hub.list({ name: url.searchParams.get('name'), keys }), max: maxPeers });
+        }
 
         if (sub === 'create' && req.method === 'POST') {
           let b = {}; try { b = JSON.parse((await body(4096)).toString() || '{}'); } catch {}

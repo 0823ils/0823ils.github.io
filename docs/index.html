@@ -8116,7 +8116,10 @@ function collabSync() {
 async function coLoad() {
     if (!TWC_CHAT_API) return;
     try {
-        var r = await fetch(TWC_CHAT_API + '/api/collab/rooms', { cache: 'no-store' });
+        // 「特定の人だけ」の部屋は、名前が入れる人に入っている人と、作った人（鍵を持つ人）にだけ出る
+        var okq = [];
+        try { for (var ki = 0; ki < localStorage.length; ki++) { var kn = localStorage.key(ki) || ''; if (kn.indexOf('twc_co_key_') === 0) { var kv = (localStorage.getItem(kn) || '').replace(/[^a-z0-9]/g, ''); if (kv) okq.push(kn.slice(11) + ':' + kv); } } } catch (e) {}
+        var r = await fetch(TWC_CHAT_API + '/api/collab/rooms?name=' + encodeURIComponent(coName()) + (okq.length ? '&ok=' + encodeURIComponent(okq.join(',')) : ''), { cache: 'no-store' });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         var d = await r.json();
         coList = d.rooms || [];
@@ -8145,7 +8148,7 @@ function coPaintRooms() {
     if (!coList) { el.innerHTML = '<div class="co-empty">読み込み中…</div>'; return; }
     if (!coList.length) { el.innerHTML = '<div class="co-empty">まだ部屋がありません。上のボタンで作ってみましょう。</div>'; return; }
     el.innerHTML = coList.map(function(r) {
-        return '<div class="co-room-card"><div class="co-room-main"><div class="co-room-title">' + esc(r.title) + '</div>' +
+        return '<div class="co-room-card"><div class="co-room-main"><div class="co-room-title">' + (r.access === 'private' ? '🔒 ' : '') + esc(r.title) + '</div>' +
             '<div class="co-room-names">' + (r.names && r.names.length ? esc(r.names.join('、')) : '（だれもいません）') + '</div></div>' +
             '<span class="co-room-n">' + Number(r.count) + '人</span>' +
             '<button class="co-btn" onclick="coOpen(\'' + esc(r.id) + '\',\'blank\')">参加</button></div>';

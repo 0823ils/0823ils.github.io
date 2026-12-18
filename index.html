@@ -581,6 +581,8 @@
         #co-overlay.chat-on #co-dock { display: flex; }
         .co-dk-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #fff; border-bottom: 1px solid #e3e9f5; font-weight: 800; }
         .co-dk-h .sp { flex: 1; }
+        .co-dk-h > span:first-child { white-space: nowrap; font-size: 15px; }
+        .co-dk-h button { white-space: nowrap; padding: 6px 10px !important; font-size: 12px !important; }
         #co-dk-set { padding: 12px; background: #fff; border-bottom: 1px solid #e3e9f5; font-size: 13px; max-height: 60%; overflow-y: auto; }
         #co-dk-set label { display: block; font-weight: 700; margin-top: 8px; color: #44516b; }
         #co-dk-set input[type=text], #co-dk-set input:not([type]), #co-dk-set textarea { width: 100%; box-sizing: border-box; margin-top: 4px; border: 1px solid #d3dcef; border-radius: 10px; padding: 8px 10px; font: inherit; }
@@ -605,11 +607,6 @@
         .co-dk-in textarea { flex: 1; resize: none; height: 40px; border: 1px solid #d3dcef; border-radius: 12px; padding: 9px 11px; font: inherit; font-size: 14px; }
         .co-dk-in button { border: 0; border-radius: 12px; padding: 0 14px; background: #3b6fd1; color: #fff; font-weight: 800; cursor: pointer; }
         .co-dk-empty { color: #8a95ab; text-align: center; font-size: 13px; padding: 20px 8px; }
-        #co-dk-tog { position: absolute; right: 12px; bottom: 10px; z-index: 4; height: 44px; box-sizing: border-box; border: 1px solid rgba(255,255,255,.08); border-radius: 999px; padding: 0 18px; background: rgba(20,30,50,.92); color: #fff; font: 700 13px system-ui, sans-serif; cursor: pointer; box-shadow: 0 6px 24px rgba(0,0,0,.3); backdrop-filter: blur(8px); }
-        #co-dk-tog:hover { background: rgba(35,48,75,.95); }
-        #co-overlay.chat-on #co-dk-tog { display: none; }
-        #co-dk-tog i { font-style: normal; background: #e5484d; border-radius: 99px; padding: 1px 7px; margin-left: 8px; font-size: 11px; }
-        @media (max-width: 760px) { #co-dk-tog { bottom: 62px; } }
         @media (max-width: 700px) {
             #co-overlay.chat-on #co-frame { width: 100%; height: 42%; }
             #co-dock { top: auto; height: 58%; width: 100%; border-left: 0; border-top: 1px solid #dfe6f4; }
@@ -1867,7 +1864,7 @@
         <!-- 作り方・解説 -->
         <div id="guide-section" style="display:none"><div id="gd-body"></div></div>
         <div id="link-section" style="display:none"><div id="sl-ov"></div></div>
-        <div id="co-overlay" style="display:none"><iframe id="co-frame" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe><div id="co-dock"><div class="co-dk-h"><span>この部屋のチャット</span><span class="sp"></span><button onclick="coSetOpen()" id="co-dk-setb" style="display:none">部屋の設定</button><button onclick="coGoHome()">ホームへ</button><button onclick="coChatToggle(false)">隠す</button></div><div id="co-dk-set" style="display:none"></div><div class="co-dk-call" id="co-dk-call"></div><div id="co-dk-list"></div><div class="co-dk-in"><textarea id="co-dk-text" placeholder="メッセージ（Enterで送信）" maxlength="2000"></textarea><button onclick="coChatSend()">送信</button></div></div><button id="co-dk-tog" onclick="coChatToggle(true)">💬 チャット<i id="co-dk-badge" style="display:none">0</i></button></div>
+        <div id="co-overlay" style="display:none"><iframe id="co-frame" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe><div id="co-dock"><div class="co-dk-h"><span>チャット</span><span class="sp"></span><button onclick="coSetOpen()" id="co-dk-setb" style="display:none">部屋の設定</button><button onclick="coGoHome()">ホームへ</button><button onclick="coChatToggle(false)">隠す</button></div><div id="co-dk-set" style="display:none"></div><div class="co-dk-call" id="co-dk-call"></div><div id="co-dk-list"></div><div class="co-dk-in"><textarea id="co-dk-text" placeholder="メッセージ（Enterで送信）" maxlength="2000"></textarea><button onclick="coChatSend()">送信</button></div></div><i id="co-dk-badge" style="display:none">0</i></div>
         <div id="boost-section" style="display:none"><iframe id="boost-frame" title="SbexeBoost" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope" allowfullscreen></iframe></div>
 
         <!-- 作品ページ -->
@@ -8180,7 +8177,7 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'sbexeboost/?v=9&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'sbexeboost/?v=11&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coChatInit();
@@ -8248,11 +8245,17 @@ function coChatToggle(on) {
     document.getElementById('co-overlay').classList.toggle('chat-on', coChat.on);
     try { localStorage.setItem('twc_co_chat', on ? '1' : '0'); } catch (e) {}
     if (on) { coChat.unread = 0; coChatBadge(); coChatPaint(true); }
+    coChatTell();
+}
+// 編集画面の下のバーの、チャットボタンに、開いているか・新着が何件かを伝える
+function coChatTell() {
+    var f = document.getElementById('co-frame'); if (!f || !f.contentWindow) return;
+    try { f.contentWindow.postMessage({ twc: 'co-chat-state', on: !!coChat.on, unread: coChat.unread || 0 }, '*'); } catch (e) {}
 }
 function coChatBadge() {
     var b = document.getElementById('co-dk-badge');
     if (!b) return;
-    b.style.display = coChat.unread ? '' : 'none'; b.textContent = coChat.unread > 99 ? '99+' : coChat.unread;
+    b.style.display = 'none'; b.textContent = coChat.unread > 99 ? '99+' : coChat.unread; coChatTell();
 }
 async function coChatLoad() {
     if (!coJoin || document.hidden) return;
@@ -8325,6 +8328,8 @@ window.addEventListener('message', function(e) {
     if (!d || !document.getElementById('co-frame') || e.source !== document.getElementById('co-frame').contentWindow) return;
     if (d.twc === 'collab-exit') coClose();
     else if (d.twc === 'collab-link') coLinkCopy();
+    else if (d.twc === 'co-chat-toggle') coChatToggle(!coChat.on);
+    else if (d.twc === 'co-chat-ask') coChatTell();
     // 共同編集の画面の上の「TWC-SbexeBoost」(ホームへ)と「≡」(メニュー)。共同編集の画面を閉じて(部屋からは退出)、外側のページの動きにつなぐ /* co-home */
     else if (d.twc === 'home') { coClose(); closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); }
     else if (d.twc === 'menu') { coClose(); toggleNavigationMenu(); }

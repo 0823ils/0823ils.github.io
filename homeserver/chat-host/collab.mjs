@@ -41,7 +41,7 @@ export function createCollabHub(deps = {}) {
   const saveDelayMs = Number(deps.saveDelayMs) || 20 * 1000;
   const rdir = (id) => path.join(dir, id);
   const writeAtomic = (file, buf) => { const t = file + '.tmp'; fs.writeFileSync(t, buf); fs.renameSync(t, file); };
-  const metaOf = (r) => ({ id: r.id, title: r.title, created: r.created, seq: r.seq, snapSeq: r.snapSeq, snapDonor: r.snapDonor, snapOwn: r.snapOwn, hasSnap: !!r.hasSnap });
+  const metaOf = (r) => ({ id: r.id, title: r.title, created: r.created, seq: r.seq, snapSeq: r.snapSeq, snapDonor: r.snapDonor, snapOwn: r.snapOwn, hasSnap: !!r.hasSnap, ownerKey: r.ownerKey || '', access: r.access || 'open', allow: r.allow || [] });
   const saveMeta = (r) => { try { fs.mkdirSync(path.join(rdir(r.id), 'assets'), { recursive: true }); writeAtomic(path.join(rdir(r.id), 'meta.json'), JSON.stringify(metaOf(r))); } catch (e) { console.warn('[collab] 保存できません', e.message); } };
   const idleMs = Number(deps.idleMs) || 30 * 60 * 1000;
   const graceMs = Number(deps.graceMs) || 20 * 1000;
@@ -89,7 +89,7 @@ export function createCollabHub(deps = {}) {
     if (joiner.wait.unref) joiner.wait.unref();
   }
 
-  const mkRoom = (m) => ({ id: m.id, title: m.title, created: m.created, emptyAt: now(), seq: m.seq || 0, logStart: 1, log: [], lastLn: new Map(), peers: new Map(),
+  const mkRoom = (m) => ({ id: m.id, title: m.title, ownerKey: m.ownerKey || '', access: m.access === 'private' ? 'private' : 'open', allow: Array.isArray(m.allow) ? m.allow : [], created: m.created, emptyAt: now(), seq: m.seq || 0, logStart: 1, log: [], lastLn: new Map(), peers: new Map(),
     assets: new Map(), assetBytes: 0, snapSeq: m.snapSeq || 0, snapDonor: m.snapDonor || '', snapOwn: m.snapOwn || 0, hasSnap: !!m.hasSnap, dirty: false, saveReq: null, saveAt: 0, saveTimer: null, tries: 0 });
 
   // ---- 保存 ----
@@ -152,7 +152,7 @@ export function createCollabHub(deps = {}) {
   const hub = {
     max: maxPeers,
     list() {
-      return [...rooms.values()].map(r => ({ id: r.id, title: r.title, saved: !!r.hasSnap, count: live(r).length, names: live(r).map(p => p.name).slice(0, 8), at: r.created }))
+      return [...rooms.values()].filter(r => r.access !== 'private').map(r => ({ id: r.id, title: r.title, saved: !!r.hasSnap, count: live(r).length, names: live(r).map(p => p.name).slice(0, 8), at: r.created }))
         .sort((a, b) => b.count - a.count || b.at - a.at);
     },
     create(title) {
@@ -161,8 +161,9 @@ export function createCollabHub(deps = {}) {
       }
       let id; do { id = randomBytes(5).toString('hex'); } while (rooms.has(id));
       const room = mkRoom({ id, title: clean(title, 40) || '共同編集', created: now() });
+      room.ownerKey = randomBytes(12).toString('hex');
       rooms.set(id, room); saveMeta(room);
-      return { id };
+      return { id, key: room.ownerKey };
     },
     sweep() {
       const t = now();
@@ -197,12 +198,34 @@ export function createCollabHub(deps = {}) {
           return json(200, hub.create(b.title));
         }
 
+        if (sub === 'room-info' && req.method === 'GET') {
+          const room = roomOf(url.searchParams.get('room'));
+          if (!room) return json(404, { error: 'no_room' });
+          const owner = !!room.ownerKey && url.searchParams.get('ok') === room.ownerKey;
+          const nm = clean(url.searchParams.get('name'), 20).toLowerCase();
+          return json(200, { title: room.title, access: room.access, owner, allowed: owner || room.access !== 'private' || room.allow.includes(nm), allow: owner ? room.allow : undefined });
+        }
+        if (sub === 'settings' && req.method === 'POST') {
+          let b = {}; try { b = JSON.parse((await body(8192)).toString() || '{}'); } catch {}
+          const room = roomOf(b.room);
+          if (!room) return json(404, { error: 'no_room' });
+          if (!room.ownerKey || b.key !== room.ownerKey) return json(403, { error: 'not_owner' });
+          if (typeof b.title === 'string') { const t = clean(b.title, 40); if (t) room.title = t; }
+          if (b.access === 'open' || b.access === 'private') room.access = b.access;
+          if (Array.isArray(b.allow)) room.allow = [...new Set(b.allow.map(x => clean(x, 20).toLowerCase()).filter(Boolean))].slice(0, 100);
+          saveMeta(room);
+          toAll(room, 'meta', { title: room.title, access: room.access });
+          return json(200, { title: room.title, access: room.access, allow: room.allow });
+        }
+
         if (sub === 'stream' && req.method === 'GET') {
           const room = roomOf(url.searchParams.get('room'));
           const cid = url.searchParams.get('cid') || '';
           if (!room) return json(404, { error: 'no_room' });
           if (!CID_RE.test(cid)) return json(400, { error: 'bad_cid' });
           const name = clean(url.searchParams.get('name'), 20) || 'ゲスト';
+          const isOwner = !!room.ownerKey && url.searchParams.get('ok') === room.ownerKey;
+          if (room.access === 'private' && !isOwner && !room.allow.includes(name.toLowerCase()) && !room.peers.has(cid)) return json(403, { error: 'private' });
           const since = Number(url.searchParams.get('since'));
           const resumed = Number.isFinite(since) && since >= 0 && url.searchParams.has('since');
           let peer = room.peers.get(cid);

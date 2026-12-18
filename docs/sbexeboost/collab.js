@@ -578,7 +578,7 @@
   // 自分の様子（見ているスプライト・カーソルの位置・選んでいるブロック）を、軽い別経路（presence）で送り、
   // 相手の分は、ブロックの画面の上に重ねて描く。履歴（op）には残さない
   var myP = { t: null, x: null, y: null, sel: null, drag: false }, sentP = '', presSending = false, presTimer = 0, pollT = 0, drawT = 0;
-  var ov = null, els = {};
+  var ov = null, els = {}, dbg = {};
   function colorOf(cid) { var h = 0; for (var i = 0; i < cid.length; i++) h = (h * 31 + cid.charCodeAt(i)) % 360; return 'hsl(' + h + ',70%,42%)'; }
   function nameOf(cid) { var p = peers.filter(function (x) { return x.cid === cid; })[0]; return p ? p.name : 'ゲスト'; }
   function whereName(t) { return t ? (t.s ? 'ステージ' : (t.n || '')) : ''; }
@@ -650,9 +650,18 @@
       var el = els[cid] || (els[cid] = makeEl(cid));
       var same = shown && sameT(p.t, tk), nm = nameOf(cid), fade = now - e.at > 6000 ? '.4' : '1';
       el.name.textContent = nm;
-      var q = same && p.x != null && p.y != null ? fromWs(ws, p.x, p.y) : null;
-      if (q && q.x >= rc.left && q.y >= rc.top && q.x <= rc.right && q.y <= rc.bottom) {
-        el.cur.style.display = 'block'; el.cur.style.opacity = fade; el.cur.style.transform = 'translate(' + Math.round(q.x) + 'px,' + Math.round(q.y) + 'px)';
+      var q = same && p.x != null && p.y != null ? fromWs(ws, p.x, p.y) : null, q0 = q, edge = false, arrow = '';
+      if (q) {   // 自分の画面の外にあるときは、端に寄せて、向きの矢印を付ける（スクロールやズームは人ごとに違うため）
+        var M = 14, ex = Math.min(Math.max(q.x, rc.left + M), rc.right - M), ey = Math.min(Math.max(q.y, rc.top + M), rc.bottom - M);
+        if (ex !== q.x || ey !== q.y) {
+          edge = true; q = { x: ex, y: ey };
+          arrow = (q0.y < rc.top ? '↑' : q0.y > rc.bottom ? '↓' : '') + (q0.x < rc.left ? '←' : q0.x > rc.right ? '→' : '');
+        }
+      }
+      dbg[cid] = { same: same, shown: shown, wx: p.x, wy: p.y, sx: q0 && Math.round(q0.x), sy: q0 && Math.round(q0.y), rc: rc && [Math.round(rc.left), Math.round(rc.top), Math.round(rc.right), Math.round(rc.bottom)], edge: edge };
+      if (q) {
+        el.name.textContent = nm + (edge ? ' ' + arrow : '');
+        el.cur.style.display = 'block'; el.cur.style.opacity = edge ? '.6' : fade; el.cur.style.transform = 'translate(' + Math.round(q.x) + 'px,' + Math.round(q.y) + 'px)';
       } else el.cur.style.display = 'none';
       var r = null;
       if (same && p.sel && ws.getBlockById) {
@@ -683,6 +692,6 @@
     ov = null; els = {};
   }
 
-  window.__twcCollab = { cid: CID, room: ROOM, state: function () { return { ready: ready, appliedSeq: appliedSeq, ln: ln, queued: queue.length, peers: peers.length, donor: donor, pres: pres, me: myP }; } };
+  window.__twcCollab = { cid: CID, room: ROOM, state: function () { return { ready: ready, appliedSeq: appliedSeq, ln: ln, queued: queue.length, peers: peers.length, donor: donor, pres: pres, me: myP, draw: dbg }; } };
   connect();
 })();

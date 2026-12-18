@@ -10,9 +10,16 @@
 //     POST op { room, cid, ops:[{ln,t,e}] } -> { ok, seq }   （受け取った順に番号を付けて、全員（本人も）に配る）
 //     POST asset?room&cid&key             -> （本文: 画像・音・スプライトのバイト列）部屋の素材置き場に入れる（最大32MB）
 //     GET  asset?room&key                 -> 素材のバイト列
+//     POST presence { room, cid, p }      -> { ok }   （カーソル・いま見ているスプライト・選択中のブロック。保存せず、他の全員に event: pres で配るだけ）
 //     POST leave { room, cid }            -> { ok }
-//   部屋は、全員がいなくなって30分たつと、消える。メモリだけで持つ（再起動で消える）。
+//   部屋と作品は、パソコン（このサーバー）のフォルダ data-collab/ に、ずっと保存される（再起動しても消えない）。
+//     data-collab/<部屋ID>/meta.json  部屋の名前など / snap.sb3  最新の保存 / log.jsonl  保存のあとの操作 / assets/  素材
+//   誰かが編集すると、20秒後に、部屋の誰かから、いまのプロジェクトを受け取って保存する。受け取る前でも、操作は log.jsonl に残るので失われない。
+//   全員がいなくなっても、部屋は残る。次に入った人は、保存された作品から始まる。
 import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const ID_RE = /^[a-z0-9]{6,16}$/;
 const CID_RE = /^[A-Za-z0-9_-]{6,40}$/;
@@ -29,7 +36,13 @@ export function createCollabHub(deps = {}) {
   const env = deps.env || {};
   const now = deps.now || (() => Date.now());
   const maxPeers = Math.max(2, Math.min(20, Number(env.COLLAB_MAX) || 8));
-  const maxRooms = Math.max(1, Math.min(200, Number(env.COLLAB_ROOMS) || 30));
+  const maxRooms = Math.max(1, Math.min(2000, Number(env.COLLAB_ROOMS) || 300));
+  const dir = deps.dir || env.COLLAB_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data-collab');
+  const saveDelayMs = Number(deps.saveDelayMs) || 20 * 1000;
+  const rdir = (id) => path.join(dir, id);
+  const writeAtomic = (file, buf) => { const t = file + '.tmp'; fs.writeFileSync(t, buf); fs.renameSync(t, file); };
+  const metaOf = (r) => ({ id: r.id, title: r.title, created: r.created, seq: r.seq, snapSeq: r.snapSeq, snapDonor: r.snapDonor, snapOwn: r.snapOwn, hasSnap: !!r.hasSnap });
+  const saveMeta = (r) => { try { fs.mkdirSync(path.join(rdir(r.id), 'assets'), { recursive: true }); writeAtomic(path.join(rdir(r.id), 'meta.json'), JSON.stringify(metaOf(r))); } catch (e) { console.warn('[collab] 保存できません', e.message); } };
   const idleMs = Number(deps.idleMs) || 30 * 60 * 1000;
   const graceMs = Number(deps.graceMs) || 20 * 1000;
   const donorWaitMs = Number(deps.donorWaitMs) || 15 * 1000;
@@ -42,6 +55,14 @@ export function createCollabHub(deps = {}) {
   };
   const live = (room) => [...room.peers.values()].filter(p => p.res);
   const names = (room) => live(room).map(p => ({ cid: p.cid, name: p.name }));
+  // 他の人の「いまの様子」（カーソルなど）。入ってきた人に、すでにある分を渡すために持っておく
+  const presOf = (room, exceptCid) => { const o = {}; for (const p of live(room)) if (p.cid !== exceptCid && p.pres) o[p.cid] = p.pres; return o; };
+  const num = (v) => { if (v == null || v === '') return null; v = Number(v); return Number.isFinite(v) ? Math.max(-1e6, Math.min(1e6, Math.round(v))) : null; };
+  const cleanPres = (p) => {
+    p = p && typeof p === 'object' ? p : {};
+    const t = p.t && typeof p.t === 'object' ? { s: p.t.s ? 1 : 0, n: clean(p.t.n, 80) } : null;
+    return { t, x: num(p.x), y: num(p.y), sel: p.sel ? clean(p.sel, 100) : null, drag: !!p.drag, did: p.drag && p.did ? clean(p.did, 100) : null, dx: p.drag ? num(p.dx) : null, dy: p.drag ? num(p.dy) : null, tab: clean(p.tab, 12) };
+  };
   const toAll = (room, event, data, exceptCid) => { for (const p of live(room)) if (p.cid !== exceptCid) send(p, event, data); };
 
   function dropPeer(room, cid) {
@@ -68,27 +89,86 @@ export function createCollabHub(deps = {}) {
     if (joiner.wait.unref) joiner.wait.unref();
   }
 
+  const mkRoom = (m) => ({ id: m.id, title: m.title, created: m.created, emptyAt: now(), seq: m.seq || 0, logStart: 1, log: [], lastLn: new Map(), peers: new Map(),
+    assets: new Map(), assetBytes: 0, snapSeq: m.snapSeq || 0, snapDonor: m.snapDonor || '', snapOwn: m.snapOwn || 0, hasSnap: !!m.hasSnap, dirty: false, saveReq: null, saveAt: 0, saveTimer: null, tries: 0 });
+
+  // ---- 保存 ----
+  function scheduleSave(room, ms) {
+    room.dirty = true;
+    if (room.saveTimer) return;
+    room.saveTimer = setTimeout(() => { room.saveTimer = null; requestSave(room); }, ms == null ? saveDelayMs : ms);
+    if (room.saveTimer.unref) room.saveTimer.unref();
+  }
+  function requestSave(room) {
+    if (!room.dirty) return;
+    const donor = live(room).filter(p => !p.needsSnap).sort((a, b) => a.joined - b.joined)[0];
+    if (!donor) return;                       // だれもいない。操作の記録(log.jsonl)は残っているので、次に誰か来たときに続きを保存する
+    if (room.saveReq && now() - room.saveReq.at < 25000) return;
+    const req = randomBytes(8).toString('hex');
+    room.saveReq = { req, at: now() };
+    send(donor, 'snap_req', { req, for: '', save: 1 });
+    // 返事がなければ（プロジェクトをまだ開いていないなど）、あとでもう一度
+    room.saveTimer = setTimeout(() => { room.saveTimer = null; if (room.dirty) requestSave(room); }, 30000);
+    if (room.saveTimer.unref) room.saveTimer.unref();
+  }
+  function storeSnapshot(room, buf, seq, own, cid) {
+    try {
+      fs.mkdirSync(rdir(room.id), { recursive: true });
+      writeAtomic(path.join(rdir(room.id), 'snap.sb3'), buf);
+      room.snapSeq = seq; room.snapDonor = cid; room.snapOwn = own; room.hasSnap = true;
+      room.log = room.log.filter(o => o.seq > seq); room.logStart = room.log.length ? room.log[0].seq : seq + 1;
+      writeAtomic(path.join(rdir(room.id), 'log.jsonl'), room.log.map(o => JSON.stringify(o)).join('\n') + (room.log.length ? '\n' : ''));
+      saveMeta(room);
+      room.dirty = room.seq > seq; room.saveReq = null;
+      if (room.saveTimer) { clearTimeout(room.saveTimer); room.saveTimer = null; }
+      if (room.dirty) scheduleSave(room);
+      return true;
+    } catch (e) { console.warn('[collab] 作品を保存できません', e.message); return false; }
+  }
+  function loadAll() {
+    try { fs.mkdirSync(dir, { recursive: true }); } catch { return; }
+    for (const id of fs.readdirSync(dir)) {
+      if (!ID_RE.test(id)) continue;
+      try {
+        const m = JSON.parse(fs.readFileSync(path.join(rdir(id), 'meta.json'), 'utf8'));
+        const room = mkRoom({ ...m, id });
+        try {
+          for (const line of fs.readFileSync(path.join(rdir(id), 'log.jsonl'), 'utf8').split('\n')) {
+            if (!line) continue;
+            try { const o = JSON.parse(line); if (o && o.seq > room.snapSeq) { room.log.push(o); room.seq = Math.max(room.seq, o.seq); } } catch {}
+          }
+        } catch {}
+        room.logStart = room.log.length ? room.log[0].seq : room.snapSeq + 1;
+        if (room.log.length > LOG_MAX) room.log.splice(0, room.log.length - LOG_MAX), room.logStart = room.log[0].seq;
+        room.seq = Math.max(room.seq, room.snapSeq);
+        try { for (const f of fs.readdirSync(path.join(rdir(id), 'assets'))) { if (KEY_RE.test(f)) { const sz = fs.statSync(path.join(rdir(id), 'assets', f)).size; room.assets.set(f, sz); room.assetBytes += sz; } } } catch {}
+        if (room.log.length) room.dirty = true;
+        rooms.set(id, room);
+      } catch {}
+    }
+  }
+  loadAll();
+
   const hub = {
     max: maxPeers,
     list() {
-      return [...rooms.values()].map(r => ({ id: r.id, title: r.title, count: live(r).length, names: live(r).map(p => p.name).slice(0, 8), at: r.created }))
+      return [...rooms.values()].map(r => ({ id: r.id, title: r.title, saved: !!r.hasSnap, count: live(r).length, names: live(r).map(p => p.name).slice(0, 8), at: r.created }))
         .sort((a, b) => b.count - a.count || b.at - a.at);
     },
     create(title) {
       if (rooms.size >= maxRooms) {
-        // 空の部屋から、古い順に片付ける
-        for (const r of [...rooms.values()].filter(r => !live(r).length).sort((a, b) => a.emptyAt - b.emptyAt)) { rooms.delete(r.id); if (rooms.size < maxRooms) break; }
-        if (rooms.size >= maxRooms) { const e = new Error('too_many_rooms'); e.status = 429; throw e; }
+        const e = new Error('too_many_rooms'); e.status = 429; throw e;   // 部屋は、ずっと残るので、自動では片付けない（フォルダ data-collab/ の部屋を消すと、減らせる）
       }
       let id; do { id = randomBytes(5).toString('hex'); } while (rooms.has(id));
-      rooms.set(id, { id, title: clean(title, 40) || '共同編集', created: now(), emptyAt: now(), seq: 0, logStart: 1, log: [], lastLn: new Map(), peers: new Map(), assets: new Map(), assetBytes: 0 });
+      const room = mkRoom({ id, title: clean(title, 40) || '共同編集', created: now() });
+      rooms.set(id, room); saveMeta(room);
       return { id };
     },
     sweep() {
       const t = now();
       for (const r of rooms.values()) {
         for (const p of [...r.peers.values()]) if (!p.res && t - p.gone > graceMs) dropPeer(r, p.cid);
-        if (!live(r).length && !r.peers.size && t - r.emptyAt > idleMs) rooms.delete(r.id);
+        if (r.dirty && live(r).length && !r.saveTimer) scheduleSave(r, 2000);
       }
       for (const [k, s] of snaps) if (t - s.at > 120000) snaps.delete(k);
     },
@@ -143,13 +223,26 @@ export function createCollabHub(deps = {}) {
             // つなぎ直し: 取りこぼした分だけ送る（ログに残っていなければ、読み込み直してもらう）
             if (since + 1 < room.logStart && since < room.seq) { send(peer, 'resync', {}); }
             else {
-              send(peer, 'hello', { seq: room.seq, peers: names(room), title: room.title, first: false, resumed: true, max: maxPeers });
+              send(peer, 'hello', { seq: room.seq, peers: names(room), title: room.title, first: false, resumed: true, max: maxPeers, pres: presOf(room, cid) });
               for (const o of room.log) if (o.seq > since) send(peer, 'op', o);
             }
             return true;
           }
+          const stored = !others.length && room.hasSnap && fs.existsSync(path.join(rdir(room.id), 'snap.sb3'));
           const needs = others.length > 0;
-          send(peer, 'hello', { seq: room.seq, peers: names(room), title: room.title, first: !needs, resumed: false, max: maxPeers });
+          send(peer, 'hello', { seq: room.seq, peers: names(room), title: room.title, first: !needs && !stored, resumed: false, max: maxPeers, pres: presOf(room, cid) });
+          if (stored) {   // 保存されている作品から始める
+            let buf = null; try { buf = fs.readFileSync(path.join(rdir(room.id), 'snap.sb3')); } catch {}
+            if (buf) {
+              const rq = randomBytes(8).toString('hex');
+              snaps.set(rq, { buf, seq: room.snapSeq, own: room.snapOwn, donor: room.snapDonor, room: room.id, at: now() });
+              peer.needsSnap = true; peer.req = rq;
+              send(peer, 'snap_ready', { req: rq, seq: room.snapSeq, own: room.snapOwn, donor: room.snapDonor, bytes: buf.length });
+              for (const o of room.log) if (o.seq > room.snapSeq) send(peer, 'op', o);
+              return true;
+            }
+          }
+          if (!needs && !room.hasSnap) scheduleSave(room, 15000);   // 最初の人が始めたら、すぐ一度保存する
           toAll(room, 'join', { cid, name }, cid);
           if (needs) { peer.needsSnap = true; askDonor(room, peer); }
           return true;
@@ -159,11 +252,13 @@ export function createCollabHub(deps = {}) {
           const room = roomOf(url.searchParams.get('room'));
           const cid = url.searchParams.get('cid') || '', reqId = url.searchParams.get('req') || '';
           if (!room || !CID_RE.test(cid) || !/^[a-f0-9]{16}$/.test(reqId)) return json(400, { error: 'bad_request' });
+          const isSave = !!room.saveReq && room.saveReq.req === reqId;
           const joiner = [...room.peers.values()].find(p => p.req === reqId && p.needsSnap);
           const buf = await body(SNAP_MAX);
-          if (!joiner || !room.peers.has(cid)) return json(410, { error: 'gone' });
+          if ((!joiner && !isSave) || !room.peers.has(cid)) return json(410, { error: 'gone' });
           const seq = Number(url.searchParams.get('seq')), own = Number(url.searchParams.get('own'));
           if (!Number.isFinite(seq) || !Number.isFinite(own) || !buf.length) return json(400, { error: 'bad_snapshot' });
+          if (isSave) { room.saveReq = null; return json(200, { ok: storeSnapshot(room, buf, seq, own, cid) }); }
           snaps.set(reqId, { buf, seq, own, donor: cid, room: room.id, at: now() });
           clearTimeout(joiner.wait);
           send(joiner, 'snap_ready', { req: reqId, seq, own, donor: cid, bytes: buf.length });
@@ -197,8 +292,10 @@ export function createCollabHub(deps = {}) {
             room.lastLn.set(cid, ln);
             const rec = { seq: ++room.seq, cid, ln, t: o.t, e: o.e };
             room.log.push(rec);
+            try { fs.appendFileSync(path.join(rdir(room.id), 'log.jsonl'), JSON.stringify(rec) + '\n'); } catch {}
             toAll(room, 'op', rec);
           }
+          if (ops.length) { saveMeta(room); scheduleSave(room); }
           if (room.log.length > LOG_MAX) { const cut = room.log.length - LOG_MAX; room.log.splice(0, cut); room.logStart = room.log[0].seq; }
           peer.seen = now(); room.emptyAt = now();
           return json(200, { ok: true, seq: room.seq, dup: !ops.length || room.lastLn.get(cid) === last });
@@ -212,17 +309,31 @@ export function createCollabHub(deps = {}) {
           if (room.assets.has(key)) { for await (const _ of req) { /* すでにある */ } return json(200, { ok: true, dup: true }); }
           const buf = await body(ASSET_MAX);
           if (room.assetBytes + buf.length > ROOM_ASSETS_MAX) return json(413, { error: 'room_full' });
-          room.assets.set(key, buf); room.assetBytes += buf.length;
+          try { fs.mkdirSync(path.join(rdir(room.id), 'assets'), { recursive: true }); writeAtomic(path.join(rdir(room.id), 'assets', key), buf); } catch (e) { return json(500, { error: 'disk' }); }
+          room.assets.set(key, buf.length); room.assetBytes += buf.length;
           return json(200, { ok: true });
         }
 
         if (sub === 'asset' && req.method === 'GET') {
           const room = roomOf(url.searchParams.get('room')), key = url.searchParams.get('key') || '';
-          const buf = room && KEY_RE.test(key) ? room.assets.get(key) : null;
+          let buf = null; if (room && KEY_RE.test(key) && room.assets.has(key)) { try { buf = fs.readFileSync(path.join(rdir(room.id), 'assets', key)); } catch {} }
           if (!buf) return json(404, { error: 'no_asset' });
           res.writeHead(200, { ...cors, 'Content-Type': 'application/octet-stream', 'Cache-Control': 'private, max-age=3600', 'Content-Length': buf.length });
           res.end(buf);
           return true;
+        }
+
+        if (sub === 'presence' && req.method === 'POST') {
+          let b; try { b = JSON.parse((await body(2048)).toString()); } catch { return json(400, { error: 'bad_json' }); }
+          const room = roomOf(b && b.room);
+          if (!room) return json(404, { error: 'no_room' });
+          const cid = String(b.cid || '');
+          const peer = room.peers.get(cid);
+          if (!peer) return json(403, { error: 'not_in_room' });
+          peer.pres = cleanPres(b.p);
+          room.emptyAt = now();
+          toAll(room, 'pres', { cid, p: peer.pres }, cid);   // 履歴には残さない（opとは別）
+          return json(200, { ok: true });
         }
 
         if (sub === 'leave' && req.method === 'POST') {

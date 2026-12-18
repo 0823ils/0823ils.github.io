@@ -24,7 +24,7 @@
   // ---------- 表示（上の小さなバー） ----------
   // 編集画面を閉じるボタンは、隠す（退出は、下のバーから）
   var hide = document.createElement('style');
-  hide.textContent = '#closeInspectorButton{display:none!important}';
+  hide.textContent = '.twc-co-lock{cursor:not-allowed!important}';
   document.head.appendChild(hide);
   var bar = document.createElement('div');
   bar.id = 'twc-co-bar';
@@ -143,16 +143,26 @@
     loading = false; becomeReady();
   }
 
+  var replaying = false;
   function becomeReady() {
-    ready = true; status('');
+    ready = true; replaying = true; status('');
     try { window.__twOpenInspector(); } catch (e) { console.warn(e); }
     startWatch();
     hookVm();
     startPresence();
     // 読み込み中に届いた操作を、順番に再生する
-    var b = buffer.slice().sort(function (a, c) { return a.seq - c.seq; }); buffer = [];
-    b.forEach(applyRecord);
-    flush();
+    // プロジェクトの読み込みと、ブロックの画面の準備が終わってから再生する（早すぎると、読み込みで上書きされて消える）
+    var tries = 0;
+    (function go() {
+      var vm = vmRef(), tg = window.__twxTarget && window.__twxTarget(), ok = vm && tg && window.__inspWS && !wsBusy(tg);
+      if (!ok && ++tries < 50) return setTimeout(go, 100);
+      setTimeout(function () {
+        var b = buffer.slice().sort(function (a, c) { return a.seq - c.seq; }); buffer = [];
+        b.forEach(applyRecord);
+        replaying = false;
+        flush();
+      }, 400);
+    })();
   }
 
   // ---------- 自分の操作を送る ----------
@@ -167,6 +177,9 @@
     if (e.type === 'comment_create') {
       if (e.xy) j.xy = { x: e.xy.x, y: e.xy.y };
       j.minimized = !!e.minimized; j.text = e.text; j.width = e.width; j.height = e.height;
+      if (e.blockId) {   // ブロックに付けるコメントは、作った直後に文字を入れるので、いまの中身を読む
+        try { var cb = e.getEventWorkspace_().getBlockById(e.blockId), live = cb && cb.getCommentText && cb.getCommentText(); if (live != null) j.text = live; } catch (_) {}
+      }
     }
     if (e.type === 'comment_change') j.newValue = e.newContents_;
     // 数字などの入力欄（影ブロック）は、プロジェクトを保存・読み込みすると、IDが付け替わる。
@@ -234,7 +247,7 @@
 
   // ---------- 相手の操作を再生する ----------
   function onOp(rec) {
-    if (!ready) { buffer.push(rec); return; }
+    if (!ready || replaying) { buffer.push(rec); return; }
     applyRecord(rec);
   }
   var applyQ = [], draining = false;
@@ -296,7 +309,12 @@
       var ev = Blockly.Events.fromJson(j, ws); fixComment(ev, j);
       var prevGroup = Blockly.Events.getGroup(), prevUndo = Blockly.Events.recordUndo;
       Blockly.Events.setGroup(MARK); Blockly.Events.recordUndo = false;
-      try { ev.run(true); } finally { Blockly.Events.setGroup(prevGroup || false); Blockly.Events.recordUndo = prevUndo; }
+      try {
+        ev.run(true);
+        if (j.type === 'comment_create' && j.blockId && j.text != null) {   // ブロックのコメントは、作るときの文字が抜けるので、あとから入れる
+          var cbk = ws.getBlockById(j.blockId); if (cbk && cbk.getCommentText && cbk.getCommentText() !== j.text) cbk.setCommentText(j.text);
+        }
+      } finally { Blockly.Events.setGroup(prevGroup || false); Blockly.Events.recordUndo = prevUndo; }
       return;
     }
     // 見ていないスプライト: プロジェクトの中身（VM）だけに反映する
@@ -588,7 +606,7 @@
   // ===================== 他の人のカーソル・いま触っている場所 =====================
   // 自分の様子（見ているスプライト・カーソルの位置・選んでいるブロック）を、軽い別経路（presence）で送り、
   // 相手の分は、ブロックの画面の上に重ねて描く。履歴（op）には残さない
-  var myP = { t: null, x: null, y: null, sel: null, drag: false }, sentP = '', presSending = false, presTimer = 0, pollT = 0, drawT = 0;
+  var myP = { t: null, x: null, y: null, sel: null, drag: false, did: null, dx: null, dy: null }, sentP = '', presSending = false, presTimer = 0, pollT = 0, drawT = 0;
   var ov = null, els = {}, dbg = {};
   function colorOf(cid) { var h = 0; for (var i = 0; i < cid.length; i++) h = (h * 31 + cid.charCodeAt(i)) % 360; return 'hsl(' + h + ',70%,42%)'; }
   function nameOf(cid) { var p = peers.filter(function (x) { return x.cid === cid; })[0]; return p ? p.name : 'ゲスト'; }
@@ -625,17 +643,27 @@
     if (svg && e.target && svg.contains(e.target) && !(e.target.closest && e.target.closest('.blocklyFlyout'))) pt = toWs(ws, e.clientX, e.clientY);
     if (!pt && e.pointerType === 'touch') return;                  // 指は、離れても、最後に触った場所を残す（iPadにはマウスのカーソルがない）
     var x = pt ? pt.x : null, y = pt ? pt.y : null;
-    if (x === myP.x && y === myP.y) return;
+    var ws2 = window.__inspWS, dragging = false;
+    try { dragging = !!(ws2 && ws2.isDragging && ws2.isDragging()); } catch (_) {}
+    if (dragging && myP.sel) { readDrag(myP.sel); myP.drag = true; }
+    if (x === myP.x && y === myP.y && !dragging) return;
     myP.x = x; myP.y = y; sendPres();
+  }
+  function readDrag(id) {              // 動かしているブロックの、いまの位置（ブロックの画面の座標）
+    try {
+      var b = window.__inspWS.getBlockById(id), xy = b && b.getRelativeToSurfaceXY();
+      if (xy) { myP.did = id; myP.dx = Math.round(xy.x); myP.dy = Math.round(xy.y); }
+    } catch (_) {}
   }
   function pollMine() {
     var tg = window.__twxTarget && window.__twxTarget(), tk = tg ? targetKey(tg) : null, ws = window.__inspWS, B = window.Blockly;
     var sel = null, drag = false;
     try { var b = B && B.selected; if (b && b.id && !(b.isShadow && b.isShadow())) sel = b.id; } catch (_) {}
     try { drag = !!(ws && ws.isDragging && ws.isDragging()); } catch (_) {}
+    if (drag && sel) readDrag(sel);
     var moved = !sameT(tk, myP.t);
     if (moved) { myP.t = tk; myP.x = myP.y = null; }
-    if (moved || sel !== myP.sel || drag !== myP.drag) { myP.sel = sel; myP.drag = drag; if (moved) paint(); sendPres(); }
+    if (moved || sel !== myP.sel || drag !== myP.drag) { myP.sel = sel; myP.drag = drag; if (!drag) { myP.did = null; myP.dx = myP.dy = null; } else if (sel) readDrag(sel); if (moved) paint(); sendPres(); }
   }
   function makeEl(cid) {
     var col = colorOf(cid), cur = document.createElement('div'), box = document.createElement('div'), tag = document.createElement('span'), name = document.createElement('span');
@@ -646,15 +674,19 @@
     box.style.cssText = 'position:fixed;left:0;top:0;display:none;box-sizing:border-box;border:2px solid ' + col + ';border-radius:7px;box-shadow:0 0 0 1px rgba(255,255,255,.7)';
     tag.style.cssText = 'position:absolute;left:-2px;top:-18px;padding:0 6px;border-radius:6px 6px 6px 0;color:#fff;font:700 10px/16px system-ui,sans-serif;white-space:nowrap;background:' + col;
     box.appendChild(tag);
-    ov.appendChild(cur); ov.appendChild(box);
-    return { cur: cur, box: box, tag: tag, name: name };
+    var ghost = document.createElement('div'), gtag = document.createElement('span');
+    ghost.style.cssText = 'position:fixed;left:0;top:0;display:none;box-sizing:border-box;border:2px dashed ' + col + ';border-radius:7px;background:' + col + '33;box-shadow:0 4px 14px rgba(0,0,0,.25)';
+    gtag.style.cssText = 'position:absolute;left:-2px;top:-18px;padding:0 6px;border-radius:6px 6px 6px 0;color:#fff;font:700 10px/16px system-ui,sans-serif;white-space:nowrap;background:' + col;
+    ghost.appendChild(gtag);
+    ov.appendChild(cur); ov.appendChild(box); ov.appendChild(ghost);
+    return { cur: cur, box: box, tag: tag, name: name, ghost: ghost, gtag: gtag };
   }
   function drawPeers() {
     if (!ov || !ov.isConnected) return;
     var ws = window.__inspWS, tg = window.__twxTarget && window.__twxTarget(), tk = tg ? targetKey(tg) : null;
     var svg = ws && ws.getParentSvg && ws.getParentSvg(), rc = svg && svg.isConnected ? svg.getBoundingClientRect() : null;
     var shown = !!rc && rc.width > 0 && rc.height > 0, now = Date.now();
-    Object.keys(els).forEach(function (c) { if (!pres[c] || now - pres[c].at > 90000) { try { ov.removeChild(els[c].cur); ov.removeChild(els[c].box); } catch (_) {} delete els[c]; } });
+    Object.keys(els).forEach(function (c) { if (!pres[c] || now - pres[c].at > 90000) { try { ov.removeChild(els[c].cur); ov.removeChild(els[c].box); ov.removeChild(els[c].ghost); } catch (_) {} delete els[c]; } });
     Object.keys(pres).forEach(function (cid) {
       if (cid === CID) return;
       var e = pres[cid], p = e.p || {};
@@ -683,12 +715,52 @@
         el.box.style.display = 'block'; el.box.style.opacity = fade; el.box.style.borderStyle = p.drag ? 'dashed' : 'solid';
         el.box.style.transform = 'translate(' + Math.round(r.left - 2) + 'px,' + Math.round(r.top - 2) + 'px)';
         el.box.style.width = Math.round(r.width + 4) + 'px'; el.box.style.height = Math.round(r.height + 4) + 'px';
-        el.tag.textContent = nm + (p.drag ? ' が移動中' : ' が選択中');
-      } else el.box.style.display = 'none';
+        el.tag.textContent = nm + (p.drag ? ' が移動中（ここにあったブロック）' : ' が選択中');
+        if (p.drag) el.box.style.opacity = '.55';
+        // 動かしている最中は、相手が運んでいる位置に、枠を動かして見せる
+        el.ghost.style.display = 'none';
+        if (p.drag && p.dx != null && p.dy != null) {
+          try {
+            var b0 = ws.getBlockById(p.sel), xy0 = b0 && b0.getRelativeToSurfaceXY(), k = ws.getCanvas().getScreenCTM().a || 1;
+            if (xy0) {
+              var gx = r.left - 2 + (p.dx - xy0.x) * k, gy = r.top - 2 + (p.dy - xy0.y) * k;
+              el.ghost.style.display = 'block'; el.ghost.style.opacity = fade;
+              el.ghost.style.transform = 'translate(' + Math.round(gx) + 'px,' + Math.round(gy) + 'px)';
+              el.ghost.style.width = Math.round(r.width + 4) + 'px'; el.ghost.style.height = Math.round(r.height + 4) + 'px';
+              el.gtag.textContent = nm + ' が移動中';
+            }
+          } catch (_) {}
+        }
+      } else { el.box.style.display = 'none'; el.ghost.style.display = 'none'; }
     });
   }
+  // 相手が動かしているブロックは、触れないようにする（つかもうとしても、動かない）
+  function lockedNodes() {
+    var ws = window.__inspWS, tg = window.__twxTarget && window.__twxTarget(), tk = tg ? targetKey(tg) : null, out = [], now = Date.now();
+    if (!ws || !ws.getBlockById) return out;
+    Object.keys(pres).forEach(function (cid) {
+      var e = pres[cid], p = e.p || {};
+      if (cid === CID || !p.drag || !p.sel || now - e.at > 8000 || !sameT(p.t, tk)) return;
+      try { var b = ws.getBlockById(p.sel), n = b && b.getSvgRoot && b.getSvgRoot(); if (n) out.push({ n: n, who: nameOf(cid) }); } catch (_) {}
+    });
+    return out;
+  }
+  var lockToast = 0;
+  function onLockCheck(e) {
+    if (!ready || !e.target || !e.target.closest) return;
+    var L = lockedNodes(); if (!L.length) return;
+    for (var i = 0; i < L.length; i++) {
+      if (L[i].n.contains(e.target)) {
+        e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+        if (Date.now() - lockToast > 2000) { lockToast = Date.now(); status(L[i].who + ' さんが移動中のブロックです'); setTimeout(function () { status(''); }, 1600); }
+        return;
+      }
+    }
+  }
+  var LOCK_EVS = ['pointerdown', 'mousedown', 'touchstart'];
   function startPresence() {
     if (ov) return;
+    LOCK_EVS.forEach(function (n) { document.addEventListener(n, onLockCheck, { capture: true, passive: false }); });
     ov = document.createElement('div'); ov.id = 'twc-co-ov';
     ov.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:2147482000';
     document.body.appendChild(ov);
@@ -702,10 +774,11 @@
     clearInterval(pollT); clearInterval(drawT); clearTimeout(presTimer);
     document.removeEventListener('pointermove', onPointer, true);
     document.removeEventListener('pointerdown', onPointer, true);
+    LOCK_EVS.forEach(function (n) { document.removeEventListener(n, onLockCheck, true); });
     if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
     ov = null; els = {};
   }
 
-  window.__twcCollab = { cid: CID, room: ROOM, state: function () { return { ready: ready, appliedSeq: appliedSeq, ln: ln, queued: queue.length, peers: peers.length, donor: donor, pres: pres, me: myP, draw: dbg }; } };
+  window.__twcCollab = { cid: CID, room: ROOM, state: function () { return { ready: ready, appliedSeq: appliedSeq, ln: ln, queued: queue.length, peers: peers.length, donor: donor, pres: pres, me: myP, draw: dbg }; }, locked: function () { return lockedNodes().length; } };
   connect();
 })();

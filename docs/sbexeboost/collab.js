@@ -612,6 +612,7 @@
     if (!ready) return;
     var ws = window.__inspWS, svg = ws && ws.getParentSvg && ws.getParentSvg(), pt = null;
     if (svg && e.target && svg.contains(e.target) && !(e.target.closest && e.target.closest('.blocklyFlyout'))) pt = toWs(ws, e.clientX, e.clientY);
+    if (!pt && e.pointerType === 'touch') return;                  // 指は、離れても、最後に触った場所を残す（iPadにはマウスのカーソルがない）
     var x = pt ? pt.x : null, y = pt ? pt.y : null;
     if (x === myP.x && y === myP.y) return;
     myP.x = x; myP.y = y; sendPres();
@@ -681,6 +682,7 @@
     ov.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:2147482000';
     document.body.appendChild(ov);
     document.addEventListener('pointermove', onPointer, true);
+    document.addEventListener('pointerdown', onPointer, true);     // タップしただけでも、位置を送る
     pollT = setInterval(pollMine, 150);
     drawT = setInterval(drawPeers, 66);
     pollMine(); sendPres();
@@ -688,6 +690,7 @@
   function stopPresence() {
     clearInterval(pollT); clearInterval(drawT); clearTimeout(presTimer);
     document.removeEventListener('pointermove', onPointer, true);
+    document.removeEventListener('pointerdown', onPointer, true);
     if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
     ov = null; els = {};
   }

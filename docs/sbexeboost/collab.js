@@ -682,7 +682,7 @@
   // ===================== 他の人のカーソル・いま触っている場所 =====================
   // 自分の様子（見ているスプライト・カーソルの位置・選んでいるブロック）を、軽い別経路（presence）で送り、
   // 相手の分は、ブロックの画面の上に重ねて描く。履歴（op）には残さない
-  var myP = { t: null, x: null, y: null, sel: null, drag: false, did: null, dx: null, dy: null }, sentP = '', presSending = false, presTimer = 0, pollT = 0, drawT = 0;
+  var myP = { t: null, x: null, y: null, sel: null, drag: false, did: null, dx: null, dy: null }, sentP = '', presSending = false, presTimer = 0, pollT = 0, drawT = 0, tileT = 0;
   var ov = null, els = {}, dbg = {};
   function colorOf(cid) { var h = 0; for (var i = 0; i < cid.length; i++) h = (h * 31 + cid.charCodeAt(i)) % 360; return 'hsl(' + h + ',70%,42%)'; }
   function nameOf(cid) { var p = peers.filter(function (x) { return x.cid === cid; })[0]; return p ? p.name : 'ゲスト'; }
@@ -690,6 +690,41 @@
   function whereOf(cid) { var e = pres[cid]; return e ? whereName(e.p && e.p.t) : ''; }
   function myWhere() { return whereName(myP.t); }
   function sameT(a, b) { return !!a && !!b && !!a.s === !!b.s && (a.n || '') === (b.n || ''); }
+  // ---------- スプライト一覧に、いま、そのスプライトを開いている人のアイコンを出す ----------
+  var tileCss = document.createElement('style');
+  tileCss.textContent = '#inspectorTargets .inspector-target-button{position:relative}' +
+    '.twc-co-tv{position:absolute;top:-9px;left:6px;display:flex;flex-direction:row;pointer-events:none;z-index:3}' +
+    '.twc-co-tv i{display:block;width:20px;height:20px;margin-right:-6px;border-radius:50%;border:2px solid #fff;box-sizing:border-box;background-size:cover;background-position:center;color:#fff;font:800 10px/16px system-ui;text-align:center;font-style:normal;box-shadow:0 1px 4px rgba(0,0,0,.3)}';
+  document.head.appendChild(tileCss);
+  function clearTiles() { Array.prototype.forEach.call(document.querySelectorAll('.twc-co-tv'), function (n) { n.remove(); }); }
+  function paintTiles() {
+    var vm = vmRef(), box = document.getElementById('inspectorTargets');
+    if (!vm || !box) return;
+    var now = Date.now(), tiles = box.querySelectorAll('.inspector-target-button[data-tw-id]');
+    Array.prototype.forEach.call(tiles, function (tile) {
+      var tg; try { tg = vm.runtime.getTargetById(tile.getAttribute('data-tw-id')); } catch (_) {}
+      var who = [];
+      if (tg) {
+        var key = targetKey(tg);
+        Object.keys(pres).forEach(function (cid) {
+          var e = pres[cid]; if (cid === CID || !e || now - e.at > 8000 || !e.p) return;
+          if (sameT(e.p.t, key)) who.push(cid);
+        });
+      }
+      var old = tile.querySelector(':scope > .twc-co-tv'), sig = who.join(',') + '|' + who.map(function (c2) { return avaId(nameOf(c2)); }).join(',');
+      if (!who.length) { if (old) old.remove(); return; }
+      if (old && old.getAttribute('data-sig') === sig) return;
+      if (old) old.remove();
+      var wrap = document.createElement('div'); wrap.className = 'twc-co-tv'; wrap.setAttribute('data-sig', sig);
+      who.slice(0, 3).forEach(function (cid) {
+        var i = document.createElement('i'), nm = nameOf(cid), aid = avaId(nm);
+        i.style.background = colorOf(cid); i.title = nm + ' が、ここを編集中';
+        if (aid) { i.style.backgroundImage = 'url(https://uploads.scratch.mit.edu/get_image/user/' + aid + '_60x60.png)'; } else i.textContent = String(nm || '?').trim().charAt(0).toUpperCase() || '?';
+        wrap.appendChild(i);
+      });
+      tile.appendChild(wrap);
+    });
+  }
   function onPres(d) {
     if (!d || !d.cid || d.cid === CID) return;
     var before = whereOf(d.cid);
@@ -844,10 +879,11 @@
     document.addEventListener('pointerdown', onPointer, true);     // タップしただけでも、位置を送る
     pollT = setInterval(pollMine, 150);
     drawT = setInterval(drawPeers, 66);
+    tileT = setInterval(paintTiles, 400);
     pollMine(); sendPres();
   }
   function stopPresence() {
-    clearInterval(pollT); clearInterval(drawT); clearTimeout(presTimer);
+    clearInterval(pollT); clearInterval(drawT); clearInterval(tileT); clearTimeout(presTimer); clearTiles();
     document.removeEventListener('pointermove', onPointer, true);
     document.removeEventListener('pointerdown', onPointer, true);
     LOCK_EVS.forEach(function (n) { document.removeEventListener(n, onLockCheck, true); });

@@ -41561,7 +41561,7 @@ put('__SS_DOC',ssCss);put('__CS_DOC',csCss);
     var w=ws();if(!w||e.touches.length!==2)return;
     if(!(inWs(e.touches[0].target)&&inWs(e.touches[1].target)))return;
     try{if(w.currentGesture_&&w.currentGesture_.cancel)w.currentGesture_.cancel()}catch(_){}
-    var r0=w.getParentSvg().getBoundingClientRect(),c0x=(e.touches[0].clientX+e.touches[1].clientX)/2-r0.left,c0y=(e.touches[0].clientY+e.touches[1].clientY)/2-r0.top;pin={d0:dist(e.touches[0],e.touches[1]),s0:w.scale,wx:(c0x-w.scrollX)/w.scale,wy:(c0y-w.scrollY)/w.scale};
+    var c0x=(e.touches[0].clientX+e.touches[1].clientX)/2,c0y=(e.touches[0].clientY+e.touches[1].clientY)/2,q0=w.getCanvas().getScreenCTM().inverse();pin={d0:dist(e.touches[0],e.touches[1]),s0:w.scale,wx:q0.a*c0x+q0.c*c0y+q0.e,wy:q0.b*c0x+q0.d*c0y+q0.f};
     e.preventDefault();e.stopPropagation();
   },{capture:true,passive:false});
   document.addEventListener('touchmove',function(e){
@@ -41573,8 +41573,8 @@ put('__SS_DOC',ssCss);put('__CS_DOC',csCss);
       if(z.maxScale&&ns>z.maxScale)ns=z.maxScale;if(z.minScale&&ns<z.minScale)ns=z.minScale;
       if(Math.abs(ns-w.scale)>0.001)w.setScale(ns);
       /* 指の下にあったブロック上の点が、指の動きについてくるように、ずらしを決める（拡大縮小の中心が飛ばない） */
-      var m=w.getMetrics(),tx=(cx-r.left)-pin.wx*w.scale,ty=(cy-r.top)-pin.wy*w.scale;
-      w.scrollbar.set(-tx-m.contentLeft,-ty-m.contentTop);
+      var m=w.getMetrics(),k=w.getCanvas().getScreenCTM(),sx=k.a*pin.wx+k.c*pin.wy+k.e,sy=k.b*pin.wx+k.d*pin.wy+k.f;
+      w.scrollbar.set(-(w.scrollX+(cx-sx))-m.contentLeft,-(w.scrollY+(cy-sy))-m.contentTop);
     }catch(_){}
     e.preventDefault();e.stopPropagation();
   },{capture:true,passive:false});

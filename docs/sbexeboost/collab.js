@@ -705,7 +705,7 @@
   // ===================== 他の人のカーソル・いま触っている場所 =====================
   // 自分の様子（見ているスプライト・カーソルの位置・選んでいるブロック）を、軽い別経路（presence）で送り、
   // 相手の分は、ブロックの画面の上に重ねて描く。履歴（op）には残さない
-  var myP = { t: null, x: null, y: null, sel: null, drag: false, did: null, dx: null, dy: null }, sentP = '', presSending = false, presTimer = 0, pollT = 0, drawT = 0, tileT = 0;
+  var drawRaf = 0, myP = { t: null, x: null, y: null, sel: null, drag: false, did: null, dx: null, dy: null }, sentP = '', presSending = false, presTimer = 0, pollT = 0, drawT = 0, tileT = 0;
   var ov = null, els = {}, dbg = {};
   function colorOf(cid) { var h = 0; for (var i = 0; i < cid.length; i++) h = (h * 31 + cid.charCodeAt(i)) % 360; return 'hsl(' + h + ',70%,42%)'; }
   function nameOf(cid) { var p = peers.filter(function (x) { return x.cid === cid; })[0]; return p ? p.name : 'ゲスト'; }
@@ -901,12 +901,12 @@
     document.addEventListener('pointermove', onPointer, true);
     document.addEventListener('pointerdown', onPointer, true);     // タップしただけでも、位置を送る
     pollT = setInterval(pollMine, 150);
-    drawT = setInterval(drawPeers, 66);
+    drawT = 1; (function loop() { if (!drawT) return; try { drawPeers(); } catch (_) {} drawRaf = requestAnimationFrame(loop); })();   // スクロールやズームに、1コマも遅れずに付いていく
     tileT = setInterval(paintTiles, 400);
     pollMine(); sendPres();
   }
   function stopPresence() {
-    clearInterval(pollT); clearInterval(drawT); clearInterval(tileT); clearTimeout(presTimer); clearTiles();
+    clearInterval(pollT); drawT = 0; cancelAnimationFrame(drawRaf); clearInterval(tileT); clearTimeout(presTimer); clearTiles();
     document.removeEventListener('pointermove', onPointer, true);
     document.removeEventListener('pointerdown', onPointer, true);
     LOCK_EVS.forEach(function (n) { document.removeEventListener(n, onLockCheck, true); });

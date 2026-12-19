@@ -528,6 +528,22 @@
         return r;
       };
     }
+    // --- 拡張機能の追加 ---
+    (function () {
+      var em = vm.extensionManager; if (!em) return;
+      ['loadExtensionIdSync', 'loadExtensionURL'].forEach(function (n) {
+        var o = em[n]; if (typeof o !== 'function') return; ORIG['em_' + n] = o;
+        em[n] = function (a) {
+          if (depth > 0 || !ready || ROLE === 'view') return o.apply(this, arguments);
+          var already = false; try { already = n === 'loadExtensionIdSync' ? em.isExtensionLoaded(a) : em.isExtensionURLLoaded(a); } catch (_) {}
+          var r = o.apply(this, arguments);
+          if (!already && typeof a === 'string' && a.length < 200000) {
+            Promise.resolve(r).then(function () { reserve(function () { var e = { type: 'vm', k: 'ext_add' }; e[n === 'loadExtensionIdSync' ? 'id' : 'url'] = a; return e; }); }, function () {});
+          }
+          return r;
+        };
+      });
+    })();
     // --- スプライト ---
     wrap('addSprite', function () { return spriteAdded(sprites()); });
     wrap('duplicateSprite', function () { return spriteAdded(sprites()); });
@@ -650,8 +666,22 @@
     if (!b || b.classList.contains('hidden') || !window.__twRenderInspector) return;
     try { window.__twRenderInspector(); } catch (_) {}
   }
+  async function applyExt(e, vm) {
+    var em = vm.extensionManager; if (!em) return;
+    depth++;
+    try {
+      if (e.id) { if (!em.isExtensionLoaded(e.id)) ORIG.em_loadExtensionIdSync.call(em, e.id); }
+      else if (e.url && /^https:\/\/extensions\.turbowarp\.org\//.test(e.url)) {
+        try { window.__twxPatchSecurity && window.__twxPatchSecurity(); } catch (_) {}
+        if (!em.isExtensionURLLoaded(e.url)) await ORIG.em_loadExtensionURL.call(em, e.url);
+      } else if (e.url) { status('だれかが独自の拡張機能を追加しました。あなたの画面にも入れるには、「拡張機能」から、追加してください'); return; }
+    } catch (err) { console.warn('[collab] 拡張機能を追加できませんでした', err); }
+    finally { depth--; }
+    try { window.__twxRefreshToolbox && window.__twxRefreshToolbox(); } catch (_) {}
+  }
   async function applyVm(e) {
     var vm = vmRef(), rt = vm.runtime, prev = vm.editingTarget, tg;
+    if (e.k === 'ext_add') return applyExt(e, vm);
     if (e.t) { tg = findTarget(e.t); if (!tg) return; }
     switch (e.k) {
       case 'spr_add':

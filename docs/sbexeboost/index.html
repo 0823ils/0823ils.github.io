@@ -33988,7 +33988,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
 
     function twLang() {
       try { const v = localStorage.getItem('tw-editor-lang'); if (v === 'ja' || v === 'en') return v; } catch (_) {}
-      return String(navigator.language || 'ja').startsWith('ja') ? 'ja' : 'en';
+      return 'ja';
     }
     const twT = (ja, en) => twLang() === 'ja' ? ja : en;
     function twApplyLang() {
@@ -34681,7 +34681,8 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       save.className = 'inspector-save-button';
       save.textContent = twT('SB3保存', 'Save SB3');
       save.title = '編集済みプロジェクトをSB3として保存';
-      save.addEventListener('click', () => saveEditedProjectAsSB3());
+      save.addEventListener('click', () => saveEditedProjectAsSB3('overwrite'));
+      window.__twSaveSb3 = saveEditedProjectAsSB3;
 
       const grp = (...els) => { const g = document.createElement('div'); g.className = 'grp'; g.append(...els); return g; };
       const mk = (t, title, fn) => twBtn(t, title, () => { try { fn(); } catch (e) { twErr(e); } }, '');
@@ -34815,26 +34816,48 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       }
     }
 
-    async function saveEditedProjectAsSB3() {
+    // 保存先のファイル（Chrome / Edge の「ファイルシステムアクセス」。他のブラウザはダウンロードになる）
+    window.__twSaveHandle = window.__twSaveHandle || null;
+    async function saveEditedProjectAsSB3(mode) {
       const vm = scaffolding && scaffolding.vm;
       if (!vm || typeof vm.saveProjectSb3 !== 'function') {
         setStatus('このランタイムではSB3保存に対応していません。', true);
         return;
       }
+      const base = String(ui.name.textContent || 'ScratchProject').replace(/[\\/:*?"<>|]/g, '_').trim() || 'ScratchProject';
+      const canPick = typeof window.showSaveFilePicker === 'function';
       try {
-        setStatus('編集済みSB3を作成中…');
+        setStatus('SB3を作成中…');
         const blob = await vm.saveProjectSb3();
+        if (canPick) {
+          let h = window.__twSaveHandle;
+          if (mode === 'saveas' || !h) {
+            try {
+              h = await window.showSaveFilePicker({ suggestedName: (h && h.name) || `${base}.sb3`, types: [{ description: 'Scratch 3 プロジェクト', accept: { 'application/x.scratch.sb3': ['.sb3'] } }] });
+            } catch (e) {
+              if (e && e.name === 'AbortError') { setStatus('保存をやめました。'); return; }
+              h = null; // 許可されない場所（埋め込みなど）ではダウンロードにする
+              if (!(e && (e.name === 'SecurityError' || e.name === 'NotAllowedError'))) throw e;
+            }
+          }
+          if (h) {
+            const w = await h.createWritable();
+            await w.write(blob);
+            await w.close();
+            window.__twSaveHandle = h;
+            setStatus(`「${h.name}」に保存しました。`);
+            return;
+          }
+        }
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
-        const base = String(ui.name.textContent || 'ScratchProject')
-          .replace(/[\\/:*?"<>|]/g, '_').trim() || 'ScratchProject';
         link.href = url;
-        link.download = `${base}_edited.sb3`;
+        link.download = `${base}.sb3`;
         document.body.appendChild(link);
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1500);
-        setStatus('編集済みSB3を保存しました。');
+        setStatus(canPick ? 'SB3をダウンロードしました。' : 'SB3をダウンロードしました（このブラウザは、同じファイルへの上書きに対応していません）。');
       } catch (error) {
         setStatus(`SB3保存に失敗しました: ${error && error.message ? error.message : error}`, true);
       }
@@ -35417,7 +35440,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
     document.addEventListener('keydown', e => {
       if (ui.inspectorBackdrop.classList.contains('hidden')) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); ui.inspectorSearch.focus(); ui.inspectorSearch.select(); }
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveEditedProjectAsSB3(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveEditedProjectAsSB3(e.shiftKey ? 'saveas' : 'overwrite'); }
     });
     // ===== end fast9 =====
 
@@ -43005,8 +43028,9 @@ function ro(k,d){try{var o=rt().runtimeOptions;return o&&o[k]!=null?o[k]:d}catch
 function barMenu(btn,items){var q=btn.getBoundingClientRect();ctx(q.left,q.bottom,items)}
 function menuFile(){return [
   ['新規',function(){window.__twNew&&window.__twNew(true)}],
-  ['コンピューターから読み込む',function(){var f=document.getElementById('fileInput');if(f)f.click()}],
-  ['コンピューターに保存する',function(){var b=[].slice.call(document.querySelectorAll('button')).find(function(x){return /Save SB3|SB3を保存|sb3.*保存|保存.*sb3/i.test(x.textContent)});if(b)b.click();else toast('保存ボタンが見つかりません')},{bordered:true}]]}
+  ['コンピューターから読み込む',async function(){var f=document.getElementById('fileInput');if(!f)return;if(typeof window.showOpenFilePicker==='function'){try{var hs=await window.showOpenFilePicker({types:[{description:'Scratch プロジェクト',accept:{'application/x.scratch.sb3':['.sb3','.sb2','.sprite3']}}]});var h=hs[0],file=await h.getFile();var dt=new DataTransfer();dt.items.add(file);f.files=dt.files;f.dispatchEvent(new Event('change',{bubbles:true}));window.__twSaveHandle=/\.sb3$/i.test(file.name)?h:null;return}catch(e){if(e&&e.name==='AbortError')return}}f.click()}],
+  ['上書き保存',function(){window.__twSaveSb3&&window.__twSaveSb3('overwrite')},{bordered:true}],
+  ['名前を付けて保存',function(){window.__twSaveSb3&&window.__twSaveSb3('saveas')}]]}
 function menuEdit(){var can=!!lastRestore;return [
   [(can?'':'　')+'削除の取り消し（スプライト）',function(){if(!lastRestore){toast('取り消せるスプライトの削除がありません');return}var r=lastRestore;lastRestore=null;
      Promise.resolve(r()).then(function(){var e=rt().getEditingTarget();refreshSel(e&&e.id)})}],
@@ -43262,14 +43286,14 @@ html body .stage-controlbar{gap:4px}
  html body .inspector-workspace-toolbar>*{flex:none!important}
 }
 </style>
-<script src="collab.js?v=22"></script>
+<script src="collab.js?v=28"></script>
 <script id="tw-new">(function(){
  var B='UEsDBBQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAcHJvamVjdC5qc29uxZPNjtMwFIVfxfK6VEmbNCHbkUZCQmLRWYAQixv7NkTjn8q+CS1VN9MNb8ALsOEReJ6+CLKTdjIIiZkVq+gc51wf+0sOnMA1SJ5X7OOBt35N0CCvGLkOZ4wb0EHxwZ4x3oNroVYYAofjjHHVerqK2lmQAqaOsuL+qoTVGs3jquicQ0M31lMXN0riS1GNlcB7pDcylNiIusyzlcgTTFOZLRZ1UW5knuMykwUWsd+lcA3iXjq7TYOpZY47es6Iue+bkJBAcGudhpgaTWcJqLXmBg2hez/Wfep+CO7x04xxbzsj4yGC6q0aTpgmIaRgj+6dk+jGKYR6a3nFVkH0rUR758D4LTg0Ys8rll8X1gQUz2gNj8kd3dn1FlF8fgum6QaAplPqOGNTphtQfgr1/PDrfPp+Pv08P/w4n76l/5vvApKslKnAYrWp6yVsClGIpMRVWpSFwHrKdxzyB95/TXgh3qz8K9+sfCHgNKLzba0mv9ZuvI79+PTt18e4bB2KsCuv2OtoOGgaGAZcOF6arWkffQ5KMXChFo8NtTUtWXftiDtC41trro5GggCLe9R97MqX82SexE9BB5nMF4OEBk28LvoiXgmrFNT8ePwNUEsDBBQAAAAIAKaFkV3PFW0magAAAJAAAAAkAAAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnbYsxDsMgDAC/YnkPxnQiChn6liKwmkIVEOb5VaOO3U66u62NBCOeTWoJyIYRVB49B3QIOUrK/cIhUe91BlwYFgYHDmG+jtIC5t7fK5GqGr2ZeiZy1lpqI/2SdR5Snv9C9t7TZXHfvsf+AVBLAwQUAAAACACmhZFdV/Hea9UAAABvAQAAJAAAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z32Qy27DIBBFf2U0WdcQQ7FdhSyy76KfEGGwUShYQI3z95XrJH0suhp0dTlzNIc0DzDrmGzwEvfVHqHYPo8SO4EwajuMeXvPVpdTWCRSoNAJWLPl3fkkccx5eiGklFIVVoU4kJpSStI84PGgbFROg1ok8hZBXbcZJXKOYKxzEndcdY0xCCnHcNESd4w1TKl78HRz4kh+ARm/AekXUDx4xpg/VVH/X53OeYRe4iujIGp44y00LQgB68et6oPXPxTNt/Dd7/kROOu1Ok8SY/jw/bpgPcfxE1BLAQIUAxQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAAAAAAAAAAACAAQAAAABwcm9qZWN0Lmpzb25QSwECFAMUAAAACACmhZFdzxVtJmoAAACQAAAAJAAAAAAAAAAAAAAAgAH1AQAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnUEsBAhQDFAAAAAgApoWRXVfx3mvVAAAAbwEAACQAAAAAAAAAAAAAAIABoQIAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z1BLBQYAAAAAAwADAN4AAAC4AwAAAAA=';
  function bytes(){var bin=atob(B),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer}
  var P=new URLSearchParams(location.search);
  window.__twNew=async function(ask){
   if(ask&&!confirm('今のプロジェクトを閉じて、新規プロジェクトを作りますか？\n（保存していない変更は消えます）'))return;
-  try{await window.__twLoadProject(bytes(),'新規プロジェクト')}catch(e){alert('新規プロジェクトを作れませんでした')}
+  try{await window.__twLoadProject(bytes(),'新規プロジェクト');window.__twSaveHandle=null}catch(e){alert('新規プロジェクトを作れませんでした')}
  };
  // 何も読み込まずに開いたときは、空のプロジェクトを用意して、すぐ編集できるようにする
  var hasLink=P.get('project')||P.get('id')||P.get('p')||P.get('projectId')||P.get('project_id')||P.get('project_url')||P.has('collab')||/^#\/?(\d+|https?:)/i.test(decodeURIComponent(location.hash||''));

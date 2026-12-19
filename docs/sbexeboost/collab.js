@@ -247,6 +247,10 @@
     try { window.__twOpenInspector(); } catch (e) { console.warn(e); }
     startWatch();
     hookVm();
+    window.__twLoadGuard = function () {   // 共同編集が始まったあとに、作品を丸ごと入れ替えると、ほかの人とずれてしまうので、止める
+      try { alert('共同編集中は、作品を丸ごと入れ替えられません（ほかの人の画面と、ずれてしまうため）。\n別の作品を使うときは、いったん退出して、新しい部屋を作ってください。'); } catch (_) {}
+      return true;
+    };
     startPresence();
     // 読み込み中に届いた操作を、順番に再生する
     // プロジェクトの読み込みと、ブロックの画面の準備が終わってから再生する（早すぎると、読み込みで上書きされて消える）

@@ -110,9 +110,9 @@ export function createCollabHub(deps = {}) {
     room.saveTimer = setTimeout(() => { room.saveTimer = null; requestSave(room); }, ms == null ? saveDelayMs : ms);
     if (room.saveTimer.unref) room.saveTimer.unref();
   }
-  function requestSave(room) {
+  function requestSave(room, prefCid) {
     if (!room.dirty) return;
-    const donor = live(room).filter(p => !p.needsSnap && p.role !== 'view').sort((a, b) => a.joined - b.joined)[0];
+    const donor = (prefCid && live(room).find(p => p.cid === prefCid && !p.needsSnap && p.role !== 'view')) || live(room).filter(p => !p.needsSnap && p.role !== 'view').sort((a, b) => a.joined - b.joined)[0];
     if (!donor) return;                       // だれもいない。操作の記録(log.jsonl)は残っているので、次に誰か来たときに続きを保存する
     if (room.saveReq && now() - room.saveReq.at < 25000) return;
     const req = randomBytes(8).toString('hex');
@@ -131,7 +131,9 @@ export function createCollabHub(deps = {}) {
       room.log = room.log.filter(o => o.seq > seq); room.logStart = room.log.length ? room.log[0].seq : seq + 1;
       writeAtomic(path.join(rdir(room.id), 'log.jsonl'), room.log.map(o => JSON.stringify(o)).join('\n') + (room.log.length ? '\n' : ''));
       saveMeta(room);
-      room.dirty = room.seq > seq; room.saveReq = null;
+      room.dirty = room.seq > seq; room.saveReq = null; room.savedAt = now();
+      toAll(room, 'saved', { at: room.savedAt, by: cid || '' });
+      if (room.saveWaiters) { for (const f of room.saveWaiters) f(room.savedAt); room.saveWaiters = null; }
       if (room.saveTimer) { clearTimeout(room.saveTimer); room.saveTimer = null; }
       if (room.dirty) scheduleSave(room);
       return true;
@@ -387,6 +389,26 @@ export function createCollabHub(deps = {}) {
           res.writeHead(200, { ...cors, 'Content-Type': 'application/octet-stream', 'Cache-Control': 'private, max-age=3600', 'Content-Length': buf.length });
           res.end(buf);
           return true;
+        }
+
+        // いますぐ保存（ボタン）。押した人の画面から最新を受け取って、サーバーに書き込む
+        if (sub === 'save' && req.method === 'POST') {
+          let b = {}; try { b = JSON.parse((await body(2048)).toString() || '{}'); } catch {}
+          const room = roomOf(b.room), cid = String(b.cid || '');
+          const peer = room && room.peers.get(cid);
+          if (!room) return json(404, { error: 'no_room' });
+          if (!peer) return json(403, { error: 'not_in_room' });
+          if (peer.role === 'view') return json(403, { error: 'read_only' });
+          if (!room.dirty && room.hasSnap) return json(200, { ok: true, at: room.savedAt || now(), nochange: true });
+          room.dirty = true;
+          if (room.saveTimer) { clearTimeout(room.saveTimer); room.saveTimer = null; }
+          room.saveReq = null;
+          const at = await new Promise((resolve) => {
+            (room.saveWaiters = room.saveWaiters || []).push(resolve);
+            const t = setTimeout(() => resolve(0), 20000); if (t.unref) t.unref();
+            requestSave(room, cid);
+          });
+          return at ? json(200, { ok: true, at }) : json(504, { error: 'timeout' });
         }
 
         if (sub === 'presence' && req.method === 'POST') {

@@ -33,6 +33,7 @@
   bar.id = 'twc-co-bar';
   bar.style.cssText = 'position:fixed;left:76px;bottom:14px;z-index:2147483000';
   bar.innerHTML = '<span id="twc-co-dot" class="dot"></span><span id="twc-co-text"></span><span class="sep"></span>' +
+    '<button id="twc-co-save" type="button" title="いますぐサーバーに保存"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg></button>' +
     '<button id="twc-co-chat" type="button" title="チャット・通話を開く／隠す"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><i id="twc-co-badge"></i></button>' +
     '<button id="twc-co-link" type="button" title="この部屋のリンクをコピー"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></button>' +
     '<button id="twc-co-exit" type="button" title="この部屋から退出"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/></svg></button>';
@@ -88,11 +89,31 @@
     if (list.length > 6) { var m = document.createElement('span'); m.className = 'more'; m.textContent = '+' + (list.length - 6); t.appendChild(m); }
   }
   function status(s) { statusMsg = s || ''; paint(); }
+  var savedAt = 0, saving = false;
+  function hhmm(t) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function markSaved(at) {
+    savedAt = at || Date.now();
+    var b = document.getElementById('twc-co-save'); if (!b) return;
+    b.title = 'いますぐサーバーに保存（最後の保存 ' + hhmm(savedAt) + '）';
+    if (!saving) { b.style.color = '#7dffa8'; setTimeout(function () { b.style.color = ''; }, 1500); }
+  }
+  async function saveNow(b) {
+    if (saving || ROLE === 'view') return;
+    saving = true; b.style.opacity = '.5'; b.title = '保存しています';
+    try {
+      var r = await fetch(url('save'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: ROOM, cid: CID }) });
+      var d = await r.json().catch(function () { return {}; });
+      if (r.ok) { saving = false; markSaved(d.at); b.title = (d.nochange ? '変更はありません。最後の保存 ' : '保存しました ') + hhmm(d.at || Date.now()); }
+      else { b.style.color = '#ff8a8a'; b.title = r.status === 404 && !d.error ? 'サーバーを更新してください' : '保存できませんでした。もう一度ためしてください'; setTimeout(function () { b.style.color = ''; }, 2500); }
+    } catch (e) { b.style.color = '#ff8a8a'; b.title = 'サーバーに繋がりません'; setTimeout(function () { b.style.color = ''; }, 2500); }
+    saving = false; b.style.opacity = '';
+  }
   bar.addEventListener('click', function (e) {
     var b = e.target && e.target.closest ? e.target.closest('button') : null; if (!b) return;
     if (b.id === 'twc-co-link') {
       try { parent.postMessage({ twc: 'collab-link' }, '*'); } catch (_) {}
       b.title = 'コピーしました'; b.style.color = '#7dffa8'; setTimeout(function () { b.title = 'この部屋のリンクをコピー'; b.style.color = ''; }, 1500);
+    } else if (b.id === 'twc-co-save') { saveNow(b);
     } else if (b.id === 'twc-co-chat') {
       try { parent.postMessage({ twc: 'co-chat-toggle' }, '*'); } catch (_) {}
     } else if (b.id === 'twc-co-exit') { leave(); try { parent.postMessage({ twc: 'collab-exit' }, '*'); } catch (_) {} }
@@ -130,6 +151,7 @@
     es.addEventListener('left', function (ev) { var d = JSON.parse(ev.data); peers = peers.filter(function (p) { return p.cid !== d.cid; }); delete pres[d.cid]; paint(); });
     es.addEventListener('pres', function (ev) { onPres(JSON.parse(ev.data)); });
     es.addEventListener('op', function (ev) { onOp(JSON.parse(ev.data)); });
+    es.addEventListener('saved', function (ev) { try { markSaved(JSON.parse(ev.data).at); } catch (_) {} });
     es.addEventListener('role', function (ev) { var d = JSON.parse(ev.data); setRole(d.role); });
     es.addEventListener('meta', function (ev) { var d = JSON.parse(ev.data); if (d.title) ROOMTITLE = d.title; if (d.access) ACCESS = d.access; paint(); });
     es.addEventListener('closed', function () { gone('この部屋は、作った人が削除しました'); });
@@ -150,7 +172,8 @@
 
   // ---------- 見るだけの人（閲覧専用）----------
   var roCss = document.createElement('style');
-  roCss.textContent = '.twc-ro .blocklyBlockCanvas,.twc-ro .blocklyFlyout,.twc-ro .blocklyBubbleCanvas{pointer-events:none!important}' +
+  roCss.textContent = 'html.twc-ro #twc-co-save{display:none!important}' +
+    '.twc-ro .blocklyBlockCanvas,.twc-ro .blocklyFlyout,.twc-ro .blocklyBubbleCanvas{pointer-events:none!important}' +
     '.twc-ro .blocklyBlockCanvas .blocklyDraggable{pointer-events:none!important}' +
     '#twc-co-text .ro{flex:none;margin-right:8px;padding:2px 9px;border-radius:999px;background:#f5b53c;color:#2b1c00;font:800 11px/16px system-ui;white-space:nowrap}';
   document.head.appendChild(roCss);

@@ -43226,12 +43226,15 @@ html body .inspector-header-actions>.sa-find-bar{display:flex!important;flex:1 1
 html body .inspector-header-actions>.sa-find-bar .sa-find-wrapper{width:100%!important;max-width:none!important}
 html body .inspector-header-actions>.sa-find-bar #sa-find-input{flex:1 1 auto!important;width:100%!important;min-width:0!important;padding:0 8px!important;top:0!important}
 html body .inspector-header-actions>.sa-find-bar .sa-find-dropdown-out,html body .inspector-header-actions>.sa-find-bar .sa-find-input{flex:1 1 auto!important;width:100%!important;min-width:0!important;box-sizing:border-box}
-#twMore{top:46px!important;padding:10px!important;gap:8px!important;border-radius:14px!important}
-#twMore>*{min-height:42px!important}
-html body #twMore button,html body #twMore .tw-btn{min-width:0!important;display:flex;align-items:center;justify-content:center;height:42px;border:1px solid #d5deea!important;border-radius:10px!important;background:#f4f7fb!important;color:#1f2937;font:700 13px system-ui!important;padding:0 8px!important;box-shadow:none!important;height:42px!important;min-height:42px!important;width:100%!important}
+#twMore{top:46px!important;padding:8px!important;gap:6px!important;border-radius:12px!important;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(300px,56vw)!important;box-sizing:border-box}
+#twMore>*{margin:0!important;min-width:0!important;min-height:0!important}
+html body #twMore button,html body #twMore .tw-btn{min-width:0!important;display:flex;align-items:center;justify-content:center;height:34px!important;min-height:34px!important;width:100%!important;border:1px solid #d5deea!important;border-radius:9px!important;background:#f4f7fb!important;color:#1f2937;font:700 12px system-ui!important;padding:0 6px!important;box-shadow:none!important;white-space:nowrap}
 html body #twMore button:active{background:#e3ebf7!important}
-#twMore #tw10Bar{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0!important;margin:0!important;border:0!important;background:none!important}
-#twMore #tw10Bar>*{width:100%!important;min-width:0}
+#twMore>*{grid-column:span 1}
+#twMore>#tw10Bar~*{grid-column:span 2;margin:0!important;width:100%!important;left:auto!important;position:static!important}
+#twMore>#tw10Bar{grid-column:1/-1!important;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0!important;margin:0!important;border:0!important;background:none!important}
+#twMore>#tw10Bar>*{width:100%!important;min-width:0}
+#twMore>:last-child{grid-column:1/-1!important}
 }
 /* 2) スプライトの削除ボタン: となりのタイルに重ならないよう、タイルの内側に置く */
 html body #inspectorTargets .inspector-target-button .tw10-del,html body .inspector-target-button .tw10-del{top:2px!important;right:2px!important;bottom:auto!important;transform:none!important;width:20px!important;height:20px!important;min-width:20px!important;line-height:20px!important;font-size:14px!important}
@@ -43257,6 +43260,6 @@ html body .stage-controlbar{gap:4px}
  html body .inspector-workspace-toolbar>*{flex:none!important}
 }
 </style>
-<script src="collab.js?v=17"></script>
+<script src="collab.js?v=18"></script>
 </body>
 </html>

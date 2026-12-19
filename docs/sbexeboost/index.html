@@ -35632,6 +35632,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
     }
 
     async function loadProjectData(data, name) {
+        if (window.__twLoadGuard && window.__twLoadGuard(name)) return;
       setBusy(true);
       setStatus('プロジェクトを読み込み中…');
       try {

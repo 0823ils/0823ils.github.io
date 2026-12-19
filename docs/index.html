@@ -8095,9 +8095,7 @@ function pgSync() {
 // ===== 共同編集（みんなで同じプロジェクトのブロックを、リアルタイムに組む） =====
 var coList = null, coTimer = 0, coJoin = '', coPending = '', coBusy = false;
 function coName() {
-    var el = document.getElementById('co-name-in');
-    var v = el ? el.value.trim() : '';
-    if (!v) { if (loginUser && loginUser.username) v = loginUser.username; else try { v = localStorage.getItem('twc_co_name') || ''; } catch (e) {} }
+    var v = loginUser && loginUser.username ? loginUser.username : '';
     return v.replace(/[<>]/g, '').slice(0, 20);
 }
 function collabSync() {
@@ -8115,6 +8113,7 @@ function collabSync() {
 }
 async function coLoad() {
     if (!TWC_CHAT_API) return;
+    if (chatRoom === 'collab' && loginUser && !document.getElementById('co-name-in')) { coPaint(); if (coPending) { var pid = coPending; coPending = ''; coOpen(pid, 'blank'); } }
     try {
         // 「特定の人だけ」の部屋は、名前が入れる人に入っている人と、作った人（鍵を持つ人）にだけ出る
         var okq = [];
@@ -8130,10 +8129,14 @@ function coPaint() {
     var v = document.getElementById('co-view');
     if (!v || chatRoom !== 'collab') return;
     var nm = coName();
+    if (!loginUser) {
+        v.innerHTML = '<div class="co-hero"><h3>みんなでブロックを組む</h3><p>共同開発は、ログインした人だけが使えます。ログインすると、部屋を作ったり、参加したりできます。</p><div class="co-actions"><button class="co-btn" onclick="openLogin()">ログインする</button></div></div>';
+        return;
+    }
     if (!document.getElementById('co-name-in')) {
         v.innerHTML = '<div class="co-hero"><h3>みんなでブロックを組む</h3>' +
             '<p>同じプロジェクトを、何人かで同時に開いて、リアルタイムにブロックを組めます。ログインしていなくても、名前を入れるだけで入れます。</p>' +
-            '<div class="co-name"><label for="co-name-in"><b>名前</b></label><input id="co-name-in" maxlength="20" placeholder="表示される名前" value="' + esc(nm) + '" oninput="try{localStorage.setItem(\'twc_co_name\',this.value.trim())}catch(e){}"></div>' +
+            '<div class="co-name"><label for="co-name-in"><b>名前</b></label><input id="co-name-in" readonly maxlength="20" placeholder="表示される名前" value="' + esc(nm) + '" oninput="try{localStorage.setItem(\'twc_co_name\',this.value.trim())}catch(e){}"></div>' +
             '<div class="co-actions"><button class="co-btn" onclick="coCreate(\'blank\')">＋ 空のプロジェクトで、部屋を作る</button><button class="co-btn sub" onclick="coCreate(\'pick\')">SB3・Scratchの作品で、部屋を作る</button></div>' +
             '<div class="co-note">部屋の人がいなくなって30分たつと、部屋は消えます。プロジェクトは自動では保存されないので、大事なものは、編集画面の保存（SB3）で書き出してください。</div></div>' +
             '<div class="co-rooms-h">いま開いている部屋</div><div id="co-rooms"></div>';
@@ -8156,6 +8159,7 @@ function coPaintRooms() {
 }
 async function coCreate(mode) {
     if (coBusy) return;
+    if (!loginUser) { showToast('共同開発は、ログインが必要です'); openLogin(); return; }
     var name = coName();
     if (!name) { showToast('先に、名前を入れてください'); var i = document.getElementById('co-name-in'); if (i) i.focus(); return; }
     coBusy = true;
@@ -8171,6 +8175,7 @@ async function coCreate(mode) {
 async function coOpen(id, mode) {
     if (!/^[a-z0-9]{6,16}$/.test(id)) return;
     var name = coName();
+    if (!loginUser) { coPending = id; showToast('共同開発は、ログインが必要です'); coPaint(); return; }
     if (!name) { coPending = id; showToast('先に、名前を入れてください'); coPaint(); var i = document.getElementById('co-name-in'); if (i) i.focus(); return; }
     try { localStorage.setItem('twc_co_name', name); } catch (e) {}
     var key = coKey(id), info = null;

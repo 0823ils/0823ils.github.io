@@ -41561,24 +41561,21 @@ put('__SS_DOC',ssCss);put('__CS_DOC',csCss);
     var w=ws();if(!w||e.touches.length!==2)return;
     if(!(inWs(e.touches[0].target)&&inWs(e.touches[1].target)))return;
     try{if(w.currentGesture_&&w.currentGesture_.cancel)w.currentGesture_.cancel()}catch(_){}
-    pin={d:dist(e.touches[0],e.touches[1]),cx:(e.touches[0].clientX+e.touches[1].clientX)/2,cy:(e.touches[0].clientY+e.touches[1].clientY)/2};
+    var r0=w.getParentSvg().getBoundingClientRect(),c0x=(e.touches[0].clientX+e.touches[1].clientX)/2-r0.left,c0y=(e.touches[0].clientY+e.touches[1].clientY)/2-r0.top;pin={d0:dist(e.touches[0],e.touches[1]),s0:w.scale,wx:(c0x-w.scrollX)/w.scale,wy:(c0y-w.scrollY)/w.scale};
     e.preventDefault();e.stopPropagation();
   },{capture:true,passive:false});
   document.addEventListener('touchmove',function(e){
     if(!pin)return;
     var w=ws();if(!w||e.touches.length<2){return}
-    var d=dist(e.touches[0],e.touches[1]);var cx=(e.touches[0].clientX+e.touches[1].clientX)/2,cy=(e.touches[0].clientY+e.touches[1].clientY)/2;
-    var ratio=d/Math.max(1,pin.d);
-    if(Math.abs(ratio-1)>0.004){
-      try{
-        var r=w.getParentSvg().getBoundingClientRect();var speed=(w.options&&w.options.zoomOptions&&w.options.zoomOptions.scaleSpeed)||1.2;
-        w.zoom(cx-r.left,cy-r.top,Math.log(ratio)/Math.log(speed));
-      }catch(_){}
-      pin.d=d;
-    }
-    var dx=cx-pin.cx,dy=cy-pin.cy;
-    if((dx||dy)&&w.scrollbar&&w.scrollbar.set){try{w.scrollX+=dx;w.scrollY+=dy;w.scrollbar.resize&&0;w.translate(w.scrollX,w.scrollY)}catch(_){}}
-    pin.cx=cx;pin.cy=cy;
+    try{
+      var d=dist(e.touches[0],e.touches[1]),cx=(e.touches[0].clientX+e.touches[1].clientX)/2,cy=(e.touches[0].clientY+e.touches[1].clientY)/2;
+      var r=w.getParentSvg().getBoundingClientRect(),z=(w.options&&w.options.zoomOptions)||{},ns=pin.s0*d/Math.max(1,pin.d0);
+      if(z.maxScale&&ns>z.maxScale)ns=z.maxScale;if(z.minScale&&ns<z.minScale)ns=z.minScale;
+      if(Math.abs(ns-w.scale)>0.001)w.setScale(ns);
+      /* 指の下にあったブロック上の点が、指の動きについてくるように、ずらしを決める（拡大縮小の中心が飛ばない） */
+      var m=w.getMetrics(),tx=(cx-r.left)-pin.wx*w.scale,ty=(cy-r.top)-pin.wy*w.scale;
+      w.scrollbar.set(-tx-m.contentLeft,-ty-m.contentTop);
+    }catch(_){}
     e.preventDefault();e.stopPropagation();
   },{capture:true,passive:false});
   function end(e){if(pin&&e.touches.length<2){pin=null;e.stopPropagation()}}

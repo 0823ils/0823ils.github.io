@@ -1396,12 +1396,14 @@ async function chatAdminBan(request, env) {
 
 const NOTIF_VISIBLE = `FROM chat_notifications n
    JOIN chat_messages m ON m.id = n.message_id AND m.deleted = 0 AND m.hidden = 0
-  WHERE n.to_username = ?`;
+  WHERE n.to_username = ?
+    AND NOT (n.room GLOB 'co*' AND LENGTH(n.room) >= 8)`;
 
 // 「すべてのメッセージ」の対象: 自分以外の発言で、返信・メンションの通知が別にないもの
 const NOTIF_MSG_WHERE = `FROM chat_messages m
   WHERE m.deleted = 0 AND m.hidden = 0 AND lower(m.username) != ?
-    AND NOT EXISTS (SELECT 1 FROM chat_notifications n WHERE n.message_id = m.id AND n.to_username = ?)`;
+    AND NOT EXISTS (SELECT 1 FROM chat_notifications n WHERE n.message_id = m.id AND n.to_username = ?)
+    AND NOT (m.room GLOB 'co*' AND LENGTH(m.room) >= 8)`;   // 共同編集の部屋のチャットは、通知に出さない
 // 部屋ごとの既読位置（その部屋を開いて読んだところまで）。「すべて」の既読位置は1つだけで、他の部屋の未読を越えられないので、部屋ごとにも持つ（ROOMSEEN）
 const NOTIF_ROOMSEEN = ` AND m.id > COALESCE((SELECT s.seen_id FROM notif_room_seen s WHERE s.username = ? AND s.room = m.room), 0)`;
 const NOTIF_MODES = ['all', 'mentions'];

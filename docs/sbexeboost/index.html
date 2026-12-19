@@ -42478,16 +42478,44 @@ function target(){return window.__twxTarget&&window.__twxTarget()}
 function mkBtn(t,c,f){var b=el('button','tw9-b '+(c||''),t);b.type='button';b.onclick=f;return b}
 
 /* ---------- 変数・リスト・メッセージの作成プロンプト ---------- */
+function applyVarProps(rv,opts){
+  try{
+    var V=vm(),t=target(),stage=V&&V.runtime.getTargetForStage();if(!V||!t||!stage)return;
+    var id=rv.getId(),Bk=B(),CP=(Bk.Variables&&Bk.Variables.CLOUD_PREFIX)||'\u2601 ';
+    var wasLocal=!t.isStage&&!!t.variables[id],owner=wasLocal?t:stage,v=owner.variables[id];if(!v)return;
+    var wantLocal=opts.scope==='local'&&!t.isStage,wantCloud=!!opts.isCloud&&!wantLocal,changed=false;
+    if(wasLocal&&!wantLocal){
+      var dup=Object.keys(stage.variables).some(function(k){return k!==id&&stage.variables[k].name===v.name&&stage.variables[k].type===v.type});
+      if(dup){alert('すべてのスプライト用に、同じ名前の変数がすでにあります。');wantCloud=false}
+      else{delete t.variables[id];stage.variables[id]=v;owner=stage;changed=true}
+    }else if(!wasLocal&&wantLocal){
+      var used=V.runtime.targets.some(function(tg){if(tg===t||tg.isStage&&false)return false;var bl=tg.blocks&&tg.blocks._blocks;if(!bl)return false;return Object.keys(bl).some(function(k){var f=bl[k].fields;return f&&((f.VARIABLE&&f.VARIABLE.id===id)||(f.LIST&&f.LIST.id===id))})});
+      var stg=Object.keys(stage.blocks._blocks||{}).some(function(k){var f=stage.blocks._blocks[k].fields;return f&&((f.VARIABLE&&f.VARIABLE.id===id)||(f.LIST&&f.LIST.id===id))});
+      if(used||stg){alert('ほかのスプライトでも使われているため、このスプライトのみにはできません。');}
+      else{delete stage.variables[id];t.variables[id]=v;owner=t;changed=true}
+    }
+    if(!!v.isCloud!==wantCloud&&(owner===stage)){
+      var nm=v.name;if(wantCloud&&nm.indexOf(CP)!==0)nm=CP+nm;if(!wantCloud&&nm.indexOf(CP)===0)nm=nm.slice(CP.length);
+      v.isCloud=wantCloud;if(nm!==v.name){try{owner.renameVariable(id,nm)}catch(_){v.name=nm}}changed=true;
+    }
+    if(changed){V.runtime.requestBlocksUpdate&&V.runtime.requestBlocksUpdate();V.emitWorkspaceUpdate()}
+  }catch(e){console.error('変数のプロパティを変更できませんでした',e)}
+}
+(function(){var tries=0,iv=setInterval(function(){var Bk=window.Blockly;if(++tries>200)return clearInterval(iv);if(!Bk||!Bk.Variables||!Bk.Variables.renameVariable)return;clearInterval(iv);
+  if(Bk.Variables.renameVariable.__tw)return;var o=Bk.Variables.renameVariable;
+  Bk.Variables.renameVariable=function(ws,variable){window.__twRenameVar=variable;try{return o.apply(this,arguments)}finally{window.__twRenameVar=null}};Bk.Variables.renameVariable.__tw=1},250)})();
 function prompt9(msg,def,cb,title,vt){
   var Bk=B(),M=Bk.Msg||{},isB=vt==='broadcast_msg',isList=vt==='list';
-  var showVar=!isB&&title!==M.RENAME_VARIABLE_MODAL_TITLE&&title!==M.RENAME_LIST_MODAL_TITLE;
+  var rv=null;if(!isB&&(title===M.RENAME_VARIABLE_MODAL_TITLE||title===M.RENAME_LIST_MODAL_TITLE)){rv=window.__twRenameVar||null;window.__twRenameVar=null}
+  var showVar=!isB&&(rv?true:(title!==M.RENAME_VARIABLE_MODAL_TITLE&&title!==M.RENAME_LIST_MODAL_TITLE));
   var cur=target(),stage=!cur||cur.isStage,V=vm();
-  var canCloud=(vt===''||vt==null)&&showVar&&V&&V.runtime.canAddCloudVariable?true:false;
+  var canCloud=(vt===''||vt==null)&&showVar&&V&&(V.runtime.canAddCloudVariable||(rv&&rv.isCloud))?true:false;
   var m=modal(title||'');
   var lb=el('div','tw9-lb',msg||''),inp=el('input','tw9-in');inp.type='text';inp.value=def||'';
   m.bd.append(lb,inp);
   var g=el('input'),l=el('input'),c=el('input');g.type=l.type='radio';g.name=l.name='tw9sc';g.checked=true;c.type='checkbox';
   if(showVar){
+    if(rv)m.bd.append(el('div','tw9-lb','プロパティ:'));
     var o=el('div','tw9-opt'),a=el('label');a.append(g,document.createTextNode(isList?'すべてのスプライト用':'すべてのスプライト用'));
     var b=el('label');b.append(l,document.createTextNode('このスプライトのみ'));
     o.append(a);if(!stage)o.append(b);m.bd.append(o);
@@ -42499,10 +42527,13 @@ function prompt9(msg,def,cb,title,vt){
     };
     g.onchange=l.onchange=upd;
     if(canCloud){var cl=el('label');cl.append(c,document.createTextNode('クラウド変数 (サーバーに保存)'));o.append(cl);c.onchange=function(){if(c.checked){g.checked=true}upd()}}
+    if(rv){var wasLocal=!!rv.isLocal&&!stage;g.checked=!wasLocal;l.checked=wasLocal;c.checked=!!rv.isCloud&&canCloud;if(c.checked)l.disabled=true;if(canCloud)c.onchange=function(){if(c.checked){g.checked=true;l.disabled=true}else l.disabled=false;upd()}}
     upd();
   }
   function ok(){m.close();var opts={};if(showVar)opts={scope:(!stage&&l.checked)?'local':'global',isCloud:!!c.checked&&canCloud};
-    cb(inp.value,V?V.runtime.getAllVarNamesOfType(vt||''):[],opts)}
+    if(rv&&inp.value===rv.name){applyVarProps(rv,opts);return}
+    cb(inp.value,V?V.runtime.getAllVarNamesOfType(vt||''):[],opts);
+    if(rv)setTimeout(function(){applyVarProps(rv,opts)},150)}
   function cancel(){m.close();cb(null)}
   var bt=el('div','tw9-bt');bt.append(mkBtn('キャンセル','',cancel),mkBtn('OK','ok',ok));m.bd.append(bt);
   inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();ok()}else if(e.key==='Escape')cancel()});
@@ -43294,7 +43325,7 @@ html body .stage-controlbar{gap:4px}
  html body .inspector-workspace-toolbar>*{flex:none!important}
 }
 </style>
-<script src="collab.js?v=29"></script>
+<script src="collab.js?v=30"></script>
 <script id="tw-new">(function(){
  var B='UEsDBBQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAcHJvamVjdC5qc29uxZPNjtMwFIVfxfK6VEmbNCHbkUZCQmLRWYAQixv7NkTjn8q+CS1VN9MNb8ALsOEReJ6+CLKTdjIIiZkVq+gc51wf+0sOnMA1SJ5X7OOBt35N0CCvGLkOZ4wb0EHxwZ4x3oNroVYYAofjjHHVerqK2lmQAqaOsuL+qoTVGs3jquicQ0M31lMXN0riS1GNlcB7pDcylNiIusyzlcgTTFOZLRZ1UW5knuMykwUWsd+lcA3iXjq7TYOpZY47es6Iue+bkJBAcGudhpgaTWcJqLXmBg2hez/Wfep+CO7x04xxbzsj4yGC6q0aTpgmIaRgj+6dk+jGKYR6a3nFVkH0rUR758D4LTg0Ys8rll8X1gQUz2gNj8kd3dn1FlF8fgum6QaAplPqOGNTphtQfgr1/PDrfPp+Pv08P/w4n76l/5vvApKslKnAYrWp6yVsClGIpMRVWpSFwHrKdxzyB95/TXgh3qz8K9+sfCHgNKLzba0mv9ZuvI79+PTt18e4bB2KsCuv2OtoOGgaGAZcOF6arWkffQ5KMXChFo8NtTUtWXftiDtC41trro5GggCLe9R97MqX82SexE9BB5nMF4OEBk28LvoiXgmrFNT8ePwNUEsDBBQAAAAIAKaFkV3PFW0magAAAJAAAAAkAAAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnbYsxDsMgDAC/YnkPxnQiChn6liKwmkIVEOb5VaOO3U66u62NBCOeTWoJyIYRVB49B3QIOUrK/cIhUe91BlwYFgYHDmG+jtIC5t7fK5GqGr2ZeiZy1lpqI/2SdR5Snv9C9t7TZXHfvsf+AVBLAwQUAAAACACmhZFdV/Hea9UAAABvAQAAJAAAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z32Qy27DIBBFf2U0WdcQQ7FdhSyy76KfEGGwUShYQI3z95XrJH0suhp0dTlzNIc0DzDrmGzwEvfVHqHYPo8SO4EwajuMeXvPVpdTWCRSoNAJWLPl3fkkccx5eiGklFIVVoU4kJpSStI84PGgbFROg1ok8hZBXbcZJXKOYKxzEndcdY0xCCnHcNESd4w1TKl78HRz4kh+ARm/AekXUDx4xpg/VVH/X53OeYRe4iujIGp44y00LQgB68et6oPXPxTNt/Dd7/kROOu1Ok8SY/jw/bpgPcfxE1BLAQIUAxQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAAAAAAAAAAACAAQAAAABwcm9qZWN0Lmpzb25QSwECFAMUAAAACACmhZFdzxVtJmoAAACQAAAAJAAAAAAAAAAAAAAAgAH1AQAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnUEsBAhQDFAAAAAgApoWRXVfx3mvVAAAAbwEAACQAAAAAAAAAAAAAAIABoQIAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z1BLBQYAAAAAAwADAN4AAAC4AwAAAAA=';
  function bytes(){var bin=atob(B),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer}
@@ -45859,6 +45890,30 @@ var n=0,t=setInterval(function(){
     var h=false;try{h=localStorage.getItem('tw_hide_mon')==='1'}catch(_){}monSet(h);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();</script>
+<script id="tw-quick">(function(){
+ /* ターボモードとフレームレートを、「高度な設定」を開かなくても、ステージの操作列から変えられるようにする */
+ var css=document.createElement('style');css.textContent=
+ '#twQTurbo.on{background:#ffab19!important;color:#fff!important;border-color:#e69500!important}'+
+ '#twQFps{height:28px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#334155;font:700 11px system-ui;padding:0 4px;max-width:78px;cursor:pointer}'+
+ 'body.tw-kbmode #twQFps{display:none}';
+ document.head.appendChild(css);
+ var n=0,t=setInterval(function(){
+  var bar=document.querySelector('.stage-controls-left'),tb=document.getElementById('settingTurbo'),fr=document.getElementById('settingFramerate');
+  if(++n>200){clearInterval(t);return}
+  if(!bar||!tb||!fr)return;clearInterval(t);
+  var b=document.createElement('button');b.id='twQTurbo';b.type='button';b.className='icon-button';b.title='ターボモード';b.setAttribute('aria-label','ターボモード');
+  b.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z" fill="currentColor"/></svg>';
+  var sel=document.createElement('select');sel.id='twQFps';sel.title='フレームレート';sel.setAttribute('aria-label','フレームレート');
+  [].forEach.call(fr.options,function(o){var x=document.createElement('option');x.value=o.value;x.textContent=o.textContent.replace(' FPS','fps');sel.appendChild(x)});
+  var anchor=document.getElementById('volumeWrap');
+  if(anchor&&anchor.nextSibling){bar.insertBefore(b,anchor.nextSibling);bar.insertBefore(sel,b.nextSibling)}else{bar.appendChild(b);bar.appendChild(sel)}
+  function fire(el){el.dispatchEvent(new Event('change',{bubbles:true}))}
+  function sync(){b.classList.toggle('on',tb.checked);b.title='ターボモード：'+(tb.checked?'オン':'オフ');if(sel.value!==fr.value)sel.value=fr.value}
+  b.addEventListener('click',function(){tb.checked=!tb.checked;fire(tb);sync()});
+  sel.addEventListener('change',function(){fr.value=sel.value;fire(fr);sync()});
+  setInterval(sync,500);sync();
+ },150);
 })();</script>
 </body>
 </html>

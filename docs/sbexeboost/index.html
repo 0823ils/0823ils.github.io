@@ -37957,7 +37957,7 @@ window.__twxSwitchTarget=function(id){var b=document.querySelector('.inspector-t
 
   window.__twxRunPal=function(ws,q,pred){return runPal(ws,q,pred)};
   function tick(){try{sprites();vars();assets();scripts();palette();hookToolbox()}catch(e){console.warn('twx4',e)}}
-  var mo=new MutationObserver(function(){clearTimeout(mo.t);mo.t=setTimeout(tick,60)});
+  var mo=new MutationObserver(function(){try{sprites();vars();assets()}catch(e){}clearTimeout(mo.t);mo.t=setTimeout(tick,60)});
   function start(){var b=document.getElementById('inspectorBackdrop')||document.body;mo.observe(b,{childList:true,subtree:true});tick()}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
   setInterval(tick,1200);
@@ -43243,6 +43243,6 @@ html body .stage-controlbar{gap:4px}
  html body .inspector-workspace-toolbar>*{flex:none!important}
 }
 </style>
-<script src="collab.js?v=15"></script>
+<script src="collab.js?v=16"></script>
 </body>
 </html>

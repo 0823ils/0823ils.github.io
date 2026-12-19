@@ -102,7 +102,7 @@
     var d = ev.data; if (!d || d.twc !== 'co-chat-state') return;
     var cb = document.getElementById('twc-co-chat'), bd = document.getElementById('twc-co-badge'); if (!cb || !bd) return;
     cb.classList.toggle('on', !!d.on);
-    var n = Number(d.unread) || 0; bd.style.display = n && !d.on ? 'block' : 'none'; bd.textContent = n > 99 ? '99+' : String(n);
+    var n = Number(d.unread) || 0; bd.style.display = 'none'; bd.textContent = n > 99 ? '99+' : String(n);
   });
   try { parent.postMessage({ twc: 'co-chat-ask' }, '*'); } catch (_) {}
 

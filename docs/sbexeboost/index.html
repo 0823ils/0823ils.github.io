@@ -41457,7 +41457,7 @@ html body .inspector-dialog *{scrollbar-width:thin;scrollbar-color:#c4cfdd trans
    document.addEventListener('pointerdown',function(e){if(e.target!==btn&&!menu.contains(e.target))menu.classList.remove('open')},true);
    a.appendChild(btn);bd.querySelector('.inspector-dialog').appendChild(menu)}
   [].slice.call(a.children).forEach(function(c){
-   if(c===btn||c.id==='inspectorSearch'||c.id==='closeInspectorButton'||/実行|Run/.test(c.textContent)&&c.id!=='twEdZoom')return;
+   if(c===btn||c.id==='inspectorSearch'||c.id==='closeInspectorButton'||(c.classList&&c.classList.contains('sa-find-bar'))||/実行|Run/.test(c.textContent)&&c.id!=='twEdZoom')return;
    menu.appendChild(c)});
   var close=document.getElementById('closeInspectorButton');
   if(close&&close.parentNode===a&&a.lastElementChild!==close){a.appendChild(btn);a.appendChild(close)}
@@ -43219,6 +43219,20 @@ html body #inspectorTargets .tw10-add{flex:0 0 34px!important;width:34px!importa
 #twMore button{white-space:normal!important;overflow:hidden;text-overflow:ellipsis}
 #twMore>#tw10Bar,#twMore>.sa-find-bar{grid-column:1/-1!important;width:100%!important}
 #twMore>#tw10Bar{flex-wrap:wrap;justify-content:center}
+/* 1b) 検索は常にヘッダーに出し、「…」メニューは整った見た目にする */
+@media (orientation:landscape) and (max-height:520px){
+html body .inspector-header-actions{display:flex!important;align-items:center;gap:6px;flex:1 1 auto;min-width:0;justify-content:flex-end}
+html body .inspector-header-actions>.sa-find-bar{display:flex!important;flex:1 1 150px;min-width:130px;max-width:240px;margin:0!important;width:auto!important}
+html body .inspector-header-actions>.sa-find-bar .sa-find-wrapper{width:100%!important;max-width:none!important}
+html body .inspector-header-actions>.sa-find-bar #sa-find-input{flex:1 1 auto!important;width:100%!important;min-width:0!important;padding:0 8px!important;top:0!important}
+html body .inspector-header-actions>.sa-find-bar .sa-find-dropdown-out,html body .inspector-header-actions>.sa-find-bar .sa-find-input{flex:1 1 auto!important;width:100%!important;min-width:0!important;box-sizing:border-box}
+#twMore{top:46px!important;padding:10px!important;gap:8px!important;border-radius:14px!important}
+#twMore>*{min-height:42px!important}
+html body #twMore button,html body #twMore .tw-btn{min-width:0!important;display:flex;align-items:center;justify-content:center;height:42px;border:1px solid #d5deea!important;border-radius:10px!important;background:#f4f7fb!important;color:#1f2937;font:700 13px system-ui!important;padding:0 8px!important;box-shadow:none!important;height:42px!important;min-height:42px!important;width:100%!important}
+html body #twMore button:active{background:#e3ebf7!important}
+#twMore #tw10Bar{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0!important;margin:0!important;border:0!important;background:none!important}
+#twMore #tw10Bar>*{width:100%!important;min-width:0}
+}
 /* 2) スプライトの削除ボタン: となりのタイルに重ならないよう、タイルの内側に置く */
 html body #inspectorTargets .inspector-target-button .tw10-del,html body .inspector-target-button .tw10-del{top:2px!important;right:2px!important;bottom:auto!important;transform:none!important;width:20px!important;height:20px!important;min-width:20px!important;line-height:20px!important;font-size:14px!important}
 /* 3) 実行画面: 「中を見る」ボタンを操作ボタンに重ねず、横並びにする */
@@ -43243,6 +43257,6 @@ html body .stage-controlbar{gap:4px}
  html body .inspector-workspace-toolbar>*{flex:none!important}
 }
 </style>
-<script src="collab.js?v=16"></script>
+<script src="collab.js?v=17"></script>
 </body>
 </html>

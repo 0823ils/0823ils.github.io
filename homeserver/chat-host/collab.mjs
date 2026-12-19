@@ -80,7 +80,20 @@ export function createCollabHub(deps = {}) {
     const donors = live(room).filter(p => p.cid !== joiner.cid && !p.needsSnap && !tried.has(p.cid))
       .sort((a, b) => (a.role === 'view') - (b.role === 'view') || a.joined - b.joined);
     const donor = donors[0];
-    if (!donor) { joiner.needsSnap = false; send(joiner, 'snap_fail', {}); return; }
+    if (!donor) {
+      // 誰からも受け取れなかったときは、保存されている作品から始める
+      let buf = null;
+      if (room.hasSnap) { try { buf = fs.readFileSync(path.join(rdir(room.id), 'snap.sb3')); } catch {} }
+      if (buf) {
+        const rq = randomBytes(8).toString('hex');
+        snaps.set(rq, { buf, seq: room.snapSeq, own: room.snapOwn, donor: room.snapDonor, room: room.id, at: now() });
+        joiner.needsSnap = true; joiner.req = rq;
+        send(joiner, 'snap_ready', { req: rq, seq: room.snapSeq, own: room.snapOwn, donor: room.snapDonor, bytes: buf.length });
+        for (const o of room.log) if (o.seq > room.snapSeq) send(joiner, 'op', o);
+        return;
+      }
+      joiner.needsSnap = false; send(joiner, 'snap_fail', {}); return;
+    }
     tried.add(donor.cid);
     const req = randomBytes(8).toString('hex');
     joiner.req = req;

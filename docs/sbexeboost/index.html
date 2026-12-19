@@ -45788,5 +45788,45 @@ var n=0,t=setInterval(function(){
 },300);
 })();
 </script>
+<script id="tw-capture">(function(){
+  var rec=null,tick=0,t0=0,btnRec,btnShot,btnMon;
+  function scaf(){return window.__scaf}
+  function cvs(){try{return scaf().renderer.canvas||document.querySelector('#project canvas')}catch(_){return document.querySelector('#project canvas')}}
+  function stamp(){var d=new Date(),p=function(n){return String(n).padStart(2,'0')};return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())}
+  function save(blob,name){var u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){a.remove();URL.revokeObjectURL(u)},4000)}
+  function toast(t){var el=document.getElementById('twcapToast');if(!el){el=document.createElement('div');el.id='twcapToast';document.body.appendChild(el)}el.textContent=t;el.className='on';clearTimeout(toast.t);toast.t=setTimeout(function(){el.className=''},2200)}
+  function shot(){
+    var r=null;try{r=scaf().vm.renderer}catch(_){}
+    var done=function(url){if(!url){toast('撮れませんでした');return}fetch(url).then(function(x){return x.blob()}).then(function(b){save(b,'screenshot-'+stamp()+'.png');toast('スクリーンショットを保存しました')})};
+    if(r&&r.requestSnapshot){try{r.requestSnapshot(done);r.draw();return}catch(_){}}
+    var c=cvs();if(!c){toast('撮れませんでした');return}try{done(c.toDataURL('image/png'))}catch(_){toast('撮れませんでした')}
+  }
+  function pickType(){var L=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];for(var i=0;i<L.length;i++){try{if(MediaRecorder.isTypeSupported(L[i]))return L[i]}catch(_){}}return ''}
+  function startRec(){
+    var c=cvs();if(!c||!c.captureStream||!window.MediaRecorder){toast('この端末では、録画できません');return}
+    var stream=c.captureStream(30);
+    try{var ae=scaf().vm.runtime.audioEngine;if(ae&&ae.audioContext&&ae.inputNode){var dst=ae.audioContext.createMediaStreamDestination();ae.inputNode.connect(dst);stream.addTrack(dst.stream.getAudioTracks()[0]);rec_dst=dst;rec_ae=ae}}catch(_){}
+    var type=pickType(),chunks=[],mr;
+    try{mr=new MediaRecorder(stream,type?{mimeType:type,videoBitsPerSecond:8000000}:undefined)}catch(_){toast('この端末では、録画できません');return}
+    mr.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};
+    mr.onstop=function(){try{if(rec_ae&&rec_dst)rec_ae.inputNode.disconnect(rec_dst)}catch(_){}rec_dst=rec_ae=null;stream.getTracks().forEach(function(t){t.stop()});var ext=/mp4/.test(mr.mimeType)?'mp4':'webm';save(new Blob(chunks,{type:mr.mimeType||'video/webm'}),'recording-'+stamp()+'.'+ext);toast('録画を保存しました')};
+    mr.start(1000);rec=mr;t0=Date.now();paintRec();tick=setInterval(paintRec,500);
+  }
+  var rec_dst=null,rec_ae=null;
+  function stopRec(){if(rec){try{rec.stop()}catch(_){}rec=null}clearInterval(tick);paintRec()}
+  function paintRec(){if(!btnRec)return;var on=!!rec;btnRec.classList.toggle('rec',on);var s=Math.floor((Date.now()-t0)/1000);btnRec.querySelector('b').textContent=on?(Math.floor(s/60)+':'+String(s%60).padStart(2,'0')):'';btnRec.title=on?'録画を止めて保存':'録画を始める'}
+  function monSet(hide){document.documentElement.classList.toggle('tw-hide-mon',hide);if(btnMon){btnMon.classList.toggle('off',hide);btnMon.title=hide?'変数・リストを表示する':'変数・リストを隠す'}try{localStorage.setItem('tw_hide_mon',hide?'1':'0')}catch(_){}}
+  function mk(id,title,svg,fn){var b=document.createElement('button');b.id=id;b.type='button';b.className='icon-button twcap-btn';b.title=title;b.setAttribute('aria-label',title);b.innerHTML=svg+'<b></b>';b.addEventListener('click',fn);return b}
+  function init(){
+    var vw=document.getElementById('volumeWrap');if(!vw||document.getElementById('twcapShot'))return;
+    var st=document.createElement('style');st.textContent='html.tw-hide-mon .sc-monitor-root{display:none!important}.twcap-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:3px}.twcap-btn b{font:700 11px system-ui;min-width:0}.twcap-btn.rec{color:#e5484d;animation:twcapb 1s infinite}.twcap-btn.rec b{min-width:30px}.twcap-btn.off{opacity:.45}@keyframes twcapb{50%{opacity:.55}}#twcapToast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:rgba(30,37,48,.92);color:#fff;padding:9px 16px;border-radius:999px;font:700 13px system-ui;opacity:0;pointer-events:none;transition:.2s;z-index:2147483200}#twcapToast.on{opacity:1;transform:translateX(-50%)}';document.head.appendChild(st);
+    btnShot=mk('twcapShot','スクリーンショット','<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>',shot);
+    btnRec=mk('twcapRec','録画を始める','<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/></svg>',function(){rec?stopRec():startRec()});
+    btnMon=mk('twcapMon','変数・リストを隠す','<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',function(){monSet(!document.documentElement.classList.contains('tw-hide-mon'))});
+    vw.insertAdjacentElement('afterend',btnMon);vw.insertAdjacentElement('afterend',btnRec);vw.insertAdjacentElement('afterend',btnShot);
+    var h=false;try{h=localStorage.getItem('tw_hide_mon')==='1'}catch(_){}monSet(h);
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();</script>
 </body>
 </html>

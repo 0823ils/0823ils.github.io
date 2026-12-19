@@ -43261,7 +43261,7 @@ html body .stage-controlbar{gap:4px}
  html body .inspector-workspace-toolbar>*{flex:none!important}
 }
 </style>
-<script src="collab.js?v=19"></script>
+<script src="collab.js?v=20"></script>
 <script id="tw-new">(function(){
  var B='UEsDBBQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAcHJvamVjdC5qc29uxZPNjtMwFIVfxfK6VEmbNCHbkUZCQmLRWYAQixv7NkTjn8q+CS1VN9MNb8ALsOEReJ6+CLKTdjIIiZkVq+gc51wf+0sOnMA1SJ5X7OOBt35N0CCvGLkOZ4wb0EHxwZ4x3oNroVYYAofjjHHVerqK2lmQAqaOsuL+qoTVGs3jquicQ0M31lMXN0riS1GNlcB7pDcylNiIusyzlcgTTFOZLRZ1UW5knuMykwUWsd+lcA3iXjq7TYOpZY47es6Iue+bkJBAcGudhpgaTWcJqLXmBg2hez/Wfep+CO7x04xxbzsj4yGC6q0aTpgmIaRgj+6dk+jGKYR6a3nFVkH0rUR758D4LTg0Ys8rll8X1gQUz2gNj8kd3dn1FlF8fgum6QaAplPqOGNTphtQfgr1/PDrfPp+Pv08P/w4n76l/5vvApKslKnAYrWp6yVsClGIpMRVWpSFwHrKdxzyB95/TXgh3qz8K9+sfCHgNKLzba0mv9ZuvI79+PTt18e4bB2KsCuv2OtoOGgaGAZcOF6arWkffQ5KMXChFo8NtTUtWXftiDtC41trro5GggCLe9R97MqX82SexE9BB5nMF4OEBk28LvoiXgmrFNT8ePwNUEsDBBQAAAAIAKaFkV3PFW0magAAAJAAAAAkAAAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnbYsxDsMgDAC/YnkPxnQiChn6liKwmkIVEOb5VaOO3U66u62NBCOeTWoJyIYRVB49B3QIOUrK/cIhUe91BlwYFgYHDmG+jtIC5t7fK5GqGr2ZeiZy1lpqI/2SdR5Snv9C9t7TZXHfvsf+AVBLAwQUAAAACACmhZFdV/Hea9UAAABvAQAAJAAAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z32Qy27DIBBFf2U0WdcQQ7FdhSyy76KfEGGwUShYQI3z95XrJH0suhp0dTlzNIc0DzDrmGzwEvfVHqHYPo8SO4EwajuMeXvPVpdTWCRSoNAJWLPl3fkkccx5eiGklFIVVoU4kJpSStI84PGgbFROg1ok8hZBXbcZJXKOYKxzEndcdY0xCCnHcNESd4w1TKl78HRz4kh+ARm/AekXUDx4xpg/VVH/X53OeYRe4iujIGp44y00LQgB68et6oPXPxTNt/Dd7/kROOu1Ok8SY/jw/bpgPcfxE1BLAQIUAxQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAAAAAAAAAAACAAQAAAABwcm9qZWN0Lmpzb25QSwECFAMUAAAACACmhZFdzxVtJmoAAACQAAAAJAAAAAAAAAAAAAAAgAH1AQAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnUEsBAhQDFAAAAAgApoWRXVfx3mvVAAAAbwEAACQAAAAAAAAAAAAAAIABoQIAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z1BLBQYAAAAAAwADAN4AAAC4AwAAAAA=';
  function bytes(){var bin=atob(B),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer}
@@ -43281,5 +43281,1316 @@ html body .stage-controlbar{gap:4px}
   setTimeout(function(){ if(i.value) return; if(document.getElementById('inspectButton')&&!document.getElementById('inspectButton').disabled) return; window.__twNew(false)},400);
  },150);
 })();</script>
+<script id="tw-addons">/* twx: Scratch Addons 由来の機能 (TurboWarp scratch-gui/src/addons): editor-devtools の右クリックメニュー、editor-searchable-dropdowns、editor-colored-context-menus */
+(function(){
+var MSGS={"ja": {"clean-plus": "きれいにする +", "copy-all": "すべてコピー", "copy-block": "ブロックをコピー", "cut-block": "ブロックを切り取り", "lists": "リスト", "make-space": "スペースを確保", "orphaned": "{count, plural, other {開発者ツール: 未使用の値ブロックを # 個見つけました。削除しますか?} }", "paste": "貼り付け", "replace": "開発者ツール: このスプライト内の変数{name}をすべて置き換える:", "swap": "スプライト内の{var}を一括切り替え", "unused-list": "{count, plural, other {開発者ツール: 未使用のこのスプライトのみのリストを # 個見つけました。削除しますか? 以下が一覧です:\n} }", "unused-var": "{count, plural, other {開発者ツール: 未使用のこのスプライトのみの変数を # 個見つけました。削除しますか? 以下が一覧です:\n} }", "var-not-exist": "その変数は存在しません。", "variables": "変数", "createBroadcast": "メッセージ「{name}」を作成", "createGlobalList": "すべてのスプライト用のリスト「{name}」を作成", "createGlobalVariable": "すべてのスプライト用の変数「{name}」を作成", "createLocalList": "このスプライトのみのリスト「{name}」を作成", "createLocalVariable": "このスプライトのみの変数「{name}」を作成"}, "en": {"clean-plus": "Clean up Blocks +", "copy-all": "Copy All", "copy-block": "Copy Block", "cut-block": "Cut Block", "lists": "lists", "make-space": "Make Space", "orphaned": "{count, plural, one {Developer tools: Delete 1 orphaned reporter block?} other {Developer tools: Delete # orphaned reporter blocks?} }", "paste": "Paste", "replace": "Developer tools: Switch all {name} in this sprite for the variable named:", "swap": "Swap {var} in Sprite", "unused-list": "{count, plural, one {Developer tools: Delete 1 unused local list? Here it is:\n} other {Developer tools: Delete # unused local lists? Here they are:\n} }", "unused-var": "{count, plural, one {Developer tools: Delete 1 unused local variable? Here it is:\n} other {Developer tools: Delete # unused local variables? Here they are:\n} }", "var-not-exist": "That variable does not exist...", "variables": "variables", "createBroadcast": "Create message \"{name}\"", "createGlobalList": "Create list \"{name}\" for all sprites", "createGlobalVariable": "Create variable \"{name}\" for all sprites", "createLocalList": "Create list \"{name}\" for this sprite only", "createLocalVariable": "Create variable \"{name}\" for this sprite only"}};
+function lang(){try{return /[\u3040-\u30ff\u4e00-\u9fff]/.test((window.Blockly&&Blockly.Msg&&Blockly.Msg.UNDO)||'')?'ja':'en'}catch(e){return 'en'}}
+function fmt(s,v){s=String(s==null?'':s);if(v)for(var n in v)s=s.split('{'+n+'}').join(v[n]);return s.replace(/\{count, plural,[^}]*other \{([^}]*)\}[^}]*\}/,function(_,t){return t.replace('#',(v&&v.count)||0)})}
+function msg(k,v){var d=MSGS[lang()];return fmt(d[k]!=null?d[k]:(MSGS.en[k]!=null?MSGS.en[k]:k),v)}
+var settingsVals={enableCleanUpPlus:true,enablePasteBlocksAtMouse:true};
+var BL=null;
+var Blockly=new Proxy({},{get:function(t,k){if(k==='getMainWorkspace')return function(){return window.__inspWS||BL.getMainWorkspace()};return BL[k]},set:function(t,k,v){BL[k]=v;return true}});
+var ctxCbs=[],ctxInit=false;
+var addon={self:{disabled:false,id:'twx'},
+ settings:{get:function(k){return settingsVals[k]},addEventListener:function(){}},
+ tab:{traps:{getBlockly:function(){return Promise.resolve(BL)},get vm(){return window.__scaf&&window.__scaf.vm}},
+  displayNoneWhileDisabled:function(){},scratchClass:function(a,o){return (o&&o.others)||''},
+  createBlockContextMenu:function(callback,o){o=o||{};ctxCbs.push({callback:callback,workspace:!!o.workspace,blocks:!!o.blocks,flyout:!!o.flyout,comments:!!o.comments});
+   if(ctxInit)return;ctxInit=true;
+   var oldShow=BL.ContextMenu.show;
+   BL.ContextMenu.show=function(event,items,rtl){
+    var ws=window.__inspWS||BL.mainWorkspace;var gesture=(ws&&ws.currentGesture_)||(BL.mainWorkspace&&BL.mainWorkspace.currentGesture_);
+    var block=gesture&&gesture.targetBlock_;
+    if(gesture)for(var i=0;i<ctxCbs.length;i++){var c=ctxCbs[i];
+     var inj=(c.workspace&&!block&&!gesture.flyout_&&!gesture.startBubble_)||(c.blocks&&block&&!gesture.flyout_)||(c.flyout&&gesture.flyout_)||(c.comments&&gesture.startBubble_);
+     if(inj){try{items=c.callback(items,block)}catch(e){console.error('context menu callback',e)}}}
+    oldShow.call(this,event,items,rtl);
+    try{var cm=BL.WidgetDiv.DIV.firstChild;items.forEach(function(item,i){if(i!==0&&item.separator){var el=cm.children[i];if(el){el.style.paddingTop='2px';el.classList.add('sa-blockly-menu-item-border');el.style.borderTop='1px solid rgba(0,0,0,.15)'}}})}catch(e){}
+   };
+  }}};
+function removeAlpha(c){c=String(c||'').trim();var m=/^rgba?\(([^)]+)\)/.exec(c);if(m){var p=m[1].split(',').slice(0,3);return 'rgb('+p.join(',')+')'}if(/^#[0-9a-f]{8}$/i.test(c))return c.slice(0,7);if(/^#[0-9a-f]{4}$/i.test(c))return c.slice(0,4);return c}
+var css=document.createElement('style');css.textContent=".sa-contextmenu-colored .blocklyContextMenu {\n  background-color: var(--sa-contextmenu-bg);\n  border-color: var(--sa-contextmenu-border);\n}\n.sa-contextmenu-colored .blocklyContextMenu .goog-menuitem-highlight,\n.sa-contextmenu-colored .s3dev-mi:hover {\n  background-color: #0001;\n  border-color: transparent !important;\n}\n.sa-contextmenu-colored .blocklyContextMenu .goog-menuitem[style*=\"border-top\"] {\n  border-top-color: var(--sa-contextmenu-border) !important;\n}\n.sa-contextmenu-colored .blocklyContextMenu .goog-menuitem .goog-menuitem-content {\n  color: var(--sa-contextmenu-text);\n}\n\n.u-dropdown-searchbar {\n  width: 100%;\n  box-sizing: border-box;\n  /* based on styles for the title input */\n  color: white;\n  background-color: hsla(0, 100%, 100%, 0.25);\n  border: 1px solid hsla(0, 0%, 0%, 0.15);\n  padding: 0.5rem;\n  outline: none;\n  transition: 0.25s ease-out;\n  font-size: 13px;\n  font-weight: bold;\n  border-radius: 4px;\n}\n.u-dropdown-searchbar:hover {\n  background-color: hsla(0, 100%, 100%, 0.5);\n}\n.u-dropdown-searchbar:focus {\n  background-color: white;\n  color: black;\n}\n.blocklyDropDownDiv .goog-menu {\n  overflow-x: hidden;\n}\n\n.sa-blockly-menu-item-border{}\n";document.head.appendChild(css);
+/**
+ * This class is dedicated to maintaining the Undo stack of Blockly
+ * It allows us to initiate an undo group such that all subsequent operations are recorded as a single
+ * undoable transaction.
+ */
+class UndoGroup {
+  /**
+   * Start an Undo group - begin recording
+   * @param workspace the workspace
+   */
+  static startUndoGroup(workspace) {
+    const undoStack = workspace.undoStack_;
+    if (undoStack.length) {
+      undoStack[undoStack.length - 1]._devtoolsLastUndo = true;
+    }
+  }
+
+  /**
+   * End an Undo group - stops recording
+   * @param workspace the workspace
+   */
+  static endUndoGroup(workspace) {
+    const undoStack = workspace.undoStack_;
+    // Events (responsible for undoStack updates) are delayed with a setTimeout(f, 0)
+    // https://github.com/scratchfoundation/scratch-blocks/blob/f159a1779e5391b502d374fb2fdd0cb5ca43d6a2/core/events.js#L182
+    setTimeout(() => {
+      const group = generateUID();
+      for (let i = undoStack.length - 1; i >= 0 && !undoStack[i]._devtoolsLastUndo; i--) {
+        undoStack[i].group = group;
+      }
+    }, 0);
+  }
+}
+
+/**
+ * https://github.com/scratchfoundation/scratch-blocks/blob/f159a1779e5391b502d374fb2fdd0cb5ca43d6a2/core/events.js#L182
+ * @returns {string}
+ * @private
+ */
+function generateUID() {
+  const CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%()*+,-./:;=?@[]^_`{|}~";
+  let result = "";
+  for (let i = 0; i < 20; i++) {
+    result += CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)];
+  }
+  return result;
+}
+
+class DomHelpers {
+  constructor(addon) {
+    this.addon = addon;
+    this.vm = addon.tab.traps.vm;
+    /**
+     * @type {eventDetails[]}
+     */
+    this.events = [];
+  }
+
+  /**
+   * Simulate a drag and drop programmatically through javascript
+   * @param selectorDrag
+   * @param selectorDrop
+   * @param mouseXY
+   * @param [shiftKey=false]
+   * @returns {boolean}
+   */
+  triggerDragAndDrop(selectorDrag, selectorDrop, mouseXY, shiftKey) {
+    // function for triggering mouse events
+    shiftKey = shiftKey || false;
+    let fireMouseEvent = function (type, elem, centerX, centerY) {
+      let evt = document.createEvent("MouseEvents");
+      evt.initMouseEvent(type, true, true, window, 1, 1, 1, centerX, centerY, shiftKey, false, false, false, 0, elem);
+      elem.dispatchEvent(evt);
+    };
+
+    // fetch target elements
+    let elemDrag = selectorDrag; // document.querySelector(selectorDrag);
+    let elemDrop = selectorDrop; // document.querySelector(selectorDrop);
+    if (!elemDrag /* || !elemDrop*/) {
+      return false;
+    }
+
+    // calculate positions
+    let pos = elemDrag.getBoundingClientRect();
+    let center1X = Math.floor((pos.left + pos.right) / 2);
+    let center1Y = Math.floor((pos.top + pos.bottom) / 2);
+
+    // mouse over dragged element and mousedown
+    fireMouseEvent("mouseover", elemDrag, center1X, center1Y);
+    fireMouseEvent("mousedown", elemDrag, center1X, center1Y);
+
+    // start dragging process over to drop target
+    fireMouseEvent("dragstart", elemDrag, center1X, center1Y);
+    fireMouseEvent("drag", elemDrag, center1X, center1Y);
+    fireMouseEvent("mousemove", elemDrag, center1X, center1Y);
+
+    if (!elemDrop) {
+      if (mouseXY) {
+        // console.log(mouseXY);
+        let center2X = mouseXY.x;
+        let center2Y = mouseXY.y;
+        fireMouseEvent("drag", elemDrag, center2X, center2Y);
+        fireMouseEvent("mousemove", elemDrag, center2X, center2Y);
+      }
+      return false;
+    }
+
+    pos = elemDrop.getBoundingClientRect();
+    let center2X = Math.floor((pos.left + pos.right) / 2);
+    let center2Y = Math.floor((pos.top + pos.bottom) / 2);
+
+    fireMouseEvent("drag", elemDrag, center2X, center2Y);
+    fireMouseEvent("mousemove", elemDrop, center2X, center2Y);
+
+    // trigger dragging process on top of drop target
+    fireMouseEvent("mouseenter", elemDrop, center2X, center2Y);
+    fireMouseEvent("dragenter", elemDrop, center2X, center2Y);
+    fireMouseEvent("mouseover", elemDrop, center2X, center2Y);
+    fireMouseEvent("dragover", elemDrop, center2X, center2Y);
+
+    // release dragged element on top of drop target
+    fireMouseEvent("drop", elemDrop, center2X, center2Y);
+    fireMouseEvent("dragend", elemDrag, center2X, center2Y);
+    fireMouseEvent("mouseup", elemDrag, center2X, center2Y);
+
+    return true;
+  }
+
+  bindOnce(dom, event, func, capture) {
+    capture = !!capture;
+    dom.removeEventListener(event, func, capture);
+    dom.addEventListener(event, func, capture);
+    this.events.push(new eventDetails(dom, event, func, capture));
+  }
+
+  unbindAllEvents() {
+    for (const event of this.events) {
+      event.dom.removeEventListener(event.event, event.func, event.capture);
+    }
+    this.events = [];
+  }
+}
+
+/**
+ * A record of an event
+ */
+class eventDetails {
+  constructor(dom, event, func, capture) {
+    this.dom = dom;
+    this.event = event;
+    this.func = func;
+    this.capture = capture;
+  }
+}
+
+// import ShowBroadcast from "./show-broadcast.js";
+
+
+class DevTools {
+  constructor(addon, msg, m) {
+    this.addon = addon;
+    this.msg = msg;
+    this.m = m;
+    /**
+     * @type {VirtualMachine}
+     */
+    this.domHelpers = new DomHelpers(addon);
+
+    this.codeTab = null;
+    this.costTab = null;
+    this.costTabBody = null;
+    this.selVarID = null;
+    this.canShare = false;
+
+    this.mouseXY = { x: 0, y: 0 };
+  }
+
+  async init_unused() {
+    this.addContextMenus();
+    while (true) {
+      const root = await this.addon.tab.waitForElement("ul[class*=gui_tab-list_]", {
+        markAsSeen: true,
+        reduxEvents: [
+          "scratch-gui/mode/SET_PLAYER",
+          "fontsLoaded/SET_FONTS_LOADED",
+          "scratch-gui/locales/SELECT_LOCALE",
+        ],
+        reduxCondition: (state) => !state.scratchGui.mode.isPlayerOnly,
+      });
+      this.initInner(root);
+    }
+  }
+  async addContextMenus() {
+    const blockly = await this.addon.tab.traps.getBlockly();
+    const oldCleanUpFunc = blockly.WorkspaceSvg.prototype.cleanUp;
+    const self = this;
+    blockly.WorkspaceSvg.prototype.cleanUp = function () {
+      if (self.addon.settings.get("enableCleanUpPlus")) {
+        self.doCleanUp();
+      } else {
+        oldCleanUpFunc.call(this);
+      }
+    };
+
+    let originalMsg = blockly.Msg.CLEAN_UP;
+    if (this.addon.settings.get("enableCleanUpPlus")) blockly.Msg.CLEAN_UP = this.m("clean-plus");
+    this.addon.settings.addEventListener("change", () => {
+      if (this.addon.settings.get("enableCleanUpPlus")) blockly.Msg.CLEAN_UP = this.m("clean-plus");
+      else blockly.Msg.CLEAN_UP = originalMsg;
+    });
+
+    this.addon.tab.createBlockContextMenu(
+      (items, block) => {
+        items.push({
+          enabled: blockly.clipboardXml_,
+          text: this.m("paste"),
+          separator: true,
+          _isDevtoolsFirstItem: true,
+          callback: () => {
+            let ids = this.getTopBlockIDs();
+
+            document.dispatchEvent(
+              new KeyboardEvent("keydown", {
+                keyCode: 86,
+                ctrlKey: true,
+                griff: true,
+              })
+            );
+
+            setTimeout(() => {
+              this.beginDragOfNewBlocksNotInIDs(ids);
+            }, 10);
+          },
+        });
+        return items;
+      },
+      { workspace: true }
+    );
+    this.addon.tab.createBlockContextMenu(
+      (items, block) => {
+        items.push(
+          {
+            enabled: true,
+            text: this.m("make-space"),
+            _isDevtoolsFirstItem: true,
+            callback: () => {
+              this.doCleanUp(block);
+            },
+            separator: true,
+          },
+          {
+            enabled: true,
+            text: this.m("copy-all"),
+            callback: () => {
+              this.eventCopyClick(block);
+            },
+            separator: true,
+          },
+          {
+            enabled: true,
+            text: this.m("copy-block"),
+            callback: () => {
+              this.eventCopyClick(block, 1);
+            },
+          },
+          {
+            enabled: true,
+            text: this.m("cut-block"),
+            callback: () => {
+              this.eventCopyClick(block, 2);
+            },
+          }
+        );
+        // const BROADCAST_BLOCKS = ["event_whenbroadcastreceived", "event_broadcast", "event_broadcastandwait"];
+        // if (BROADCAST_BLOCKS.includes(block.type)) {
+        //   // Show Broadcast
+        //   const broadcastId = this.showBroadcastSingleton.getAssociatedBroadcastId(block.id);
+        //   if (broadcastId) {
+        //     ["Senders", "Receivers"].forEach((showKey, i) => {
+        //       items.push({
+        //         enabled: true,
+        //         text: this.msg(`show-${showKey}`.toLowerCase()),
+        //         callback: () => {
+        //           this.showBroadcastSingleton[`show${showKey}`](broadcastId);
+        //         },
+        //         separator: i == 0,
+        //       });
+        //     });
+        //   }
+        // }
+        return items;
+      },
+      { blocks: true }
+    );
+    this.addon.tab.createBlockContextMenu(
+      (items, block) => {
+        if (block.getCategory() === "data" || block.getCategory() === "data-lists") {
+          this.selVarID = block.getVars()[0];
+          items.push({
+            enabled: true,
+            text: this.m("swap", { var: block.getCategory() === "data" ? this.m("variables") : this.m("lists") }),
+            callback: async () => {
+              let wksp = this.getWorkspace();
+              let v = wksp.getVariableById(this.selVarID);
+              // prompt() returns Promise in desktop app
+              let varName = await window.prompt(this.msg("replace", { name: v.name }));
+              if (varName) {
+                this.doReplaceVariable(this.selVarID, varName, v.type);
+              }
+            },
+            separator: true,
+          });
+        }
+        return items;
+      },
+      { blocks: true, flyout: true }
+    );
+  }
+
+  getWorkspace() {
+    return Blockly.getMainWorkspace();
+  }
+
+  isCostumeEditor() {
+    return this.costTab.className.indexOf("gui_is-selected") >= 0;
+  }
+
+  /**
+   * A nicely ordered version of the top blocks
+   * @returns {[Blockly.Block]}
+   */
+  getTopBlocks() {
+    let result = this.getOrderedTopBlockColumns();
+    let columns = result.cols;
+    /**
+     * @type {[[Blockly.Block]]}
+     */
+    let topBlocks = [];
+    for (const col of columns) {
+      topBlocks = topBlocks.concat(col.blocks);
+    }
+    return topBlocks;
+  }
+
+  /**
+   * A much nicer way of laying out the blocks into columns
+   */
+  doCleanUp(block) {
+    let workspace = this.getWorkspace();
+    let makeSpaceForBlock = block && block.getRootBlock();
+
+    UndoGroup.startUndoGroup(workspace);
+
+    let result = this.getOrderedTopBlockColumns(true);
+    let columns = result.cols;
+    let orphanCount = result.orphans.blocks.length;
+    if (orphanCount > 0 && !block) {
+      let message = this.msg("orphaned", {
+        count: orphanCount,
+      });
+      if (confirm(message)) {
+        for (const block of result.orphans.blocks) {
+          block.dispose();
+        }
+      } else {
+        columns.unshift(result.orphans);
+      }
+    }
+
+    let cursorX = 48;
+
+    let maxWidths = result.maxWidths;
+
+    for (const column of columns) {
+      let cursorY = 64;
+      let maxWidth = 0;
+
+      for (const block of column.blocks) {
+        let extraWidth = block === makeSpaceForBlock ? 380 : 0;
+        let extraHeight = block === makeSpaceForBlock ? 480 : 72;
+        let xy = block.getRelativeToSurfaceXY();
+        if (cursorX - xy.x !== 0 || cursorY - xy.y !== 0) {
+          block.moveBy(cursorX - xy.x, cursorY - xy.y);
+        }
+        let heightWidth = block.getHeightWidth();
+        cursorY += heightWidth.height + extraHeight;
+
+        let maxWidthWithComments = maxWidths[block.id] || 0;
+        maxWidth = Math.max(maxWidth, Math.max(heightWidth.width + extraWidth, maxWidthWithComments));
+      }
+
+      cursorX += maxWidth + 96;
+    }
+
+    let topComments = workspace.getTopComments();
+    for (const comment of topComments) {
+      if (comment.setVisible) {
+        comment.setVisible(false);
+        comment.needsAutoPositioning_ = true;
+        comment.setVisible(true);
+      }
+    }
+
+    setTimeout(() => {
+      // Locate unused local variables...
+      let workspace = this.getWorkspace();
+      let map = workspace.getVariableMap();
+      let vars = map.getVariablesOfType("");
+      let unusedLocals = [];
+
+      for (const row of vars) {
+        if (row.isLocal) {
+          let usages = map.getVariableUsesById(row.getId());
+          if (!usages || usages.length === 0) {
+            unusedLocals.push(row);
+          }
+        }
+      }
+
+      if (unusedLocals.length > 0) {
+        const unusedCount = unusedLocals.length;
+        let message = this.msg("unused-var", {
+          count: unusedCount,
+        });
+        for (let i = 0; i < unusedLocals.length; i++) {
+          let orphan = unusedLocals[i];
+          if (i > 0) {
+            message += ", ";
+          }
+          message += orphan.name;
+        }
+        if (confirm(message)) {
+          for (const orphan of unusedLocals) {
+            workspace.deleteVariableById(orphan.getId());
+          }
+        }
+      }
+
+      // Locate unused local lists...
+      let lists = map.getVariablesOfType("list");
+      let unusedLists = [];
+
+      for (const row of lists) {
+        if (row.isLocal) {
+          let usages = map.getVariableUsesById(row.getId());
+          if (!usages || usages.length === 0) {
+            unusedLists.push(row);
+          }
+        }
+      }
+      if (unusedLists.length > 0) {
+        const unusedCount = unusedLists.length;
+        let message = this.msg("unused-list", {
+          count: unusedCount,
+        });
+        for (let i = 0; i < unusedLists.length; i++) {
+          let orphan = unusedLists[i];
+          if (i > 0) {
+            message += ", ";
+          }
+          message += orphan.name;
+        }
+        if (confirm(message)) {
+          for (const orphan of unusedLists) {
+            workspace.deleteVariableById(orphan.getId());
+          }
+        }
+      }
+
+      UndoGroup.endUndoGroup(workspace);
+    }, 100);
+  }
+
+  /**
+   * Badly Orphaned - might want to delete these!
+   * @param topBlock
+   * @returns {boolean}
+   */
+  isBlockAnOrphan(topBlock) {
+    return !!topBlock.outputConnection;
+  }
+
+  /**
+   * Split the top blocks into ordered columns
+   * @param separateOrphans true to keep all orphans separate
+   * @returns {{orphans: {blocks: [Block], x: number, count: number}, cols: [Col]}}
+   */
+  getOrderedTopBlockColumns(separateOrphans) {
+    let w = this.getWorkspace();
+    let topBlocks = w.getTopBlocks();
+    let maxWidths = {};
+
+    if (separateOrphans) {
+      let topComments = w.getTopComments();
+
+      // todo: tie comments to blocks... find widths and width of block stack row...
+      for (const comment of topComments) {
+        // comment.autoPosition_();
+        // Hiding and showing repositions the comment right next to it's block - nice!
+        if (comment.setVisible) {
+          comment.setVisible(false);
+          comment.needsAutoPositioning_ = true;
+          comment.setVisible(true);
+
+          // let bb = comment.block_.svgPath_.getBBox();
+          let right = comment.getBoundingRectangle().bottomRight.x;
+
+          // Get top block for stack...
+          let root = comment.block_.getRootBlock();
+          let left = root.getBoundingRectangle().topLeft.x;
+          maxWidths[root.id] = Math.max(right - left, maxWidths[root.id] || 0);
+        }
+      }
+    }
+
+    // Default scratch ordering is horrid... Lets try something more clever.
+
+    /**
+     * @type {Col[]}
+     */
+    let cols = [];
+    const TOLERANCE = 256;
+    let orphans = { x: -999999, count: 0, blocks: [] };
+
+    for (const topBlock of topBlocks) {
+      // let r = b.getBoundingRectangle();
+      let position = topBlock.getRelativeToSurfaceXY();
+      /**
+       * @type {Col}
+       */
+      let bestCol = null;
+      let bestError = TOLERANCE;
+
+      if (separateOrphans && this.isBlockAnOrphan(topBlock)) {
+        orphans.blocks.push(topBlock);
+        continue;
+      }
+
+      // Find best columns
+      for (const col of cols) {
+        let err = Math.abs(position.x - col.x);
+        if (err < bestError) {
+          bestError = err;
+          bestCol = col;
+        }
+      }
+
+      if (bestCol) {
+        // We found a column that we fitted into
+        bestCol.x = (bestCol.x * bestCol.count + position.x) / ++bestCol.count; // re-average the columns as more items get added...
+        bestCol.blocks.push(topBlock);
+      } else {
+        // Create a new column
+        cols.push(new Col(position.x, 1, [topBlock]));
+      }
+    }
+
+    // if (orphans.blocks.length > 0) {
+    //     cols.push(orphans);
+    // }
+
+    // Sort columns, then blocks inside the columns
+    cols.sort((a, b) => a.x - b.x);
+    for (const col of cols) {
+      col.blocks.sort((a, b) => a.getRelativeToSurfaceXY().y - b.getRelativeToSurfaceXY().y);
+    }
+
+    return { cols: cols, orphans: orphans, maxWidths: maxWidths };
+  }
+
+  /**
+   * Find all the uses of a named variable.
+   * @param {string} id ID of the variable to find.
+   * @return {!Array.<!Blockly.Block>} Array of block usages.
+   */
+  getVariableUsesById(id) {
+    let uses = [];
+
+    let topBlocks = this.getTopBlocks(true); // todo: Confirm this was the right getTopBlocks?
+    for (const topBlock of topBlocks) {
+      /** @type {!Array<!Blockly.Block>} */
+      let kids = topBlock.getDescendants();
+      for (const block of kids) {
+        /** @type {!Array<!Blockly.VariableModel>} */
+        let blockVariables = block.getVarModels();
+        if (blockVariables) {
+          for (const blockVar of blockVariables) {
+            if (blockVar.getId() === id) {
+              uses.push(block);
+            }
+          }
+        }
+      }
+    }
+
+    return uses;
+  }
+
+  /**
+   * Quick and dirty replace all instances of one variable / list with another variable / list
+   * @param varId original variable name
+   * @param newVarName new variable name
+   * @param type type of variable ("" = variable, anything else is a list?
+   */
+  doReplaceVariable(varId, newVarName, type) {
+    let wksp = this.getWorkspace();
+    let v = wksp.getVariable(newVarName, type);
+    if (!v) {
+      alert(this.msg("var-not-exist"));
+      return;
+    }
+    let newVId = v.getId();
+
+    UndoGroup.startUndoGroup(wksp);
+    let blocks = this.getVariableUsesById(varId);
+    for (const block of blocks) {
+      try {
+        if (type === "") {
+          block.getField("VARIABLE").setValue(newVId);
+        } else {
+          block.getField("LIST").setValue(newVId);
+        }
+      } catch (e) {
+        // ignore
+      }
+    }
+    UndoGroup.endUndoGroup(wksp);
+  }
+
+  /*
+    function doInjectScripts(codeString) {
+      let w = getWorkspace();
+      let xml = new XML(); // document.implementation.createDocument(null, "xml");
+      let x = xml.xmlDoc.firstChild;
+
+      let tree = math.parse(codeString);
+      console.log(tree);
+
+      const binaryOperatorTypes = {
+        add: "operator_add",
+        subtract: "operator_subtract",
+        this.multiply: "operator_multiply",
+        divide: "operator_divide",
+      };
+
+      const BLOCK_TYPE = {
+        number: "math_number",
+        text: "text",
+      };
+
+      function translateMathToXml(x, tree, shadowType) {
+        let xShadowField = null;
+        if (shadowType) {
+          let xShadow = xml.newXml(x, "shadow", { type: shadowType });
+          if (shadowType === BLOCK_TYPE.number) {
+            xShadowField = xml.newXml(xShadow, "field", { name: "NUM" });
+          } else if (shadowType === BLOCK_TYPE.text) {
+            xShadowField = xml.newXml(xShadow, "field", { name: "TEXT" });
+          }
+        }
+
+        if (!tree || !tree.type) {
+          return;
+        }
+
+        if (tree.type === "OperatorNode") {
+          let operatorType = binaryOperatorTypes[tree.fn];
+          if (operatorType) {
+            let xOp = newXml(x, "block", { type: operatorType });
+            translateMathToXml(xml.newXml(xOp, "value", { name: "NUM1" }), tree.args[0], BLOCK_TYPE.number);
+            translateMathToXml(xml.newXml(xOp, "value", { name: "NUM2" }), tree.args[1], BLOCK_TYPE.number);
+            return;
+          }
+
+          return;
+        }
+
+        if (tree.type === "ConstantNode") {
+          // number or text in quotes
+          if (xShadowField) {
+            xml.setAttr(xShadowField, { text: tree.value });
+          }
+          return;
+        }
+
+        if (tree.type === "SymbolNode") {
+          // variable
+          let xVar = xml.newXml(x, "block", { type: "data_variable" });
+          xml.newXml(xVar, "field", { name: "VARIABLE", text: tree.name });
+          return;
+        }
+
+        if (tree.type === "FunctionNode") {
+          // Method Call
+          if (tree.fn.name === "join") {
+            let xOp = newXml(x, "block", { type: "operator_join" });
+            translateMathToXml(xml.newXml(xOp, "value", { name: "STRING1" }), tree.args[0], BLOCK_TYPE.text);
+            translateMathToXml(xml.newXml(xOp, "value", { name: "STRING2" }), tree.args[1], BLOCK_TYPE.text);
+            return;
+          }
+        }
+      }
+
+      translateMathToXml(x, tree);
+      console.log(x);
+
+      let ids = Blockly.Xml.domToWorkspace(x, w);
+      console.log(ids);
+    }
+     */
+  /*
+    function clickInject(e) {
+      let codeString = window.prompt("Griffpatch: Enter an expression (i.e. a+2*3)");
+      if (codeString) {
+        doInjectScripts(codeString);
+      }
+      e.preventDefault();
+      return false;
+    }
+    */
+
+  /**
+   * Returns a Set of the top blocks in this workspace / sprite
+   * @returns {Set<any>} Set of top blocks
+   */
+  getTopBlockIDs() {
+    let wksp = this.getWorkspace();
+    let topBlocks = wksp.getTopBlocks();
+    let ids = new Set();
+    for (const block of topBlocks) {
+      ids.add(block.id);
+    }
+    return ids;
+  }
+
+  /**
+   * Initiates a drag event for all block stacks except those in the set of ids.
+   * But why? - Because we know all the ids of the existing stacks before we paste / duplicate - so we can find the
+   * new stack by excluding all the known ones.
+   * @param ids Set of previously known ids
+   */
+  beginDragOfNewBlocksNotInIDs(ids) {
+    if (!this.addon.settings.get("enablePasteBlocksAtMouse")) {
+      return;
+    }
+    let wksp = this.getWorkspace();
+    let topBlocks = wksp.getTopBlocks();
+    for (const block of topBlocks) {
+      if (!ids.has(block.id)) {
+        // console.log("I found a new block!!! - " + block.id);
+        // todo: move the block to the mouse pointer?
+        let mouseXYClone = { x: this.mouseXY.x, y: this.mouseXY.y };
+        block.setIntersects(true); // fixes offscreen block pasting in TurboWarp
+        this.domHelpers.triggerDragAndDrop(block.svgPath_, null, mouseXYClone);
+      }
+    }
+  }
+
+  updateMousePosition(e) {
+    this.mouseXY.x = e.clientX;
+    this.mouseXY.y = e.clientY;
+  }
+
+  eventMouseMove(e) {
+    this.updateMousePosition(e);
+  }
+
+  eventKeyDown(e) {
+    const switchCostume = (up) => {
+      // todo: select previous costume
+      let selected = this.costTabBody.querySelector("div[class*='sprite-selector-item_is-selected']");
+      let node = up ? selected.parentNode.previousSibling : selected.parentNode.nextSibling;
+      if (node) {
+        let wrapper = node.closest("div[class*=gui_flex-wrapper]");
+        node.querySelector("div[class^='sprite-selector-item_sprite-name']").click();
+        node.scrollIntoView({
+          behavior: "auto",
+          block: "center",
+          inline: "start",
+        });
+        wrapper.scrollTop = 0;
+      }
+    };
+
+    if (document.URL.indexOf("editor") <= 0) {
+      return;
+    }
+
+    let ctrlKey = e.ctrlKey || e.metaKey;
+
+    if (e.key === "ArrowLeft" && ctrlKey) {
+      // Ctrl + Left Arrow Key
+      if (document.activeElement.tagName === "INPUT") {
+        return;
+      }
+
+      if (this.isCostumeEditor()) {
+        switchCostume(true);
+        e.cancelBubble = true;
+        e.preventDefault();
+        return true;
+      }
+    }
+
+    if (e.key === "ArrowRight" && ctrlKey) {
+      // Ctrl + Right Arrow Key
+      if (document.activeElement.tagName === "INPUT") {
+        return;
+      }
+
+      if (this.isCostumeEditor()) {
+        switchCostume(false);
+        e.cancelBubble = true;
+        e.preventDefault();
+        return true;
+      }
+    }
+
+    if (e.keyCode === 86 && ctrlKey && !e.griff) {
+      // Ctrl + V
+      // Set a timeout so we can take control of the paste after the event
+      let ids = this.getTopBlockIDs();
+      setTimeout(() => {
+        this.beginDragOfNewBlocksNotInIDs(ids);
+      }, 10);
+    }
+
+    // if (e.keyCode === 220 && (!document.activeElement || document.activeElement.tagName === 'INPUT')) {
+    //
+    // }
+  }
+
+  eventCopyClick(block, blockOnly) {
+    let wksp = this.getWorkspace();
+
+    if (block) {
+      block.select();
+      let next = blockOnly ? block.getNextBlock() : null;
+      if (next) {
+        next.unplug(false); // setParent(null);
+      }
+
+      // separate child temporarily
+      document.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 67, ctrlKey: true }));
+      if (next || blockOnly === 2) {
+        setTimeout(() => {
+          if (next) {
+            wksp.undo(); // undo the unplug above...
+          }
+          if (blockOnly === 2) {
+            UndoGroup.startUndoGroup(wksp);
+            block.dispose(true);
+            UndoGroup.endUndoGroup(wksp);
+          }
+        }, 0);
+      }
+    }
+  }
+
+  eventMouseDown(e) {
+    this.updateMousePosition(e);
+  }
+
+  eventMouseUp(e) {
+    this.updateMousePosition(e);
+  }
+
+  initInner_unused(root) {
+    let guiTabs = root.childNodes;
+
+    if (this.codeTab && guiTabs[0] !== this.codeTab) {
+      // We have been CHANGED!!! - Happens when going to project page, and then back inside again!!!
+      this.domHelpers.unbindAllEvents();
+    }
+
+    this.codeTab = guiTabs[0];
+    this.costTab = guiTabs[1];
+    this.costTabBody = document.querySelector("div[aria-labelledby=" + this.costTab.id + "]");
+
+    this.domHelpers.bindOnce(document, "keydown", (...e) => this.eventKeyDown(...e), true);
+    this.domHelpers.bindOnce(document, "mousemove", (...e) => this.eventMouseMove(...e), true);
+    this.domHelpers.bindOnce(document, "mousedown", (...e) => this.eventMouseDown(...e), true); // true to capture all mouse downs 'before' the dom events handle them
+    this.domHelpers.bindOnce(document, "mouseup", (...e) => this.eventMouseUp(...e), true);
+  }
+}
+
+class Col {
+  /**
+   * @param x {Number} x position (for ordering)
+   * @param count {Number}
+   * @param blocks {[Block]}
+   */
+  constructor(x, count, blocks) {
+    /**
+     * x position (for ordering)
+     * @type {Number}
+     */
+    this.x = x;
+    /**
+     * @type {Number}
+     */
+    this.count = count;
+    /**
+     * @type {[Blockly.Block]}
+     */
+    this.blocks = blocks;
+  }
+}
+
+async function colored(){var console=window.console;
+
+  const ScratchBlocks = await addon.tab.traps.getBlockly();
+
+  const applyContextMenuColor = (block) => {
+    const widgetDiv = ScratchBlocks.WidgetDiv.DIV;
+    if (!widgetDiv) {
+      return;
+    }
+    const background = block.svgPath_;
+    if (!background) {
+      return;
+    }
+    const fill = removeAlpha(background.getAttribute("fill"));
+    const border = background.getAttribute("stroke") || "#0003";
+    const text = ScratchBlocks.Colours.text;
+    widgetDiv.classList.add("sa-contextmenu-colored");
+    widgetDiv.style.setProperty("--sa-contextmenu-bg", fill);
+    widgetDiv.style.setProperty("--sa-contextmenu-border", border);
+    widgetDiv.style.setProperty("--sa-contextmenu-text", text);
+  };
+
+  const originalHandleRightClick = ScratchBlocks.Gesture.prototype.handleRightClick;
+  ScratchBlocks.Gesture.prototype.handleRightClick = function (...args) {
+    const block = this.targetBlock_;
+    const ret = originalHandleRightClick.call(this, ...args);
+    if (block) {
+      applyContextMenuColor(block);
+    }
+    return ret;
+  };
+
+  const originalHide = ScratchBlocks.WidgetDiv.hide;
+  ScratchBlocks.WidgetDiv.hide = function (...args) {
+    if (ScratchBlocks.WidgetDiv.DIV) {
+      ScratchBlocks.WidgetDiv.DIV.classList.remove("sa-contextmenu-colored");
+    }
+    return originalHide.call(this, ...args);
+  };
+
+}
+async function searchable(){var console=window.console;
+
+  const Blockly = await addon.tab.traps.getBlockly();
+  const vm = addon.tab.traps.vm;
+
+  const SCRATCH_ITEMS_TO_HIDE = [
+    "RENAME_VARIABLE_ID",
+    "DELETE_VARIABLE_ID",
+    "NEW_BROADCAST_MESSAGE_ID",
+    // From rename-broadcasts addon
+    "RENAME_BROADCAST_MESSAGE_ID",
+  ];
+
+  const canUseAsGlobalVariableName = (name, type) => {
+    return !vm.runtime.getAllVarNamesOfType(type).includes(name);
+  };
+
+  const canUseAsLocalVariableName = (name, type) => {
+    return !vm.editingTarget.lookupVariableByNameAndType(name, type);
+  };
+
+  const ADDON_ITEMS = {
+    createGlobalVariable: {
+      enabled: (name) => canUseAsGlobalVariableName(name, ""),
+      createVariable: (workspace, name) => workspace.createVariable(name),
+    },
+    createLocalVariable: {
+      enabled: (name) => canUseAsLocalVariableName(name, ""),
+      createVariable: (workspace, name) => workspace.createVariable(name, "", null, true),
+    },
+    createGlobalList: {
+      enabled: (name) => canUseAsGlobalVariableName(name, "list"),
+      createVariable: (workspace, name) => workspace.createVariable(name, "list"),
+    },
+    createLocalList: {
+      enabled: (name) => canUseAsLocalVariableName(name, "list"),
+      createVariable: (workspace, name) => workspace.createVariable(name, "list", null, true),
+    },
+    createBroadcast: {
+      enabled: (name) => canUseAsGlobalVariableName(name, "broadcast_msg"),
+      createVariable: (workspace, name) => workspace.createVariable(name, "broadcast_msg"),
+    },
+  };
+
+  let blocklyDropDownContent = null;
+  let blocklyDropdownMenu = null;
+  let searchBar = null;
+  // Contains DOM and addon state
+  let items = [];
+  let searchedItems = [];
+  // Tracks internal Scratch state
+  let currentDropdownOptions = [];
+  let resultOfLastGetOptions = [];
+
+  const oldDropDownDivShow = Blockly.DropDownDiv.show;
+  Blockly.DropDownDiv.show = function (...args) {
+    blocklyDropdownMenu = document.querySelector(".blocklyDropdownMenu");
+    if (!blocklyDropdownMenu) {
+      return oldDropDownDivShow.call(this, ...args);
+    }
+
+    blocklyDropdownMenu.focus = () => {}; // no-op focus() so it can't steal it from the search bar
+
+    searchBar = document.createElement("input");
+    addon.tab.displayNoneWhileDisabled(searchBar, { display: "flex" });
+    searchBar.type = "text";
+    searchBar.addEventListener("input", updateSearch);
+    searchBar.addEventListener("keydown", handleKeyDownEvent);
+    searchBar.classList.add("u-dropdown-searchbar");
+    blocklyDropdownMenu.insertBefore(searchBar, blocklyDropdownMenu.firstChild);
+
+    items = Array.from(blocklyDropdownMenu.children)
+      .filter((child) => child.tagName !== "INPUT")
+      .map((element) => ({
+        element,
+        text: element.textContent,
+      }));
+    currentDropdownOptions = resultOfLastGetOptions;
+    updateSearch();
+
+    // Call the original show method after adding everything so that it can perform the correct size calculations
+    const ret = oldDropDownDivShow.call(this, ...args);
+
+    // Lock the size of the dropdown
+    blocklyDropDownContent = Blockly.DropDownDiv.getContentDiv();
+    blocklyDropDownContent.style.width = getComputedStyle(blocklyDropDownContent).width;
+    blocklyDropDownContent.style.height = getComputedStyle(blocklyDropDownContent).height;
+
+    // This is really strange, but if you don't reinsert the search bar into the DOM then focus() doesn't work
+    blocklyDropdownMenu.insertBefore(searchBar, blocklyDropdownMenu.firstChild);
+    searchBar.focus();
+
+    return ret;
+  };
+
+  const oldDropDownDivClearContent = Blockly.DropDownDiv.clearContent;
+  Blockly.DropDownDiv.clearContent = function () {
+    oldDropDownDivClearContent.call(this);
+    items = [];
+    searchedItems = [];
+    Blockly.DropDownDiv.content_.style.height = "";
+  };
+
+  const oldFieldDropdownGetOptions = Blockly.FieldDropdown.prototype.getOptions;
+  Blockly.FieldDropdown.prototype.getOptions = function () {
+    const options = oldFieldDropdownGetOptions.call(this);
+    const block = this.sourceBlock_;
+    const isStage = vm.editingTarget && vm.editingTarget.isStage;
+    if (block) {
+      if (block.category_ === "data") {
+        options.push(getMenuItemMessage("createGlobalVariable"));
+        if (!isStage) {
+          options.push(getMenuItemMessage("createLocalVariable"));
+        }
+      } else if (block.category_ === "data-lists") {
+        options.push(getMenuItemMessage("createGlobalList"));
+        if (!isStage) {
+          options.push(getMenuItemMessage("createLocalList"));
+        }
+      } else if (block.type === "event_broadcast_menu" || block.type === "event_whenbroadcastreceived") {
+        options.push(getMenuItemMessage("createBroadcast"));
+      }
+    }
+    // Options aren't normally stored anywhere, so we'll store them ourselves.
+    resultOfLastGetOptions = options;
+    return options;
+  };
+
+  const oldFieldVariableOnItemSelected = Blockly.FieldVariable.prototype.onItemSelected;
+  Blockly.FieldVariable.prototype.onItemSelected = function (menu, menuItem) {
+    const sourceBlock = this.sourceBlock_;
+    if (sourceBlock && sourceBlock.workspace && searchBar.value.length !== 0) {
+      const workspace = sourceBlock.workspace;
+      const optionId = menuItem.getValue();
+
+      if (Object.prototype.hasOwnProperty.call(ADDON_ITEMS, optionId)) {
+        const addonItem = ADDON_ITEMS[optionId];
+        Blockly.Events.setGroup(true);
+        const variable = addonItem.createVariable(workspace, searchBar.value.trim());
+        if (this.sourceBlock_) this.setValue(variable.getId());
+        Blockly.Events.setGroup(false);
+        return;
+      }
+    }
+    return oldFieldVariableOnItemSelected.call(this, menu, menuItem);
+  };
+
+  function selectItem(item, click) {
+    // You can't just use click() or focus() because Blockly uses mousedown and mouseup handlers, not click handlers.
+    item.dispatchEvent(new MouseEvent("mousedown", { relatedTarget: item, bubbles: true }));
+    if (click) item.dispatchEvent(new MouseEvent("mouseup", { relatedTarget: item, bubbles: true }));
+
+    // Scroll the item into view if it is offscreen.
+    const itemTop = item.offsetTop;
+    const itemEnd = itemTop + item.offsetHeight;
+
+    const scrollTop = blocklyDropDownContent.scrollTop;
+    const scrollHeight = blocklyDropDownContent.offsetHeight;
+    const scrollEnd = scrollTop + scrollHeight;
+
+    if (scrollTop > itemTop) {
+      blocklyDropDownContent.scrollTop = itemTop;
+    } else if (itemEnd > scrollEnd) {
+      blocklyDropDownContent.scrollTop = itemEnd - scrollHeight;
+    }
+  }
+
+  function performSearch() {
+    const rawQuery = searchBar.value.trim();
+    const query = rawQuery.trim().toLowerCase();
+
+    const rank = (item, index) => {
+      // Negative number will hide
+      // Higher numbers will appear first
+      const option = currentDropdownOptions[index];
+      const optionId = option[1];
+      if (SCRATCH_ITEMS_TO_HIDE.includes(optionId)) {
+        return query ? -1 : 0;
+      } else if (Object.prototype.hasOwnProperty.call(ADDON_ITEMS, optionId)) {
+        if (!query) {
+          return -1;
+        }
+        const addonInfo = ADDON_ITEMS[optionId];
+        if (addonInfo.enabled(rawQuery)) {
+          item.element.lastChild.lastChild.textContent = getMenuItemMessage(optionId)[0];
+          return 0;
+        }
+        return -1;
+      }
+      const itemText = item.text.toLowerCase();
+      if (query === itemText) {
+        return 2;
+      }
+      if (itemText.startsWith(query)) {
+        return 1;
+      }
+      if (itemText.includes(query)) {
+        return 0;
+      }
+      return -1;
+    };
+    return items
+      .map((item, index) => ({
+        item,
+        score: rank(item, index),
+      }))
+      .sort(({ score: scoreA }, { score: scoreB }) => Math.max(0, scoreB) - Math.max(0, scoreA));
+  }
+
+  function updateSearch() {
+    const previousSearchedItems = searchedItems;
+    searchedItems = performSearch();
+    let needToUpdateDOM = previousSearchedItems.length !== searchedItems.length;
+    if (!needToUpdateDOM) {
+      for (let i = 0; i < searchedItems.length; i++) {
+        if (searchedItems[i].item !== previousSearchedItems[i].item) {
+          needToUpdateDOM = true;
+          break;
+        }
+      }
+    }
+    if (needToUpdateDOM && previousSearchedItems.length > 0) {
+      for (const { item } of previousSearchedItems) {
+        item.element.remove();
+      }
+      for (const { item } of searchedItems) {
+        blocklyDropdownMenu.appendChild(item.element);
+      }
+    }
+    for (const { item, score } of searchedItems) {
+      item.element.hidden = score < 0;
+    }
+  }
+
+  function handleKeyDownEvent(event) {
+    if (event.key === "Enter") {
+      // Reimplement enter to select item to account for hidden items and default to the top item.
+      event.stopPropagation();
+      event.preventDefault();
+
+      const selectedItem = document.querySelector(".goog-menuitem-highlight");
+      if (selectedItem && !selectedItem.hidden) {
+        selectItem(selectedItem, true);
+        return;
+      }
+
+      const selectedBlock = Blockly.selected;
+      if (searchBar.value === "" && selectedBlock) {
+        if (
+          selectedBlock.type === "event_broadcast" ||
+          selectedBlock.type === "event_broadcastandwait" ||
+          selectedBlock.type === "event_whenbroadcastreceived"
+        ) {
+          // The top item of these dropdowns is always "New message"
+          // When pressing enter on an empty search bar, we close the dropdown instead of making a new broadcast.
+          Blockly.DropDownDiv.hide();
+          return;
+        }
+      }
+      for (const { item } of searchedItems) {
+        if (!item.element.hidden) {
+          selectItem(item.element, true);
+          break;
+        }
+      }
+      // If there is no top value, do nothing and leave the dropdown open
+    } else if (event.key === "Escape") {
+      Blockly.DropDownDiv.hide();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      // Reimplement keyboard navigation to account for hidden items.
+      event.preventDefault();
+      event.stopPropagation();
+
+      const items = searchedItems.filter((i) => i.score >= 0).map((i) => i.item);
+      if (items.length === 0) {
+        return;
+      }
+
+      let selectedIndex = -1;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].element.classList.contains("goog-menuitem-highlight")) {
+          selectedIndex = i;
+          break;
+        }
+      }
+
+      const lastIndex = items.length - 1;
+      let newIndex = 0;
+      if (event.key === "ArrowDown") {
+        if (selectedIndex === -1 || selectedIndex === lastIndex) {
+          newIndex = 0;
+        } else {
+          newIndex = selectedIndex + 1;
+        }
+      } else {
+        if (selectedIndex === -1 || selectedIndex === 0) {
+          newIndex = lastIndex;
+        } else {
+          newIndex = selectedIndex - 1;
+        }
+      }
+
+      selectItem(items[newIndex].element, false);
+    }
+  }
+
+  function getMenuItemMessage(message) {
+    // Format used internally by Scratch:
+    // [human readable name, internal name]
+    return [msg(message, { name: searchBar?.value.trim() || "" }), message];
+  }
+
+}
+function boot(){
+ var dt=new DevTools(addon,msg,function(k,v){return msg(k,v)});
+ dt.addContextMenus();
+ // マウス位置（貼り付けを、マウスの場所から始めるため）
+ document.addEventListener('mousemove',function(e){dt.eventMouseMove(e)},true);
+ document.addEventListener('mousedown',function(e){dt.eventMouseDown(e)},true);
+ document.addEventListener('mouseup',function(e){dt.eventMouseUp(e)},true);
+ document.addEventListener('keydown',function(e){if(e.keyCode===86&&(e.ctrlKey||e.metaKey)&&!e.griff){var ids=dt.getTopBlockIDs();setTimeout(function(){dt.beginDragOfNewBlocksNotInIDs(ids)},10)}},true);
+ colored();searchable();
+}
+var n=0,t=setInterval(function(){
+ if(++n>400){clearInterval(t);return}
+ var B=window.Blockly;
+ if(!B||!B.ContextMenu||!B.DropDownDiv||!B.FieldDropdown||!B.Gesture||!B.WidgetDiv||!window.__scaf)return;
+ clearInterval(t);BL=B;
+ try{boot()}catch(e){console.error('twx addons',e)}
+},300);
+})();
+</script>
 </body>
 </html>

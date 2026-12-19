@@ -41,7 +41,7 @@ export function createCollabHub(deps = {}) {
   const saveDelayMs = Number(deps.saveDelayMs) || 20 * 1000;
   const rdir = (id) => path.join(dir, id);
   const writeAtomic = (file, buf) => { const t = file + '.tmp'; fs.writeFileSync(t, buf); fs.renameSync(t, file); };
-  const metaOf = (r) => ({ id: r.id, title: r.title, created: r.created, seq: r.seq, snapSeq: r.snapSeq, snapDonor: r.snapDonor, snapOwn: r.snapOwn, hasSnap: !!r.hasSnap, ownerKey: r.ownerKey || '', access: r.access || 'open', allow: r.allow || [] });
+  const metaOf = (r) => ({ id: r.id, title: r.title, created: r.created, seq: r.seq, snapSeq: r.snapSeq, snapDonor: r.snapDonor, snapOwn: r.snapOwn, hasSnap: !!r.hasSnap, ownerKey: r.ownerKey || '', access: r.access || 'open', allow: r.allow || [], viewers: r.viewers || [] });
   const saveMeta = (r) => { if (r.deleted) return; try { fs.mkdirSync(path.join(rdir(r.id), 'assets'), { recursive: true }); writeAtomic(path.join(rdir(r.id), 'meta.json'), JSON.stringify(metaOf(r))); } catch (e) { console.warn('[collab] 保存できません', e.message); } };
   const idleMs = Number(deps.idleMs) || 30 * 60 * 1000;
   const graceMs = Number(deps.graceMs) || 20 * 1000;
@@ -78,7 +78,7 @@ export function createCollabHub(deps = {}) {
   function askDonor(room, joiner) {
     const tried = joiner.tried || (joiner.tried = new Set());
     const donors = live(room).filter(p => p.cid !== joiner.cid && !p.needsSnap && !tried.has(p.cid))
-      .sort((a, b) => a.joined - b.joined);
+      .sort((a, b) => (a.role === 'view') - (b.role === 'view') || a.joined - b.joined);
     const donor = donors[0];
     if (!donor) { joiner.needsSnap = false; send(joiner, 'snap_fail', {}); return; }
     tried.add(donor.cid);
@@ -89,7 +89,18 @@ export function createCollabHub(deps = {}) {
     if (joiner.wait.unref) joiner.wait.unref();
   }
 
-  const mkRoom = (m) => ({ id: m.id, title: m.title, ownerKey: m.ownerKey || '', access: m.access === 'private' ? 'private' : 'open', allow: Array.isArray(m.allow) ? m.allow : [], created: m.created, emptyAt: now(), seq: m.seq || 0, logStart: 1, log: [], lastLn: new Map(), peers: new Map(),
+  // 部屋での役割: edit（編集できる）/ view（見るだけ）/ none（入れない）
+  //   open: 誰でも編集  view: 誰でも見られる・allowの人と作った人だけ編集  private: allow=編集, viewers=見るだけ, それ以外は入れない
+  const roleFor = (r, name, owner) => {
+    if (owner) return 'edit';
+    const nm = clean(name, 20).toLowerCase();
+    if (r.access === 'open') return 'edit';
+    if (nm && r.allow.includes(nm)) return 'edit';
+    if (r.access === 'view') return 'view';
+    if (nm && r.viewers.includes(nm)) return 'view';
+    return 'none';
+  };
+  const mkRoom = (m) => ({ id: m.id, title: m.title, ownerKey: m.ownerKey || '', access: m.access === 'private' || m.access === 'view' ? m.access : 'open', allow: Array.isArray(m.allow) ? m.allow : [], viewers: Array.isArray(m.viewers) ? m.viewers : [], created: m.created, emptyAt: now(), seq: m.seq || 0, logStart: 1, log: [], lastLn: new Map(), peers: new Map(),
     assets: new Map(), assetBytes: 0, snapSeq: m.snapSeq || 0, snapDonor: m.snapDonor || '', snapOwn: m.snapOwn || 0, hasSnap: !!m.hasSnap, dirty: false, saveReq: null, saveAt: 0, saveTimer: null, tries: 0 });
 
   // ---- 保存 ----
@@ -101,7 +112,7 @@ export function createCollabHub(deps = {}) {
   }
   function requestSave(room) {
     if (!room.dirty) return;
-    const donor = live(room).filter(p => !p.needsSnap).sort((a, b) => a.joined - b.joined)[0];
+    const donor = live(room).filter(p => !p.needsSnap && p.role !== 'view').sort((a, b) => a.joined - b.joined)[0];
     if (!donor) return;                       // だれもいない。操作の記録(log.jsonl)は残っているので、次に誰か来たときに続きを保存する
     if (room.saveReq && now() - room.saveReq.at < 25000) return;
     const req = randomBytes(8).toString('hex');
@@ -155,8 +166,8 @@ export function createCollabHub(deps = {}) {
     // who = { name, keys:{部屋ID:作成者の鍵} }。「特定の人だけ」の部屋は、作った人と、入れる人に決めた人にだけ、一覧に出す
     list(who) {
       const nm = clean(who && who.name, 20).toLowerCase(), keys = (who && who.keys) || {};
-      const visible = (r) => r.access !== 'private' || (!!r.ownerKey && keys[r.id] === r.ownerKey) || (!!nm && r.allow.includes(nm));
-      return [...rooms.values()].filter(visible).map(r => ({ id: r.id, title: r.title, access: r.access, saved: !!r.hasSnap, count: live(r).length, names: live(r).map(p => p.name).slice(0, 8), at: r.created }))
+      const visible = (r) => r.access !== 'private' || (!!r.ownerKey && keys[r.id] === r.ownerKey) || (!!nm && (r.allow.includes(nm) || r.viewers.includes(nm)));
+      return [...rooms.values()].filter(visible).map(r => ({ id: r.id, title: r.title, access: r.access, role: roleFor(r, nm, !!r.ownerKey && keys[r.id] === r.ownerKey), saved: !!r.hasSnap, count: live(r).length, names: live(r).map(p => p.name).slice(0, 8), at: r.created }))
         .sort((a, b) => b.count - a.count || b.at - a.at);
     },
     create(title) {
@@ -211,7 +222,8 @@ export function createCollabHub(deps = {}) {
           if (!room) return json(404, { error: 'no_room' });
           const owner = !!room.ownerKey && url.searchParams.get('ok') === room.ownerKey;
           const nm = clean(url.searchParams.get('name'), 20).toLowerCase();
-          return json(200, { title: room.title, access: room.access, owner, allowed: owner || room.access !== 'private' || room.allow.includes(nm), allow: owner ? room.allow : undefined });
+          const role = roleFor(room, nm, owner);
+          return json(200, { title: room.title, access: room.access, owner, role, allowed: role !== 'none', allow: owner ? room.allow : undefined, viewers: owner ? room.viewers : undefined });
         }
         if (sub === 'settings' && req.method === 'POST') {
           let b = {}; try { b = JSON.parse((await body(8192)).toString() || '{}'); } catch {}
@@ -219,15 +231,17 @@ export function createCollabHub(deps = {}) {
           if (!room) return json(404, { error: 'no_room' });
           if (!room.ownerKey || b.key !== room.ownerKey) return json(403, { error: 'not_owner' });
           if (typeof b.title === 'string') { const t = clean(b.title, 40); if (t) room.title = t; }
-          if (b.access === 'open' || b.access === 'private') room.access = b.access;
+          if (b.access === 'open' || b.access === 'private' || b.access === 'view') room.access = b.access;
           if (Array.isArray(b.allow)) room.allow = [...new Set(b.allow.map(x => clean(x, 20).toLowerCase()).filter(Boolean))].slice(0, 100);
+          if (Array.isArray(b.viewers)) room.viewers = [...new Set(b.viewers.map(x => clean(x, 20).toLowerCase()).filter(Boolean))].slice(0, 100);
           saveMeta(room);
-          if (room.access === 'private') for (const p of [...room.peers.values()]) {
-            if (p.owner || room.allow.includes(String(p.name || '').toLowerCase())) continue;
-            send(p, 'kicked', { reason: 'private' }); try { p.res && p.res.end(); } catch {} dropPeer(room, p.cid);
+          for (const p of [...room.peers.values()]) {   // いま入っている人の役割を、新しい決まりに合わせる
+            const role = roleFor(room, p.name, !!p.owner);
+            if (role === 'none') { send(p, 'kicked', { reason: 'private' }); try { p.res && p.res.end(); } catch {} dropPeer(room, p.cid); continue; }
+            if (role !== p.role) { p.role = role; send(p, 'role', { role }); }
           }
           toAll(room, 'meta', { title: room.title, access: room.access });
-          return json(200, { title: room.title, access: room.access, allow: room.allow });
+          return json(200, { title: room.title, access: room.access, allow: room.allow, viewers: room.viewers });
         }
 
         if (sub === 'delete' && req.method === 'POST') {
@@ -251,7 +265,8 @@ export function createCollabHub(deps = {}) {
           if (!CID_RE.test(cid)) return json(400, { error: 'bad_cid' });
           const name = clean(url.searchParams.get('name'), 20) || 'ゲスト';
           const isOwner = !!room.ownerKey && url.searchParams.get('ok') === room.ownerKey;
-          if (room.access === 'private' && !isOwner && !room.allow.includes(name.toLowerCase()) && !room.peers.has(cid)) return json(403, { error: 'private' });
+          const role = roleFor(room, name, isOwner);
+          if (role === 'none') return json(403, { error: 'private' });
           const since = Number(url.searchParams.get('since'));
           const resumed = Number.isFinite(since) && since >= 0 && url.searchParams.has('since');
           let peer = room.peers.get(cid);
@@ -259,8 +274,8 @@ export function createCollabHub(deps = {}) {
           res.writeHead(200, { ...cors, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
           res.write('retry: 3000\n\n');
           const isNew = !peer;
-          if (peer) { if (peer.res) { try { peer.res.end(); } catch {} } if (peer.timer) clearTimeout(peer.timer); peer.res = res; peer.name = name; peer.gone = 0; peer.owner = isOwner; }
-          else { peer = { cid, name, res, joined: now(), gone: 0, needsSnap: false, owner: isOwner }; room.peers.set(cid, peer); }
+          if (peer) { if (peer.res) { try { peer.res.end(); } catch {} } if (peer.timer) clearTimeout(peer.timer); peer.res = res; peer.name = name; peer.gone = 0; peer.owner = isOwner; peer.role = role; }
+          else { peer = { cid, name, res, joined: now(), gone: 0, needsSnap: false, owner: isOwner, role }; room.peers.set(cid, peer); }
           room.emptyAt = now();
           const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch {} }, 20000);
           req.on('close', () => {
@@ -272,14 +287,14 @@ export function createCollabHub(deps = {}) {
             // つなぎ直し: 取りこぼした分だけ送る（ログに残っていなければ、読み込み直してもらう）
             if (since + 1 < room.logStart && since < room.seq) { send(peer, 'resync', {}); }
             else {
-              send(peer, 'hello', { seq: room.seq, peers: names(room), title: room.title, first: false, resumed: true, max: maxPeers, pres: presOf(room, cid) });
+              send(peer, 'hello', { role, access: room.access, seq: room.seq, peers: names(room), title: room.title, first: false, resumed: true, max: maxPeers, pres: presOf(room, cid) });
               for (const o of room.log) if (o.seq > since) send(peer, 'op', o);
             }
             return true;
           }
           const stored = !others.length && room.hasSnap && fs.existsSync(path.join(rdir(room.id), 'snap.sb3'));
           const needs = others.length > 0;
-          send(peer, 'hello', { seq: room.seq, peers: names(room), title: room.title, first: !needs && !stored, resumed: false, max: maxPeers, pres: presOf(room, cid) });
+          send(peer, 'hello', { role, access: room.access, seq: room.seq, peers: names(room), title: room.title, first: !needs && !stored, resumed: false, max: maxPeers, pres: presOf(room, cid) });
           if (stored) {   // 保存されている作品から始める
             let buf = null; try { buf = fs.readFileSync(path.join(rdir(room.id), 'snap.sb3')); } catch {}
             if (buf) {
@@ -333,6 +348,7 @@ export function createCollabHub(deps = {}) {
           const cid = String(b.cid || '');
           const peer = room.peers.get(cid);
           if (!peer) return json(403, { error: 'not_in_room' });
+          if (peer.role === 'view') return json(403, { error: 'read_only' });
           const ops = Array.isArray(b.ops) ? b.ops.slice(0, 200) : [];
           const last = room.lastLn.get(cid) || 0;
           for (const o of ops) {
@@ -355,6 +371,7 @@ export function createCollabHub(deps = {}) {
           const cid = url.searchParams.get('cid') || '', key = url.searchParams.get('key') || '';
           if (!room || !CID_RE.test(cid) || !KEY_RE.test(key)) return json(400, { error: 'bad_request' });
           if (!room.peers.has(cid)) { for await (const _ of req) { /* 読み捨て */ } return json(403, { error: 'not_in_room' }); }
+          if (room.peers.get(cid).role === 'view') { for await (const _ of req) { /* 読み捨て */ } return json(403, { error: 'read_only' }); }
           if (room.assets.has(key)) { for await (const _ of req) { /* すでにある */ } return json(200, { ok: true, dup: true }); }
           const buf = await body(ASSET_MAX);
           if (room.assetBytes + buf.length > ROOM_ASSETS_MAX) return json(413, { error: 'room_full' });

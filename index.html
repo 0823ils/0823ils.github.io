@@ -599,6 +599,7 @@
         #co-dk-list { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
         .co-dk-m { max-width: 92%; align-self: flex-start; }
         .co-dk-m.me { align-self: flex-end; }
+        .co-ro-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #f5b53c; color: #2b1c00; font-size: 11px; font-weight: 800; vertical-align: 1px; }
         .co-dk-m b img.ava { vertical-align: middle; margin-right: 5px; border-radius: 50%; }
         .co-dk-m b { display: block; font-size: 11px; color: #7a869c; margin: 0 4px 2px; }
         .co-dk-m.me b { text-align: right; }
@@ -8147,7 +8148,7 @@ function coPaintRooms() {
     if (!coList) { el.innerHTML = '<div class="co-empty">読み込み中…</div>'; return; }
     if (!coList.length) { el.innerHTML = '<div class="co-empty">まだ部屋がありません。上のボタンで作ってみましょう。</div>'; return; }
     el.innerHTML = coList.map(function(r) {
-        return '<div class="co-room-card"><div class="co-room-main"><div class="co-room-title">' + (r.access === 'private' ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:4px"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' : '') + esc(r.title) + '</div>' +
+        return '<div class="co-room-card"><div class="co-room-main"><div class="co-room-title">' + (r.access === 'private' ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:4px"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' : '') + esc(r.title) + (r.role === 'view' ? ' <span class="co-ro-tag">閲覧のみ</span>' : '') + '</div>' +
             '<div class="co-room-names">' + (r.names && r.names.length ? esc(r.names.join('、')) : '（だれもいません）') + '</div></div>' +
             '<span class="co-room-n">' + Number(r.count) + '人</span>' +
             '<button class="co-btn" onclick="coOpen(\'' + esc(r.id) + '\',\'blank\')">参加</button></div>';
@@ -8178,7 +8179,7 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'sbexeboost/?v=13&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'sbexeboost/?v=14&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coChatInit();
@@ -8204,17 +8205,26 @@ async function coSetOpen() {
     try { var r = await fetch(TWC_CHAT_API + '/api/collab/room-info?room=' + coJoin + '&name=' + encodeURIComponent(nm) + '&ok=' + key, { cache: 'no-store' }); d = await r.json(); } catch (e) {}
     if (!d || !d.owner) { showToast('設定できるのは、部屋を作った人だけです'); return; }
     box.innerHTML = '<label>部屋の名前<input id="co-st-t" maxlength="40" value="' + esc(d.title) + '"></label>' +
-        '<label>入れる人</label><div class="co-st-r"><label><input type="radio" name="co-st-a" value="open"' + (d.access !== 'private' ? ' checked' : '') + '> 誰でも入れる（一覧に出る）</label>' +
-        '<label><input type="radio" name="co-st-a" value="private"' + (d.access === 'private' ? ' checked' : '') + '> 特定の人だけ（一覧に出ない）</label></div>' +
-        '<label>入れる人の名前（カンマか改行で区切る。自分は常に入れます）<textarea id="co-st-l" rows="3">' + esc((d.allow || []).join('\n')) + '</textarea></label>' +
+        '<label>入れる人・編集できる人</label><div class="co-st-r"><label><input type="radio" name="co-st-a" value="open"' + (d.access !== 'private' && d.access !== 'view' ? ' checked' : '') + ' onchange="coSetSync()"> 誰でも入れて、編集もできる（一覧に出る）</label>' +
+        '<label><input type="radio" name="co-st-a" value="view"' + (d.access === 'view' ? ' checked' : '') + ' onchange="coSetSync()"> 誰でも見られる。編集は、指定した人だけ（一覧に出る）</label>' +
+        '<label><input type="radio" name="co-st-a" value="private"' + (d.access === 'private' ? ' checked' : '') + ' onchange="coSetSync()"> 指定した人だけ入れる。編集か見るだけかを選べる（一覧に出ない）</label></div>' +
+        '<label id="co-st-lw">編集できる人の名前（カンマか改行で区切る。自分は常に編集できます）<textarea id="co-st-l" rows="3">' + esc((d.allow || []).join('\n')) + '</textarea></label>' +
+        '<label id="co-st-vw">見るだけの人の名前<textarea id="co-st-v" rows="3">' + esc((d.viewers || []).join('\n')) + '</textarea></label>' +
         '<div class="co-st-b"><button onclick="coSetSave()" class="go">保存</button><button onclick="coSetOpen()">閉じる</button></div>';
     box.style.display = 'block';
+    coSetSync();
+}
+function coSetSync() {
+    var a = (document.querySelector('input[name="co-st-a"]:checked') || {}).value || 'open';
+    var lw = document.getElementById('co-st-lw'), vw = document.getElementById('co-st-vw');
+    if (lw) lw.style.display = a === 'open' ? 'none' : ''; if (vw) vw.style.display = a === 'private' ? '' : 'none';
 }
 async function coSetSave() {
     var t = document.getElementById('co-st-t').value, a = (document.querySelector('input[name="co-st-a"]:checked') || {}).value || 'open';
     var l = document.getElementById('co-st-l').value.split(/[,\n、]/).map(function(x) { return x.trim(); }).filter(Boolean);
+    var vv = document.getElementById('co-st-v').value.split(/[,\n、]/).map(function(x) { return x.trim(); }).filter(Boolean);
     try {
-        var r = await fetch(TWC_CHAT_API + '/api/collab/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: coJoin, key: coKey(coJoin), title: t, access: a, allow: l }) });
+        var r = await fetch(TWC_CHAT_API + '/api/collab/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: coJoin, key: coKey(coJoin), title: t, access: a, allow: l, viewers: vv }) });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         showToast('保存しました'); document.getElementById('co-dk-set').style.display = 'none'; coLoad();
     } catch (e) { showToast('保存できませんでした（サーバーを更新してください）'); }

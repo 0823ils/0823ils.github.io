@@ -133,19 +133,22 @@
     return fetch(url(p), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) });
   }
   function leave() {
-    closedByUs = true;
+    closedByUs = true; if (hbT) clearInterval(hbT);
     try { if (es) es.close(); } catch (_) {}
     stopPresence();
     try { fetch(url('leave'), { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: ROOM, cid: CID }) }); } catch (_) {}
   }
   window.addEventListener('pagehide', leave);
 
+  var hbT = null;
   function connect() {
     if (closedByUs) return;
     if (!checked) { checked = true; precheck().then(function (ok) { if (ok) connect(); }); return; }   // 先に、部屋があるか・入れるかを調べる
     var q = 'room=' + ROOM + '&cid=' + CID + '&name=' + encodeURIComponent(NAME) + (OK ? '&ok=' + OK : '') + (ready ? '&since=' + appliedSeq : '') + (OKEY ? '&ok=' + encodeURIComponent(OKEY) : '');
     es = new EventSource(url('stream', q));
     es.addEventListener('open', function () { failures = 0; });
+    if (hbT) clearInterval(hbT); hbT = setInterval(function () { if (!closedByUs) jpost('ping', { room: ROOM, cid: CID }).catch(function () {}); }, 15000);
+    setTimeout(function () { jpost('ping', { room: ROOM, cid: CID }).catch(function () {}); }, 1500);
     es.addEventListener('hello', function (ev) { onHello(JSON.parse(ev.data)); });
     es.addEventListener('join', function (ev) { var d = JSON.parse(ev.data); peers = peers.filter(function (p) { return p.cid !== d.cid; }).concat([d]); paint(); });
     es.addEventListener('left', function (ev) { var d = JSON.parse(ev.data); peers = peers.filter(function (p) { return p.cid !== d.cid; }); delete pres[d.cid]; paint(); });
@@ -158,6 +161,7 @@
     es.addEventListener('kicked', function () { gone('この部屋は、入れる人が限られました。作った人に、あなたの名前を許可してもらってください'); });
     es.addEventListener('snap_req', function (ev) { donate(JSON.parse(ev.data)); });
     es.addEventListener('snap_ready', function (ev) { receiveSnapshot(JSON.parse(ev.data)); });
+    es.addEventListener('snap_none', function (ev) { if (ready || loading) return; var d = {}; try { d = JSON.parse(ev.data); } catch (_) {} appliedSeq = d.seq || 0; startFirst(); });
     es.addEventListener('snap_fail', function () { status('他の人から、プロジェクトを受け取れませんでした。いったん退出して、入り直してください'); });
     es.addEventListener('resync', function () { status('つなぎ直しに失敗しました。いったん退出して、入り直してください'); });
     es.onerror = function () {

@@ -15550,7 +15550,8 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
 .stage-controlbar .icon-button.flag-button:not(:disabled){color:#2f9e5b!important}
 .stage-controlbar .icon-button.stop-button:not(:disabled){color:#d9534f!important}
 .stage-controlbar .icon-button.on,.stage-controlbar #twQTurbo.on{background:#e6eeff!important;border-color:#8fb0f5!important;color:#2f6bdb!important}
-.stage-controlbar #twQFps{padding:0 24px 0 10px;min-width:92px;color:#2a3a5c!important}
+.stage-controlbar .stage-controls-left{display:flex}
+.stage-controlbar #twQFps{order:99;max-width:none!important;width:auto;padding:0 26px 0 12px;min-width:104px;color:#2a3a5c!important}
 .stage-controlbar #inspectButton{padding:0 14px;color:#2f6bdb!important}
 </style>
 </head>
@@ -44418,7 +44419,7 @@ body:has(#inspectorBackdrop:not(.hidden)) #tws,body:has(#inspectorBackdrop:not(.
   function measure() { requestAnimationFrame(() => { document.documentElement.style.setProperty('--tw-kbh', root.offsetHeight + 'px'); window.dispatchEvent(new Event('resize')); }); }
   function setMode(on) { document.body.classList.toggle('tw-kbmode', on); SS('tw_kb_on', on ? '1' : '0'); if (!on) releaseAll(); measure(); }
   bClose.onclick = () => setMode(false);
-  const tg = document.createElement('button'); tg.id = 'tw-kb-toggle'; tg.type = 'button'; tg.title = 'キーボード/ゲームパッドを表示'; tg.textContent = '⌨'; tg.onclick = () => setMode(true);
+  const tg = document.createElement('button'); tg.id = 'tw-kb-toggle'; tg.type = 'button'; tg.title = 'キーボード/ゲームパッドを表示'; tg.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7 14h10"/></svg>'; tg.onclick = () => setMode(true);
   function releaseAll() { for (const [pid, h] of held) { qStop(pid); h.el.classList.remove('on'); if (!h.text) release(h.key); } held.clear(); for (const k of [...down.keys()]) post(k, false); down.clear(); }
   root.addEventListener('pointerdown', e => {
     const b = e.target.closest('.kb-key'); if (!b) return; e.preventDefault();
@@ -44437,7 +44438,7 @@ body:has(#inspectorBackdrop:not(.hidden)) #tws,body:has(#inspectorBackdrop:not(.
   window.addEventListener('resize', () => { document.documentElement.style.setProperty('--tw-kbh', root.offsetHeight + 'px'); });
   // Add a button next to the fullscreen control too
   const bar = document.querySelector('.stage-controls-left');
-  if (bar) { const b = document.createElement('button'); b.type = 'button'; b.className = 'icon-button'; b.title = 'キーボード表示'; b.textContent = '⌨'; b.style.fontSize = '20px'; b.onclick = () => setMode(!document.body.classList.contains('tw-kbmode')); bar.append(b); }
+  if (bar) { const b = document.createElement('button'); b.type = 'button'; b.className = 'icon-button'; b.title = 'キーボード表示'; b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7 14h10"/></svg>'; b.onclick = () => setMode(!document.body.classList.contains('tw-kbmode')); bar.append(b); }
 })();
 </script>
 <script>(function(){

@@ -42739,6 +42739,15 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         // Same bridge used by Scratch GUI: Blockly events now modify the real
         // VM target immediately, rather than editing a detached visual copy.
         if (typeof vm.blockListener === 'function') { workspace.addChangeListener(vm.blockListener); twWS.listener = vm.blockListener; }
+        // Scratch GUIと同じ: ブロック/変数/リストのクリックで返ってくる値を、吹き出し(値バブル)で表示する。
+        if (!vm.__twVisualReport) {
+          vm.__twVisualReport = true;
+          vm.on('VISUAL_REPORT', function (d) {
+            const ws = inspectorBlocklyWorkspace;
+            if (!ws || typeof ws.reportValue !== 'function' || !d) return;
+            try { ws.reportValue(d.id, d.value); } catch (_) {}
+          });
+        }
         addInspectorEditorToolbar(toolbar, workspace, Blockly, target);
         patchScratchMedia(Blockly);
         requestAnimationFrame(() => {

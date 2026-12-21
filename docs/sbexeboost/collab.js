@@ -417,6 +417,28 @@
     if (ws) { try { if (!ws.getVariableById(found)) ws.createVariable(name, type || '', found); } catch (_) {} }
     return found;
   }
+  // 変数・リストの作成・削除・名前変更は、Blockly経由だけだと、VM側に反映されないことがある（グローバルがスプライト専用になる、など）。
+  // なので、VM（プロジェクトの中身）にも、正しい範囲（全体用 / このスプライト用）で、直接そろえる
+  function vmVarSync(tg, j) {
+    try {
+      var vm = vmRef(), st = vm && vm.runtime.getTargetForStage(); if (!st || !tg) return;
+      var local = !!j.isLocal && !j.isCloud, store = local ? tg : st;
+      if (j.type === 'var_create') {
+        if (!j.varId || j.varName == null) return;
+        var ex = null; [tg, st].forEach(function (t) { if (!ex && t.variables[j.varId]) ex = t; });
+        if (!ex) store.createVariable(j.varId, j.varName, j.varType || '', !!j.isCloud);
+        else if (ex !== store) {           // 全体用 / スプライト専用が、食い違ってできていたら、正しい方に移す
+          var old = ex.variables[j.varId]; delete ex.variables[j.varId];
+          if (!store.variables[j.varId]) store.createVariable(j.varId, old.name, old.type || '', !!old.isCloud);
+          var nv = store.variables[j.varId]; if (nv && old.value !== undefined) nv.value = old.value;
+        }
+      } else if (j.type === 'var_rename') {
+        [tg, st].forEach(function (t) { var v = t.variables[j.varId]; if (v && v.name !== j.newName) { try { t.renameVariable(j.varId, j.newName); } catch (_) {} } });
+      } else if (j.type === 'var_delete') {
+        [tg, st].forEach(function (t) { if (t.variables[j.varId]) { try { t.deleteVariable(j.varId); } catch (_) {} } });
+      }
+    } catch (e) { console.warn('[collab] 変数の反映', e); }
+  }
   function fixVars(tg, ws, j) {
     try {
       if (j.type === 'change' && j.vn && j.newValue) return Object.assign({}, j, { newValue: resolveVar(tg, ws, j.newValue, j.vn, j.vt) });
@@ -465,7 +487,8 @@
       var prevGroup = Blockly.Events.getGroup(), prevUndo = Blockly.Events.recordUndo;
       Blockly.Events.setGroup(MARK); Blockly.Events.recordUndo = false;
       try {
-        ev.run(true);
+        withEditing(tg, function () { ev.run(true); try { Blockly.Events.fireNow_ && Blockly.Events.fireNow_(); } catch (_) {} });          // 画面とVMの「編集中のスプライト」がずれていても、正しいスプライトに入れる
+        vmVarSync(tg, j);
         syncCreateComments(tg, j);
         if (j.type === 'comment_create' && j.blockId && j.text != null) {   // ブロックのコメントは、作るときの文字が抜けるので、あとから入れる
           var cbk = ws.getBlockById(j.blockId); if (cbk && cbk.getCommentText && cbk.getCommentText() !== j.text) cbk.setCommentText(j.text);
@@ -474,7 +497,7 @@
       return;
     }
     // 見ていないスプライト: プロジェクトの中身（VM）だけに反映する
-    if ((j.type === 'var_create' || j.type === 'var_delete' || j.type === 'var_rename') && j.isLocal) return;
+    if (j.type === 'var_create' || j.type === 'var_delete' || j.type === 'var_rename') { vmVarSync(tg, j); if (j.isLocal) return; }
     j = fixVars(tg, null, j);
     var ev2 = Blockly.Events.fromJson(j, { id: 'twc-collab' }); fixComment(ev2, j);
     if (j.type === 'move') {
@@ -572,9 +595,85 @@
   var costumesOf = function (tg) { return tg.sprite.costumes; };
   var soundsOf = function (tg) { return tg.sprite.sounds; };
 
+  // ===================== 変数の値の同期 =====================
+  // ブロックを「クリックして実行」したときや、モニターのスライダーを動かしたときの、変数・リストの中身の変化を、相手にも伝える
+  // （旗で動くゲームのように、ずっと変わり続けるものは、送らない）
+  function snapVars(vm) {
+    var m = {};
+    vm.runtime.targets.forEach(function (t) {
+      for (var id in t.variables) {
+        var v = t.variables[id], val = v.value, key = t.id + '|' + id;
+        if (Array.isArray(val)) { if (val.length > 2000) continue; try { m[key] = JSON.stringify(val); } catch (_) {} }
+        else if (val === null || typeof val !== 'object') m[key] = val;
+      }
+    });
+    return m;
+  }
+  function diffVars(vm, before) {
+    var items = [], bytes = 0;
+    vm.runtime.targets.forEach(function (t) {
+      for (var id in t.variables) {
+        var v = t.variables[id], val = v.value, key = t.id + '|' + id, now;
+        if (Array.isArray(val)) { if (val.length > 2000) continue; try { now = JSON.stringify(val); } catch (_) { continue; } }
+        else if (val === null || typeof val !== 'object') now = val; else continue;
+        if (!(key in before) || before[key] === now) continue;
+        var it = { t: targetKey(t), id: id, n: v.name, ty: v.type || '', v: Array.isArray(val) ? val.slice() : val };
+        bytes += (it.n.length + String(now).length); if (items.length >= 300 || bytes > 300000) return;
+        items.push(it);
+      }
+    });
+    return items;
+  }
+  function sendVarVals(items) {
+    if (!items.length) return;
+    reserve(function () { return { type: 'vm', k: 'var_val', items: items }; });
+  }
+  function hookRuntimeValues() {
+    var vm = vmRef(); if (!vm || !vm.runtime || vm.runtime.__twcVals) return;
+    vm.runtime.__twcVals = true;
+    var rt = vm.runtime, ot = rt.toggleScript;
+    if (typeof ot === 'function') rt.toggleScript = function (id, opts) {
+      var before = null;
+      if (ready && ROLE !== 'view' && opts && opts.stackClick) { try { before = snapVars(vm); } catch (_) {} }
+      var r = ot.apply(this, arguments);
+      if (before) {
+        var t0 = Date.now(), done = function () { try { sendVarVals(diffVars(vm, before)); } catch (_) {} };
+        (function poll() {
+          var running = rt.threads.some(function (th) { return th.topBlock === id; });
+          if (running && Date.now() - t0 < 5000) return setTimeout(poll, 80);
+          setTimeout(done, 60);
+        })();
+      }
+      return r;
+    };
+    var os = vm.setVariableValue;
+    if (typeof os === 'function') vm.setVariableValue = function (targetId, varId, value) {
+      var r = os.apply(this, arguments);
+      try {
+        var tg = rt.getTargetById(targetId), v = tg && tg.variables[varId];
+        if (ready && ROLE !== 'view' && v && (v.value === null || typeof v.value !== 'object')) sendVarVals([{ t: targetKey(tg), id: varId, n: v.name, ty: v.type || '', v: v.value }]);
+      } catch (_) {}
+      return r;
+    };
+  }
+  function applyVarVals(e, vm) {
+    var rt = vm.runtime, st = rt.getTargetForStage();
+    (e.items || []).forEach(function (it) {
+      try {
+        var tg = findTarget(it.t); if (!tg) return;
+        var v = tg.variables[it.id];
+        if (!v) { [tg, st].forEach(function (t) { if (v || !t) return; for (var k in t.variables) { var x = t.variables[k]; if (x.name === it.n && (x.type || '') === (it.ty || '')) { v = x; break; } } }); }
+        if (!v) return;
+        v.value = Array.isArray(it.v) ? it.v.slice() : it.v;
+        if (it.ty === 'list') { try { rt.requestUpdateMonitor && rt.emit('MONITORS_UPDATE', rt._monitorState); } catch (_) {} }
+      } catch (_) {}
+    });
+  }
+
   function hookVm() {
     var vm = vmRef(); if (!vm || hooked) return;
     hooked = true;
+    try { hookRuntimeValues(); } catch (_) {}
     function wrap(name, make) {
       var o = vm[name]; if (typeof o !== 'function') return;
       ORIG[name] = o;
@@ -754,6 +853,7 @@
   async function applyVm(e) {
     var vm = vmRef(), rt = vm.runtime, prev = vm.editingTarget, tg;
     if (e.k === 'ext_add') return applyExt(e, vm);
+    if (e.k === 'var_val') return applyVarVals(e, vm);
     if (e.t) { tg = findTarget(e.t); if (!tg) return; }
     switch (e.k) {
       case 'spr_add':

@@ -290,6 +290,9 @@
     if (e.type === 'comment_change') j.newValue = e.newContents_;
     // 数字などの入力欄（影ブロック）は、プロジェクトを保存・読み込みすると、IDが付け替わる。
     // そこで、影ブロックの変更は「親のブロックの、何番目の入力欄か」で相手に伝える
+    if (e.type === 'change' && e.element === 'field' && (e.name === 'VARIABLE' || e.name === 'LIST') && e.newValue) {
+      try { var vv = e.getEventWorkspace_().getVariableById(e.newValue); if (vv) { j.vn = vv.name; j.vt = vv.type || ''; } } catch (_) {}
+    }
     if (e.type === 'change') {
       try {
         var blk = e.getEventWorkspace_().getBlockById(e.blockId), par = blk && blk.isShadow() && blk.getParent();
@@ -398,6 +401,51 @@
     if (j.xy) ev.xy = j.xy;
     ev.minimized = !!j.minimized; ev.text = j.text; ev.width = j.width; ev.height = j.height;
   }
+  // 変数・リストのIDは、読み込み直しや、見ていないスプライトの変数作成の取りこぼしで、相手と食い違うことがある。
+  // 食い違うと、変数の欄が空の黒い枠になるので、名前で探し直す(無ければ作る)
+  function resolveVar(tg, ws, id, name, type) {
+    if (!id || !name) return id;
+    var vm = vmRef(), st = vm && vm.runtime.getTargetForStage(), found = null;
+    if (tg.lookupVariableById(id)) found = id;
+    else {
+      [tg, st].forEach(function (t) {
+        if (found || !t) return;
+        for (var k in t.variables) { var v = t.variables[k]; if (v.name === name && (v.type || '') === (type || '')) { found = k; break; } }
+      });
+    }
+    if (!found) { try { tg.createVariable(id, name, type || '', false); found = id; } catch (_) { return id; } }
+    if (ws) { try { if (!ws.getVariableById(found)) ws.createVariable(name, type || '', found); } catch (_) {} }
+    return found;
+  }
+  function fixVars(tg, ws, j) {
+    try {
+      if (j.type === 'change' && j.vn && j.newValue) return Object.assign({}, j, { newValue: resolveVar(tg, ws, j.newValue, j.vn, j.vt) });
+      if (j.type === 'create' && typeof j.xml === 'string' && /<field name="(VARIABLE|LIST)"/.test(j.xml)) {
+        var d = new DOMParser().parseFromString('<x>' + j.xml + '</x>', 'text/xml'), ch = false;
+        Array.prototype.forEach.call(d.getElementsByTagName('field'), function (f) {
+          var n = f.getAttribute('name'); if (n !== 'VARIABLE' && n !== 'LIST') return;
+          var id = f.getAttribute('id'), nid = resolveVar(tg, ws, id, f.textContent, f.getAttribute('variabletype') || (n === 'LIST' ? 'list' : ''));
+          if (nid !== id) { f.setAttribute('id', nid); ch = true; }
+        });
+        if (ch) { var o = ''; Array.prototype.forEach.call(d.documentElement.childNodes, function (c) { o += new XMLSerializer().serializeToString(c); }); return Object.assign({}, j, { xml: o.replace(/ xmlns="[^"]*"/g, '') }); }
+      }
+    } catch (_) {}
+    return j;
+  }
+  // パレットなどのXMLで作ったブロック(「gpu」コメント付きの繰り返しなど)は、VMの側にコメントが入らないので、受け取った側で補う
+  function syncCreateComments(tg, j) {
+    try {
+      if (j.type !== 'create' || typeof j.xml !== 'string' || j.xml.indexOf('<comment') < 0) return;
+      var d = new DOMParser().parseFromString('<x>' + j.xml + '</x>', 'text/xml'), done = false;
+      Array.prototype.forEach.call(d.getElementsByTagName('block'), function (bk) {
+        var c = null; for (var k = bk.firstChild; k; k = k.nextSibling) if (k.nodeName === 'comment') c = k;
+        var id = bk.getAttribute('id'); if (!c || !id) return;
+        var vb = tg.blocks.getBlock(id); if (!vb || (vb.comment && tg.comments[vb.comment])) return;
+        tg.createComment('twc_' + id, id, c.textContent || '', 0, 0, 200, 60, false); done = true;
+      });
+      if (done) tg.blocks.resetCache();
+    } catch (_) {}
+  }
   function applyOp(rec) {
     var Blockly = window.Blockly, vm = vmRef();
     if (!Blockly || !vm) return;
@@ -412,11 +460,13 @@
     }
     if (shown) {
       var ws = window.__inspWS;
+      j = fixVars(tg, ws, j);
       var ev = Blockly.Events.fromJson(j, ws); fixComment(ev, j);
       var prevGroup = Blockly.Events.getGroup(), prevUndo = Blockly.Events.recordUndo;
       Blockly.Events.setGroup(MARK); Blockly.Events.recordUndo = false;
       try {
         ev.run(true);
+        syncCreateComments(tg, j);
         if (j.type === 'comment_create' && j.blockId && j.text != null) {   // ブロックのコメントは、作るときの文字が抜けるので、あとから入れる
           var cbk = ws.getBlockById(j.blockId); if (cbk && cbk.getCommentText && cbk.getCommentText() !== j.text) cbk.setCommentText(j.text);
         }
@@ -425,12 +475,14 @@
     }
     // 見ていないスプライト: プロジェクトの中身（VM）だけに反映する
     if ((j.type === 'var_create' || j.type === 'var_delete' || j.type === 'var_rename') && j.isLocal) return;
+    j = fixVars(tg, null, j);
     var ev2 = Blockly.Events.fromJson(j, { id: 'twc-collab' }); fixComment(ev2, j);
     if (j.type === 'move') {
       ev2.oldParentId = j.oldParentId; ev2.oldInputName = j.oldInputName;
       if (j.oldCoordinate) { var c = String(j.oldCoordinate).split(','); ev2.oldCoordinate = { x: parseFloat(c[0]), y: parseFloat(c[1]) }; }
     }
     tg.blocks.blocklyListen(ev2);
+    syncCreateComments(tg, j);
   }
 
   // ---------- 新しい人に、いまのプロジェクトを渡す ----------

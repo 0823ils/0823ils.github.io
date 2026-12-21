@@ -9365,6 +9365,17 @@ var require_irgen = __commonJS({
        * @returns {IntermediateStackBlock} Compiled node for this block.
        */
       descendStackedBlock(block) {
+        const node = this.descendStackedBlockNoGpu(block);
+        if (node && (block.opcode === "control_repeat" || block.opcode === "control_repeat_until" || block.opcode === "control_for_each")) {
+          try {
+            if (window.__raster && window.__raster.isGpuLoop(this.target, block)) node.__gpuId = block.id;
+          } catch (e) {
+            console.warn("[gpu-loop]", e);
+          }
+        }
+        return node;
+      }
+      descendStackedBlockNoGpu(block) {
         if (block.opcode.startsWith("localVars_")) throw new Error("localVars blocks run in the interpreter");
         if (block.opcode === "control_forVar" || block.opcode === "control_forVarRepeat") {
           /* for ブロックをコンパイル: 変数 = 開始; 条件(または回数)の間 { 本体; 変数 += 増分 } (Scratch互換の変換結果と同じ動作) */
@@ -13128,6 +13139,18 @@ var require_jsgen = __commonJS({
        * @param {IntermediateStackBlock} block Stacked block to compile.
        */
       descendStackedBlock(block) {
+        if (block.__gpuId && !block.__gpuIn) {
+          block.__gpuIn = true;
+          this.source += `if (!__raster.L(thread, "${sanitize(block.__gpuId)}")) {\n`;
+          try {
+            this.descendStackedBlock(block);
+          } finally {
+            block.__gpuIn = false;
+          }
+          this.source += "}\n";
+          this.source += "globalState.listsMayHaveChanged();\n";
+          return;
+        }
         if (this.promotedVariables === null && PROMOTABLE_LOOPS.has(block.opcode)) {
           const variables = this.findPromotableVariables(block);
           if (variables) {
@@ -13886,7 +13909,7 @@ yield;
           if (Array.isArray(value)) return value.every(visit);
           if (value instanceof IntermediateStackBlock || value instanceof IntermediateInput) {
             const safe = value instanceof IntermediateStackBlock ? PROMOTION_SAFE_STACK.has(value.opcode) : PROMOTION_SAFE_INPUT.has(value.opcode);
-            if (!safe || value.yields) return false;
+            if (!safe || value.yields || value.__gpuId && value !== loop) return false;
             const variable = value.inputs.variable;
             if (variable && variable.type !== "list" && (value.opcode === StackOpcode.VAR_SET || value.opcode === InputOpcode.VAR_GET || value.opcode === StackOpcode.CONTROL_FOR)) {
               if (variable.isCloud) return false;

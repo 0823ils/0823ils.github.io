@@ -312,6 +312,7 @@
   }
 
   function onLocalEvent(e) {
+    lastAct = Date.now();
     if (!ready || ROLE === 'view' || e.isUi || !WHITELIST[e.type] || e.group === MARK) return;
     var tg = window.__twxTarget && window.__twxTarget();
     if (!tg) return;
@@ -334,6 +335,7 @@
       try {
         var r = await jpost('op', { room: ROOM, cid: CID, ops: batch });
         if (!r.ok) throw new Error('HTTP ' + r.status);
+        batch.forEach(function (b) { if (b.ln > maxAckedLn) maxAckedLn = b.ln; });
         queue.splice(0, batch.length);
         failures = 0;
       } catch (_) { sending = false; setTimeout(flush, 1200); return; }
@@ -359,12 +361,12 @@
     if (!ready || replaying) { buffer.push(rec); return; }
     applyRecord(rec);
   }
-  var applyQ = [], draining = false;
+  var applyQ = [], draining = false, maxAckedLn = 0, echoedLn = 0, lastAct = Date.now();
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   function applyRecord(rec) {
     if (rec.seq <= appliedSeq) return;
     appliedSeq = rec.seq;
-    if (rec.cid === CID) return;                                   // 自分の操作は、すでに画面に出ている
+    if (rec.cid === CID) { if (rec.ln > echoedLn) echoedLn = rec.ln; return; }   // 自分の操作は、すでに画面に出ている
     if (rec.cid === donor && rec.ln <= donorOwn) return;           // もらったプロジェクトに、すでに入っている
     applyQ.push(rec);
     drain();
@@ -384,6 +386,8 @@
         if (rec.e && rec.e.type === 'vm') {
           applyQ.shift();
           if (window.__twcDebug) console.log('[collab] vm', JSON.stringify(rec.e));
+          if (rec.e.k === 'chk') { try { onChk(rec); } catch (e) { console.warn(e); } continue; }
+          lastAct = Date.now();
           try { await applyVm(rec.e); } catch (e) { console.warn('[collab] 操作を再生できませんでした', e, rec); }
           continue;
         }
@@ -391,6 +395,7 @@
         if (tg && wsBusy(tg)) { await sleep(120); continue; }
         applyQ.shift();
         if (window.__twcDebug) console.log('[collab] op', JSON.stringify(rec));
+        lastAct = Date.now();
         try { applyOp(rec); } catch (e) { console.warn('[collab] 操作を再生できませんでした', e, rec); }
       }
     } finally { draining = false; }
@@ -419,6 +424,30 @@
   }
   // 変数・リストの作成・削除・名前変更は、Blockly経由だけだと、VM側に反映されないことがある（グローバルがスプライト専用になる、など）。
   // なので、VM（プロジェクトの中身）にも、正しい範囲（全体用 / このスプライト用）で、直接そろえる
+  // 2人が同時に、同じ名前の変数を作ると、IDが違う同名の変数が2つできる。IDの小さい方を残して、ブロックの参照も、そちらにそろえる（全員が同じ結果になる）
+  function mergeDupVar(store, j) {
+    var vm = vmRef(), name = j.varName, ty = j.varType || '', other = null;
+    for (var id in store.variables) { var v = store.variables[id]; if (id !== j.varId && v.name === name && (v.type || '') === ty) { other = id; break; } }
+    if (!other) return;
+    var keep = other < j.varId ? other : j.varId, lose = keep === other ? j.varId : other;
+    vm.runtime.targets.forEach(function (t) {
+      var bl = t.blocks._blocks;
+      for (var bid in bl) { var fl = bl[bid] && bl[bid].fields; if (!fl) continue; for (var fn in fl) if (fl[fn] && fl[fn].id === lose) fl[fn].id = keep; }
+    });
+    var ws = window.__inspWS;
+    if (ws) {
+      var pg = Blockly.Events.getGroup(), pu = Blockly.Events.recordUndo;
+      Blockly.Events.setGroup(MARK); Blockly.Events.recordUndo = false;
+      try {
+        var step = function (fn) { try { fn(); } catch (er) { console.warn('[collab] 同名変数の統合', er); } };
+        step(function () { if (ws.getVariableById(lose)) ws.renameVariableById(lose, name + '\u0001dup'); });
+        step(function () { if (!ws.getVariableById(keep)) ws.createVariable(name, ty, keep); });
+        step(function () { ws.getAllBlocks(false).forEach(function (b) { b.inputList.forEach(function (i) { i.fieldRow.forEach(function (f) { if (f.getValue && f.getValue() === lose && (f.name === 'VARIABLE' || f.name === 'LIST')) f.setValue(keep); }); }); }); });
+        step(function () { ws.getVariableMap().deleteVariableById(lose); });
+      } finally { Blockly.Events.setGroup(pg || false); Blockly.Events.recordUndo = pu; }
+    }
+    try { store.deleteVariable(lose); } catch (_) {}
+  }
   function vmVarSync(tg, j) {
     try {
       var vm = vmRef(), st = vm && vm.runtime.getTargetForStage(); if (!st || !tg) return;
@@ -432,6 +461,8 @@
           if (!store.variables[j.varId]) store.createVariable(j.varId, old.name, old.type || '', !!old.isCloud);
           var nv = store.variables[j.varId]; if (nv && old.value !== undefined) nv.value = old.value;
         }
+        mergeDupVar(store, j);
+        [250, 1200].forEach(function (ms) { setTimeout(function () { try { var nm = {}, ids = Object.keys(store.variables); ids.forEach(function (id) { var v = store.variables[id]; if (v) { var k = v.name + '|' + (v.type || ''); if (nm[k] && nm[k] !== id) mergeDupVar(store, { varId: nm[k] < id ? nm[k] : id, varName: v.name, varType: v.type || '' }); else nm[k] = id; } }); } catch (_) {} }, ms); });
       } else if (j.type === 'var_rename') {
         [tg, st].forEach(function (t) { var v = t.variables[j.varId]; if (v && v.name !== j.newName) { try { t.renameVariable(j.varId, j.newName); } catch (_) {} } });
       } else if (j.type === 'var_delete') {
@@ -487,7 +518,7 @@
       var prevGroup = Blockly.Events.getGroup(), prevUndo = Blockly.Events.recordUndo;
       Blockly.Events.setGroup(MARK); Blockly.Events.recordUndo = false;
       try {
-        withEditing(tg, function () { ev.run(true); try { Blockly.Events.fireNow_ && Blockly.Events.fireNow_(); } catch (_) {} });          // 画面とVMの「編集中のスプライト」がずれていても、正しいスプライトに入れる
+        withEditing(tg, function () { try { ev.run(true); } catch (er) { if (!/^var_/.test(j.type)) throw er; } try { Blockly.Events.fireNow_ && Blockly.Events.fireNow_(); } catch (_) {} });          // 画面とVMの「編集中のスプライト」がずれていても、正しいスプライトに入れる
         vmVarSync(tg, j);
         syncCreateComments(tg, j);
         if (j.type === 'comment_create' && j.blockId && j.text != null) {   // ブロックのコメントは、作るときの文字が抜けるので、あとから入れる
@@ -595,6 +626,68 @@
   var costumesOf = function (tg) { return tg.sprite.costumes; };
   var soundsOf = function (tg) { return tg.sprite.sounds; };
 
+  // ===================== ずれの検査と自動修復 =====================
+  // 2人が同時に、同じ場所を触ると、順番の違いで、画面の中身がずれることがある。
+  // 操作が落ち着いたら、中身の「指紋」を、全員に送って比べる。ずれていたら、(名前が後ろの)人が、入り直して、正しい中身をもらい直す
+  function stateHash() {
+    var vm = vmRef(); if (!vm) return '';
+    var lines = [];
+    vm.runtime.targets.forEach(function (t) {
+      var k = t.isStage ? '[stage]' : (t.sprite && t.sprite.name), bl = t.blocks._blocks;
+      lines.push('T|' + k);
+      Object.keys(t.variables).forEach(function (id) { var v = t.variables[id]; lines.push('V|' + k + '|' + (v.type || '') + ':' + v.name); });
+      Object.keys(bl).forEach(function (id) {
+        var b = bl[id]; if (!b) return;
+        var f = Object.keys(b.fields || {}).map(function (n) { var x = b.fields[n]; return n + '=' + (x && x.value); }).sort().join(';');
+        var inp = Object.keys(b.inputs || {}).map(function (n) {
+          var c = bl[b.inputs[n].block]; return n + '>' + (c ? c.opcode + '[' + Object.keys(c.fields || {}).map(function (q) { return c.fields[q] && c.fields[q].value; }).join(',') + ']' : '-');
+        }).sort().join(';');
+        var nx = b.next && bl[b.next] ? bl[b.next].opcode : '-', pa = b.parent && bl[b.parent] ? bl[b.parent].opcode : '-';
+        var mu = b.mutation && b.mutation.proccode ? b.mutation.proccode : '';
+        lines.push('B|' + k + '|' + b.opcode + '|' + f + '|' + inp + '|' + nx + '|' + (b.shadow ? '*' : pa) + '|' + (b.shadow ? '*' : !!b.topLevel) + '|' + mu);
+      });
+      Object.keys(t.comments || {}).forEach(function (id) { var c = t.comments[id]; lines.push('C|' + k + '|' + (c.blockId && bl[c.blockId] ? bl[c.blockId].opcode : 'free') + '|' + c.text); });
+    });
+    lines.sort();
+    var h = 2166136261, n = 0;
+    for (var i = 0; i < lines.length; i++) { var L = lines[i] + '\n'; for (var j = 0; j < L.length; j++) { h ^= L.charCodeAt(j); h = Math.imul(h, 16777619); } n++; }
+    return (h >>> 0).toString(36) + '.' + n;
+  }
+  var lastSentHash = '', suspects = {}, forceChk = 0, chkTimer = 0;
+  function quiet() {
+    return ready && !loading && !replaying && !queue.length && !sending && !applyQ.length && !draining && echoedLn >= maxAckedLn && Date.now() - lastAct > 1500;
+  }
+  function chkTick() {
+    if (!quiet() || ROLE === 'view') return;
+    var h; try { h = stateHash(); } catch (_) { return; }
+    if (!h || (h === lastSentHash && !forceChk)) return;
+    if (forceChk > 0) forceChk--;
+    lastSentHash = h;
+    var base = appliedSeq;
+    reserve(function () { return { type: 'vm', k: 'chk', base: base, h: h }; });
+  }
+  function onChk(rec) {
+    if (rec.cid === CID) return;
+    var e = rec.e;
+    if (!ready || loading || e.base !== rec.seq - 1 || queue.length || sending || echoedLn < maxAckedLn) return;   // 比べられる状態ではない
+    var mine = stateHash();
+    if (mine === e.h) { delete suspects[rec.cid]; lastSentHash = mine; return; }
+    suspects[rec.cid] = (suspects[rec.cid] || 0) + 1;
+    if (window.__twcDebug) console.log('[collab] ずれを検出', rec.cid, suspects[rec.cid]);
+    if (suspects[rec.cid] >= 2 && CID > rec.cid) { healReload(); return; }
+    if (suspects[rec.cid] < 4) forceChk = Math.max(forceChk, 1);       // 相手にも、自分の指紋を見てもらう
+  }
+  function healReload() {
+    var key = 'twc_heal_' + ROOM, now = Date.now(), arr = [];
+    try { arr = JSON.parse(sessionStorage.getItem(key) || '[]').filter(function (t) { return now - t < 120000; }); } catch (_) {}
+    if (arr.length >= 3) { status('ほかの人の画面と、ずれています。いったん退出して、入り直してください'); return; }
+    arr.push(now); try { sessionStorage.setItem(key, JSON.stringify(arr)); } catch (_) {}
+    status('ほかの人の画面と、ずれたので、正しい中身をもらい直しています…');
+    leave();
+    setTimeout(function () { location.reload(); }, 400);
+  }
+  function startChk() { if (!chkTimer) chkTimer = setInterval(chkTick, 1000); }
+
   // ===================== 変数の値の同期 =====================
   // ブロックを「クリックして実行」したときや、モニターのスライダーを動かしたときの、変数・リストの中身の変化を、相手にも伝える
   // （旗で動くゲームのように、ずっと変わり続けるものは、送らない）
@@ -674,6 +767,7 @@
     var vm = vmRef(); if (!vm || hooked) return;
     hooked = true;
     try { hookRuntimeValues(); } catch (_) {}
+    try { startChk(); } catch (_) {}
     function wrap(name, make) {
       var o = vm[name]; if (typeof o !== 'function') return;
       ORIG[name] = o;

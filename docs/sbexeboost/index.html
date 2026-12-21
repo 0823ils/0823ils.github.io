@@ -9408,6 +9408,11 @@ var require_irgen = __commonJS({
               warpTimer: needsWarpTimer
             }, this.analyzeLoop() || needsWarpTimer);
           }
+          try {
+            if (window.__raster && window.__raster.isGpuLoop(this.target, block)) loop.__gpuId = block.id;
+          } catch (e) {
+            console.warn("[gpu-loop]", e);
+          }
           return new IntermediateStackBlock(StackOpcode.CONTROL_IF_ELSE, {
             condition: this.createConstantInput(true).toType(InputType.BOOLEAN),
             whenTrue: new IntermediateStack([setStart, loop]),
@@ -50038,6 +50043,9 @@ function translate(target,proc){
       case 'operator_multiply':return '('+A('NUM1')+'*'+A('NUM2')+')';
       case 'operator_divide':{var dv=I(b,'NUM2');if(dv&&dv.opcode==='data_variable'&&rcp[key(dv.fields.VARIABLE)])return '('+A('NUM1')+'*'+rcp[key(dv.fields.VARIABLE)]+')';return '('+A('NUM1')+'/'+A('NUM2')+')';}
       case 'operator_mod':return 'smod('+A('NUM1')+','+A('NUM2')+')';
+      case 'operator_ternary':return 'select('+A('FALSE_VAL')+','+A('TRUE_VAL')+','+cond(I(b,'CONDITION'),s)+')';
+      case 'operator_atan2':return 'degrees(atan2('+A('NUM1')+','+A('NUM2')+'))';
+      case 'operator_power':return 'powf('+A('NUM1')+','+A('NUM2')+')';
       case 'operator_round':return 'floor('+A('NUM')+'+0.5)';
       case 'operator_mathop':var x=A('NUM'),m={abs:'abs(#)',floor:'floor(#)',ceiling:'ceil(#)',sqrt:'sqrt(#)',sin:'sin(radians(#))',cos:'cos(radians(#))',tan:'tan(radians(#))',asin:'degrees(asin(#))',acos:'degrees(acos(#))',atan:'degrees(atan(#))',ln:'log(#)',log:'(log(#)/2.302585)','e ^':'exp(#)','10 ^':'exp((#)*2.302585)'}[b.fields.OPERATOR.value];return m.replace('#',x);
     }throw Error('未対応: '+o);}
@@ -50156,7 +50164,28 @@ function translate(target,proc){
       var cont=neg?rel:{'<':'>=','>':'<=','==':'!='}[rel],Eid=E.id,stp=st,vfid=vf.id;
       count=function(t){var v0=t.lookupVariableById(vfid),a0=+(v0&&v0.value)||0;return cntRel(a0,evalCPU(t,t.blocks.getBlock(Eid)),stp,cont);};
     }
-  }else throw Error('GPUにできるのは「回繰り返す」「まで繰り返す」です');
+  }else if(lo0==='control_forVar'||lo0==='control_forVarRepeat'){
+    var sv=I(L0,'STEP'),stv=sv&&sv.fields&&(sv.fields.NUM||sv.fields.TEXT)?+(sv.fields.NUM||sv.fields.TEXT).value:NaN;
+    if(!isFinite(stv)||stv===0)throw Error('forの増分は、0以外の数字を直接入れてください');
+    var fvf=L0.fields.VAR;loop=key(fvf);
+    if(first){var fw=false;visit(first,function(b2){if((b2.opcode==='data_setvariableto'||b2.opcode==='data_changevariableby')&&key(b2.fields.VARIABLE)===loop)fw=true;},{});if(fw)throw Error('forの中身で、繰り返しの変数を書き換えないでください');}
+    var fj=vars.findIndex(function(v){return key(v)===loop;});if(fj<0)fj=vars.push(fvf)-1;
+    loopExpr='(P['+(1+fj)+']+idx*'+fl(stv)+')';ind={f:fvf,st:stv};
+    if(first){scan(first,{});body=seq(first,{},true);}
+    if(lo0==='control_forVarRepeat'){var fc=I(L0,'COUNT');if(!fc)throw Error('回数が空です');okc(fc,'回数');count=cnt0(fc.id);}
+    else{
+      var fb=I(L0,'COND'),fneg=false;while(fb&&fb.opcode==='operator_not'){fneg=!fneg;fb=I(fb,'OPERAND');}
+      var fco=fb&&fb.opcode;if(fco!=='operator_lt'&&fco!=='operator_gt'&&fco!=='operator_equals')throw Error('GPUにできるforの条件は、変数と値の < > = の比較だけです');
+      var fA1=I(fb,'OPERAND1'),fA2=I(fb,'OPERAND2'),fI=function(x){return !!x&&x.opcode==='data_variable'&&key(x.fields.VARIABLE)===loop;},
+          fR=function(x){var h=false;vexp(x,function(y){if(fI(y))h=true;});return h;},fE=null,frel='';
+      if(fI(fA1)&&fA2&&!fR(fA2)){fE=fA2;frel=fco==='operator_lt'?'<':fco==='operator_gt'?'>':'==';}
+      else if(fI(fA2)&&fA1&&!fR(fA1)){fE=fA1;frel=fco==='operator_lt'?'>':fco==='operator_gt'?'<':'==';}
+      if(!fE)throw Error('条件の片側は、繰り返しの変数だけにしてください');
+      okc(fE,'終わりの値');var fwb=false;vexp(fE,function(y){if(y.opcode==='data_variable'&&writes[key(y.fields.VARIABLE)])fwb=true;});if(fwb)throw Error('終わりの値が、中身で書き換えられています');
+      var fcont=fneg?{'<':'>=','>':'<=','==':'!='}[frel]:frel,fEid=fE.id,fvid=fvf.id;
+      count=function(t){var v0=t.lookupVariableById(fvid),a0=+(v0&&v0.value)||0;return cntRel(a0,evalCPU(t,t.blocks.getBlock(fEid)),stv,fcont);};
+    }
+  }else throw Error('GPUにできるのは「回繰り返す」「まで繰り返す」「forブロック」です');
   var code='@group(0)@binding(0) var<storage,read_write> G:array<atomic<u32>>;\n@group(0)@binding(1) var<storage,read> P:array<f32>;\n@group(0)@binding(2) var<storage,read_write> Z:array<atomic<u32>>;\n@group(0)@binding(3) var<storage,read_write> C:array<u32>;\nvar<private> pass2:bool;\n';
   temps.forEach(function(t,i){code+='var<private> t'+i+':f32;\n';});
   privN.forEach(function(k,i){code+='var<private> pl'+i+':array<f32,64>;var<private> pn'+i+':i32;\nfn pi'+i+'(x:f32)->f32{let i=i32(floor(x));if(i<1||i>pn'+i+'){return 0.0;}return pl'+i+'[i-1];}\nfn pa'+i+'(v:f32){if(pn'+i+'<64){pl'+i+'[pn'+i+']=v;pn'+i+'+=1;}}\nfn pd'+i+'(x:f32){let i=i32(floor(x));if(i<1||i>pn'+i+'){return;}for(var j=i;j<pn'+i+';j++){pl'+i+'[j-1]=pl'+i+'[j];}pn'+i+'-=1;}\nfn pw'+i+'(x:f32,v:f32){let i=i32(floor(x));if(i<1||i>pn'+i+'){return;}pl'+i+'[i-1]=v;}\n';});
@@ -50166,7 +50195,7 @@ function translate(target,proc){
     code+='fn ldb'+i+'(x:f32)->u32{if'+OK+'{return 0u;}return atomicLoad(&G['+A+']);}\nfn lw'+i+'(x:f32,v:f32){if'+OK+'{return;}atomicStore(&G['+A+'],bitcast<u32>(v));}\n';
     code+='fn lad'+i+'(x:f32,v:f32){if'+OK+'{return;}loop{let old=atomicLoad(&G['+A+']);let r=atomicCompareExchangeWeak(&G['+A+'],old,bitcast<u32>(bitcast<f32>(old)+v));if(r.exchanged){break;}}}\n';
     code+='fn lm'+i+'(x:f32,v:f32,mx:bool){if'+OK+'{return;}loop{let old=atomicLoad(&G['+A+']);let cur=bitcast<f32>(old);if(mx){if(!(v>cur)){break;}}else{if(!(v<cur)){break;}}let r=atomicCompareExchangeWeak(&G['+A+'],old,bitcast<u32>(v));if(r.exchanged){break;}}}\n';});
-  code+='var<private> penx:f32;var<private> peny:f32;var<private> ph:f32;var<private> ps:f32;var<private> pv:f32;var<private> pc:f32;var<private> pmode:bool;var<private> psz:f32;\nfn pcol()->f32{if(pmode){return pc;}let h6=ph*6.0;let i=floor(h6);let f=h6-i;let p=pv*(1.0-ps);let q=pv*(1.0-ps*f);let t=pv*(1.0-ps*(1.0-f));var r=pv;var g=t;var b=p;let k=i32(i)%6;if(k==1){r=q;g=pv;b=p;}else if(k==2){r=p;g=pv;b=t;}else if(k==3){r=p;g=q;b=pv;}else if(k==4){r=t;g=p;b=pv;}else if(k==5){r=pv;g=p;b=q;}return floor(r*255.0+0.5)*65536.0+floor(g*255.0+0.5)*256.0+floor(b*255.0+0.5);}\nfn smod(a:f32,b:f32)->f32{return a-b*floor(a/b);}\nvar<private> rs:u32;fn rf()->f32{rs=rs*747796405u+2891336453u;var w=((rs>>((rs>>28u)+4u))^rs)*277803737u;w=(w>>22u)^w;return f32(w)/4294967296.0;}\nfn rnd(a:f32,b:f32)->f32{let lo=min(a,b);let hi=max(a,b);if(floor(a)==a&&floor(b)==b){return lo+floor(rf()*(hi-lo+1.0));}return lo+rf()*(hi-lo);}\nfn plot(x:f32,y:f32,d:f32,c:f32){let px=i32(floor(x))+240;let py=179-i32(floor(y));if(px<0||px>=480||py<0||py>=360||!(d>0.0)){return;}\nlet at=py*480+px;let z=bitcast<u32>(d);if(!pass2){if(z<atomicLoad(&Z[at])){atomicMin(&Z[at],z);}}else if(abs(bitcast<f32>(atomicLoad(&Z[at]))-d)<=d*0.00002){C[at]=u32(clamp(c,0.0,16777215.0));}}\nfn dotp(x:f32,y:f32,c:f32){if(psz<=1.0){plot(x,y,1.0,c);return;}let r=psz*0.5;let R=min(i32(ceil(r))+1,64);let fx=floor(x);let fy=floor(y);for(var iy=-R;iy<=R;iy++){for(var ix=-R;ix<=R;ix++){let cx=fx+f32(ix)+0.5;let cy=fy+f32(iy)+0.5;let dx=cx-x;let dy=cy-y;if(dx*dx+dy*dy<=r*r){plot(cx,cy,1.0,c);}}}}\n';
+  code+='var<private> penx:f32;var<private> peny:f32;var<private> ph:f32;var<private> ps:f32;var<private> pv:f32;var<private> pc:f32;var<private> pmode:bool;var<private> psz:f32;\nfn pcol()->f32{if(pmode){return pc;}let h6=ph*6.0;let i=floor(h6);let f=h6-i;let p=pv*(1.0-ps);let q=pv*(1.0-ps*f);let t=pv*(1.0-ps*(1.0-f));var r=pv;var g=t;var b=p;let k=i32(i)%6;if(k==1){r=q;g=pv;b=p;}else if(k==2){r=p;g=pv;b=t;}else if(k==3){r=p;g=q;b=pv;}else if(k==4){r=t;g=p;b=pv;}else if(k==5){r=pv;g=p;b=q;}return floor(r*255.0+0.5)*65536.0+floor(g*255.0+0.5)*256.0+floor(b*255.0+0.5);}\nfn smod(a:f32,b:f32)->f32{return a-b*floor(a/b);}\nfn powf(x:f32,y:f32)->f32{if(y==0.0){return 1.0;}if(x>0.0){return pow(x,y);}if(x==0.0){return select(0.0,1.0e30,y<0.0);}let yi=floor(y);if(yi!=y){return 0.0;}let r=pow(-x,y);if(abs(yi-2.0*floor(yi*0.5))==1.0){return -r;}return r;}\nvar<private> rs:u32;fn rf()->f32{rs=rs*747796405u+2891336453u;var w=((rs>>((rs>>28u)+4u))^rs)*277803737u;w=(w>>22u)^w;return f32(w)/4294967296.0;}\nfn rnd(a:f32,b:f32)->f32{let lo=min(a,b);let hi=max(a,b);if(floor(a)==a&&floor(b)==b){return lo+floor(rf()*(hi-lo+1.0));}return lo+rf()*(hi-lo);}\nfn plot(x:f32,y:f32,d:f32,c:f32){let px=i32(floor(x))+240;let py=179-i32(floor(y));if(px<0||px>=480||py<0||py>=360||!(d>0.0)){return;}\nlet at=py*480+px;let z=bitcast<u32>(d);if(!pass2){if(z<atomicLoad(&Z[at])){atomicMin(&Z[at],z);}}else if(abs(bitcast<f32>(atomicLoad(&Z[at]))-d)<=d*0.00002){C[at]=u32(clamp(c,0.0,16777215.0));}}\nfn dotp(x:f32,y:f32,c:f32){if(psz<=1.0){plot(x,y,1.0,c);return;}let r=psz*0.5;let R=min(i32(ceil(r))+1,64);let fx=floor(x);let fy=floor(y);for(var iy=-R;iy<=R;iy++){for(var ix=-R;ix<=R;ix++){let cx=fx+f32(ix)+0.5;let cy=fy+f32(iy)+0.5;let dx=cx-x;let dy=cy-y;if(dx*dx+dy*dy<=r*r){plot(cx,cy,1.0,c);}}}}\n';
   var main=function(name,p2){return '@compute @workgroup_size(64) fn '+name+'(@builtin(global_invocation_id) g:vec3u){let CH=max(1u,u32(P['+(2+vars.length+2*lists.length)+']));let it=g.x/CH;let cc=g.x%CH;let idx=f32(it+1u);if(idx>P[0]){return;}rs=it*2654435761u+u32(P['+(1+vars.length+2*lists.length)+'])*40503u+1013904223u;rs=rs^(rs>>16u);rs=rs*2246822519u;rs=rs^(rs>>13u);penx=0.0;peny=0.0;ph=0.6666;ps=1.0;pv=1.0;pc=0.0;pmode=false;psz=1.0;pass2='+p2+';\n'+privN.map(function(k,i){return 'pn'+i+'=0;';}).join('')+temps.map(function(t,i){return 't'+i+'='+(tinit[i]!==undefined?'P['+(1+tinit[i])+']':'0.0')+';';}).join('')+'\n'+body+'}\n';};
   /* ペン描画だけでリストの最大値更新が無いときは、奥行きがいつも一定なので1回のパスで色まで書く(同じ計算を2回しない) */
   if(usesPen&&!pat){var o1="if(!pass2){if(z<atomicLoad(&Z[at])){atomicMin(&Z[at],z);}}else if(abs(bitcast<f32>(atomicLoad(&Z[at]))-d)<=d*0.00002){C[at]=u32(clamp(c,0.0,16777215.0));}}",n1="if(z<=atomicLoad(&Z[at])){atomicMin(&Z[at],z);C[at]=u32(clamp(c,0.0,16777215.0));}}";if(code.indexOf(o1)>=0)code=code.replace(o1,n1);else pat=true;}
@@ -50182,12 +50211,24 @@ function evalCPU(target,b){if(!b)return 0;var f=function(k){var i=b.inputs[k];re
   if(b.fields.VARIABLE){var v=target.lookupVariableById(b.fields.VARIABLE.id);return +(v&&v.value)||0;}
   if(b.fields.LIST){var l=target.lookupVariableById(b.fields.LIST.id);return l?l.value.length:0;}
   if(b.opcode==='operator_round')return Math.round(f('NUM'));
-  if(b.opcode==='operator_mathop'){var x=f('NUM');return ({abs:Math.abs(x),floor:Math.floor(x),ceiling:Math.ceil(x),sqrt:Math.sqrt(x)})[b.fields.OPERATOR.value]||0;}
+  if(b.opcode==='operator_mathop'){var x=f('NUM'),D=Math.PI/180,rr=({abs:Math.abs(x),floor:Math.floor(x),ceiling:Math.ceil(x),sqrt:Math.sqrt(x),sin:Math.sin(x*D),cos:Math.cos(x*D),tan:Math.tan(x*D),asin:Math.asin(x)/D,acos:Math.acos(x)/D,atan:Math.atan(x)/D,ln:Math.log(x),log:Math.log(x)/Math.LN10,'e ^':Math.exp(x),'10 ^':Math.pow(10,x)})[b.fields.OPERATOR.value];return isFinite(rr)?rr:0;}
+  if(b.opcode==='operator_ternary'){var cb=b.inputs.CONDITION&&b.inputs.CONDITION.block&&target.blocks.getBlock(b.inputs.CONDITION.block);return condCPU(target,cb)?f('TRUE_VAL'):f('FALSE_VAL');}
+  if(b.opcode==='operator_atan2'){var ry=Math.atan2(f('NUM1'),f('NUM2'))*180/Math.PI;return isFinite(ry)?ry:0;}
+  if(b.opcode==='operator_power'){var rp=Math.pow(f('NUM1'),f('NUM2'));return isFinite(rp)?rp:0;}
   var a=f('NUM1'),c=f('NUM2');if(b.opcode==='operator_mod'){var m=a%c;return (m!==0&&(m<0)!==(c<0))?m+c:m;}
   return {operator_add:a+c,operator_subtract:a-c,operator_multiply:a*c,operator_divide:a/c}[b.opcode]||0;}
+function condCPU(target,b){if(!b)return false;var g=function(k){var i=b.inputs[k];return i&&i.block&&target.blocks.getBlock(i.block);},o=b.opcode;
+  if(o==='operator_gt')return evalCPU(target,g('OPERAND1'))>evalCPU(target,g('OPERAND2'));
+  if(o==='operator_lt')return evalCPU(target,g('OPERAND1'))<evalCPU(target,g('OPERAND2'));
+  if(o==='operator_equals')return evalCPU(target,g('OPERAND1'))===evalCPU(target,g('OPERAND2'));
+  if(o==='operator_and')return condCPU(target,g('OPERAND1'))&&condCPU(target,g('OPERAND2'));
+  if(o==='operator_or')return condCPU(target,g('OPERAND1'))||condCPU(target,g('OPERAND2'));
+  if(o==='operator_not')return !condCPU(target,g('OPERAND'));return false;}
+function condOK(bl,b){if(!b)return false;var o=b.opcode;if(/^operator_(gt|lt|equals|and|or|not)$/.test(o)){for(var k in b.inputs){var i=b.inputs[k];if(i&&i.block){var c=bl.getBlock(i.block);if(!(/^operator_(and|or|not|gt|lt|equals)$/.test(c.opcode)?condOK(bl,c):cpuOK(bl,c)))return false;}}return true;}return false;}
 /* CPUで評価できる式か(回数・終わりの値に使える形) */
 function cpuOK(bl,b){if(!b)return true;if(b.fields&&(b.fields.NUM||b.fields.TEXT))return true;var o=b.opcode;if(o==='data_variable'||o==='data_lengthoflist')return true;
-  if(/^operator_(add|subtract|multiply|divide|mod|round)$/.test(o)||(o==='operator_mathop'&&/^(abs|floor|ceiling|sqrt)$/.test(b.fields.OPERATOR.value))){for(var k in b.inputs){var i=b.inputs[k];if(i&&i.block&&!cpuOK(bl,bl.getBlock(i.block)))return false;}return true;}return false;}
+  if(o==='operator_ternary'){if(!condOK(bl,bl.getBlock(b.inputs.CONDITION&&b.inputs.CONDITION.block)))return false;var tv=['TRUE_VAL','FALSE_VAL'];for(var q=0;q<2;q++){var ti=b.inputs[tv[q]];if(ti&&ti.block&&!cpuOK(bl,bl.getBlock(ti.block)))return false;}return true;}
+  if(/^operator_(add|subtract|multiply|divide|mod|round|atan2|power)$/.test(o)||(o==='operator_mathop'&&/^(abs|floor|ceiling|sqrt|sin|cos|tan|asin|acos|atan|ln|log|e \^|10 \^)$/.test(b.fields.OPERATOR.value))){for(var k in b.inputs){var i=b.inputs[k];if(i&&i.block&&!cpuOK(bl,bl.getBlock(i.block)))return false;}return true;}return false;}
 /* a から st ずつ変えながら、条件 op(i op E) が成り立つ間の繰り返し回数。終わらない(または不明)なら -1 */
 function cntRel(a,E,st,op){var r;
   if(op==='<')r=st>0?Math.max(0,Math.ceil((E-a)/st)):(a<E?-1:0);
@@ -50252,7 +50293,7 @@ function alloc(lo,len){var e=S.map.get(lo.id);
 /* CPU側のブロックが読むリスト(読み戻しが必要)。「gpu:」の定義と、そこから呼ばれる定義の中だけで使うリストは読み戻さない */
 function cpuReadSet(rt){var tg=rt.targets,sg=tg.map(function(t){return t.blocks._cache.scripts;});
   if(R.cr&&R.crS&&R.crS.length===sg.length&&sg.every(function(x,i){return R.crS[i]===x;}))return R.cr;
-  var rd={data_itemoflist:1,data_lengthoflist:1,data_listcontents:1,data_itemnumoflist:1,data_listcontainsitem:1},LP={control_repeat:1,control_repeat_until:1,control_for_each:1};
+  var rd={data_itemoflist:1,data_lengthoflist:1,data_listcontents:1,data_itemnumoflist:1,data_listcontainsitem:1},LP={control_repeat:1,control_repeat_until:1,control_for_each:1,control_forVar:1,control_forVarRepeat:1};
   var C=[],cr=new Set();
   tg.forEach(function(t){if(C.some(function(c){return c.bl===t.blocks;}))return;C.push({t:t,bl:t.blocks,g:{}});});
   var walk=function(c,id,fn){for(var b=c.bl.getBlock(id);b;b=b.next?c.bl.getBlock(b.next):null){fn(b);for(var k in b.inputs){var i=b.inputs[k];if(i&&i.block)walk(c,i.block,fn);}}};
@@ -50347,7 +50388,7 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
 <script id="tw-gpu-loops">(function(){
   /* 「gpu」というコメントが付いた 回繰り返す / まで繰り返す は、このサイトではGPUで実行される。
      エディタでは そのコメントを隠して、ブロックを紫にする。本物のScratch/TurboWarpでは普通のコメント付きの繰り返しとして動く。 */
-  var P1='#8E44AD',P2='#7D3C98',P3='#6C3483',RX=/^\s*gpu\s*(\n|$)/i,LOOP={control_repeat:1,control_repeat_until:1,control_for_each:1};
+  var P1='#8E44AD',P2='#7D3C98',P3='#6C3483',RX=/^\s*gpu\s*(\n|$)/i,LOOP={control_repeat:1,control_repeat_until:1,control_for_each:1,control_forVar:1,control_forVarRepeat:1};
   var sigs={},cur=null,tm=null,known=[];
   function BL(){return window.Blockly}
   function vmx(){return window.__scaf&&window.__scaf.vm}

@@ -42363,6 +42363,15 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         const dynamic = runtime.getBlocksXML(target) || [];
         for (const item of dynamic) {
           if (!item || !item.xml) continue;
+          // 拡張演算は拡張カテゴリを作らず、「演算」カテゴリの末尾に並べる
+          if (item.id === 'extraMath') {
+            const operators = root.querySelector('category[id="operators"]');
+            if (operators) {
+              const xm = parser.parseFromString(item.xml, 'text/xml').documentElement;
+              for (const block of Array.from(xm.querySelectorAll('block'))) operators.appendChild(parsed.importNode(block, true));
+              continue;
+            }
+          }
           const doc = parser.parseFromString(item.xml, 'text/xml');
           const category = doc.documentElement;
           if (category && category.tagName.toLowerCase() === 'category') {
@@ -44833,7 +44842,6 @@ add();document.addEventListener('DOMContentLoaded',add)})();</script>
     {id:'tw',name:'TurboWarp',desc:'TurboWarp 独自のブロックです。',tags:'turbowarp'},
     {id:'localVars',name:'ローカル変数',desc:'この中だけで使える変数。SB3保存時にScratch/TurboWarp互換の定義ブロックへ自動変換します。',tags:'local var 変数 スコープ scope 定義ブロック'},
     {id:'localLists',name:'ローカルリスト',desc:'この中だけで使えるリスト。SB3保存時にScratch/TurboWarp互換のスプライトのリスト(__ll_名前)へ自動変換します。',tags:'local list リスト スコープ scope 配列 array'},
-    {id:'extraMath',name:'拡張演算',desc:'round(x, n) や進数変換 (2〜36進数)。保存時にScratch/TurboWarp互換の定義ブロックへ自動変換します。',tags:'round 四捨五入 進数 2進数 16進数 base 変換 演算 math'},
     {id:'compress',name:'圧縮',desc:'文字列（7方式）とリスト（要素RLE・辞書・差分・ビットパック・疎配列＋7方式）を圧縮・解凍します。',tags:'compress decompress 圧縮 解凍 list リスト item-rle dict delta bitpack sparse lz huffman bwt rle base64 deflate gzip'},
     {id:'custom_extension',name:'独自の拡張機能',desc:'URL・ファイル・JavaScript コードから拡張機能を読み込みます。',tags:'custom url file',custom:true}
   ];
@@ -57836,7 +57844,7 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
   root.__twExtraMathHasProcs = hasExtraMathProcedures;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-window.__twExtraMathExtSource = "(function (Scratch) {\n  'use strict';\n  if (!Scratch || !Scratch.extensions) return;\n\n  class ExtraMathExtension {\n    getInfo() {\n      return {\n        id: 'extraMath',\n        name: '\u62e1\u5f35\u6f14\u7b97',\n        color1: '#3E9C5C',\n        color2: '#31804A',\n        color3: '#256339',\n        blocks: [\n          {\n            opcode: 'roundN',\n            blockType: Scratch.BlockType.REPORTER,\n            text: '[X] \u3092\u5c0f\u6570\u70b9\u7b2c [N] \u4f4d\u3067\u56db\u6368\u4e94\u5165',\n            arguments: {\n              X: { type: Scratch.ArgumentType.NUMBER, defaultValue: 3.14159 },\n              N: { type: Scratch.ArgumentType.NUMBER, defaultValue: 2 }\n            }\n          },\n          {\n            opcode: 'convertBase',\n            blockType: Scratch.BlockType.REPORTER,\n            text: '[VAL] \u3092 [FROM] \u9032\u6570\u304b\u3089 [TO] \u9032\u6570\u306b\u5909\u63db',\n            arguments: {\n              VAL: { type: Scratch.ArgumentType.STRING, defaultValue: '255' },\n              FROM: { type: Scratch.ArgumentType.NUMBER, defaultValue: 10 },\n              TO: { type: Scratch.ArgumentType.NUMBER, defaultValue: 16 }\n            }\n          }\n        ]\n      };\n    }\n\n    roundN(args) {\n      const x = Number(args.X);\n      const n = Math.trunc(Number(args.N) || 0);\n      if (isNaN(x)) return 0;\n      const f = Math.pow(10, n);\n      return Math.round(x * f) / f;\n    }\n\n    convertBase(args) {\n      const from = Math.trunc(Number(args.FROM));\n      const to = Math.trunc(Number(args.TO));\n      if (isNaN(from) || isNaN(to) || from < 2 || from > 36 || to < 2 || to > 36) return '';\n      let s = String(args.VAL ?? '').toUpperCase();\n      if (!s) return '0';\n      let neg = false;\n      if (s.startsWith('-')) {\n        neg = true;\n        s = s.slice(1);\n      }\n      if (!s) return '0';\n      const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';\n      let acc = 0;\n      for (let i = 0; i < s.length; i++) {\n        const d = DIGITS.indexOf(s[i]);\n        if (d < 0 || d >= from) return '';\n        acc = acc * from + d;\n      }\n      if (acc === 0) return '0';\n      let out = '';\n      while (acc > 0) {\n        out = DIGITS[acc % to] + out;\n        acc = Math.floor(acc / to);\n      }\n      return neg ? '-' + out : out;\n    }\n  }\n\n  Scratch.extensions.register(new ExtraMathExtension());\n})(typeof globalThis !== 'undefined' ? globalThis.Scratch : undefined);\n";
+window.__twExtraMathExtSource = "(function (Scratch) {\n  'use strict';\n  if (!Scratch || !Scratch.extensions) return;\n\n  class ExtraMathExtension {\n    getInfo() {\n      return {\n        id: 'extraMath',\n        name: '\u62e1\u5f35\u6f14\u7b97',\n        color1: '#59C059',\n        color2: '#46B946',\n        color3: '#389438',\n        blocks: [\n          {\n            opcode: 'roundN',\n            blockType: Scratch.BlockType.REPORTER,\n            text: '[X] \u3092\u5c0f\u6570\u70b9\u7b2c [N] \u4f4d\u3067\u56db\u6368\u4e94\u5165',\n            arguments: {\n              X: { type: Scratch.ArgumentType.NUMBER, defaultValue: 3.14159 },\n              N: { type: Scratch.ArgumentType.NUMBER, defaultValue: 2 }\n            }\n          },\n          {\n            opcode: 'convertBase',\n            blockType: Scratch.BlockType.REPORTER,\n            text: '[VAL] \u3092 [FROM] \u9032\u6570\u304b\u3089 [TO] \u9032\u6570\u306b\u5909\u63db',\n            arguments: {\n              VAL: { type: Scratch.ArgumentType.STRING, defaultValue: '255' },\n              FROM: { type: Scratch.ArgumentType.NUMBER, defaultValue: 10 },\n              TO: { type: Scratch.ArgumentType.NUMBER, defaultValue: 16 }\n            }\n          }\n        ]\n      };\n    }\n\n    roundN(args) {\n      const x = Number(args.X);\n      const n = Math.trunc(Number(args.N) || 0);\n      if (isNaN(x)) return 0;\n      const f = Math.pow(10, n);\n      return Math.round(x * f) / f;\n    }\n\n    convertBase(args) {\n      const from = Math.trunc(Number(args.FROM));\n      const to = Math.trunc(Number(args.TO));\n      if (isNaN(from) || isNaN(to) || from < 2 || from > 36 || to < 2 || to > 36) return '';\n      let s = String(args.VAL ?? '').toUpperCase();\n      if (!s) return '0';\n      let neg = false;\n      if (s.startsWith('-')) {\n        neg = true;\n        s = s.slice(1);\n      }\n      if (!s) return '0';\n      const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';\n      let acc = 0;\n      for (let i = 0; i < s.length; i++) {\n        const d = DIGITS.indexOf(s[i]);\n        if (d < 0 || d >= from) return '';\n        acc = acc * from + d;\n      }\n      if (acc === 0) return '0';\n      let out = '';\n      while (acc > 0) {\n        out = DIGITS[acc % to] + out;\n        acc = Math.floor(acc / to);\n      }\n      return neg ? '-' + out : out;\n    }\n  }\n\n  Scratch.extensions.register(new ExtraMathExtension());\n})(typeof globalThis !== 'undefined' ? globalThis.Scratch : undefined);\n";
 
 window.__twEnsureExtraMathLoaded = async function (vm) {
   try {
@@ -57862,6 +57870,19 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     return false;
   }
 };
+
+/* 拡張演算は標準機能として起動時に読み込む */
+(function () {
+  function boot() {
+    var vm = window.__scaf && window.__scaf.vm;
+    if (!vm || !vm.extensionManager) return false;
+    window.__twEnsureExtraMathLoaded(vm);
+    return true;
+  }
+  if (!boot()) {
+    var t = setInterval(function () { if (boot()) clearInterval(t); }, 300);
+  }
+})();
 
 (function () {
   function wrapSaveXm() {

@@ -674,6 +674,13 @@
     if (!b || b.classList.contains('hidden') || !window.__twRenderInspector) return;
     try { window.__twRenderInspector(); } catch (_) {}
   }
+  function builtinSrc(url) {
+    try {
+      var txt = decodeURIComponent(escape(atob(url.slice(url.indexOf(',') + 1))));
+      for (var k in window) { if (/^__tw.*ExtSource$/.test(k) && typeof window[k] === 'string' && window[k] === txt) return true; }
+    } catch (_) {}
+    return false;
+  }
   async function applyExt(e, vm) {
     var em = vm.extensionManager; if (!em) return;
     depth++;
@@ -682,6 +689,11 @@
       else if (e.url && /^https:\/\/extensions\.turbowarp\.org\//.test(e.url)) {
         try { window.__twxPatchSecurity && window.__twxPatchSecurity(); } catch (_) {}
         if (!em.isExtensionURLLoaded(e.url)) await ORIG.em_loadExtensionURL.call(em, e.url);
+      } else if (e.url && /^data:application\/javascript;base64,/.test(e.url) && builtinSrc(e.url)) {
+        /* このエディタに組み込みの拡張機能 (ローカル変数・拡張演算など): 中身が一致するものだけ読み込む */
+        var sm = em.securityManager, og = sm && sm.getSandboxMode;
+        if (sm) sm.getSandboxMode = function (u) { return u === e.url ? Promise.resolve('unsandboxed') : (og ? og.apply(this, arguments) : Promise.resolve('worker')); };
+        try { if (!em.isExtensionURLLoaded(e.url)) await ORIG.em_loadExtensionURL.call(em, e.url); } finally { if (sm) sm.getSandboxMode = og; }
       } else if (e.url) { status('だれかが独自の拡張機能を追加しました。あなたの画面にも入れるには、「拡張機能」から、追加してください'); return; }
     } catch (err) { console.warn('[collab] 拡張機能を追加できませんでした', err); }
     finally { depth--; }

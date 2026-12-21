@@ -58579,8 +58579,10 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       };
       // If pen extension is already registered in _serviceProviders / extensionManager, refresh toolbox info
       try {
-        if (rt._registerExtensionPrimitives) {
-          rt._registerExtensionPrimitives(pen.getInfo());
+        // register し直すと Pen カテゴリが二重になるので、登録済みのカテゴリを更新する
+        var em = vm.extensionManager;
+        if (em && em.isExtensionLoaded('pen')) {
+          Promise.resolve(em.refreshBlocks()).catch(function (e) { console.warn('[triFill] パレット更新に失敗:', e); });
         }
       } catch (_) {}
     }

@@ -47,9 +47,9 @@
     '#twc-co-text .rt{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:10px;color:#dbe4f7}' +
     '#twc-co-text .av{width:28px;height:28px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font:800 12px system-ui;border:2px solid #1b2540;margin-left:-8px;position:relative}' +
     '#twc-co-text .rt+.av{margin-left:0}#twc-co-text .av.me{box-shadow:0 0 0 2px #fff}' +
-    '#twc-co-text .more{margin-left:6px;color:#aab6d3;font-weight:700}' +
+    '#twc-co-text .more{margin-left:6px;color:var(--faint);font-weight:700}' +
     '#twc-co-bar button{position:relative;flex:none;width:34px;height:34px;padding:0;border:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:transparent;color:#e6ecfa;cursor:pointer;transition:background .15s,color .15s}' +
-    '#twc-co-bar button:hover{background:rgba(255,255,255,.14);color:#fff}#twc-co-bar button.on{background:#4d7cff;color:#fff}' +
+    '#twc-co-bar button:hover{background:rgba(255,255,255,.14);color:#fff}#twc-co-bar button.on{background:var(--brand);color:#fff}' +
     '#twc-co-bar #twc-co-exit:hover{background:#e5484d}' +
     '#twc-co-badge{display:none;position:absolute;top:-2px;right:-2px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:#ff4d4d;color:#fff;font:800 10px/16px system-ui;font-style:normal;text-align:center}' +
     '#twc-co-bar button.gear{font-size:16px}';
@@ -1302,7 +1302,7 @@
   var tileCss = document.createElement('style');
   tileCss.textContent = '#inspectorTargets .inspector-target-button{position:relative}' +
     '.twc-co-tv{position:absolute;top:-9px;left:6px;display:flex;flex-direction:row;pointer-events:none;z-index:3}' +
-    '.twc-co-tv i{display:block;width:20px;height:20px;margin-right:-6px;border-radius:50%;border:2px solid #fff;box-sizing:border-box;background-size:cover;background-position:center;color:#fff;font:800 10px/16px system-ui;text-align:center;font-style:normal;box-shadow:0 1px 4px rgba(0,0,0,.3)}';
+    '.twc-co-tv i{display:block;width:20px;height:20px;margin-right:-6px;border-radius:50%;border:2px solid var(--surface);box-sizing:border-box;background-size:cover;background-position:center;color:#fff;font:800 10px/16px system-ui;text-align:center;font-style:normal;box-shadow:0 1px 4px rgba(0,0,0,.3)}';
   document.head.appendChild(tileCss);
   function clearTiles() { Array.prototype.forEach.call(document.querySelectorAll('.twc-co-tv'), function (n) { n.remove(); }); }
   function paintTiles() {
@@ -1533,12 +1533,12 @@
     if (panel) { closeSettings(); return; }
     var BTN = 'border:0;border-radius:999px;padding:8px 16px;font:700 13px system-ui;cursor:pointer;';
     panel = el('div', 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483100;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);font:14px/1.5 system-ui,sans-serif');
-    var box = el('div', 'width:min(92vw,430px);max-height:88vh;overflow:auto;box-sizing:border-box;background:#fff;color:#222;border-radius:14px;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.4)');
+    var box = el('div', 'width:min(92vw,430px);max-height:88vh;overflow:auto;box-sizing:border-box;background:var(--surface);color:var(--ink);border-radius:14px;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.4)');
     panel.appendChild(box);
     box.appendChild(el('div', 'font-weight:800;font-size:16px;margin-bottom:10px', '部屋の設定'));
 
     box.appendChild(el('label', 'display:block;font-weight:700;margin:8px 0 4px', '部屋の名前'));
-    var tin = el('input', 'width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #bbb;border-radius:8px;font:inherit');
+    var tin = el('input', 'width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line2);border-radius:8px;font:inherit');
     tin.maxLength = 40; tin.value = ROOMTITLE; box.appendChild(tin);
 
     box.appendChild(el('div', 'font-weight:700;margin:14px 0 4px', '入れる人・編集できる人'));
@@ -1550,13 +1550,13 @@
     l2.appendChild(rPriv); l2.appendChild(document.createTextNode(' 指定した人だけ入れる。編集か、見るだけかを選べる（一覧に出ません）'));
     box.appendChild(l1); box.appendChild(l3); box.appendChild(l2);
     var lab1 = el('div', 'font-weight:700;margin:10px 0 2px;font-size:13px', '編集できる人（1行に1人）');
-    var ta = el('textarea', 'width:100%;box-sizing:border-box;min-height:72px;padding:8px 10px;border:1px solid #bbb;border-radius:8px;font:inherit;resize:vertical');
+    var ta = el('textarea', 'width:100%;box-sizing:border-box;min-height:72px;padding:8px 10px;border:1px solid var(--line2);border-radius:8px;font:inherit;resize:vertical');
     ta.placeholder = '名前';
     var lab2 = el('div', 'font-weight:700;margin:10px 0 2px;font-size:13px', '見るだけの人（1行に1人）');
-    var tv = el('textarea', 'width:100%;box-sizing:border-box;min-height:72px;padding:8px 10px;border:1px solid #bbb;border-radius:8px;font:inherit;resize:vertical');
+    var tv = el('textarea', 'width:100%;box-sizing:border-box;min-height:72px;padding:8px 10px;border:1px solid var(--line2);border-radius:8px;font:inherit;resize:vertical');
     tv.placeholder = '名前';
     box.appendChild(lab1); box.appendChild(ta); box.appendChild(lab2); box.appendChild(tv);
-    var hint = el('div', 'font-size:12px;color:#666;margin-top:6px', '名前は、その人が入るときに入れる名前と同じにしてください（大文字・小文字は区別しません）。あなた（部屋を作った人）は、いつでも編集できます。');
+    var hint = el('div', 'font-size:12px;color:var(--ink2);margin-top:6px', '名前は、その人が入るときに入れる名前と同じにしてください（大文字・小文字は区別しません）。あなた（部屋を作った人）は、いつでも編集できます。');
     box.appendChild(hint);
     var accNow = function () { return rPriv.checked ? 'private' : rView.checked ? 'view' : 'open'; };
     var sync = function () { var a = accNow(); var showA = a !== 'open', showV = a === 'private'; lab1.style.display = ta.style.display = showA ? '' : 'none'; lab2.style.display = tv.style.display = showV ? '' : 'none'; hint.style.display = showA ? '' : 'none'; };
@@ -1564,11 +1564,11 @@
     var setAcc = function (a) { rOpen.checked = a !== 'private' && a !== 'view'; rView.checked = a === 'view'; rPriv.checked = a === 'private'; sync(); };
     setAcc(ACCESS);
 
-    var msg = el('div', 'min-height:20px;margin-top:10px;font-weight:700;color:#1a7f37');
+    var msg = el('div', 'min-height:20px;margin-top:10px;font-weight:700;color:var(--brand-ink)');
     box.appendChild(msg);
     var row = el('div', 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px');
-    var save = el('button', BTN + 'background:#4d97ff;color:#fff', '保存'), close = el('button', BTN + 'background:#e6e9ef;color:#333', '閉じる');
-    var del = el('button', BTN + 'background:#fff;color:#d33;border:1px solid #d33;margin-left:auto', '部屋を削除');
+    var save = el('button', BTN + 'background:var(--brand);color:#fff', '保存'), close = el('button', BTN + 'background:var(--fill);color:var(--ink)', '閉じる');
+    var del = el('button', BTN + 'background:var(--surface);color:var(--t-dd3333);border:1px solid #d33;margin-left:auto', '部屋を削除');
     save.type = close.type = del.type = 'button';
     row.appendChild(save); row.appendChild(close); row.appendChild(del); box.appendChild(row);
     document.body.appendChild(panel);

@@ -42358,7 +42358,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         const gpuCat = parsed.createElement('category');
         gpuCat.setAttribute('name', 'GPU');
         gpuCat.setAttribute('id', 'gpu');
-        gpuCat.setAttribute('colour', '#8E44AD');
+        gpuCat.setAttribute('colour', '#1f9d62');
         gpuCat.setAttribute('secondaryColour', '#7D3C98');
         gpuCat.setAttribute('custom', 'GPU_PROCEDURE');
         if (more && more.parentNode) more.parentNode.insertBefore(gpuCat, more.nextSibling); else root.appendChild(gpuCat);
@@ -50393,7 +50393,7 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
 <script id="tw-gpu-loops">(function(){
   /* 「gpu」というコメントが付いた 回繰り返す / まで繰り返す は、このサイトではGPUで実行される。
      エディタでは そのコメントを隠して、ブロックを紫にする。本物のScratch/TurboWarpでは普通のコメント付きの繰り返しとして動く。 */
-  var P1='#8E44AD',P2='#7D3C98',P3='#6C3483',RX=/^\s*gpu\s*(\n|$)/i,LOOP={control_repeat:1,control_repeat_until:1,control_while:1,control_for_each:1,control_forVar:1,control_forVarRepeat:1};
+  var P1='#1f9d62',P2='#188652',P3='#137043',RX=/^\s*gpu\s*(\n|$)/i,LOOP={control_repeat:1,control_repeat_until:1,control_while:1,control_for_each:1,control_forVar:1,control_forVarRepeat:1};
   var sigs={},cur=null,tm=null,known=[];
   function BL(){return window.Blockly}
   function vmx(){return window.__scaf&&window.__scaf.vm}
@@ -50482,26 +50482,18 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
     B.WorkspaceSvg.prototype.getToolboxCategoryCallback=function(name){
       if(name==='GPU_PROCEDURE')return function(ws){
         var out=[];
-        out.push(el('label',{text:'GPUで動く繰り返し'}));
         var d=B.Xml.textToDom('<xml><block type="control_repeat"><value name="TIMES"><shadow type="math_whole_number"><field name="NUM">1000</field></shadow></value><comment pinned="false" h="60" w="160">gpu</comment></block></xml>');
         [].slice.call(d.childNodes).forEach(function(n){out.push(n)});
-        out.push(el('label',{text:'GPUで動く「まで繰り返す」'}));
         var d2=B.Xml.textToDom('<xml><block type=\"control_repeat_until\"><comment pinned=\"false\" h=\"60\" w=\"160\">gpu</comment></block></xml>');
         [].slice.call(d2.childNodes).forEach(function(n){out.push(n)});
-        out.push(el('label',{text:'GPUで動く「の間繰り返す」'}));
         var e0=B.Xml.textToDom('<xml><block type="control_while"><comment pinned="false" h="60" w="160">gpu</comment></block></xml>');
         [].slice.call(e0.childNodes).forEach(function(n){out.push(n)});
-        out.push(el('label',{text:'GPUで動く「要素ごとに繰り返す」'}));
         var e1=B.Xml.textToDom('<xml><block type="control_for_each"><value name="VALUE"><shadow type="math_whole_number"><field name="NUM">10</field></shadow></value><comment pinned="false" h="60" w="160">gpu</comment></block></xml>');
         [].slice.call(e1.childNodes).forEach(function(n){out.push(n)});
-        out.push(el('label',{text:'GPUで動く「forの間」'}));
         var e2=B.Xml.textToDom('<xml><block type="control_forVar"><value name="START"><shadow type="math_number"><field name="NUM">0</field></shadow></value><value name="STEP"><shadow type="math_number"><field name="NUM">1</field></shadow></value><comment pinned="false" h="60" w="160">gpu</comment></block></xml>');
         [].slice.call(e2.childNodes).forEach(function(n){out.push(n)});
-        out.push(el('label',{text:'GPUで動く「for回数」'}));
         var e3=B.Xml.textToDom('<xml><block type="control_forVarRepeat"><value name="START"><shadow type="math_number"><field name="NUM">0</field></shadow></value><value name="STEP"><shadow type="math_number"><field name="NUM">1</field></shadow></value><value name="COUNT"><shadow type="math_number"><field name="NUM">10</field></shadow></value><comment pinned="false" h="60" w="160">gpu</comment></block></xml>');
         [].slice.call(e3.childNodes).forEach(function(n){out.push(n)});
-        out.push(el('label',{text:'中で i を 1 ずつ変える形にします'}));
-        out.push(el('label',{text:'既存の繰り返しは右クリックでGPU化'}));
         return out;
       };
       return og.call(this,name);

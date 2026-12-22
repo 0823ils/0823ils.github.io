@@ -228,15 +228,25 @@
   async function startFirst() {
     if (NEWMODE === 'blank') {
       loading = true; status('空のプロジェクトを用意しています…');
-      try { await window.__twLoadProject(blankBytes(), '共同編集'); } catch (e) { status('プロジェクトを用意できませんでした: ' + (e && e.message || e)); loading = false; return; }
-      loading = false; becomeReady();
+      try { if (await window.__twLoadProject(blankBytes(), '共同編集') === false) throw new Error(window.__twLastLoadError || ''); } catch (e) { status('プロジェクトを用意できませんでした: ' + (e && e.message || e)); loading = false; return; }
+      loading = false; becomeReady(); firstSave();
     } else {
       status('「SB3を開く」か、URLの読み込みで、プロジェクトを開いてください。開くと、共同編集が始まります');
       var t = setInterval(function () {
         var b = document.getElementById('inspectButton');
-        if (b && !b.disabled) { clearInterval(t); becomeReady(); }
+        if (b && !b.disabled) { clearInterval(t); becomeReady(); firstSave(); }
       }, 400);
     }
+  }
+
+  // 部屋を作ったら、すぐに1回保存しておく（最初の保存の前に全員が抜けると、作品が消えてしまうため）
+  function firstSave() {
+    var n = 0;
+    (function go() {
+      if (closedByUs || ++n > 40) return;
+      if (replaying || applyQ.length || draining) return setTimeout(go, 250);
+      jpost('save', { room: ROOM, cid: CID }).catch(function () {});
+    })();
   }
 
   async function receiveSnapshot(d) {
@@ -248,7 +258,7 @@
       var buf = await r.arrayBuffer();
       donor = d.donor; donorOwn = Number(d.own) || 0;
       appliedSeq = Number(d.seq) || 0;
-      await window.__twLoadProject(buf, '共同編集');
+      if (await window.__twLoadProject(buf, '共同編集') === false) throw new Error(window.__twLastLoadError || '');   // 読み込めていないのに参加すると、空の画面が、みんなの作品として保存されてしまう
     } catch (e) { loading = false; status('プロジェクトを読み込めませんでした: ' + (e && e.message || e)); return; }
     loading = false; becomeReady();
   }
@@ -269,10 +279,11 @@
     var tries = 0;
     (function go() {
       var vm = vmRef(), tg = window.__twxTarget && window.__twxTarget(), ok = vm && tg && window.__inspWS && !wsBusy(tg);
-      if (!ok && ++tries < 50) return setTimeout(go, 100);
+      if (!ok && ++tries < 300) return setTimeout(go, 100);
       setTimeout(function () {
         var b = buffer.slice().sort(function (a, c) { return a.seq - c.seq; }); buffer = [];
         b.forEach(applyRecord);
+        (function fin(n) { if ((applyQ.length || draining) && n < 200) return setTimeout(function () { fin(n + 1); }, 100); try { originals().forEach(tidy); } catch (_) {} })(0);
         replaying = false;
         flush();
       }, 400);
@@ -321,11 +332,13 @@
 
   function onLocalEvent(e) {
     lastAct = Date.now();
+    if (/^var_/.test(e.type)) setTimeout(function () { try { varBase = varNow(); } catch (_) {} }, 0);   // ブロックの画面からの変更は、下でそのまま送る
     if (!ready || ROLE === 'view' || e.isUi || !WHITELIST[e.type] || e.group === MARK) return;
     var tg = window.__twxTarget && window.__twxTarget();
     if (!tg) return;
     var j; try { j = serialize(e); } catch (_) { return; }
-    queue.push({ ln: ++ln, t: targetKey(tg), e: j });
+    var ent = { ln: ++ln, t: targetKey(tg), e: j };
+    queue.push(ent); ownPending.push(ent);
     flush();
   }
 
@@ -369,12 +382,15 @@
     if (!ready || replaying) { buffer.push(rec); return; }
     applyRecord(rec);
   }
+  var ownPending = [], lastRealOp = 0;
   var applyQ = [], draining = false, maxAckedLn = 0, echoedLn = 0, lastAct = Date.now();
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   function applyRecord(rec) {
     if (rec.seq <= appliedSeq) return;
     appliedSeq = rec.seq;
-    if (rec.cid === CID) { if (rec.ln > echoedLn) echoedLn = rec.ln; return; }   // 自分の操作は、すでに画面に出ている
+    if (!(rec.e && rec.e.type === 'vm' && (rec.e.k === 'chk' || rec.e.k === 'fix'))) lastRealOp = rec.seq;
+    if (rec.t) { var lk = rec.t.s ? '*' : ':' + rec.t.n; (lastTOp[lk] = lastTOp[lk] || {})[rec.cid] = rec.seq; }
+    if (rec.cid === CID) { if (rec.ln > echoedLn) echoedLn = rec.ln; ownPending = ownPending.filter(function (o) { return o.ln > echoedLn; }); return; }   // 自分の操作は、すでに画面に出ている
     if (rec.cid === donor && rec.ln <= donorOwn) return;           // もらったプロジェクトに、すでに入っている
     applyQ.push(rec);
     drain();
@@ -382,6 +398,7 @@
   // ブロックの画面が（スプライトの切り替えなどで）作り直されている最中は、終わるまで待つ。順番は崩さない
   function wsBusy(tg) {
     var vm = vmRef(), ws = window.__inspWS;
+    if (window.__twEditorLoading && window.__twEditorLoading(tg)) return true;
     if (!ws || !window.__twxTarget || window.__twxTarget() !== tg) return false;
     return !(ws.listeners_ && vm && ws.listeners_.indexOf(vm.blockListener) >= 0);
   }
@@ -396,7 +413,8 @@
           if (window.__twcDebug) console.log('[collab] vm', JSON.stringify(rec.e));
           if (rec.e.k === 'chk') { try { onChk(rec); } catch (e) { console.warn(e); } continue; }
           lastAct = Date.now();
-          try { await applyVm(rec.e); } catch (e) { console.warn('[collab] 操作を再生できませんでした', e, rec); }
+          if (rec.e.k === 'fix') { try { await applyFix(rec); } catch (e) { console.warn('[collab] 中身をそろえられませんでした', e); } continue; }
+          try { await applyVm(rec.e); varBase = varNow(); } catch (e) { console.warn('[collab] 操作を再生できませんでした', e, rec); }
           continue;
         }
         var tg = findTarget(rec.t);
@@ -405,6 +423,7 @@
         if (window.__twcDebug) console.log('[collab] op', JSON.stringify(rec));
         lastAct = Date.now();
         try { applyOp(rec); } catch (e) { console.warn('[collab] 操作を再生できませんでした', e, rec); }
+        if (rec.e && /^var_/.test(rec.e.type)) varBase = varNow();
       }
     } finally { draining = false; }
   }
@@ -529,6 +548,13 @@
       if (done) tg.blocks.resetCache();
     } catch (_) {}
   }
+  // 拡張機能のブロックの形が、この画面にまだ登録されていないと、入力欄のないブロックになってしまう。先に登録する
+  function ensureDefs(j) {
+    if (j.type !== 'create' || typeof j.xml !== 'string') return;
+    var B = window.Blockly, re = / type="([^"]+)"/g, m, miss = false;
+    while ((m = re.exec(j.xml))) if (!B.Blocks[m[1]] || (/^[A-Za-z0-9]+_/.test(m[1]) && !B.Blocks[m[1]].init)) { miss = true; break; }
+    if (miss) { try { window.__twxDefine && window.__twxDefine(); } catch (_) {} }
+  }
   function applyOp(rec) {
     var Blockly = window.Blockly, vm = vmRef();
     if (!Blockly || !vm) return;
@@ -536,12 +562,20 @@
     if (!tg) return;
     var shown = window.__inspWS && window.__twxTarget && window.__twxTarget() === tg;
     var j = rec.e;
+    ensureDefs(j);
     if (j.sh) {                                                    // 影ブロックは、親の入力欄から、こちらでのIDを探す
       var pb = tg.blocks._blocks[j.sh.p], inp = pb && pb.inputs && pb.inputs[j.sh.i];
       if (!inp || !inp.shadow) return;
       j = Object.assign({}, j, { blockId: inp.shadow });
     }
+    // 「1つだけ表示」などで、画面に出ていないブロックへの操作は、画面を通さず、中身に直接反映する
+    var partial = false, touches = false;
     if (shown) {
+      var w0 = window.__inspWS, vb0 = tg.blocks._blocks;
+      [j.blockId, j.newParentId].forEach(function (id) { if (!id) return; if (w0.getBlockById(id)) touches = true; else if (vb0[id]) partial = true; });
+      if (j.commentId && !j.blockId && tg.comments[j.commentId] && !(w0.getCommentById && w0.getCommentById(j.commentId)) && j.type !== 'comment_create') partial = true;
+    }
+    if (shown && !partial) {
       var ws = window.__inspWS;
       j = fixVars(tg, ws, j);
       var ev = Blockly.Events.fromJson(j, ws); fixComment(ev, j);
@@ -566,9 +600,10 @@
       ev2.oldParentId = j.oldParentId; ev2.oldInputName = j.oldInputName;
       if (j.oldCoordinate) { var c = String(j.oldCoordinate).split(','); ev2.oldCoordinate = { x: parseFloat(c[0]), y: parseFloat(c[1]) }; }
     }
-    tg.blocks.blocklyListen(ev2);
+    withEditing(tg, function () { tg.blocks.blocklyListen(ev2); });
     syncCreateComments(tg, j);
     syncDeleteComments(tg, j, null);
+    if (partial && touches) uiRefresh();          // 画面に出ているブロックも関わっていたら、作り直す
   }
 
   // ---------- 新しい人に、いまのプロジェクトを渡す ----------
@@ -576,11 +611,13 @@
     if (!ready) return;
     var vm = vmRef(); if (!vm) return;
     for (var w = 0; w < 60 && (queue.some(function (q) { return q.pending; }) || applyQ.length || draining); w++) await sleep(100);   // 追加中のスプライトなどが終わるまで待つ
+    try { originals().forEach(tidy); } catch (_) {}
     var seq = appliedSeq, own = ln, zip, origToJSON = vm.toJSON;
     // ブロックのIDを、そのまま残して保存する（ふつうの保存は、IDを短く付け替えてしまい、相手の操作が合わなくなる）
     vm.toJSON = function (t, A) { return origToJSON.call(this, t, Object.assign({}, A, { allowOptimization: false })); };
     vm.__twNoConvert = true;   // Scratch用の変換をせず、元の拡張機能ブロックのまま相手に渡す
-    try { zip = vm._saveProjectZip(); } catch (e) { console.warn(e); return; } finally { vm.toJSON = origToJSON; vm.__twNoConvert = false; }
+    window.__twKeepPrims = true;   // 変数・リストの丸いブロックや入力欄も、省略形にせず、IDを残す。省略すると人ごとに別のIDになり、その後の操作が届かなくなる
+    try { zip = vm._saveProjectZip(); } catch (e) { console.warn(e); return; } finally { vm.toJSON = origToJSON; vm.__twNoConvert = false; window.__twKeepPrims = false; }
     try {
       var data = await zip.generateAsync({ type: 'arraybuffer', mimeType: 'application/x.scratch.sb3' });
       await fetch(url('snapshot', 'room=' + ROOM + '&cid=' + CID + '&req=' + d.req + '&seq=' + seq + '&own=' + own), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: data });
@@ -641,7 +678,8 @@
   async function exportSpriteBytes(tg) {
     var vm = vmRef(), o = vm.toJSON, p;
     vm.toJSON = function (t, A) { return o.call(this, t, Object.assign({}, A, { allowOptimization: false })); };   // ブロックのIDを残す
-    try { p = vm.exportSprite(tg.id, 'arraybuffer'); } finally { vm.toJSON = o; }
+    window.__twKeepPrims = true;
+    try { p = vm.exportSprite(tg.id, 'arraybuffer'); } finally { vm.toJSON = o; window.__twKeepPrims = false; }
     return new Uint8Array(await p);
   }
   function newSpritesSince(before) { return sprites().filter(function (x) { return before.indexOf(x) < 0; }); }
@@ -660,55 +698,185 @@
   var soundsOf = function (tg) { return tg.sprite.sounds; };
 
   // ===================== ずれの検査と自動修復 =====================
-  // 2人が同時に、同じ場所を触ると、順番の違いで、画面の中身がずれることがある。
-  // 操作が落ち着いたら、中身の「指紋」を、全員に送って比べる。ずれていたら、(名前が後ろの)人が、入り直して、正しい中身をもらい直す
-  function stateHash() {
-    var vm = vmRef(); if (!vm) return '';
-    var lines = [];
-    vm.runtime.targets.forEach(function (t) {
-      var k = t.isStage ? '[stage]' : (t.sprite && t.sprite.name), bl = t.blocks._blocks;
-      lines.push('T|' + k);
-      Object.keys(t.variables).forEach(function (id) { var v = t.variables[id]; lines.push('V|' + k + '|' + (v.type || '') + ':' + v.name); });
-      Object.keys(bl).forEach(function (id) {
-        var b = bl[id]; if (!b) return;
-        var f = Object.keys(b.fields || {}).map(function (n) { var x = b.fields[n]; return n + '=' + (x && x.value); }).sort().join(';');
-        var inp = Object.keys(b.inputs || {}).map(function (n) {
-          var c = bl[b.inputs[n].block]; return n + '>' + (c ? c.opcode + '[' + Object.keys(c.fields || {}).map(function (q) { return c.fields[q] && c.fields[q].value; }).join(',') + ']' : '-');
-        }).sort().join(';');
-        var nx = b.next && bl[b.next] ? bl[b.next].opcode : '-', pa = b.parent && bl[b.parent] ? bl[b.parent].opcode : '-';
-        var mu = b.mutation && b.mutation.proccode ? b.mutation.proccode : '';
-        lines.push('B|' + k + '|' + b.opcode + '|' + f + '|' + inp + '|' + nx + '|' + (b.shadow ? '*' : pa) + '|' + (b.shadow ? '*' : !!b.topLevel) + '|' + mu);
-      });
-      Object.keys(t.comments || {}).forEach(function (id) { var c = t.comments[id]; lines.push('C|' + k + '|' + (c.blockId && bl[c.blockId] ? bl[c.blockId].opcode : 'free') + '|' + c.text); });
-    });
-    lines.sort();
-    var h = 2166136261, n = 0;
-    for (var i = 0; i < lines.length; i++) { var L = lines[i] + '\n'; for (var j = 0; j < L.length; j++) { h ^= L.charCodeAt(j); h = Math.imul(h, 16777619); } n++; }
-    return (h >>> 0).toString(36) + '.' + n;
+  // 2人が同時に、同じ場所を触ると、届く順番の違いで、中身がずれることがある。
+  // 操作が落ち着いたら、スプライトごとの「指紋」を全員に送って比べ、ずれていたスプライトだけ、中身をそろえる（ページは読み込み直さない）
+  function fnv(lines) {
+    lines.sort(); var h = 2166136261;
+    for (var i = 0; i < lines.length; i++) { var L = lines[i] + '\n'; for (var j = 0; j < L.length; j++) { h ^= L.charCodeAt(j); h = Math.imul(h, 16777619); } }
+    return (h >>> 0).toString(36);
   }
-  var lastSentHash = '', suspects = {}, forceChk = 0, chkTimer = 0;
+  var tKey = function (t) { return t.isStage ? '*' : ':' + (t.sprite && t.sprite.name); };
+  function originals() { return vmRef().runtime.targets.filter(function (t) { return t.isOriginal; }); }
+  // 同時編集で、同じ穴に2人がはめた時などに、どこからもつながっていない(見えない・消せない)ブロックが、中身に残る。外に出して、見えるようにする
+  function tidy(t) {
+    var bl = t.blocks._blocks, sc = t.blocks._scripts, vis = {}, ch = false;
+    var walk = function (id, parent) {
+      var stack = [[id, parent]];
+      while (stack.length) {
+        var q = stack.pop(), b = bl[q[0]]; if (!b || vis[q[0]]) continue; vis[q[0]] = 1;
+        if ((b.parent || null) !== q[1]) { b.parent = q[1]; ch = true; }
+        for (var k in b.inputs) {
+          var i = b.inputs[k];
+          if (i.shadow && !bl[i.shadow]) { i.shadow = null; ch = true; }
+          if (i.block && (!bl[i.block] || vis[i.block])) { i.block = null; ch = true; }
+          if (!i.block && i.shadow) { i.block = i.shadow; ch = true; }
+          if (i.block) stack.push([i.block, b.id]);
+          if (i.shadow && i.shadow !== i.block) vis[i.shadow] = 1;
+        }
+        if (b.next) { if (!bl[b.next] || vis[b.next]) { b.next = null; ch = true; } else stack.push([b.next, b.id]); }
+      }
+    };
+    // 先に、ほかのブロックから正しく参照されているものは、いちばん上の一覧から外す
+    var refd = {}; Object.keys(bl).forEach(function (id) { var b = bl[id]; for (var k in b.inputs) if (b.inputs[k].block) refd[b.inputs[k].block] = id; if (b.next) refd[b.next] = id; });
+    for (var n = sc.length - 1; n >= 0; n--) { var b0 = bl[sc[n]]; if (!b0 || b0.shadow || sc.indexOf(sc[n]) !== n || (refd[sc[n]] && b0.parent === refd[sc[n]])) { if (b0) b0.topLevel = false; sc.splice(n, 1); ch = true; } }
+    sc.slice().forEach(function (id) { walk(id, null); });
+    Object.keys(bl).sort().forEach(function (id) {
+      var b = bl[id]; if (!b || vis[id]) return;
+      if (b.shadow) { delete bl[id]; ch = true; return; }
+      var root = b, g = 0; while (root.parent && bl[root.parent] && !vis[root.parent] && refd[root.id] === root.parent && g++ < 1000) root = bl[root.parent];
+      if (vis[root.id]) return;
+      root.parent = null; root.topLevel = true; if (root.x == null) root.x = 60; if (root.y == null) root.y = 60; sc.push(root.id); ch = true; walk(root.id, null);
+    });
+    Object.keys(t.comments || {}).forEach(function (id) { var c = t.comments[id]; if (c.blockId && !bl[c.blockId]) { delete t.comments[id]; ch = true; } else if (c.blockId && bl[c.blockId].comment !== id) { if (bl[c.blockId].comment && t.comments[bl[c.blockId].comment]) delete t.comments[id]; else bl[c.blockId].comment = id; ch = true; } });
+    Object.keys(bl).forEach(function (id) { var b = bl[id]; if (b.comment && !(t.comments && t.comments[b.comment])) { delete b.comment; ch = true; } });
+    if (ch) t.blocks.resetCache();
+    return ch;
+  }
+  function targetHash(t) {             // [中身の指紋, 位置だけの指紋, ブロックとコメントの数]
+    var bl = t.blocks._blocks, st = vmRef().runtime.getTargetForStage(), L = [], P = [], n = 0, vis = {};
+    var vn = function (f, k) { if (f && f.id && (k === 'VARIABLE' || k === 'LIST' || k === 'VAR' || k === 'BROADCAST_OPTION')) { var v = t.variables[f.id] || st.variables[f.id]; return v ? v.name : '?' + f.value; } return f ? String(f.value) : ''; };
+    var node = function (id, d) {
+      var b = bl[id]; if (!b) return '!'; if (vis[id]) return '@'; vis[id] = 1; if (!b.shadow) n++;
+      var o = b.opcode + (b.shadow ? '~' : '');
+      Object.keys(b.fields || {}).sort().forEach(function (k) { o += ';' + k + '=' + vn(b.fields[k], k); });
+      Object.keys(b.inputs || {}).sort().forEach(function (k) { var i = b.inputs[k]; if (!i.block) { return; } o += '(' + k + ':' + node(i.block, d + 1) + ')'; });
+      if (b.mutation && b.mutation.proccode) o += '#' + b.mutation.proccode + '|' + (b.mutation.argumentnames || '') + '|' + b.mutation.warp;
+      var c = b.comment && t.comments[b.comment]; if (c) o += '"' + c.text + '"';
+      return o;
+    };
+    t.blocks._scripts.forEach(function (id) {
+      var b = bl[id]; if (!b || b.shadow) return;
+      var s = '', cur = id, g = 0; while (cur && bl[cur] && g++ < 100000) { s += node(cur, 0) + '>'; cur = bl[cur].next; }
+      L.push('B' + s); P.push(id + ' ' + Math.round((b.x || 0) / 10) + ',' + Math.round((b.y || 0) / 10));
+    });
+    Object.keys(bl).forEach(function (id) { if (!vis[id] && !bl[id].shadow) L.push('O' + bl[id].opcode); });
+    Object.keys(t.comments || {}).forEach(function (id) { var c = t.comments[id]; n++; if (!c.blockId) { L.push('C' + c.text + '|' + !!c.minimized); P.push(id + ' ' + Math.round((c.x || 0) / 10) + ',' + Math.round((c.y || 0) / 10) + ',' + Math.round((c.width || 0) / 10) + ',' + Math.round((c.height || 0) / 10)); } });
+    Object.keys(t.variables).forEach(function (id) { var v = t.variables[id]; if (v.type !== 'broadcast_msg') L.push('V' + (v.type || '') + ':' + v.name); });
+    return [fnv(L), fnv(P), n];
+  }
+  function allHash() {
+    var o = {}; originals().forEach(function (t) { o[tKey(t)] = targetHash(t); });
+    return { t: o, s: fnv(originals().map(function (t) { return tKey(t) + '|' + t.sprite.costumes.map(function (c) { return c.name + ':' + c.assetId; }).join(',') + '|' + t.sprite.sounds.map(function (c) { return c.name + ':' + c.assetId; }).join(','); })) };
+  }
+  var lastSentHash = '', suspects = {}, forceChk = 0, chkTimer = 0, lastTOp = {}, fixAt = {}, assetSuspect = 0;
   function quiet() {
-    return ready && !loading && !replaying && !queue.length && !sending && !applyQ.length && !draining && echoedLn >= maxAckedLn && Date.now() - lastAct > 1500;
+    return ready && !loading && !replaying && !queue.length && !sending && !applyQ.length && !draining && echoedLn >= maxAckedLn && Date.now() - lastAct > 1200;
+  }
+  // 画面(ブロックの見た目)と、中身(実行されるデータ)が食い違っていないか。食い違っていたら、中身から画面を作り直す
+  var selfBad = 0;
+  function selfOk() {
+    var ws = window.__inspWS, tg = window.__twxTarget && window.__twxTarget(); if (!ws || !tg || wsBusy(tg)) return true;
+    var sel = document.querySelector('#inspectorBackdrop .tw-script-select'); if (sel && sel.value !== 'all') return true;
+    var bl = tg.blocks._blocks, seen = 0, all = ws.getAllBlocks(false), ok = true;
+    for (var i = 0; i < all.length && ok; i++) {
+      var b = all[i], v = bl[b.id]; if (!b.isShadow()) seen++;
+      if (v) for (var ik in v.inputs) if (v.inputs[ik].block && bl[v.inputs[ik].block]) { var wi = b.getInput(ik); if (wi && wi.connection && !wi.connection.targetBlock()) ok = false; }
+      if (!v || v.opcode !== b.type) { ok = false; break; }
+      if (!b.isShadow()) { var wc = !!b.comment, cc = v.comment && tg.comments[v.comment]; if (wc !== !!cc || (cc && b.getCommentText && b.getCommentText() !== cc.text)) { ok = false; break; } }
+      var pw = b.getParent(); if ((pw ? pw.id : null) !== (v.parent || null)) { ok = false; break; }
+      for (var k in v.fields) { var f = b.getField(k); if (f && String(f.getValue()) !== String(v.fields[k].id || v.fields[k].value) && String(f.getValue()) !== String(v.fields[k].value)) { ok = false; break; } }
+    }
+    if (ok) { var n = 0; for (var id in bl) if (!bl[id].shadow) n++; if (n !== seen) ok = false; }
+    if (ok) { var tc = ws.getTopComments().filter(function (c) { return !c.blockId; }), vc = Object.keys(tg.comments).filter(function (id) { return !tg.comments[id].blockId; }); if (tc.length !== vc.length || tc.some(function (c) { return !tg.comments[c.id] || tg.comments[c.id].text !== c.getText(); })) ok = false; }
+    return ok;
   }
   function chkTick() {
-    if (!quiet() || ROLE === 'view') return;
-    var h; try { h = stateHash(); } catch (_) { return; }
-    if (!h || (h === lastSentHash && !forceChk)) return;
+    if (quiet() && !busyHands()) {
+      var good = true; try { good = selfOk(); } catch (_) {}
+      if (good) selfBad = 0; else if (++selfBad >= 2) { selfBad = 0; if (window.__twcDebug) console.log('[collab] 画面を作り直します'); uiRefresh(); return; }
+    }
+    if (!quiet() || ROLE === 'view' || peers.length < 2) return;
+    try { originals().forEach(tidy); } catch (e) { console.warn('[collab] tidy', e); }
+    var h, sig; try { h = allHash(); sig = JSON.stringify(h); } catch (_) { return; }
+    if (sig === lastSentHash && !forceChk) return;
     if (forceChk > 0) forceChk--;
-    lastSentHash = h;
+    lastSentHash = sig;
     var base = appliedSeq;
     reserve(function () { return { type: 'vm', k: 'chk', base: base, h: h }; });
   }
   function onChk(rec) {
     if (rec.cid === CID) return;
     var e = rec.e;
-    if (!ready || loading || e.base !== rec.seq - 1 || queue.length || sending || echoedLn < maxAckedLn) return;   // 比べられる状態ではない
-    var mine = stateHash();
-    if (mine === e.h) { delete suspects[rec.cid]; lastSentHash = mine; return; }
-    suspects[rec.cid] = (suspects[rec.cid] || 0) + 1;
-    if (window.__twcDebug) console.log('[collab] ずれを検出', rec.cid, suspects[rec.cid]);
-    if (suspects[rec.cid] >= 2 && CID > rec.cid) { healReload(); return; }
-    if (suspects[rec.cid] < 4) forceChk = Math.max(forceChk, 1);       // 相手にも、自分の指紋を見てもらう
+    if (!ready || loading || !e.h || !e.h.t || queue.length || sending || echoedLn < maxAckedLn || lastRealOp > e.base) return;   // 比べられる状態ではない
+    try { originals().forEach(tidy); } catch (_) {}
+    var mine = allHash(), bad = [];
+    if (JSON.stringify(mine) === JSON.stringify(e.h)) { suspects = {}; assetSuspect = 0; lastSentHash = JSON.stringify(mine); agreed(); return; }
+    Object.keys(mine.t).forEach(function (k) { var a = mine.t[k], b = e.h.t[k]; if (b && (a[0] !== b[0] || a[1] !== b[1])) bad.push([k, a, b]); });
+    if (window.__twcDebug) console.log('[collab] ずれを検出', rec.cid, JSON.stringify(bad));
+    var lose = false;
+    bad.forEach(function (x) {
+      // 中身の多い方（同じなら、IDの小さい人）に合わせる。片方にしか届いていない操作を、消してしまわないため
+      var win = x[1][2] !== x[2][2] ? x[1][2] > x[2][2] : CID < rec.cid;
+      if (win && ROLE !== 'view') sendFix(x[0]); else lose = true;
+    });
+    if (mine.s !== e.h.s || Object.keys(mine.t).length !== Object.keys(e.h.t).length) { assetSuspect++; if (assetSuspect >= 3 && CID > rec.cid) { healReload(); return; } forceChk = Math.max(forceChk, 1); lastSentHash = ''; }
+    else if (lose) { forceChk = Math.max(forceChk, 1); }       // 相手にも、自分の指紋を見てもらう
+  }
+  async function zip1(str) { var s = new Blob([str]).stream().pipeThrough(new CompressionStream('gzip')); return new Uint8Array(await new Response(s).arrayBuffer()); }
+  async function unzip1(u8) { var s = new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip')); return new Response(s).text(); }
+  function dumpTarget(t) {
+    return JSON.stringify({ b: t.blocks._blocks, s: t.blocks._scripts,
+      c: Object.keys(t.comments).map(function (id) { var c = t.comments[id]; return [id, c.blockId || null, c.text, c.x, c.y, c.width, c.height, !!c.minimized]; }),
+      v: Object.keys(t.variables).map(function (id) { var v = t.variables[id]; return [id, v.name, v.type || '', !!v.isCloud, v.type === 'broadcast_msg' || JSON.stringify(v.value || '').length > 20000 ? null : v.value]; }) });
+  }
+  // 全員の中身が同じだと確かめられた時に、その状態を保存しておく。同時に編集した記録を、あとから再生し直すと、わずかに違う結果になることがあるため
+  var agreeSeq = 0, agreeAt = 0;
+  function agreed() {
+    if (ROLE === 'view' || lastRealOp <= agreeSeq || Date.now() - agreeAt < 8000) return;
+    if (peers.some(function (p) { return p.cid < CID; })) return;      // 1人だけが頼む
+    agreeSeq = lastRealOp; agreeAt = Date.now(); jpost('save', { room: ROOM, cid: CID }).catch(function () {});
+  }
+  function sendFix(key) {
+    var now = Date.now(); if (now - (fixAt[key] || 0) < 2500) return; fixAt[key] = now;
+    var t = originals().filter(function (x) { return tKey(x) === key; })[0]; if (!t) return;
+    var base = appliedSeq, str = dumpTarget(t), tk = targetKey(t);
+    reserve(async function () {
+      var k = 'fix-' + rand() + '.gz'; await putAsset(k, await zip1(str));
+      return { type: 'vm', k: 'fix', t: tk, key: k, base: base };
+    });
+  }
+  async function applyFix(rec) {
+    var e = rec.e, tg = findTarget(e.t); if (!tg || e.drop) return;
+    var last = lastTOp[tKey(tg)]; 
+    // 作ってから届くまでの間に、ほかの人がそのスプライトを触っていたら、使わない（全員が、同じ記録を見て、同じ判断をする）
+    if (last && Object.keys(last).some(function (c) { return c !== rec.cid && last[c] > e.base && last[c] < rec.seq; })) return;
+    var d = JSON.parse(await unzip1(await getAsset(e.key)));
+    var before = targetHash(tg), shown = window.__inspWS && window.__twxTarget && window.__twxTarget() === tg, vm = vmRef();
+    for (var w = 0; shown && w < 150 && busyHands(); w++) await sleep(100);          // ドラッグ中・入力中は、終わるまで待つ
+    shown = window.__inspWS && window.__twxTarget && window.__twxTarget() === tg;
+    var st = vm.runtime.getTargetForStage(), keep = {};
+    d.v.forEach(function (v) {
+      keep[v[0]] = 1; var m = tg.variables[v[0]];
+      if (!m) { tg.createVariable(v[0], v[1], v[2], v[3]); m = tg.variables[v[0]]; if (m && v[4] !== null) m.value = v[4]; }
+      else if (m.name !== v[1]) m.name = v[1];
+    });
+    Object.keys(tg.variables).forEach(function (id) { if (!keep[id]) delete tg.variables[id]; });
+    tg.blocks._blocks = d.b; tg.blocks._scripts = d.s;
+    tg.comments = {};
+    d.c.forEach(function (c) { tg.createComment(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]); });
+    tg.blocks.resetCache();
+    var after = targetHash(tg);
+    // 自分が送ったけれど、まだ全員に配られていない操作は、そろえた中身の上に、もう一度のせる
+    var mine = ownPending.filter(function (o) { return o.ln > echoedLn && o.e && o.e.type !== 'vm' && sameT(o.t, e.t); });
+    if (shown && (before[0] !== after[0] || before[1] !== after[1] || mine.length)) { window.__inspWS && (shown = 1); uiRefresh(); for (var q = 0; q < 80; q++) { await sleep(60); if (!wsBusy(tg) && window.__inspWS && window.__twxTarget() === tg) break; } }
+    mine.forEach(function (o) { try { applyOp({ t: o.t, e: o.e }); } catch (_) {} });
+    lastAct = Date.now();
+  }
+  function busyHands() {
+    try {
+      var ws = window.__inspWS; if (ws && ws.isDragging && ws.isDragging()) return true;
+      var a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.closest('.blocklyWidgetDiv,.injectionDiv,.blocklyDropDownDiv'));
+    } catch (_) { return false; }
   }
   function healReload() {
     var key = 'twc_heal_' + ROOM, now = Date.now(), arr = [];
@@ -763,7 +931,7 @@
       if (ready && ROLE !== 'view' && opts && opts.stackClick) { try { before = snapVars(vm); } catch (_) {} }
       var r = ot.apply(this, arguments);
       if (before) {
-        var t0 = Date.now(), done = function () { try { sendVarVals(diffVars(vm, before)); } catch (_) {} };
+        var t0 = Date.now(), pb = originals().map(function (t) { return [t, JSON.stringify(propsOf(t))]; }), done = function () { try { sendVarVals(diffVars(vm, before)); pb.forEach(function (x) { if (JSON.stringify(propsOf(x[0])) !== x[1]) sendProps(x[0]); }); } catch (_) {} };
         (function poll() {
           var running = rt.threads.some(function (th) { return th.topBlock === id; });
           if (running && Date.now() - t0 < 5000) return setTimeout(poll, 80);
@@ -796,9 +964,81 @@
     });
   }
 
+  // ===================== 編集画面から直接変えられるもの（位置・大きさ・表示・変数タブ・モニターのチェック・音の編集） =====================
+  var propsOf = function (t) { return { x: Math.round(t.x * 100) / 100, y: Math.round(t.y * 100) / 100, size: Math.round(t.size * 100) / 100, direction: t.direction, visible: t.visible, rotationStyle: t.rotationStyle, draggable: t.draggable, cc: t.currentCostume, volume: t.volume }; };
+  var propT = {};
+  function sendProps(t) {              // ドラッグなどで続けて呼ばれるので、少し待って、最後の状態だけ送る
+    if (!ready || depth > 0 || ROLE === 'view' || !t || !t.isOriginal) return;
+    var k = tKey(t); clearTimeout(propT[k]);
+    propT[k] = setTimeout(function () { reserve(function () { return { type: 'vm', k: 'props', t: targetKey(t), p: propsOf(t) }; }); }, 200);
+  }
+  function applyProps(tg, p) {
+    if (!tg.isStage) {
+      if (p.x !== undefined) tg.setXY(p.x, p.y, true);
+      if (p.size !== undefined) tg.setSize(p.size);
+      if (p.rotationStyle) tg.setRotationStyle(p.rotationStyle);
+      if (p.direction !== undefined) tg.setDirection(p.direction);
+      if (p.visible !== undefined) tg.setVisible(p.visible);
+      if (p.draggable !== undefined) tg.setDraggable(p.draggable);
+    }
+    if (p.volume !== undefined) tg.volume = p.volume;
+    if (p.cc !== undefined && tg.sprite.costumes[p.cc]) tg.setCostume(p.cc);
+    try { tg.runtime.requestRedraw(); } catch (_) {}
+  }
+  var varBase = null, monBase = null;
+  function varNow() { var o = {}; originals().forEach(function (t) { for (var id in t.variables) { var v = t.variables[id]; if (v.type !== 'broadcast_msg') o[id] = [tKey(t), v.name, v.type || '', !!v.isCloud]; } }); return o; }
+  function monKey(m) { var g = function (k) { return m.get ? m.get(k) : m[k]; }; return g('opcode') === 'data_variable' || g('opcode') === 'data_listcontents' ? g('id') : g('opcode') + '|' + (g('spriteName') || '') + '|' + JSON.stringify(g('params') || {}); }
+  function monNow() { var o = {}, st = vmRef().runtime._monitorState; Array.from(st.values()).forEach(function (m) { if (m.get('visible')) o[monKey(m)] = { id: m.get('id'), op: m.get('opcode'), s: m.get('spriteName') || '', p: m.get('params') || {}, m: m.get('mode') }; }); return o; }
+  // 変数タブ・「未使用を削除」などは、ブロックの画面を通らずに中身を直接変えるので、違いを見つけて送る
+  function pollDirect() {
+    if (!ready || loading || replaying || draining || applyQ.length || ROLE === 'view') return;
+    var now = varNow();
+    if (varBase) {
+      Object.keys(now).forEach(function (id) {
+        var a = varBase[id], b = now[id];
+        if (!a) sendVar({ type: 'var_create', varId: id, varName: b[1], varType: b[2], isLocal: b[0] !== '*', isCloud: b[3] }, b[0]);
+        else if (a[1] !== b[1]) sendVar({ type: 'var_rename', varId: id, oldName: a[1], newName: b[1] }, b[0]);
+      });
+      Object.keys(varBase).forEach(function (id) { if (!now[id] && findByKey(varBase[id][0])) sendVar({ type: 'var_delete', varId: id, varName: varBase[id][1], varType: varBase[id][2], isLocal: varBase[id][0] !== '*' }, varBase[id][0]); });
+    }
+    varBase = now;
+    if (vmRef().runtime.threads.length) { monBase = null; return; }       // 動いている間の表示の切り替えは、ブロックの仕事なので送らない
+    var mn = monNow();
+    if (monBase) {
+      Object.keys(mn).forEach(function (k) { if (!monBase[k] || monBase[k].m !== mn[k].m) sendMon(mn[k], true); });
+      Object.keys(monBase).forEach(function (k) { if (!mn[k]) sendMon(monBase[k], false); });
+    }
+    monBase = mn;
+  }
+  function findByKey(k) { return originals().filter(function (t) { return tKey(t) === k; })[0]; }
+  function sendVar(e, key) { var t = findByKey(key); if (!t) return; var ent = { ln: ++ln, t: targetKey(t), e: e }; queue.push(ent); ownPending.push(ent); flush(); }
+  function sendMon(m, on) { reserve(function () { return { type: 'vm', k: 'mon', mon: m, on: on }; }); }
+  function applyMon(e) {
+    var rt = vmRef().runtime, m = e.mon, isV = m.op === 'data_variable' || m.op === 'data_listcontents', tg = m.s ? findTarget({ s: 0, n: m.s }) : null, id = m.id;
+    if (!isV) { var inf = rt.monitorBlockInfo && rt.monitorBlockInfo[m.op]; if (inf && inf.isSpriteSpecific) { if (!tg) return; var f = {}; Object.keys(m.p).forEach(function (k) { f[k] = { name: k, value: m.p[k] }; }); id = inf.getId ? inf.getId(tg.id, f) : tg.id + '_' + m.op; } }
+    var mb = rt.monitorBlocks;
+    if (!mb.getBlock(id)) {
+      var fields = {};
+      if (m.op === 'data_variable') fields.VARIABLE = { name: 'VARIABLE', id: id, value: m.p.VARIABLE, variableType: '' };
+      else if (m.op === 'data_listcontents') fields.LIST = { name: 'LIST', id: id, value: m.p.LIST, variableType: 'list' };
+      else Object.keys(m.p).forEach(function (k) { fields[k] = { name: k, value: m.p[k] }; });
+      mb.createBlock({ id: id, opcode: m.op, inputs: {}, fields: fields, next: null, topLevel: true, parent: null, shadow: false, x: 0, y: 0, isMonitored: false, targetId: tg ? tg.id : null });
+    }
+    withEditing(tg || vmRef().editingTarget, function () {
+      var b = mb.getBlock(id), st = rt._monitorState.get(id), vis = !!(st && st.get('visible'));
+      if (vis !== !!e.on) { if (b) b.isMonitored = !!e.on; if (!e.on) rt.requestHideMonitor(id); else if (!rt.requestShowMonitor(id)) { b.isMonitored = false; mb._blocks[id].fields && mb.changeBlock({ id: id, element: 'checkbox', value: true }, rt); } }
+      if (e.on && m.m) { try { var cur = rt._monitorState.get(id); if (cur && cur.get('mode') !== m.m) rt.requestUpdateMonitor(new Map([['id', id], ['mode', m.m]])); } catch (_) {} }
+    });
+  }
+
   function hookVm() {
     var vm = vmRef(); if (!vm || hooked) return;
     hooked = true;
+    window.__twcProps = sendProps;
+    window.__twcValue = function (t, v) { if (ready && depth === 0 && ROLE !== 'view') sendVarVals([{ t: targetKey(t), id: v.id, n: v.name, ty: v.type || '', v: Array.isArray(v.value) ? v.value.slice() : v.value }]); };
+    window.__twcSound = function (t, i) { if (!ready || ROLE === 'view') return; var tk = targetKey(t); reserve(async function () { var c = soundsOf(t)[i]; if (!c) return null; await sendAsset(c); return { type: 'vm', k: 'snd_set', t: tk, i: i, c: info(c, true) }; }); };
+    ['postSpriteInfo'].forEach(function (n) { var o = vm[n]; if (typeof o !== 'function') return; vm[n] = function () { var r = o.apply(this, arguments); sendProps(vm._dragTarget || vm.editingTarget); return r; }; });
+    varBase = null; monBase = null; setInterval(function () { try { pollDirect(); } catch (e) { console.warn('[collab] poll', e); } }, 500);
     try { hookRuntimeValues(); } catch (_) {}
     try { startChk(); } catch (_) {}
     function wrap(name, make) {
@@ -823,8 +1063,8 @@
           if (depth > 0 || !ready || ROLE === 'view') return o.apply(this, arguments);
           var already = false; try { already = n === 'loadExtensionIdSync' ? em.isExtensionLoaded(a) : em.isExtensionURLLoaded(a); } catch (_) {}
           var r = o.apply(this, arguments);
-          if (!already && typeof a === 'string' && a.length < 200000) {
-            Promise.resolve(r).then(function () { reserve(function () { var e = { type: 'vm', k: 'ext_add' }; e[n === 'loadExtensionIdSync' ? 'id' : 'url'] = a; return e; }); }, function () {});
+          if (!already && typeof a === 'string' && (a.length < 200000 || builtinIdOf(a))) {
+            Promise.resolve(r).then(function () { reserve(function () { var e = { type: 'vm', k: 'ext_add' }; if (n === 'loadExtensionIdSync') e.id = a; else { var bi = builtinIdOf(a); if (bi) { e.bid = bi; e.url = 'data:builtin'; } else e.url = a; } return e; }); }, function () {});
           }
           return r;
         };
@@ -924,9 +1164,10 @@
 
   // ---------- 相手の、スプライト・コスチューム・音の操作を再生する ----------
   function withEditing(tg, fn) {      // VMの関数は「いま編集中のスプライト」に作用するので、一瞬だけ差し替える（画面の選択は動かさない）
-    var vm = vmRef(), prev = vm.editingTarget;
-    vm.editingTarget = tg;
-    try { return fn(); } finally { vm.editingTarget = prev; }
+    // runtime 側の「編集中」も一緒に差し替える(コメントは、こちらを見て追加されるので、忘れると、いま見ている別のスプライトに付いてしまう)
+    var vm = vmRef(), rt = vm.runtime, prev = vm.editingTarget, prevR = rt._editingTarget;
+    vm.editingTarget = tg; rt._editingTarget = tg;
+    try { return fn(); } finally { if (vm.editingTarget === tg) vm.editingTarget = prev; if (rt._editingTarget === tg) rt._editingTarget = prevR; }
   }
   async function withEditingAsync(tg, fn) {   // 複製のように、あとから続きの処理が走るものは、終わるまで差し替えたままにする
     var vm = vmRef(), prev = vm.editingTarget;
@@ -952,49 +1193,47 @@
     if (!b || b.classList.contains('hidden') || !window.__twRenderInspector) return;
     try { window.__twRenderInspector(); } catch (_) {}
   }
-  function builtinSrc(url) {
+  /* 組み込みの拡張機能(ローカル変数など)は、送られてきた中身は使わず、同じIDの、今のエディタの版を読み込む(版が違う人どうしでも使える) */
+  function builtinIdOf(url) {
+    if (!/^data:application\/javascript;base64,/.test(url || '')) return '';
+    if (window.__twIsBuiltinExtUrl && window.__twIsBuiltinExtUrl(url)) return (window.__twExtIds || []).filter(function (id) { return window.__twExtUrlOf(id) === url; })[0] || '';
     try {
-      var txt = decodeURIComponent(escape(atob(url.slice(url.indexOf(',') + 1))));
-      for (var k in window) { if (/^__tw.*ExtSource$/.test(k) && typeof window[k] === 'string' && window[k] === txt) return true; }
-    } catch (_) {}
-    return false;
-  }
-  /* 部屋に残っている古い版の「ローカル変数/リスト」は、中身を使わず、今のエディタに組み込みの版を読み込む */
-  function currentBuiltin(url) {
-    try {
-      if (builtinSrc(url)) return url;
-      var m = /id: '(localVars|localLists)'/.exec(decodeURIComponent(escape(atob(url.slice(url.indexOf(',') + 1)))));
-      var src = m && window[m[1] === 'localVars' ? '__twLocalVarsExtSource' : '__twLocalListsExtSource'];
-      if (src) return 'data:application/javascript;base64,' + btoa(unescape(encodeURIComponent(src)));
-    } catch (_) {}
-    return url;
+      var m = /\bid:\s*['"](localVars|localLists|extraMath|compress)['"]/.exec(decodeURIComponent(escape(atob(url.slice(url.indexOf(',') + 1)))));
+      return m ? m[1] : '';
+    } catch (_) { return ''; }
   }
   async function applyExt(e, vm) {
     var em = vm.extensionManager; if (!em) return;
-    if (e.url && /^data:application\/javascript;base64,/.test(e.url)) {
-      var cur = currentBuiltin(e.url);
-      if (cur !== e.url) { var idm = /id: '(localVars|localLists)'/.exec(decodeURIComponent(escape(atob(e.url.slice(e.url.indexOf(',') + 1))))); if (idm && em.isExtensionLoaded(idm[1])) return; e = Object.assign({}, e, { url: cur }); }
-    }
+    var bid = e.url ? (e.bid || builtinIdOf(e.url)) : '';
     depth++;
     try {
       if (e.id) { if (!em.isExtensionLoaded(e.id)) ORIG.em_loadExtensionIdSync.call(em, e.id); }
       else if (e.url && /^https:\/\/extensions\.turbowarp\.org\//.test(e.url)) {
         try { window.__twxPatchSecurity && window.__twxPatchSecurity(); } catch (_) {}
         if (!em.isExtensionURLLoaded(e.url)) await ORIG.em_loadExtensionURL.call(em, e.url);
-      } else if (e.url && /^data:application\/javascript;base64,/.test(e.url) && builtinSrc(e.url)) {
-        /* このエディタに組み込みの拡張機能 (ローカル変数・拡張演算など): 中身が一致するものだけ読み込む */
-        var sm = em.securityManager, og = sm && sm.getSandboxMode;
-        if (sm) sm.getSandboxMode = function (u) { return u === e.url ? Promise.resolve('unsandboxed') : (og ? og.apply(this, arguments) : Promise.resolve('worker')); };
-        try { if (!em.isExtensionURLLoaded(e.url)) await ORIG.em_loadExtensionURL.call(em, e.url); } finally { if (sm) sm.getSandboxMode = og; }
-      } else if (e.url) { status('だれかが独自の拡張機能を追加しました。あなたの画面にも入れるには、「拡張機能」から、追加してください'); return; }
+      } else if (bid && window.__twExtUrlOf) {
+        if (!em.isExtensionLoaded(bid)) await ORIG.em_loadExtensionURL.call(em, window.__twExtUrlOf(bid));
+      } else if (e.url) {      // 独自の拡張機能: 隔離した状態(worker)で動かす。動かないものだけ、知らせる
+        if (!em.isExtensionURLLoaded(e.url)) {
+          var okx = await Promise.race([Promise.resolve(ORIG.em_loadExtensionURL.call(em, e.url)).then(function () { return true; }, function () { return false; }), sleep(8000).then(function () { return false; })]);
+          if (!okx) status('だれかが独自の拡張機能を追加しました。あなたの画面にも入れるには、「拡張機能」から、追加してください');
+        }
+      }
     } catch (err) { console.warn('[collab] 拡張機能を追加できませんでした', err); }
     finally { depth--; }
     try { window.__twxRefreshToolbox && window.__twxRefreshToolbox(); } catch (_) {}
+  }
+  function paintInfo(tg) {             // スプライトの位置などの欄を、画面を作り直さずに、数字だけ書き換える
+    var ls = document.querySelectorAll('.tw-sprite-info label'); if (ls.length < 6) return;
+    [null, tg.x, tg.y, tg.size, tg.direction].forEach(function (v, i) { var inp = ls[i].querySelector('input'); if (i && inp && document.activeElement !== inp) inp.value = i < 3 ? Math.round(v * 100) / 100 : Math.round(v); });
+    var cb = ls[5].querySelector('input'); if (cb) cb.checked = !!tg.visible;
   }
   async function applyVm(e) {
     var vm = vmRef(), rt = vm.runtime, prev = vm.editingTarget, tg;
     if (e.k === 'ext_add') return applyExt(e, vm);
     if (e.k === 'var_val') return applyVarVals(e, vm);
+    if (e.k === 'mon') { applyMon(e); monBase = null; return; }
+    if (e.k === 'props') { tg = findTarget(e.t); if (tg) { depth++; try { applyProps(tg, e.p || {}); } finally { depth--; } if (vm.editingTarget === tg) paintInfo(tg); } return; }
     if (e.t) { tg = findTarget(e.t); if (!tg) return; }
     switch (e.k) {
       case 'spr_add':
@@ -1021,10 +1260,12 @@
       case 'cos_order': ORIG.reorderCostume.call(vm, tg.id, e.i, e.j); break;
       case 'cos_dup': await withEditingAsync(tg, function () { return ORIG.duplicateCostume.call(vm, e.i); }); break;
       case 'cos_set': {   // 新しいのを足して、元の位置に動かし、古いのを消す
-        var n = costumesOf(tg).length, o1 = await costumeObj(e.c);
+        var ccur = tg.currentCostume, n = costumesOf(tg).length, o1 = await costumeObj(e.c);
         await ORIG.addCostume.call(vm, o1.md5, o1, tg.id);
         ORIG.reorderCostume.call(vm, tg.id, n, e.i);
         withEditing(tg, function () { ORIG.deleteCostume.call(vm, e.i + 1); });
+        if (costumesOf(tg)[e.i]) costumesOf(tg)[e.i].name = e.c.name;      // 足した時に付いた番号(走る2 など)を、元の名前に戻す
+        if (ccur < costumesOf(tg).length) tg.setCostume(ccur);
         break;
       }
       case 'snd_add': { var so = await costumeObj(e.c, true); await ORIG.addSound.call(vm, so, tg.id); break; }
@@ -1037,6 +1278,7 @@
         await ORIG.addSound.call(vm, o2, tg.id);
         ORIG.reorderSound.call(vm, tg.id, m, e.i);
         withEditing(tg, function () { ORIG.deleteSound.call(vm, e.i + 1); });
+        if (soundsOf(tg)[e.i]) soundsOf(tg)[e.i].name = e.c.name;
         break;
       }
     }
@@ -1373,6 +1615,6 @@
     });
   }
 
-  window.__twcCollab = { cid: CID, room: ROOM, state: function () { return { ready: ready, appliedSeq: appliedSeq, ln: ln, queued: queue.length, peers: peers.length, donor: donor, pres: pres, me: myP, draw: dbg }; }, locked: function () { return lockedNodes().length; } };
+  window.__twcCollab = { cid: CID, room: ROOM, state: function () { return { ready: ready, replaying: replaying, appliedSeq: appliedSeq, ln: ln, queued: queue.length, applyQ: applyQ.length + (draining ? 1 : 0), peers: peers.length, donor: donor, pres: pres, me: myP, draw: dbg }; }, locked: function () { return lockedNodes().length; } };
   connect();
 })();

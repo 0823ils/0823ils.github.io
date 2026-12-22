@@ -321,8 +321,11 @@ export function createCollabHub(deps = {}) {
           }
           const stored = !others.length && room.hasSnap && fs.existsSync(path.join(rdir(room.id), 'snap.sb3'));
           const needs = others.length > 0;
-          send(peer, 'hello', { role, access: room.access, seq: room.seq, peers: names(room), title: room.title, first: !needs && !stored, resumed: false, max: maxPeers, pres: presOf(room, cid) });
+          // 最初の保存の前に全員が抜けた部屋: 記録(log)が最初から残っていれば、空の状態から全部やり直して復元する
+          const replayAll = !needs && !stored && room.log.length > 0 && room.log[0].seq === 1;
+          send(peer, 'hello', { role, access: room.access, seq: replayAll ? 0 : room.seq, peers: names(room), title: room.title, first: !needs && !stored, resumed: false, max: maxPeers, pres: presOf(room, cid) });
           if (stored && giveStored(room, peer)) return true;   // 保存されている作品から始める
+          if (replayAll) for (const o of room.log) send(peer, 'op', o);
           if (!needs && !room.hasSnap) scheduleSave(room, 15000);   // 最初の人が始めたら、すぐ一度保存する
           toAll(room, 'join', { cid, name }, cid);
           if (needs) { peer.needsSnap = true; askDonor(room, peer); }
@@ -372,6 +375,11 @@ export function createCollabHub(deps = {}) {
             const ln = Number(o && o.ln);
             if (!Number.isFinite(ln) || ln <= (room.lastLn.get(cid) || 0) || !o.e || typeof o.e !== 'object') continue;   // 再送の重複は捨てる
             room.lastLn.set(cid, ln);
+            // 「中身をそろえる」操作は、作ってから届くまでに、ほかの人が同じスプライトを触っていたら無効にする(古い中身で上書きしない)
+            if (o.e.type === 'vm' && o.e.k === 'fix' && o.e.t) {
+              const k = JSON.stringify([!!o.e.t.s, o.e.t.n || '']);
+              if (room.log.some(q => q.seq > o.e.base && q.cid !== cid && q.t && JSON.stringify([!!q.t.s, q.t.n || '']) === k)) o.e.drop = 1;
+            }
             const rec = { seq: ++room.seq, cid, ln, t: o.t, e: o.e };
             room.log.push(rec);
             try { fs.appendFileSync(path.join(rdir(room.id), 'log.jsonl'), JSON.stringify(rec) + '\n'); } catch {}

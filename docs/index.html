@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<script>try { var _t = localStorage.getItem('twc_theme') || 'light'; if (_t === 'dark' || (_t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {}</script>
+<meta name="theme-color" content="#17955a">
+<script>try { var _t = localStorage.getItem('twc_theme') || 'light'; if (_t === 'dark' || (_t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) { document.documentElement.setAttribute('data-theme', 'dark'); document.querySelector('meta[name=theme-color]').content = '#123b27'; } } catch (e) {}</script>
 <link rel="preconnect" href="https://macbook-pro.tail11d08f.ts.net" crossorigin>
 <link rel="preconnect" href="https://twc-api.twc-scratch.workers.dev" crossorigin>
     <meta charset="UTF-8">
@@ -1578,6 +1579,26 @@
         svg [fill="#2fbf71"], svg[fill="#2fbf71"] { fill: var(--brand-ink); }
         .header-mode-tab.active, .header-mode-nav #chat-tabs .chat-tab.active { border-bottom-color: #fff; }
         .theme-seg button { white-space: nowrap; }
+        /* スマホのヘッダー: ログイン中もはみ出さない（名前は出さず、アイコンだけにする） */
+        @media (max-width: 520px) {
+            .header-logo { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+            .header-spacer { min-width: 0; }
+            .header-login-btn.logged-in:has(img) { padding: 3px; border-radius: 50%; }
+            .header-login-btn.logged-in:has(img) span { display: none; }
+            .header-login-btn.logged-in .login-avatar { width: 26px; height: 26px; }
+            .header-menu { max-width: calc(100vw - 24px); }
+        }
+        /* Scratch連携: 二重の枠をなくし、タブは必ず1行 */
+        #sl-ov .sl-box { border: 0; border-radius: 0; }
+        #sl-ov .sl-tabs { overflow-x: auto; scrollbar-width: none; }
+        #sl-ov .sl-tab { flex: 0 0 auto; white-space: nowrap; }
+        #sl-ov .sl-sw input { flex: none; width: 22px; height: 22px; accent-color: var(--brand); }
+        @media (max-width: 720px) {
+            .container:has(#link-section:not([style*="none"])) { padding: 8px 14px 24px; }
+            #sl-ov .sl-head, #sl-ov .sl-body { padding-left: 2px; padding-right: 2px; }
+            #sl-ov .sl-tabs { padding: 6px 0 0; gap: 0; }
+            #sl-ov .sl-tab { flex: 1 0 auto; padding: 9px 8px; font-size: 13px; }
+        }
         .tw-slider:before, input:checked + .tw-slider:before { background: #fff; }
         input:not(:checked) + .tw-slider { background: var(--line2); }
         #short-section { background: var(--page); }
@@ -7892,6 +7913,7 @@ function themeMode() { try { return localStorage.getItem('twc_theme') || 'light'
 function themeApply() {
     var m = themeMode(), dark = m === 'dark' || (m === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.content = dark ? '#123b27' : '#17955a';   // 端末の上のバーの色
 }
 function themeSet(m) { try { localStorage.setItem('twc_theme', m); } catch (e) {} themeApply(); themePaint(); }
 function themePaint() {
@@ -8213,7 +8235,7 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=70&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=71&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coChatInit();
@@ -10388,7 +10410,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=70&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=71&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

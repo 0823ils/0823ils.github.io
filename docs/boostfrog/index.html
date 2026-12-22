@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
 <script>/* テーマ: サイトの設定(twc_theme)に合わせる */
-(function(){function a(){var t='light';try{t=localStorage.getItem('twc_theme')||'light'}catch(e){}var d=t==='dark'||t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',d?'dark':'light')}
+(function(){function a(){var t='light';try{t=localStorage.getItem('twc_theme')||'light'}catch(e){}var d=t==='dark'||t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',d?'dark':'light');var m=document.querySelector('meta[name=theme-color]');if(!m){m=document.createElement('meta');m.name='theme-color';document.head.appendChild(m)}m.content=d?'#123b27':'#17955a'}
 a();window.__twTheme=function(t){if(t){try{localStorage.setItem('twc_theme',t)}catch(e){}a()}var v='light';try{v=localStorage.getItem('twc_theme')||'light'}catch(e){}return v};
 window.addEventListener('storage',function(e){if(e.key==='twc_theme')a()});try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',a)}catch(e){}})();</script>
   <style>html,body{touch-action:manipulation;overscroll-behavior:none}.blocklySvg,.blocklyMainBackground,.blocklyFlyout,.blocklyScrollbarVertical,.blocklyScrollbarHorizontal{touch-action:none}</style>
@@ -45314,7 +45314,7 @@ body:has(#inspectorBackdrop:not(.hidden)) #tws,body:has(#inspectorBackdrop:not(.
   function fit(){
     let ar0=4/3; try{const rt=window.__scaf.vm.runtime; if(rt.stageWidth&&rt.stageHeight) ar0=rt.stageWidth/rt.stageHeight;}catch(_){} root.style.setProperty('--tw-ar',String(ar0));
     const b=d.body; if(!b.classList.contains('tw-kbmode')){['--tw-sw','--tw-sh','--tw-aw','--tw-kbh','--tw-kbw','--tw-pr','--tw-pb'].forEach(k=>root.style.removeProperty(k));return;}
-    const vv=window.visualViewport;const W=Math.min(innerWidth,d.documentElement.clientWidth||innerWidth),H=Math.min(innerHeight,vv?Math.round(vv.height):innerHeight),land=W>H&&!d.body.classList.contains('tw-kb-bot'); if(scrollX||scrollY)scrollTo(0,0);
+    const vv=window.visualViewport;const W=Math.min(innerWidth,d.documentElement.clientWidth||innerWidth),H=Math.min(innerHeight,vv?Math.round(vv.height):innerHeight),land=W>H&&!d.body.classList.contains('tw-kb-bot'); if((scrollX||scrollY)&&!((W<H||H>520)&&d.getElementById('twc-info')))scrollTo(0,0);
     let ar=4/3; try{const rt=window.__scaf.vm.runtime; if(rt.stageWidth&&rt.stageHeight) ar=rt.stageWidth/rt.stageHeight;}catch(_){}
     const bar=d.querySelector('.stage-controlbar'), barH=(bar&&bar.offsetHeight||44)+24;
     let kbw=0,kbh=0;
@@ -50677,14 +50677,14 @@ body.tw-kb-bot.tw-kbmode{padding-right:0!important}
   function LS(k){try{return localStorage.getItem(k)}catch(e){return null}}
   function SS(k,v){try{localStorage.setItem(k,v)}catch(e){}}
   var pref=LS('tw_kb_pos'); // 'bot' | 'side' | null(auto)
-  function isBot(){return pref==='bot'||(pref!=='side'&&Math.max(innerWidth,innerHeight)>=900&&Math.min(innerWidth,innerHeight)>=600)}
+  function isBot(){return !(innerWidth>innerHeight&&document.body.classList.contains('tw-padmode'))&&(pref==='bot'||(pref!=='side'&&Math.max(innerWidth,innerHeight)>=900&&Math.min(innerWidth,innerHeight)>=600))}
   function apply(){document.body.classList.toggle('tw-kb-bot',isBot());var b=document.querySelector('#tw-kb .kb-pos');if(b)b.textContent=isBot()?'横に置く':'下に置く';window.dispatchEvent(new Event('resize'))}
   function init(){
     var top=document.querySelector('#tw-kb .kb-top');if(!top){return setTimeout(init,300)}
     if(!top.querySelector('.kb-pos')){var b=document.createElement('button');b.type='button';b.className='kb-pos';b.onclick=function(){pref=isBot()?'side':'bot';SS('tw_kb_pos',pref);apply()};top.insertBefore(b,top.lastChild)}
     apply();
   }
-  init();addEventListener('resize',function(){if(pref==null)document.body.classList.toggle('tw-kb-bot',isBot())});
+  init();addEventListener('resize',function(){document.body.classList.toggle('tw-kb-bot',isBot());var b=document.querySelector('#tw-kb .kb-pos');if(b)b.textContent=isBot()?'横に置く':'下に置く'});
 })();</script>
 <script id="tw-fix-docs">(function(){
 var ssCss='<style id="tw-ss-fix">'+
@@ -52915,6 +52915,40 @@ html[data-theme="dark"] body .blocklyContextMenu .goog-menuitem-disabled .goog-m
 html[data-theme="dark"] body .blocklyContextMenu .goog-menuitem-highlight{background:var(--tint)!important;border-color:transparent!important}
 html[data-theme="dark"] body .sc-monitor-root{color-scheme:light}
 @media (max-width:900px){html[data-theme="dark"] body .topbar .advanced-menu>summary::before{filter:invert(1) brightness(1.4)}}
+html body .topbar .brand-mark{padding:0!important}
+@media (max-width:700px){html body .topbar #advancedMenu>summary{position:relative;font-size:0!important;padding:0!important;width:32px;height:32px}html body .topbar #advancedMenu>summary::before{content:"";position:absolute;inset:0;margin:auto!important;width:20px;height:20px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 7h9M19 7h1M4 17h1M11 17h9'/%3E%3Ccircle cx='16' cy='7' r='2.6'/%3E%3Ccircle cx='8' cy='17' r='2.6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 7h9M19 7h1M4 17h1M11 17h9'/%3E%3Ccircle cx='16' cy='7' r='2.6'/%3E%3Ccircle cx='8' cy='17' r='2.6'/%3E%3C/svg%3E") center/contain no-repeat}}
+/* 画面キーボード: 特殊キーを背景と見分けられる色に。文字は切れない大きさに */
+html body #tw-kb{background:var(--fill)!important;box-shadow:0 -1px 0 var(--line2)!important}
+html body #tw-kb .kb-key{background:var(--surface)!important;box-shadow:0 1px 0 var(--line2)!important}
+html body #tw-kb .kb-key.fn{background:var(--tint2)!important;color:var(--ink)!important}
+html body #tw-kb .kb-key:is(:active,.on,.down,.pressed,.held,.is-down){background:var(--brand)!important;color:#fff!important}
+/* 横向き: 操作列はステージより狭くならない(ボタンを重ねない) */
+html body .stage-controlbar{min-width:min(100%,330px)}
+@media (orientation:landscape) and (max-height:520px){
+ html body.tw-kbmode .topbar{display:none!important}
+ html body.tw-kbmode #twc-info{display:none!important}
+ html body.tw-kbmode .stage-controlbar #inspectButton{padding:0 8px!important;font-size:12px!important}
+ html body.tw-kb-bot.tw-kbmode #tw-kb{box-shadow:0 -1px 0 var(--line2)!important}
+}
+@media (orientation:landscape) and (max-height:520px) and (max-width:700px){html body.tw-kbmode{--rb:26px}html body.tw-kbmode .stage-controlbar,html body.tw-kbmode .stage-controlbar .stage-controls-left{gap:4px!important}}
+/* 作品ページ: キーボードを出したままでも、下の説明文までスクロールできる */
+@media (orientation:portrait),(min-height:521px){
+ html:has(body.tw-kbmode #twc-info){overflow-y:auto!important;height:auto!important}
+ html body.tw-kbmode:has(#twc-info){overflow:visible!important;padding-bottom:calc(var(--tw-pb,0px) + 12px)!important}
+}
+/* ゲームパッド: 縦向きではみ出さない / 横向きでは画面に重ねる形だけにする */
+@media (orientation:portrait){
+ html body #tw-kb .kb-pad{gap:8px!important;padding:4px 6px!important;justify-content:space-between!important;align-items:center!important}
+ html body #tw-kb :is(.kb-dpad,.kb-act){flex:0 1 auto!important;width:min(48%,calc(var(--tw-kbh,280px) - 64px))!important;height:auto!important;max-height:100%!important;aspect-ratio:1!important;min-width:0!important}
+}
+@media (orientation:landscape){
+ html body.tw-padmode #tw-kb .kb-pos{display:none!important}
+ html body.tw-padmode #tw-kb .kb-key{color:#fff!important;background:rgba(18,59,39,.62)!important;box-shadow:none!important}
+ html body.tw-padmode #tw-kb .kb-key:is(.on,:active){background:var(--brand)!important}
+}
+@media (orientation:landscape) and (max-height:520px){html body.tw-padmode.tw-kbmode .stage-controlbar{width:330px!important;margin:0 auto 0 0!important;padding:4px 0 0 8px!important}}
+html body #tw-kb .kb-key.fn{font-size:clamp(8px,1.5vw,13px)!important;padding:0!important;letter-spacing:-.03em;overflow:visible!important}
+@media (orientation:portrait){html body #tw-kb .kb-key.fn{font-size:clamp(8px,2.6vw,13px)!important}}
 html,html body,html body .main{background:var(--page)!important}
 html[data-theme="dark"] body .blocklySvg,html[data-theme="dark"] body .inspector-block-workspace .blocklySvg{background:var(--page)!important}
 html[data-theme="dark"] body .blocklyZoom{filter:invert(.88) hue-rotate(180deg)}

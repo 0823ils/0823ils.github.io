@@ -50164,6 +50164,7 @@ function translate(target,proc){
       case 'data_variable':var f=b.fields.VARIABLE;if(key(f)===loop)return loopExpr;if(writes[key(f)])return temp(f);
         var j=vars.findIndex(function(v){return key(v)===key(f);});if(j<0)j=vars.push(f)-1;return 'P['+(1+j)+']';
       case 'data_itemoflist':if(priv[key(b.fields.LIST)]!==undefined)return 'pi'+priv[key(b.fields.LIST)]+'('+A('INDEX')+')';return 'item'+list(b)+'('+A('INDEX')+')';
+      case 'data_itemnumoflist':if(priv[key(b.fields.LIST)]!==undefined)throw Error('ループ内で作ったリストでは「項目の番号」は使えません');return 'ix'+list(b)+'('+A('ITEM')+')';
       case 'data_lengthoflist':if(priv[key(b.fields.LIST)]!==undefined)return 'f32(pn'+priv[key(b.fields.LIST)]+')';return 'len'+list(b)+'()';
       case 'operator_add':return '('+A('NUM1')+'+'+A('NUM2')+')';
       case 'operator_subtract':return '('+A('NUM1')+'-'+A('NUM2')+')';
@@ -50180,7 +50181,9 @@ function translate(target,proc){
   function cond(b,s){if(!b)return 'false';var o=b.opcode,c={operator_gt:'>',operator_lt:'<',operator_equals:'=='}[o];
     if(c)return '('+num(I(b,'OPERAND1'),s)+c+num(I(b,'OPERAND2'),s)+')';
     if(o==='operator_and'||o==='operator_or')return '('+cond(I(b,'OPERAND1'),s)+(o==='operator_and'?'&&':'||')+cond(I(b,'OPERAND2'),s)+')';
-    if(o==='operator_not')return '(!'+cond(I(b,'OPERAND'),s)+')';throw Error('未対応の条件: '+o);}
+    if(o==='operator_not')return '(!'+cond(I(b,'OPERAND'),s)+')';
+    if(o==='data_listcontainsitem'){if(priv[key(b.fields.LIST)]!==undefined)throw Error('ループ内で作ったリストでは「含む」は使えません');return '(ix'+list(b)+'('+num(I(b,'ITEM'),s)+')>0.0)';}
+    throw Error('未対応の条件: '+o);}
   function sub(b,k,s,t){var i=b.inputs[k];return i&&i.block?seq(B(i.block),s,t):'';}
   function seq(b,s,tail,stop){var out='';for(;b;b=b.next?B(b.next):null){if(stop&&b.id===stop)break;var o=b.opcode,f=b.fields.VARIABLE,isT=tail&&!b.next;
     if(o==='data_changevariableby'&&key(f)===loop&&!b.next&&loopExpr!=='idx')continue;
@@ -50329,7 +50332,7 @@ function translate(target,proc){
   var base=1+vars.length;
   lists.forEach(function(l,i){var o=base+2*i,A='u32(P['+o+'])+u32(x)-1u',OK='(x<1.0||x>=P['+(o+1)+']+1.0)';
     code+='fn len'+i+'()->f32{return P['+(o+1)+'];}\nfn item'+i+'(x:f32)->f32{if'+OK+'{return 0.0;}return bitcast<f32>(atomicLoad(&G['+A+']));}\n';
-    code+='fn ldb'+i+'(x:f32)->u32{if'+OK+'{return 0u;}return atomicLoad(&G['+A+']);}\nfn lw'+i+'(x:f32,v:f32){if'+OK+'{return;}atomicStore(&G['+A+'],bitcast<u32>(v));}\n';
+    code+='fn ix'+i+'(v:f32)->f32{let n=i32(P['+(o+1)+']);for(var k=1;k<=n;k=k+1){if(bitcast<f32>(atomicLoad(&G[u32(P['+o+'])+u32(k)-1u]))==v){return f32(k);}}return 0.0;}\nfn ldb'+i+'(x:f32)->u32{if'+OK+'{return 0u;}return atomicLoad(&G['+A+']);}\nfn lw'+i+'(x:f32,v:f32){if'+OK+'{return;}atomicStore(&G['+A+'],bitcast<u32>(v));}\n';
     code+='fn lad'+i+'(x:f32,v:f32){if'+OK+'{return;}loop{let old=atomicLoad(&G['+A+']);let r=atomicCompareExchangeWeak(&G['+A+'],old,bitcast<u32>(bitcast<f32>(old)+v));if(r.exchanged){break;}}}\n';
     code+='fn lm'+i+'(x:f32,v:f32,mx:bool){if'+OK+'{return;}loop{let old=atomicLoad(&G['+A+']);let cur=bitcast<f32>(old);if(mx){if(!(v>cur)){break;}}else{if(!(v<cur)){break;}}let r=atomicCompareExchangeWeak(&G['+A+'],old,bitcast<u32>(v));if(r.exchanged){break;}}}\n';});
   code+='var<private> penx:f32;var<private> peny:f32;var<private> ph:f32;var<private> ps:f32;var<private> pv:f32;var<private> pc:f32;var<private> pmode:bool;var<private> psz:f32;\nfn pcol()->f32{if(pmode){return pc;}let h6=ph*6.0;let i=floor(h6);let f=h6-i;let p=pv*(1.0-ps);let q=pv*(1.0-ps*f);let t=pv*(1.0-ps*(1.0-f));var r=pv;var g=t;var b=p;let k=i32(i)%6;if(k==1){r=q;g=pv;b=p;}else if(k==2){r=p;g=pv;b=t;}else if(k==3){r=p;g=q;b=pv;}else if(k==4){r=t;g=p;b=pv;}else if(k==5){r=pv;g=p;b=q;}return floor(r*255.0+0.5)*65536.0+floor(g*255.0+0.5)*256.0+floor(b*255.0+0.5);}\nfn smod(a:f32,b:f32)->f32{return a-b*floor(a/b);}\nfn powf(x:f32,y:f32)->f32{if(y==0.0){return 1.0;}if(x>0.0){return pow(x,y);}if(x==0.0){return select(0.0,1.0e30,y<0.0);}let yi=floor(y);if(yi!=y){return 0.0;}let r=pow(-x,y);if(abs(yi-2.0*floor(yi*0.5))==1.0){return -r;}return r;}\nvar<private> rs:u32;fn rf()->f32{rs=rs*747796405u+2891336453u;var w=((rs>>((rs>>28u)+4u))^rs)*277803737u;w=(w>>22u)^w;return f32(w)/4294967296.0;}\nfn rnd(a:f32,b:f32)->f32{let lo=min(a,b);let hi=max(a,b);if(floor(a)==a&&floor(b)==b){return lo+floor(rf()*(hi-lo+1.0));}return lo+rf()*(hi-lo);}\nfn plot(x:f32,y:f32,d:f32,c:f32){let px=i32(floor(x))+240;let py=179-i32(floor(y));if(px<0||px>=480||py<0||py>=360||!(d>0.0)){return;}\nlet at=py*480+px;let z=bitcast<u32>(d);if(!pass2){if(z<atomicLoad(&Z[at])){atomicMin(&Z[at],z);}}else if(abs(bitcast<f32>(atomicLoad(&Z[at]))-d)<=d*0.00002){C[at]=u32(clamp(c,0.0,16777215.0));}}\nfn dotp(x:f32,y:f32,c:f32){if(psz<=1.0){plot(x,y,1.0,c);return;}let r=psz*0.5;let R=min(i32(ceil(r))+1,64);let fx=floor(x);let fy=floor(y);for(var iy=-R;iy<=R;iy++){for(var ix=-R;ix<=R;ix++){let cx=fx+f32(ix)+0.5;let cy=fy+f32(iy)+0.5;let dx=cx-x;let dy=cy-y;if(dx*dx+dy*dy<=r*r){plot(cx,cy,1.0,c);}}}}\n';

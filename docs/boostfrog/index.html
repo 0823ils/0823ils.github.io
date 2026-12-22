@@ -60069,6 +60069,63 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     if (pj.extensionURLs) { delete pj.extensionURLs.localVars; delete pj.extensionURLs.localLists; }
     return { projectJson: pj, converted: count };
   }
+  /* ワークスペースに単独で置かれた(命令につながっていない)特殊ブロックは、他の変換が見落とすので、
+     「変数に入れる」「もし」の命令で包んでから変換する */
+  var LOOSE_VALUE = /^(extraMath_|compress_(compress|decompress)$|localVars_get$|localLists_(item|length|indexOf|get|join)$|operator_(ternary|power|atan2|minmax|substring|splitat|add|subtract|multiply|divide|mod|round|join|letter_of|length|mathop|random)$)/;
+  var LOOSE_BOOL = /^(operator_(gt|lt|equals|and|or|not|contains)$|localLists_contains$)/;
+  function wrapLoose(pj) {
+    var n = 0, seq = 0;
+    pj.targets.forEach(function (t) {
+      var B = t.blocks || {};
+      Object.keys(B).forEach(function (id) {
+        var b = B[id];
+        if (!b || typeof b !== 'object' || !b.topLevel || b.shadow || b.next) return;
+        var bool = LOOSE_BOOL.test(b.opcode || ''), val = !bool && LOOSE_VALUE.test(b.opcode || '');
+        if (!bool && !val) return;
+        var has = false, todo = [id];
+        while (todo.length) { var c = B[todo.pop()]; if (!c) continue; if (/^(extraMath_|compress_|localVars_|localLists_)|^operator_(ternary|power|atan2|minmax|substring|splitat)$/.test(c.opcode)) has = true;
+          for (var k in c.inputs) for (var j = 1; j < c.inputs[k].length; j++) if (typeof c.inputs[k][j] === 'string') todo.push(c.inputs[k][j]); }
+        if (!has) return;
+        var w = 'lw' + (++seq) + '_' + id;
+        while (B[w]) w += '_';
+        var vid = null;
+        if (!bool) {
+          t.variables = t.variables || {};
+          for (var v in t.variables) if (t.variables[v][0] === '__loose') vid = v;
+          if (!vid) { vid = 'lwv_' + (t.name || 'x'); t.variables[vid] = ['__loose', 0]; }
+        }
+        var x = b.x, y = b.y;
+        B[w] = bool ? { opcode: 'control_if', next: null, parent: null, inputs: { CONDITION: [2, id] }, fields: {}, shadow: false, topLevel: true, x: x, y: y }
+                    : { opcode: 'data_setvariableto', next: null, parent: null, inputs: { VALUE: [3, id, [10, '']] }, fields: { VARIABLE: ['__loose', vid] }, shadow: false, topLevel: true, x: x, y: y };
+        b.topLevel = false; b.parent = w; delete b.x; delete b.y; n++;
+      });
+    });
+    return n;
+  }
+  /* イベントのブロックが無い手順の塊は、他の変換が先頭を処理できないので、
+     誰も送らない合図の「受け取ったとき」を一番上に付ける (クリックでの実行はそのまま動く) */
+  var CUSTOM_OP = /^(extraMath_|compress_|localVars_|localLists_|control_forVar)|^(operator_(ternary|power|atan2|minmax|substring|splitat)|data_(setlisttext|splitinto|joinlist)|pen_fillTriangle)$/;
+  function capHats(pj) {
+    var n = 0, seq = 0, stage = pj.targets.filter(function (t) { return t.isStage; })[0];
+    pj.targets.forEach(function (t) {
+      var B = t.blocks || {};
+      Object.keys(B).forEach(function (id) {
+        var b = B[id];
+        if (!b || typeof b !== 'object' || !b.topLevel || b.shadow) return;
+        if (/^(event_when|control_start_as_clone$|procedures_definition$)/.test(b.opcode || '')) return;
+        var has = false, todo = [id];
+        while (todo.length && !has) { var c = B[todo.pop()]; if (!c) continue; if (CUSTOM_OP.test(c.opcode || '')) has = true;
+          if (c.next) todo.push(c.next);
+          for (var k in c.inputs) for (var j = 1; j < c.inputs[k].length; j++) if (typeof c.inputs[k][j] === 'string') todo.push(c.inputs[k][j]); }
+        if (!has) return;
+        var hid = 'cap' + (++seq) + '_' + id; while (B[hid]) hid += '_';
+        var bid = 'twunused'; if (stage) { stage.broadcasts = stage.broadcasts || {}; stage.broadcasts[bid] = '__tw_unused'; }
+        B[hid] = { opcode: 'event_whenbroadcastreceived', next: id, parent: null, inputs: {}, fields: { BROADCAST_OPTION: ['__tw_unused', bid] }, shadow: false, topLevel: true, x: b.x || 0, y: (b.y || 0) - 60 };
+        b.topLevel = false; b.parent = hid; delete b.x; delete b.y; n++;
+      });
+    });
+    return n;
+  }
   root.__twLocalConvert = convert;
   if (typeof window === 'undefined') return;
 
@@ -60080,8 +60137,8 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     vm._saveProjectZip = function () {
       var zip = zipOrig();
       try {
-        var text = vm.toJSON(), res = convert(JSON.parse(text));
-        if (res.converted) { zip.file('project.json', JSON.stringify(res.projectJson)); zip.file(ORIG, text); }
+        var text = vm.toJSON(), pj0 = JSON.parse(text), lw = wrapLoose(pj0) + capHats(pj0), res = convert(pj0);
+        if (res.converted || lw) { zip.file('project.json', JSON.stringify(res.projectJson)); zip.file(ORIG, text); }
       } catch (e) {
         alert('Scratch用の変換に失敗しました。このまま保存したファイルはScratchで開けません。\n' + e.message);
       }

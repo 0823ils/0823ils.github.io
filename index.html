@@ -2287,6 +2287,10 @@ async function initDB() {
 
 // ===== 作品ページ =====
 var ppId = null, ppDist = null, ppPlaying = false, ppFailed = false;
+window.addEventListener('message', function(e) {
+    if (e.origin !== location.origin || !e.data || !/^\d{1,12}$/.test(String(e.data.twcProjectLink || ''))) return;
+    try { history.replaceState(history.state, '', '/project/' + e.data.twcProjectLink); } catch (_) {}
+});
 function goProject(id) {
     id = Number(id);
     if (Number.isInteger(id) && id > 0) location.assign('/project/' + id);

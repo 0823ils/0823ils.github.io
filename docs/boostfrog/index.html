@@ -50406,8 +50406,8 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
   function paint(b,on){
     if(!b||!b.setColourFromRawValues_)return;
     fieldsFix(b,on);
-    if(on){if(!b.__twg){b.__twg=[b.colour_,b.colourSecondary_,b.colourTertiary_,b.colourQuaternary_];b.setColourFromRawValues_(P1,P2,P3,P3)}}
-    else if(b.__twg){var o=b.__twg;b.__twg=null;b.setColourFromRawValues_(o[0],o[1],o[2],o[3])}
+    if(on){if(!b.__twg){b.__twg=[b.colour_,b.colourSecondary_,b.colourTertiary_,b.colourQuaternary_];b.setColourFromRawValues_(P1,P2,P3,P3);try{b.rendered&&b.render()}catch(e){}}}
+    else if(b.__twg){var o=b.__twg;b.__twg=null;b.setColourFromRawValues_(o[0],o[1],o[2],o[3]);try{b.rendered&&b.render()}catch(e){}}
   }
   function hide(b,on){
     try{var c=b.comment,g=c&&c.bubble_&&c.bubble_.bubbleGroup_;if(g)g.classList[on?'add':'remove']('tw-gpu-hide')}catch(e){}
@@ -50509,6 +50509,8 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
     try{patch()}catch(e){}
     var ws=window.__inspWS;
     if(ws&&ws!==cur&&ws.addChangeListener){cur=ws;try{ws.addChangeListener(onEv)}catch(e){}schedule(300)}
+    /* 読み込み直後・スプライト切り替え直後は、コメントが遅れて付くので、毎回見直す(すでに合っていれば何もしない) */
+    try{if(ws&&!document.hidden&&ws.getAllBlocks)refresh(ws)}catch(e){}
     /* 実行で分かった「GPUにできない理由」をブロックの警告に反映 */
     if(known.length&&window.__raster&&window.__raster.wb){known.forEach(function(b){warn(b,true)})}
     /* パレット(フライアウト)内の gpu コメント付き繰り返しも紫にする */

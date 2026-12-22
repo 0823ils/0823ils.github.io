@@ -9366,7 +9366,7 @@ var require_irgen = __commonJS({
        */
       descendStackedBlock(block) {
         const node = this.descendStackedBlockNoGpu(block);
-        if (node && (block.opcode === "control_repeat" || block.opcode === "control_repeat_until" || block.opcode === "control_for_each")) {
+        if (node && (block.opcode === "control_repeat" || block.opcode === "control_repeat_until" || block.opcode === "control_while" || block.opcode === "control_for_each")) {
           try {
             if (window.__raster && window.__raster.isGpuLoop(this.target, block)) node.__gpuId = block.id;
           } catch (e) {
@@ -50007,7 +50007,7 @@ function translate(target,proc){
       else if(o==='control_if'||o==='control_if_else'){if(!rd(I(b,'CONDITION')))return null;var a=ss?chk(ss,cp(def),W):cp(def);if(!a)return null;
         if(o==='control_if_else'){var c2=s2?chk(s2,cp(def),W):cp(def);if(!c2)return null;for(var kk in a)if(c2[kk])def[kk]=1;}}
       else if(o==='control_repeat'){if(!rd(I(b,'TIMES')))return null;if(ss&&!chk(ss,cp(def),W))return null;}
-      else if(o==='control_repeat_until'){if(!rd(I(b,'CONDITION')))return null;if(ss&&!chk(ss,cp(def),W))return null;}
+      else if(o==='control_repeat_until'||o==='control_while'){if(!rd(I(b,'CONDITION')))return null;if(ss&&!chk(ss,cp(def),W))return null;}
       else if(o==='procedures_call'){var ok=true,ids=JSON.parse(b.mutation.argumentids);ids.forEach(function(id){if(!rd(I(b,id)))ok=false;});if(!ok)return null;
         if(true){var d0=bl.getProcedureDefinition(b.mutation.proccode);if(!d0)return null;var dn=B(d0).next?B(B(d0).next):null;if(dn&&dn.opcode==='control_for_each'){dn=dn.inputs.SUBSTACK&&dn.inputs.SUBSTACK.block?B(dn.inputs.SUBSTACK.block):null;}if(dn&&!chk(dn,def,W))return null;}}
       else return null;}
@@ -50080,6 +50080,9 @@ function translate(target,proc){
     else if(o==='control_if'){var mp=maxPat(b,s);if(mp)out+=mp;else out+='if'+cond(I(b,'CONDITION'),s)+'{'+sub(b,'SUBSTACK',s,isT)+'}\n';}
     else if(o==='control_if_else')out+='if'+cond(I(b,'CONDITION'),s)+'{'+sub(b,'SUBSTACK',s,isT)+'}else{'+sub(b,'SUBSTACK2',s,isT)+'}\n';
     else if(o==='control_repeat'){var r='r'+(n++),h1=hoist(function(fn){visit(b.inputs.SUBSTACK&&b.inputs.SUBSTACK.block?B(b.inputs.SUBSTACK.block):null,fn,{});});out+='{'+(h1?h1.pre:'')+'for(var '+r+'=floor('+num(I(b,'TIMES'),s)+'+0.5);'+r+'>0.0;'+r+'-=1.0){'+sub(b,'SUBSTACK',s)+'}}\n';unhoist(h1);}
+    else if(o==='control_while'){var q='r'+(n++),cb=I(b,'CONDITION'),fs=b.inputs.SUBSTACK&&b.inputs.SUBSTACK.block?B(b.inputs.SUBSTACK.block):null,h2=hoist(function(fn){visit(fs,fn,{});vexp(cb,fn);});
+      out+='{'+(h2?h2.pre:'')+'for(var '+q+'=0;'+q+'<100000;'+q+'++){if(!'+cond(cb,s)+'){break;}'+sub(b,'SUBSTACK',s)+'}}\n';
+      unhoist(h2);}
     else if(o==='control_repeat_until'){var q='r'+(n++),cb=I(b,'CONDITION'),fs=b.inputs.SUBSTACK&&b.inputs.SUBSTACK.block?B(b.inputs.SUBSTACK.block):null,
       h2=hoist(function(fn){visit(fs,fn,{});vexp(cb,fn);}),sp=isT?splitPlan(cb,fs):null;
       if(sp){splitUsed=true;var cc2=cond(cb,s),inn=seq(fs,s,false,sp.l.id),tv=temp(sp.vf);
@@ -50142,19 +50145,19 @@ function translate(target,proc){
     var vi=L0.inputs.VALUE;if(!vi||!vi.block)throw Error('回数が空です');okc(B(vi.block),'回数');
     loop=key(L0.fields.VARIABLE);count=cnt0(vi.block);
     if(first){scan(first,{});body=seq(first,{},true);}
-  }else if(lo0==='control_repeat'||lo0==='control_repeat_until'){
+  }else if(lo0==='control_repeat'||lo0==='control_repeat_until'||lo0==='control_while'){
     var last=first;while(last&&last.next)last=B(last.next);
     var cand=null,post=true;
     if(isChg(last))cand=last;else if(isChg(first)){cand=first;post=false;}
     if(cand){var vk0=key(cand.fields.VARIABLE),wc=0;visit(first,function(b2){if((b2.opcode==='data_setvariableto'||b2.opcode==='data_changevariableby')&&key(b2.fields.VARIABLE)===vk0)wc++;},{});if(wc!==1)cand=null;}
-    if(!cand&&lo0==='control_repeat_until')throw Error('「まで繰り返す」をGPUで動かすには、中身の最後(か最初)で変数を一定の整数ずつ変える形(例: i を 1 ずつ変える)にしてください');
+    if(!cand&&lo0!=='control_repeat')throw Error('「まで繰り返す」をGPUで動かすには、中身の最後(か最初)で変数を一定の整数ずつ変える形(例: i を 1 ずつ変える)にしてください');
     var st=0,vf=null;
     if(cand){vf=cand.fields.VARIABLE;st=cint(I(cand,'VALUE'));loop=key(vf);var jj=vars.findIndex(function(v){return key(v)===loop;});if(jj<0)jj=vars.push(vf)-1;
       loopExpr=post?'(P['+(1+jj)+']+(idx-1.0)*'+fl(st)+')':'(P['+(1+jj)+']+idx*'+fl(st)+')';ind={f:vf,st:st};}
     if(first){scan(first,{});body=(post||!cand)?seq(first,{},true):(first.next?seq(B(first.next),{},true):'');}
     if(lo0==='control_repeat'){var ti=L0.inputs.TIMES;if(!ti||!ti.block)throw Error('回数が空です');okc(B(ti.block),'回数');count=cnt0(ti.block);}
     else{
-      var cb0=I(L0,'CONDITION'),neg=false;while(cb0&&cb0.opcode==='operator_not'){neg=!neg;cb0=I(cb0,'OPERAND');}
+      var cb0=I(L0,'CONDITION'),neg=lo0==='control_while';while(cb0&&cb0.opcode==='operator_not'){neg=!neg;cb0=I(cb0,'OPERAND');}
       var co=cb0&&cb0.opcode;if(co!=='operator_lt'&&co!=='operator_gt'&&co!=='operator_equals')throw Error('GPUにできる「まで繰り返す」の条件は、変数と値の < > = の比較だけです');
       var A1=I(cb0,'OPERAND1'),A2=I(cb0,'OPERAND2'),isI=function(x){return !!x&&x.opcode==='data_variable'&&key(x.fields.VARIABLE)===loop;},
           refs=function(x){var h=false;vexp(x,function(y){if(isI(y))h=true;});return h;},E=null,rel='';
@@ -50186,7 +50189,7 @@ function translate(target,proc){
       var fcont=fneg?{'<':'>=','>':'<=','==':'!='}[frel]:frel,fEid=fE.id,fvid=fvf.id;
       count=function(t){var v0=t.lookupVariableById(fvid),a0=+(v0&&v0.value)||0;return cntRel(a0,evalCPU(t,t.blocks.getBlock(fEid)),stv,fcont);};
     }
-  }else throw Error('GPUにできるのは「回繰り返す」「まで繰り返す」「forブロック」です');
+  }else throw Error('GPUにできるのは「回繰り返す」「まで繰り返す」「の間繰り返す」「forブロック」です');
   var code='@group(0)@binding(0) var<storage,read_write> G:array<atomic<u32>>;\n@group(0)@binding(1) var<storage,read> P:array<f32>;\n@group(0)@binding(2) var<storage,read_write> Z:array<atomic<u32>>;\n@group(0)@binding(3) var<storage,read_write> C:array<u32>;\nvar<private> pass2:bool;\n';
   temps.forEach(function(t,i){code+='var<private> t'+i+':f32;\n';});
   privN.forEach(function(k,i){code+='var<private> pl'+i+':array<f32,64>;var<private> pn'+i+':i32;\nfn pi'+i+'(x:f32)->f32{let i=i32(floor(x));if(i<1||i>pn'+i+'){return 0.0;}return pl'+i+'[i-1];}\nfn pa'+i+'(v:f32){if(pn'+i+'<64){pl'+i+'[pn'+i+']=v;pn'+i+'+=1;}}\nfn pd'+i+'(x:f32){let i=i32(floor(x));if(i<1||i>pn'+i+'){return;}for(var j=i;j<pn'+i+';j++){pl'+i+'[j-1]=pl'+i+'[j];}pn'+i+'-=1;}\nfn pw'+i+'(x:f32,v:f32){let i=i32(floor(x));if(i<1||i>pn'+i+'){return;}pl'+i+'[i-1]=v;}\n';});
@@ -50295,7 +50298,7 @@ function alloc(lo,len){var e=S.map.get(lo.id);
 /* CPU側のブロックが読むリスト(読み戻しが必要)。「gpu:」の定義と、そこから呼ばれる定義の中だけで使うリストは読み戻さない */
 function cpuReadSet(rt){var tg=rt.targets,sg=tg.map(function(t){return t.blocks._cache.scripts;});
   if(R.cr&&R.crS&&R.crS.length===sg.length&&sg.every(function(x,i){return R.crS[i]===x;}))return R.cr;
-  var rd={data_itemoflist:1,data_lengthoflist:1,data_listcontents:1,data_itemnumoflist:1,data_listcontainsitem:1},LP={control_repeat:1,control_repeat_until:1,control_for_each:1,control_forVar:1,control_forVarRepeat:1};
+  var rd={data_itemoflist:1,data_lengthoflist:1,data_listcontents:1,data_itemnumoflist:1,data_listcontainsitem:1},LP={control_repeat:1,control_repeat_until:1,control_while:1,control_for_each:1,control_forVar:1,control_forVarRepeat:1};
   var C=[],cr=new Set();
   tg.forEach(function(t){if(C.some(function(c){return c.bl===t.blocks;}))return;C.push({t:t,bl:t.blocks,g:{}});});
   var walk=function(c,id,fn){for(var b=c.bl.getBlock(id);b;b=b.next?c.bl.getBlock(b.next):null){fn(b);for(var k in b.inputs){var i=b.inputs[k];if(i&&i.block)walk(c,i.block,fn);}}};
@@ -50390,7 +50393,7 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
 <script id="tw-gpu-loops">(function(){
   /* 「gpu」というコメントが付いた 回繰り返す / まで繰り返す は、このサイトではGPUで実行される。
      エディタでは そのコメントを隠して、ブロックを紫にする。本物のScratch/TurboWarpでは普通のコメント付きの繰り返しとして動く。 */
-  var P1='#8E44AD',P2='#7D3C98',P3='#6C3483',RX=/^\s*gpu\s*(\n|$)/i,LOOP={control_repeat:1,control_repeat_until:1,control_for_each:1,control_forVar:1,control_forVarRepeat:1};
+  var P1='#8E44AD',P2='#7D3C98',P3='#6C3483',RX=/^\s*gpu\s*(\n|$)/i,LOOP={control_repeat:1,control_repeat_until:1,control_while:1,control_for_each:1,control_forVar:1,control_forVarRepeat:1};
   var sigs={},cur=null,tm=null,known=[];
   function BL(){return window.Blockly}
   function vmx(){return window.__scaf&&window.__scaf.vm}

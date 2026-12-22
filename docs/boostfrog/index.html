@@ -50441,8 +50441,10 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
   }
   function onEv(e){
     if(!e)return;var t=e.type;
-    if(t==='create'||t==='change'||/^comment/.test(t))quick(e);
-    if(t==='create'||t==='delete'||t==='finished_loading'||/^comment/.test(t)||t==='change')schedule(t==='finished_loading'?0:null);
+    if(t==='create'||t==='change'||t==='move'||/^comment/.test(t))quick(e);
+    if(t==='create'||t==='delete'||t==='move'||t==='finished_loading'||/^comment/.test(t)||t==='change')schedule(t==='finished_loading'?0:null);
+    /* パレットから出したブロックは、コメントが少し遅れて付くので、何度か見直す */
+    if(t==='create'||t==='move'){[120,350,800,1600].forEach(function(ms){setTimeout(function(){quick(e);try{refresh(cur)}catch(_){}},ms)})}
   }
   function setText(c,v){
     var B=BL();try{B.Events.fire(new B.Events.CommentChange(c,{text:c.text_},{text:v}))}catch(e){}

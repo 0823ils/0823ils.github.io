@@ -42373,6 +42373,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       return 'ja';
     }
     const twT = (ja, en) => twLang() === 'ja' ? ja : en;
+    window.__twLangNow = () => twLang();
     function twApplyLang() {
       const set = (sel, ja, en) => { const e = ui.inspectorBackdrop.querySelector(sel); if (e) e.textContent = twT(ja, en); };
       set('#inspectorTitle', 'プロジェクトの中を見る', 'See inside project');
@@ -43027,6 +43028,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
           if (inspectorBlocklyWorkspace !== workspace) return;
           if (typeof Blockly.svgResize === 'function') Blockly.svgResize(workspace);
           if (typeof workspace.zoomToFit === 'function') workspace.zoomToFit(24);
+          twSettleZoom(workspace);
           applyInspectorSearch();
         });
       } catch (error) {
@@ -43040,6 +43042,20 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
           try { if (pausedByEditor.isPaused()) pausedByEditor.setPaused(false); } catch (_) {}
         }
       }
+    }
+
+    /* 開いた時: 大きすぎ・小さすぎない倍率にして、左上のスクリプトの先頭を見せる */
+    function twSettleZoom(ws) {
+      try {
+        const small = Math.min(innerWidth, innerHeight) < 520, max = small ? 0.55 : 0.75, min = small ? 0.5 : 0.4;
+        const tops = ws.getTopBlocks(false); if (!tops.length) { ws.setScale(max); return; }
+        const s = Math.max(min, Math.min(max, ws.scale)); if (s === ws.scale && !small) return;
+        ws.setScale(s);
+        let b = null, best = Infinity;
+        for (const t of tops) { const q = t.getRelativeToSurfaceXY(), k = q.y + q.x * 0.5; if (k < best) { best = k; b = q; } }
+        const pad = small ? 12 : 24, m = ws.getMetrics(); if (!m || !ws.scrollbar || !b) return;
+        ws.scrollbar.set(b.x * s - m.contentLeft - pad, b.y * s - m.contentTop - (small ? 24 : 36));
+      } catch (_) {}
     }
 
     function addInspectorEditorToolbar(toolbar, workspace, Blockly, target) {
@@ -43349,27 +43365,33 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       const left = document.createElement('strong');
       left.textContent = '変数・リスト';
       const right = document.createElement('span');
-      right.textContent = `変数 ${normal.length} / リスト ${lists.length}`;
+      right.textContent = twT('押すと中身を編集できます', 'Tap a card to edit');
       const cleanBtn = twBtn('未使用を削除', 'プロジェクト全体で、どのブロックからも使われていない変数・リストを探して削除します', () => twCleanUnused());
       cleanBtn.style.marginLeft = 'auto';
       heading.append(left, right, cleanBtn);
       ui.inspectorContent.appendChild(heading);
-      if (!variables.length) {
-        ui.inspectorContent.appendChild(makeInspectorEmpty('このターゲットには変数・リストがありません。'));
-        return;
+      const isVar = v => v && (isLst(v) || v.type === '' || v.type === 'scalar' || v.type === undefined || v.type === null);
+      const fill = (label, items, none) => {
+        const h = document.createElement('div'); h.className = 'tw-var-sec'; h.textContent = `${label} (${items.length})`; holder.appendChild(h);
+        if (!items.length) { const e = document.createElement('div'); e.className = 'tw-var-none'; e.textContent = none; holder.appendChild(e); return; }
+        const grid = document.createElement('div'); grid.className = 'inspector-data-grid';
+        for (const v of items.filter(v => !isLst(v))) appendInspectorDataCard(grid, v.name || '名前なし', safeDisplayValue(v.value), [v.isCloud ? 'クラウド変数' : '変数']);
+        for (const list of items.filter(isLst)) {
+          const values = Array.isArray(list.value) ? list.value : [];
+          const preview = values.slice(0, 5).map((value, index) => `${index + 1}. ${safeDisplayValue(value)}`).join('\n');
+          appendInspectorDataCard(grid, list.name || '名前なし', `項目数: ${values.length}\n${preview}${values.length > 5 ? `\n…ほか ${values.length - 5} 件` : ''}`, ['リスト']);
+          grid.lastChild.querySelector('.inspector-data-tag').classList.add('is-list');
+        }
+        holder.appendChild(grid);
+      };
+      const holder = document.createElement('div');
+      if (target.isStage) fill(twT('すべてのスプライト用', 'For all sprites'), variables.filter(isVar), twT('変数・リストはまだありません', 'No variables or lists yet'));
+      else {
+        fill(twT('このスプライト用', 'For this sprite only'), variables.filter(isVar), twT('このスプライト専用の変数・リストはありません', 'None for this sprite'));
+        const st = scaffolding.vm.runtime.getTargetForStage();
+        fill(twT('すべてのスプライト用', 'For all sprites'), Object.values(st && st.variables || {}).filter(isVar), twT('変数・リストはまだありません', 'No variables or lists yet'));
       }
-      const grid = document.createElement('div');
-      grid.className = 'inspector-data-grid';
-      for (const variable of normal) {
-        appendInspectorDataCard(grid, variable.name || '名前なし', safeDisplayValue(variable.value), [variable.isCloud ? 'クラウド変数' : '変数']);
-      }
-      for (const list of lists) {
-        const values = Array.isArray(list.value) ? list.value : [];
-        const preview = values.slice(0, 35).map((value, index) => `${index + 1}. ${safeDisplayValue(value)}`).join('\n');
-        const suffix = values.length > 35 ? `\n…ほか ${values.length - 35} 件` : '';
-        appendInspectorDataCard(grid, list.name || '名前なし', `項目数: ${values.length}\n${preview}${suffix}`, ['リスト']);
-      }
-      ui.inspectorContent.appendChild(grid);
+      ui.inspectorContent.appendChild(holder);
     }
 
     // ===== 未使用の変数・リストの検出と削除 =====
@@ -43609,6 +43631,19 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       };
       step();
     }
+    /* スマホ: 複製・削除などは「操作」にまとめて、一覧を1行に収める */
+    function twPhoneActions(bar, addBtn) {
+      addBtn.classList.add('tw-keep');
+      const rest = [...bar.querySelectorAll('.tw-btn')].filter(b => b !== addBtn);
+      const more = twBtn(twT('操作', 'Actions'), twT('選んでいるものを複製・削除など', 'Duplicate, delete…'), () => twMenu(more, rest.map(b => [b.textContent, () => b.click(), b.dataset.del ? {danger: true, bordered: true} : undefined])));
+      rest.forEach(b => { if (/^(削除|Delete)$/.test(b.textContent)) b.dataset.del = '1'; });
+      rest.sort((a, b) => (a.dataset.del ? 1 : 0) - (b.dataset.del ? 1 : 0));
+      more.classList.add('tw-keep', 'tw-ed-more'); addBtn.after(more);
+    }
+    function twEmptyAsset(main, text, items, icon) {
+      const w = twEl('div', 'tw-ed-empty'); w.innerHTML = icon;
+      w.append(twEl('span', '', text)); const r = twEl('div'); items.forEach(([t, f]) => r.append(twBtn(t, '', f))); w.append(r); main.replaceChildren(w);
+    }
     async function twRenderCostumes(target) {
       const vm = scaffolding.vm, host = ui.inspectorContent, token = ++twRenderCostumes.t;
       const tabBtn = ui.inspectorBackdrop.querySelector('[data-inspector-tab="costumes"]');
@@ -43630,6 +43665,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         twBtn('削除', '選択を削除', go(() => { if (list.length < 2) throw new Error('最後の1つは削除できません'); vm.deleteCostume(sel); twSel.set(target, {c: 0}); })),
         twBtn('名前', '名前変更', go(() => { const n = prompt('名前', list[sel].name); if (n) vm.renameCostume(sel, n); })),
         twBtn('使用', 'このコスチュームに切り替え', go(() => target.setCostume(sel))));
+      twPhoneActions(bar, addBtn);
       side.appendChild(bar);
       const thumbQ = [];
       let quick = null;
@@ -43692,6 +43728,8 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       };
       if (twRenderCostumes.h) window.removeEventListener('message', twRenderCostumes.h);
       twRenderCostumes.h = onMsg; window.addEventListener('message', onMsg);
+      /* 絵の編集画面の言語をエディタに合わせる(画面内で切り替えた場合はそれを優先) */
+      try { const L = twLang() === 'ja' ? 'ja' : 'en'; if (localStorage.getItem('tw_cs_lang') !== L) { localStorage.setItem('tw_cs_lang', L); localStorage.setItem('costume-studio.locale.v1', L); } } catch (_) {}
       fr.srcdoc = window.__CS_DOC;
       main.append(fr);
       /* コスチューム選択: エディタ(iframe)を作り直さず、中身だけ入れ替える(作り直すと毎回ちらつく) */
@@ -43819,6 +43857,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       bar.append(file, addBtn,
         twBtn('複製', '', go(() => vm.duplicateSound(sel))), twBtn('削除', '', go(() => { vm.deleteSound(sel); twSel.set(target, {s: 0}); })),
         twBtn('名前', '', go(() => { const n = prompt('名前', list[sel].name); if (n) vm.renameSound(sel, n); })));
+      twPhoneActions(bar, addBtn);
       side.appendChild(bar);
       list.forEach((s, i) => {
         const it = twEl('div', 'tw-ed-item' + (i === sel ? ' sel' : ''));
@@ -43835,7 +43874,12 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         side.appendChild(it);
       });
       wrap.append(side, main); host.appendChild(wrap); twHookDrop(wrap, target);
-      if (!list.length) { main.textContent = 'サウンドがありません。音声ファイルをここにドロップするか「＋追加」から追加できます'; return; }
+      if (!list.length) {
+        twEmptyAsset(main, twT('サウンドはまだありません。音声ファイルをここにドロップしても追加できます。', 'No sounds yet. You can also drop audio files here.'),
+          [[twT('ファイルから追加', 'Add from file'), () => file.click()], [twRec ? twT('録音を停止', 'Stop recording') : twT('録音する', 'Record'), () => twToggleRecord(target)]],
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg>');
+        return;
+      }
       main.style.padding = '0'; main.style.position = 'relative'; main.style.overflow = 'hidden'; main.style.minHeight = '320px'; main.style.height = '100%';
       const fr = document.createElement('iframe'); fr.style.cssText = 'position:absolute;left:0;top:0;width:125%;height:125%;border:0;background:#fff;transform:scale(.8);transform-origin:0 0';
       fr.srcdoc = window.__SS_DOC;
@@ -44893,7 +44937,7 @@ add();document.addEventListener('DOMContentLoaded',add)})();</script>
 <script>(function(){
   function defScale(){ let h=innerHeight-110, w=innerWidth;
     try{ const sv=document.querySelector('.inspector-dialog .blocklySvg'); if(sv&&sv.clientHeight>60){h=sv.clientHeight; w=sv.clientWidth;} }catch(_){}
-    return Math.round(Math.max(0.2,Math.min(0.75,h/700,w/1400,(0.5*w-26)/430))*50)/50; }
+    if(w<700&&h>w*1.1)return Math.round(Math.max(.36,Math.min(.6,(0.5*w-26)/364))*50)/50; return Math.round(Math.max(0.2,Math.min(0.75,h/700,w/1400,(0.5*w-26)/430))*50)/50; }
   function hasSaved(){ try{const v=parseFloat(localStorage.getItem('tw_flyout_scale')); return v>0.15&&v<1.6;}catch(_){return false} }
   window.__twFlyoutSaved = hasSaved;
   let rzT=0; window.addEventListener('resize',function(){ if(hasSaved())return; clearTimeout(rzT); rzT=setTimeout(function(){ try{ window.__inspWS&&window.__twApplyFlyoutScale(window.__inspWS) }catch(_){} },260); });
@@ -46479,7 +46523,7 @@ window.__twxSwitchTarget=function(id){var b=document.querySelector('.inspector-t
     var c=document.getElementById('inspectorContent');if(!c)return;
     var grid=c.querySelector('.inspector-data-grid');if(!grid)return;
     var f=c.querySelector('.twx-f');
-    if(!f){f=mk('変数・リストを検索');f.value=qVar;f.addEventListener('input',function(){qVar=f.value;applyVars()});grid.parentNode.insertBefore(f,grid)}
+    if(!f){f=mk('変数・リストを検索');f.value=qVar;f.addEventListener('input',function(){qVar=f.value;applyVars()});(function(h){h.parentNode.insertBefore(f,h)})(grid.parentNode)}
     applyVars();
   }
   function applyVars(){
@@ -50061,7 +50105,7 @@ html body .inspector-dialog *{scrollbar-width:thin;scrollbar-color:#c4cfdd trans
   if(isMini&&!bd.__twMini&&pal&&host&&!host.classList.contains('tw-pal-off'))pal.click();
   if(pal)bd.__twMini=isMini;
   var cat=bd.querySelector('.scratchCategoryMenu');
-  if(cat&&!cat.__twPal){cat.__twPal=1;cat.addEventListener('pointerdown',function(){var h=bd.querySelector('.tw-pal-off');if(h){h.classList.remove('tw-pal-off');var p=document.getElementById('twPal');if(p)p.textContent='◀ 隠す'}},true)}
+  if(cat&&!cat.__twPal){cat.__twPal=1;cat.addEventListener('pointerdown',function(){var h=bd.querySelector('.tw-pal-off');if(h){h.classList.remove('tw-pal-off');var p=document.getElementById('twPal');if(p)p.textContent='隠す'}},true)}
 
  }
  new MutationObserver(function(){if(!busy){busy=true;setTimeout(sync,120)}}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
@@ -51955,6 +51999,248 @@ html body .stage-controlbar{gap:4px}
  html body .inspector-workspace-toolbar>*{flex:none!important}
 }
 </style>
+<style id="tw-editor2">
+/* ===== エディタ画面の最終レイアウト(ブロック/変数/コスチューム/サウンド 共通)。見た目の調整は必ずここで行う ===== */
+html body #inspectorBackdrop .inspector-dialog{background:#f6f8fc!important}
+html body #inspectorBackdrop :is(.inspector-body,.inspector-main,.inspector-content){background:#f6f8fc!important}
+html body #inspectorBackdrop .inspector-content:not(.inspector-content-workspace){padding:12px 14px!important;box-sizing:border-box}
+/* ヘッダー: どのタブでも並びと位置が変わらない */
+html body #inspectorTitle{display:none!important}
+html body #inspectorProjectName{font-size:15px!important;font-weight:800!important;color:#26364d!important;max-width:32vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body #inspectorProjectName::after{content:none}
+html body #inspectorBackdrop :is(#inspectorFindPrev,#inspectorFindNext,#inspectorSearchCount,#twSu,#twSd){display:none!important}
+html body .inspector-header :is(button,input){white-space:nowrap}
+html body #inspectorBackdrop :is(.inspector-target-button,.inspector-tab,.tw-btn,.tw-ed-item,.inspector-header-actions button){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html body #inspectorBackdrop.twx-minion .inspector-dialog:has(.tw-ed) .inspector-meta-detail{display:none!important}
+/* 絵・音の画面の拡大縮小: タブの横に置く */
+html body #inspectorBackdrop #twEdZoom{display:none!important}
+html body #inspectorBackdrop .inspector-dialog:has(.tw-ed) .inspector-tabs>#twEdZoom{display:inline-flex!important;align-items:center;align-self:center;gap:0!important;margin:0 0 0 10px!important;height:28px;border:1px solid var(--ed-line);border-radius:8px;background:#fff;overflow:hidden;flex:none}
+html body #inspectorBackdrop .inspector-tabs>#twEdZoom button{width:28px!important;min-width:28px!important;height:26px!important;min-height:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:var(--ed-text)!important;font:700 15px/1 system-ui!important;cursor:pointer}
+html body #inspectorBackdrop .inspector-tabs>#twEdZoom button:hover{background:#eef5ff!important}
+html body #inspectorBackdrop .inspector-tabs>#twEdZoom i{font:700 11px/26px system-ui;color:var(--ed-mute);min-width:38px;text-align:center}
+/* スプライト一覧: 削除ボタンは名前に重ねない */
+html body #inspectorBackdrop:not(.twx-minion) #inspectorTargets .inspector-target-button{position:relative;max-width:220px}
+html body #inspectorBackdrop:not(.twx-minion) #inspectorTargets .inspector-target-button>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+html body #inspectorBackdrop:not(.twx-minion) #inspectorTargets .inspector-target-button.is-selected:has(.tw10-del){padding-right:32px!important}
+html body #inspectorBackdrop #inspectorTargets .inspector-target-button .tw10-del{background:#e6ecf5!important;color:#5b6b82!important;box-shadow:none!important;transition:background .12s,color .12s}
+html body #inspectorBackdrop:not(.twx-minion) #inspectorTargets .inspector-target-button .tw10-del{top:50%!important;right:6px!important;transform:translateY(-50%)!important}
+html body #inspectorBackdrop #inspectorTargets .inspector-target-button .tw10-del:hover{background:#ff4c4c!important;color:#fff!important}
+html body #inspectorBackdrop #inspectorTargets .inspector-target-button.is-selected>span:last-child:not(.tw10-del){background:transparent!important;color:inherit!important;border-radius:0!important}
+/* 変数・リスト */
+html body #inspectorBackdrop .inspector-section-heading strong{color:#26364d!important}
+html body #inspectorBackdrop .inspector-section-heading span{color:var(--ed-mute)!important}
+html body #inspectorBackdrop .inspector-data-card{border:1px solid var(--ed-line)!important;border-radius:10px!important;transition:border-color .12s,box-shadow .12s}
+html body #inspectorBackdrop .inspector-data-card:hover{outline:0!important;border-color:var(--ed-blue)!important;box-shadow:0 0 0 3px rgba(76,151,255,.15)}
+html body #inspectorBackdrop .inspector-data-name{color:#26364d!important;font-weight:700}
+html body #inspectorBackdrop .inspector-data-value{color:#51617a!important;max-height:11em;overflow:hidden}
+html body #inspectorBackdrop .inspector-data-grid{align-items:start}
+html body #inspectorBackdrop .inspector-data-tag{background:#fff1e0!important;color:#b45f00!important}
+html body #inspectorBackdrop .inspector-data-tag.is-list{background:#ffe9de!important;color:#c0471a!important}
+html body #inspectorBackdrop .tw-var-sec{margin:16px 2px 8px;font-size:12px;font-weight:800;color:#51617a}
+html body #inspectorBackdrop .tw-var-sec:first-of-type{margin-top:10px}
+html body #inspectorBackdrop .tw-var-none{padding:10px 12px;border:1px dashed #cdd8e6;border-radius:10px;font-size:12px;color:var(--ed-mute)}
+html body #inspectorBackdrop .inspector-content .tw-btn{border-color:var(--ed-line)!important;color:var(--ed-text)!important;font-weight:700}
+html body #inspectorBackdrop .inspector-content .tw-btn:hover{background:#eef5ff!important;border-color:#b9d3f6!important}
+html body #inspectorBackdrop .inspector-section-heading .tw-btn{height:30px!important;min-height:0!important;padding:0 12px!important;border-radius:8px}
+html body #inspectorBackdrop .inspector-content .twx-f{border-color:var(--ed-line)!important;border-radius:8px!important}
+html body #inspectorBackdrop .inspector-content :is(.inspector-empty,.inspector-empty *){color:var(--ed-mute)}
+/* コスチューム・サウンド: 左の一覧 */
+html body #inspectorBackdrop .tw-ed{gap:12px!important;height:100%!important;min-height:0}
+html body #inspectorBackdrop .tw-ed-list{border:1px solid var(--ed-line)!important;border-radius:10px!important;padding:8px!important;box-sizing:border-box}
+html body #inspectorBackdrop .tw-ed-item{color:var(--ed-text)}
+html body #inspectorBackdrop .tw-ed-item:hover{background:#f3f7fd}
+html body #inspectorBackdrop .tw-ed-item.sel{border-color:var(--ed-blue)!important;background:#eaf4ff!important}
+html body #inspectorBackdrop .tw-ed-item .n{color:var(--ed-mute)}
+html body #inspectorBackdrop .tw-ed-item.cur .n{color:#fff!important;background:var(--ed-blue);border-radius:5px;text-align:center;font-weight:800}
+html body #inspectorBackdrop .tw-ed-item img{background:repeating-conic-gradient(#e6ecf5 0 25%,#fff 0 50%) 0 0/10px 10px!important}
+html body #inspectorBackdrop .tw-ed-main{border-radius:10px;border:1px solid var(--ed-line);background:#fff;box-sizing:border-box}
+html body #inspectorBackdrop .tw-ed-main>iframe{width:calc(100% / var(--edz,.8))!important;height:calc(100% / var(--edz,.8))!important;min-height:0!important;transform:scale(var(--edz,.8))!important;transform-origin:0 0!important}
+html body #inspectorBackdrop .tw-ed-more{display:none!important}
+html body #inspectorBackdrop .tw-ed-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:100%;min-height:220px;padding:20px;box-sizing:border-box;text-align:center;color:var(--ed-mute);font-size:13px;line-height:1.7}
+html body #inspectorBackdrop .tw-ed-empty svg{width:52px;height:52px;color:#9cc0f3}
+html body #inspectorBackdrop .tw-ed-empty div{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+html body #inspectorBackdrop .tw-ed-empty .tw-btn{height:34px!important;padding:0 16px!important}
+@media (min-width:701px) and (min-height:521px){
+ html body #inspectorBackdrop .tw-ed-list .tw-ed-actions{display:grid!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px!important;margin:0 0 6px!important}
+ html body #inspectorBackdrop .tw-ed-list .tw-ed-actions .tw-btn{width:100%;height:28px!important;min-height:0!important;padding:0!important;font-size:11px!important;white-space:nowrap;border-radius:7px}
+ html body #inspectorBackdrop .tw-ed-list>.twx-f{display:block;width:100%!important;height:28px!important;margin:0 0 6px!important;box-sizing:border-box}
+ html body #inspectorBackdrop .tw-ed{grid-template-columns:230px minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important}
+ html body #inspectorBackdrop .tw-ed-list{display:block!important;max-height:none!important;overflow-y:auto!important;overflow-x:hidden!important}
+ html body #inspectorBackdrop .tw-ed-item{width:auto!important;max-width:none!important}
+}
+@media (min-width:701px) and (max-width:900px) and (min-height:521px){html body #inspectorBackdrop .tw-ed{grid-template-columns:200px minmax(0,1fr)!important;gap:8px!important}}
+/* 実行画面つき(ミニ)の右側もエディタと同じ色に */
+html body #twxMini{background:#eef2f9!important;border-left:1px solid var(--ed-line,#d9e2ee)!important;color:#34445a!important}
+html body #twxMini .inspector-sidebar{background:#fff!important;border:1px solid #d9e2ee!important;border-radius:12px!important}
+html body #twxMini .tw-sprite-info{border-color:#d9e2ee!important;color:#5b6b82!important;background:#f8fafd!important}
+html body #twxMini .tw-sprite-info :is(input[type=text],input[type=number]){color:#26364d!important;border-color:#d3ddea!important}
+html body #twxMini .tw-sprite-info input:focus{border-color:#4C97FF!important;box-shadow:0 0 0 3px rgba(76,151,255,.18)!important}
+html body #twxMini :is(.twxm-bar,.twxm-size)>button:hover{background:#eef5ff!important}
+html body #twxMini .twxm-size>button.is-selected{background:#dbe9ff!important}
+@media (min-height:521px){html body #twxMini .tw-sprite-info{grid-template-columns:repeat(4,minmax(0,1fr))!important}html body #twxMini .tw-sprite-info label.wide:first-child{grid-column:1/-1}}
+@media (orientation:portrait) and (min-width:701px) and (max-width:900px){
+ html body #inspectorBackdrop #tw10Bar{order:1!important;margin:0!important}
+ html body #inspectorBackdrop #twxExtBtn{order:2!important}
+ html body #inspectorBackdrop #twxMcpBtn{order:3!important}
+ html body #inspectorBackdrop .inspector-header-actions .sa-find-bar{order:4!important;margin:0 0 0 auto!important}
+ html body #inspectorBackdrop #closeInspectorButton{order:99!important}
+ html body #inspectorBackdrop .inspector-header-actions:has(.sa-find-dropdown-out:not([style*="none"])) #closeInspectorButton{margin-left:4px!important}
+ html body #inspectorBackdrop .inspector-dialog:not(:has(.inspector-workspace-toolbar)) #closeInspectorButton{margin-left:auto!important}
+ html body #inspectorBackdrop .inspector-dialog:not(:has(.inspector-workspace-toolbar)) .sa-find-bar{display:none!important}
+}
+/* スマホ共通: 絵・音の一覧は1行 [＋追加][操作][一覧→] */
+@media (max-width:700px),(max-height:520px){
+ html body #inspectorBackdrop .tw-ed-actions .tw-btn:not(.tw-keep){display:none!important}
+ html body #inspectorBackdrop .tw-ed-actions .tw-ed-more{display:inline-flex!important;align-items:center;justify-content:center}
+ html body #inspectorBackdrop .tw-ed-list>.twx-f{display:none!important}
+}
+@media (orientation:portrait) and (max-width:700px){
+ /* ヘッダー */
+ html body #inspectorBackdrop .inspector-header{padding:5px 8px!important}
+ html body #inspectorBackdrop .inspector-header-actions{overflow:visible!important;gap:6px!important}
+ html body #inspectorBackdrop #tw10Bar{order:1!important;margin:0!important;height:34px!important}
+ html body #inspectorBackdrop #tw10Bar button{padding:0 9px!important;height:28px!important}
+ html body #inspectorBackdrop .inspector-header-actions .sa-find-bar{order:2!important;flex:1 1 60px!important;min-width:0!important;margin:0!important;display:block!important}
+ html body #inspectorBackdrop .sa-find-bar :is(.sa-find-wrapper,.sa-find-dropdown-out:not(.visible),.sa-find-input){width:100%!important;min-width:0!important;max-width:none!important;box-sizing:border-box}
+ html body #inspectorBackdrop #twxExtBtn{order:3!important;padding:0 8px!important;border-color:var(--ed-line)!important;font-size:12px!important}
+ html body #inspectorBackdrop #twxMcpBtn{display:none!important}
+ html body #inspectorBackdrop #closeInspectorButton{position:static!important;margin:0!important}
+ /* スプライト */
+ html body #inspectorBackdrop:not(.twx-minion) aside.inspector-sidebar{padding:6px 8px!important}
+ html body #inspectorBackdrop:not(.twx-minion) aside.inspector-sidebar>.twx-f.sm{display:none!important}
+ html body #inspectorBackdrop:not(.twx-minion) #inspectorTargets .inspector-target-button{max-width:150px}
+ html body #inspectorBackdrop #inspectorTargets .tw10-add{position:sticky;right:0;z-index:4;box-shadow:4px 0 0 5px #f3f6fb!important}
+ html body #inspectorBackdrop #inspectorTargets .tw10-del{width:24px!important;height:24px!important;line-height:24px!important;right:4px!important}
+ html body #inspectorBackdrop:not(.twx-minion) #inspectorTargets .inspector-target-button.is-selected:has(.tw10-del){padding-right:34px!important}
+ /* タブ: 4つとも必ず入る */
+ html body #inspectorBackdrop .inspector-main{grid-template-columns:minmax(0,1fr)!important}
+ html body #inspectorBackdrop #inspectorTargetMeta{display:none!important}
+ html body #inspectorBackdrop .inspector-tabs{display:flex!important;width:100%!important;padding:0 4px!important;box-sizing:border-box;grid-column:1/-1!important}
+ html body #inspectorBackdrop .inspector-tab{flex:1 1 auto!important;min-width:0!important;padding:0 2px!important;font-size:12.5px!important;white-space:nowrap}
+ html body #inspectorBackdrop .inspector-dialog:has(.tw-ed) .inspector-tabs>#twEdZoom{margin:0 2px 0 4px!important}
+ html body #inspectorBackdrop .inspector-tabs>#twEdZoom i{display:none}
+ /* ブロック画面のツールバー: よく使う物だけで1行に収める */
+ html body #inspectorBackdrop .inspector-workspace-toolbar{gap:5px!important;padding:4px 6px!important}
+ html body #inspectorBackdrop .inspector-workspace-toolbar #twPal{display:inline-flex!important;align-items:center;justify-content:center;order:-3;min-width:56px!important;padding:0 6px!important}
+ html body #inspectorBackdrop .inspector-workspace-toolbar :is(.grp,.tw-fly-ctl){height:36px!important;padding:0!important}
+ html body #inspectorBackdrop .inspector-workspace-toolbar .tb-nav{order:-2}
+ html body #inspectorBackdrop .inspector-workspace-toolbar .tb-nav>.tw-btn:last-child{display:none!important}
+ html body #inspectorBackdrop .inspector-workspace-toolbar .tb-nav>.tw-btn{min-width:28px!important;width:28px!important;padding:0!important}
+ html body #inspectorBackdrop .inspector-workspace-toolbar .tb-nav :is(.twx-selwrap,.tw-script-select,.cov){max-width:92px!important;width:92px!important}
+ html body #inspectorBackdrop .inspector-workspace-toolbar .tb-find{order:-1}
+ html body #inspectorBackdrop .inspector-workspace-toolbar .inspector-editor-controls>.grp:first-child{order:0}
+ html body #inspectorBackdrop .inspector-workspace-toolbar .inspector-editor-controls>.grp{order:1}
+ html body #inspectorBackdrop .inspector-workspace-toolbar .tw-fly-ctl{order:2;padding:0 8px!important}
+ html body #inspectorBackdrop .inspector-workspace-toolbar .tw-fly-ctl input[type=range]{width:90px!important}
+ html body .scratchCategoryMenu{width:52px!important}
+ html body .scratchCategoryMenuItem{padding:6px 0!important}
+ html body .scratchCategoryMenuItemLabel{font-size:10px!important;line-height:1.2}
+ #inspectorBackdrop .tw-pal-off :is(.blocklyFlyout,.blocklyFlyoutScrollbar){display:none!important}
+ /* 変数 */
+ html body #inspectorBackdrop .inspector-content:not(.inspector-content-workspace){padding:8px!important}
+ html body #inspectorBackdrop .inspector-data-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ /* 絵・音: 編集画面を下まで広げる */
+ html body #inspectorBackdrop .tw-ed{display:flex!important;flex-direction:column!important;gap:6px!important;flex:1 1 0;min-width:0}
+ html body #inspectorBackdrop .tw-ed-list{display:flex!important;flex:none!important;flex-direction:row!important;align-items:center;gap:5px!important;padding:5px!important;max-height:none!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none}
+ html body #inspectorBackdrop .tw-ed-list .tw-ed-actions{margin:0!important;gap:4px!important;position:sticky;left:-5px;z-index:2;background:#fff;padding:0 4px 0 0}
+ html body #inspectorBackdrop .tw-ed-list .tw-ed-actions .tw-btn{height:38px!important;min-height:0!important;padding:0 9px!important;font-size:12px!important;border-radius:8px}
+ html body #inspectorBackdrop .tw-ed-item{flex:0 0 auto!important;min-width:0!important;max-width:160px;height:44px;padding:2px 8px 2px 4px!important;box-sizing:border-box;gap:5px!important;font-size:12px!important}
+ html body #inspectorBackdrop .tw-ed-item img{width:34px!important;height:34px!important}
+ html body #inspectorBackdrop .tw-ed-item .t{white-space:nowrap}
+ html body #inspectorBackdrop .tw-ed-main{flex:1 1 0!important;height:auto!important;min-height:0!important}
+}
+/* スマホ横向き */
+@media (orientation:landscape) and (max-height:520px){
+ html body #inspectorBackdrop .inspector-body{grid-template-columns:106px minmax(0,1fr)!important}
+ html body #inspectorBackdrop .inspector-content .twx-f{height:28px!important;min-height:28px!important;flex:none!important}
+ html body #inspectorBackdrop aside.inspector-sidebar>.twx-f.sm{display:none!important}
+ html body #inspectorBackdrop:not(.twx-minion) #inspectorTargets .inspector-target-button,html body #inspectorBackdrop:not(.twx-minion) #inspectorTargets .inspector-target-button.is-selected:has(.tw10-del){padding:3px 4px!important;min-height:34px!important}
+ html body #inspectorBackdrop:not(.twx-minion) #inspectorTargets .inspector-target-button.is-selected:has(.tw10-del){padding-right:22px!important}
+ html body #inspectorBackdrop:not(.twx-minion) #inspectorTargets .inspector-target-button>span:nth-child(2){white-space:normal!important;font-size:10px!important;text-overflow:clip!important;-webkit-line-clamp:2}
+ html body #inspectorBackdrop:not(.twx-minion) #inspectorTargets .tw10-del{right:2px!important;width:18px!important;height:18px!important;min-width:18px!important;line-height:18px!important;font-size:12px!important}
+ html body #inspectorBackdrop:not(.twx-minion) #inspectorTargets .inspector-target-icon{width:20px!important;height:20px!important;flex:0 0 20px!important}
+ html body #inspectorBackdrop .inspector-tabs{padding-right:0!important}
+ html body #inspectorBackdrop .inspector-content:not(.inspector-content-workspace){padding:4px!important}
+ html body #inspectorBackdrop .tw-ed{gap:4px!important}
+ html body #inspectorBackdrop .tw-ed-list{padding:4px!important}
+ html body #inspectorBackdrop .tw-ed-list .tw-ed-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:4px!important;margin:0 0 4px!important}
+ html body #inspectorBackdrop .tw-ed-list .tw-ed-actions .tw-btn{height:30px!important;min-width:0!important;padding:0!important;font-size:11px!important}
+ html body #inspectorBackdrop .tw-ed-item{font-size:11px!important}
+}
+</style>
+<script id="tw-editor2-js">(function(){
+ 'use strict';
+ var ja=function(){try{return !window.__twLangNow||window.__twLangNow()==='ja'}catch(_){return true}};
+ var T=function(a,b){return ja()?a:b};
+ /* ---- 絵・音の画面の拡大縮小: 端末ごとのちょうどよい初期値。変えたら覚える ---- */
+ var KEY='twEdz2';
+ function cls(){return innerHeight<=520&&innerWidth>innerHeight?'l':innerWidth<=700?'p':innerWidth<=1100?'t':'d'}
+ var DEF={l:.6,p:.68,t:.75,d:.85};
+ function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(_){return {}}}
+ function zoom(){var v=load()[cls()];return v>=.35&&v<=1.3?v:DEF[cls()]}
+ function applyZoom(){var z=zoom();document.documentElement.style.setProperty('--edz',z);var i=document.querySelector('#twEdZoom i');if(i){var t=Math.round(z*100)+'%';if(i.textContent!==t)i.textContent=t}}
+ function step(d){var o=load();o[cls()]=Math.round(Math.max(.35,Math.min(1.3,zoom()+d))*100)/100;try{localStorage.setItem(KEY,JSON.stringify(o))}catch(_){}applyZoom()}
+ function placeZoom(){
+  var z=document.getElementById('twEdZoom'),nav=document.querySelector('#inspectorBackdrop .inspector-tabs');if(!z||!nav)return;
+  if(z.parentNode!==nav)nav.appendChild(z);
+  if(!z.__tw2){z.__tw2=1;var a=z.querySelector('#twZm'),b=z.querySelector('#twZp');a.textContent='−';b.textContent='+';
+   a.title=T('編集画面を小さく','Smaller');b.title=T('編集画面を大きく','Larger');a.setAttribute('aria-label',a.title);b.setAttribute('aria-label',b.title);
+   a.onclick=function(){step(-.05)};b.onclick=function(){step(.05)};var i=document.createElement('i');z.insertBefore(i,b);applyZoom()}
+ }
+ window.addEventListener('resize',applyZoom);
+ /* ---- 編集画面(iframe)の中の細かい直し ---- */
+ var CSS=[
+  /* 絵: 文字だけのボタンが空箱になるのを防ぎ、1行のまま横に送れるようにする */
+  '@media (max-width:860px){.appbar-actions{flex-wrap:nowrap!important}.appbar-actions .button:has(svg,img) .action-label{display:none!important}.appbar-actions>.app-menu .app-menu-popover{right:auto!important;left:0!important}}',
+  '.appbar-actions .button:not(:has(svg,img)) .action-label,.appbar-actions .button:not(:has(svg,img)) span{display:inline!important}',
+  /* 音: 操作ボタンは1行、よく使う波形の編集を上に */
+  '.timeline-root-v2{display:flex!important;flex-direction:column}.tl-topbar{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}.tl-topbar::-webkit-scrollbar{display:none}.tl-topbar>*{flex-shrink:0!important;white-space:nowrap}',
+  '@media (max-width:760px){.tl-top-section{display:contents!important}.tl-topbar{order:0;position:sticky;top:0;z-index:20;background:#fff;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid #e3e9f2}.tl-topbar::-webkit-scrollbar{display:none}.tl-topbar>*{flex:none!important}.tl-topbar .tl-btn.primary{order:-1}.tl-topbar .tl-time{order:-1}.tl-topbar .tl-sp{display:none}.tl-detail-editor{order:1;flex:none!important}.tl-workspace{order:2;flex:none!important}}'
+ ].join('\n');
+ function fixFrames(){
+  document.querySelectorAll('.tw-ed-main iframe').forEach(function(f){try{
+   var d=f.contentDocument;if(!d||!d.head)return;
+   if(!d.getElementById('tw-ed2c')){var s=d.createElement('style');s.id='tw-ed2c';s.textContent=CSS;d.head.appendChild(s)}
+   if(ja())d.querySelectorAll('.tl-btn.primary').forEach(function(b){var n=b.firstChild;if(n&&n.nodeType===3&&n.nodeValue==='ランナーに反映'){n.nodeValue='作品に保存';b.title='編集した音を作品に入れます'}});
+  }catch(_){}});
+ }
+ /* ---- 縦持ちのスマホでもブロック一覧をたためるように ---- */
+ var mq=matchMedia('(orientation:portrait) and (max-width:700px)');
+ function palette(){
+  if(!mq.matches)return;
+  var bar=document.querySelector('#inspectorBackdrop .inspector-workspace-toolbar'),host=bar&&bar.parentNode;if(!bar)return;
+  var p=bar.querySelector('#twPal');
+  var lab=function(){var t=host.classList.contains('tw-pal-off')?T('ブロック','Blocks'):T('隠す','Hide');if(p.textContent!==t)p.textContent=t};
+  if(!p){p=document.createElement('button');p.id='twPal';p.type='button';p.className='tw-btn';p.title=T('ブロック一覧を出す・隠す','Show/hide palette');
+   p.onclick=function(){host.classList.toggle('tw-pal-off');lab()};bar.insertBefore(p,bar.firstChild)}
+  lab();
+  var cat=document.querySelector('#inspectorBackdrop .scratchCategoryMenu');
+  if(cat&&!cat.__twPal2){cat.__twPal2=1;cat.addEventListener('pointerdown',function(){host.classList.remove('tw-pal-off');lab()},true)}
+ }
+ /* 選んでいるスプライト・絵・音が一覧の外にある時は見える位置へ */
+ var seen='';
+ function reveal(){
+  var b=document.querySelector('#inspectorTargets .inspector-target-button.is-selected');if(!b||!b.offsetParent)return;
+  var k=b.dataset.twId+'|'+innerWidth;if(k===seen)return;seen=k;
+  var h=document.getElementById('inspectorTargets'),r=b.getBoundingClientRect(),q=h.getBoundingClientRect();
+  if(r.right>q.right-46)h.scrollLeft+=r.right-q.right+60;else if(r.left<q.left)h.scrollLeft-=q.left-r.left+20;
+ }
+ /* 一覧を隠した分だけスクリプトを左へ寄せ、出した時は戻す */
+ var off=null,offWS=null;
+ function shift(){
+  var ws=window.__inspWS,h=document.querySelector('#inspectorBackdrop .inspector-content-workspace');if(!ws||!h)return;
+  var o=h.classList.contains('tw-pal-off');if(offWS!==ws){offWS=ws;off=false}
+  if(o===off)return;
+  try{var f=ws.getFlyout(),m=ws.getMetrics(),d=f?f.getWidth():0;if(!m||!ws.scrollbar||!d)return;off=o;ws.scrollbar.set(m.viewLeft-m.contentLeft+(o?d:-d),m.viewTop-m.contentTop)}catch(_){}
+ }
+ function tick(){var bd=document.getElementById('inspectorBackdrop');if(!bd||bd.classList.contains('hidden'))return;placeZoom();palette();shift();fixFrames();reveal()}
+ applyZoom();setInterval(tick,350);
+ /* 中でスクロールやドラッグを始めて外で離した時に、背景のクリック(=閉じる)と間違えない */
+ var down=null;
+ ['pointerdown','mousedown','touchstart'].forEach(function(n){document.addEventListener(n,function(e){down=e.target},true)});
+ document.addEventListener('click',function(e){var bd=document.getElementById('inspectorBackdrop');if(bd&&e.target===bd&&down&&down!==bd){e.stopImmediatePropagation();e.preventDefault()}},true);
+ document.addEventListener('click',function(){setTimeout(tick,60)},true);
+})();</script>
 <script src="collab.js?v=44"></script>
 <script id="tw-new">(function(){
  var B='UEsDBBQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAcHJvamVjdC5qc29uxZPNjtMwFIVfxfK6VEmbNCHbkUZCQmLRWYAQixv7NkTjn8q+CS1VN9MNb8ALsOEReJ6+CLKTdjIIiZkVq+gc51wf+0sOnMA1SJ5X7OOBt35N0CCvGLkOZ4wb0EHxwZ4x3oNroVYYAofjjHHVerqK2lmQAqaOsuL+qoTVGs3jquicQ0M31lMXN0riS1GNlcB7pDcylNiIusyzlcgTTFOZLRZ1UW5knuMykwUWsd+lcA3iXjq7TYOpZY47es6Iue+bkJBAcGudhpgaTWcJqLXmBg2hez/Wfep+CO7x04xxbzsj4yGC6q0aTpgmIaRgj+6dk+jGKYR6a3nFVkH0rUR758D4LTg0Ys8rll8X1gQUz2gNj8kd3dn1FlF8fgum6QaAplPqOGNTphtQfgr1/PDrfPp+Pv08P/w4n76l/5vvApKslKnAYrWp6yVsClGIpMRVWpSFwHrKdxzyB95/TXgh3qz8K9+sfCHgNKLzba0mv9ZuvI79+PTt18e4bB2KsCuv2OtoOGgaGAZcOF6arWkffQ5KMXChFo8NtTUtWXftiDtC41trro5GggCLe9R97MqX82SexE9BB5nMF4OEBk28LvoiXgmrFNT8ePwNUEsDBBQAAAAIAKaFkV3PFW0magAAAJAAAAAkAAAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnbYsxDsMgDAC/YnkPxnQiChn6liKwmkIVEOb5VaOO3U66u62NBCOeTWoJyIYRVB49B3QIOUrK/cIhUe91BlwYFgYHDmG+jtIC5t7fK5GqGr2ZeiZy1lpqI/2SdR5Snv9C9t7TZXHfvsf+AVBLAwQUAAAACACmhZFdV/Hea9UAAABvAQAAJAAAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z32Qy27DIBBFf2U0WdcQQ7FdhSyy76KfEGGwUShYQI3z95XrJH0suhp0dTlzNIc0DzDrmGzwEvfVHqHYPo8SO4EwajuMeXvPVpdTWCRSoNAJWLPl3fkkccx5eiGklFIVVoU4kJpSStI84PGgbFROg1ok8hZBXbcZJXKOYKxzEndcdY0xCCnHcNESd4w1TKl78HRz4kh+ARm/AekXUDx4xpg/VVH/X53OeYRe4iujIGp44y00LQgB68et6oPXPxTNt/Dd7/kROOu1Ok8SY/jw/bpgPcfxE1BLAQIUAxQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAAAAAAAAAAACAAQAAAABwcm9qZWN0Lmpzb25QSwECFAMUAAAACACmhZFdzxVtJmoAAACQAAAAJAAAAAAAAAAAAAAAgAH1AQAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnUEsBAhQDFAAAAAgApoWRXVfx3mvVAAAAbwEAACQAAAAAAAAAAAAAAIABoQIAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z1BLBQYAAAAAAwADAN4AAAC4AwAAAAA=';

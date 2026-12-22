@@ -15761,6 +15761,19 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
           <button id="loadUrlButton" type="button">読み込む</button>
         </div>
         <input id="fileInput" type="file">
+        <script id="tw-open-overlay">
+        /* 「SB3を開く」の上に透明なファイル入力を重ねる。押した操作がそのままファイル選択に届くので、ブラウザ側の制限を受けにくい */
+        (function () {
+          var b = document.getElementById('openFileButton'), f = document.getElementById('fileInput');
+          if (!b || !f || !b.parentNode) return;
+          var w = document.createElement('span');
+          w.style.cssText = 'position:relative;display:inline-flex;flex:0 0 auto';
+          b.parentNode.insertBefore(w, b);
+          w.appendChild(b); w.appendChild(f);
+          f.setAttribute('aria-label', 'SB3を開く'); f.setAttribute('title', 'SB3を開く');
+          f.style.cssText = 'position:absolute!important;left:0;top:0;width:100%;height:100%;opacity:0;cursor:pointer;display:block!important;z-index:5;font-size:0;margin:0;padding:0';
+        })();
+        </script>
         <script>
         /* 本体の起動中にエラーが出てボタンが効かない場合に、原因を画面に出す */
         (function () {

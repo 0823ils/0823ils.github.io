@@ -42770,7 +42770,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       });
       scriptSel.value = twPick;
       scriptSel.addEventListener('change', () => { twScriptPick.set(target, scriptSel.value); renderInspector(); });
-      const stepBtn = (text, title, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tw-btn'; b.textContent = text; b.title = title; b.addEventListener('click', fn); return b; };
+      const stepBtn = (text, title, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tw-btn'; if (text === '◀' || text === '▶') { b.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="' + (text === '◀' ? 'M8 1.5 3 6l5 4.5' : 'M4 1.5 9 6l-5 4.5') + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; } else b.textContent = text; b.title = title; b.addEventListener('click', fn); return b; };
       const pickScript = id => { twScriptPick.set(target, id); if (id !== 'all') twLastSingle.set(target, id); renderInspector(); };
       const curIdx = twItems.findIndex(i => i.id === twPick);
       const prevBtn = stepBtn('◀', '前のスクリプト', () => { if (!twItems.length) return; pickScript(twItems[(curIdx <= 0 ? twItems.length : curIdx) - 1].id); });
@@ -44627,8 +44627,10 @@ body:has(#inspectorBackdrop:not(.hidden)) #tws,body:has(#inspectorBackdrop:not(.
 /* flyout size control */
 @media (max-height:520px){.tw-fly-ctl span{display:none}}
 .tw-fly-ctl{display:inline-flex;align-items:center;gap:4px;padding:0 6px;font-size:11px;color:#4a5668;white-space:nowrap;flex:0 0 auto}
-.tw-fly-ctl input{width:64px;height:22px;accent-color:#4d97ff}
-.tw-fly-ctl b{min-width:30px;text-align:right;font-weight:700}
+.tw-fly-ctl input[type=range]{width:64px;height:22px;accent-color:#4d97ff}
+.tw-fly-ctl b{display:inline-flex;align-items:center;gap:1px;font-weight:700}
+.tw-fly-ctl .tw-fly-pct{width:42px;height:22px;border:1px solid #cdd5e0;border-radius:6px;text-align:right;font:inherit;padding:0 2px;background:#fff;color:inherit;-moz-appearance:textfield}
+.tw-fly-ctl .tw-fly-pct::-webkit-inner-spin-button,.tw-fly-ctl .tw-fly-pct::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 </style>
 <script>(function(){
   const LS = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
@@ -44898,7 +44900,7 @@ add();document.addEventListener('DOMContentLoaded',add)})();</script>
   function get(){ try{const v=parseFloat(localStorage.getItem('tw_flyout_scale')); if(v>0.15&&v<1.6) return v;}catch(_){} return defScale(); }
   window.__twFlyoutScale = get;
   window.__twApplyFlyoutScale = function(ws, v){
-    ws = ws || window.__inspWS; if(!ws) return; const sc = v||get(); try{const r=document.querySelector('.tw-fly-ctl input'),b=document.querySelector('.tw-fly-ctl b'); if(r&&!v){r.value=sc; if(b)b.textContent=Math.round(sc*100)+'%';}}catch(_){}
+    ws = ws || window.__inspWS; if(!ws) return; const sc = v||get(); try{const r=document.querySelector('.tw-fly-ctl input[type=range]'),b=document.querySelector('.tw-fly-pct'); if(r&&!v){r.value=sc; if(b)b.value=Math.round(sc*100);}}catch(_){}
     try{
       const tb = ws.toolbox_; const fl = tb && tb.flyout_; if(!fl) return;
       const fw = fl.workspace_; fw.scale = sc;
@@ -44914,9 +44916,14 @@ add();document.addEventListener('DOMContentLoaded',add)})();</script>
     const tb=document.querySelector('.inspector-workspace-toolbar'); if(!tb||tb.querySelector('.tw-fly-ctl')) return;
     const w=document.createElement('label'); w.className='tw-fly-ctl'; w.title='左のブロック一覧の大きさ';
     const cur=window.__twFlyoutScale?window.__twFlyoutScale():0.5;
-    w.innerHTML='<span>一覧</span><input type="range" min="0.2" max="1" step="0.02"><b></b>';
-    const r=w.querySelector('input'), b=w.querySelector('b'); r.value=cur; b.textContent=Math.round(cur*100)+'%';
-    let t=0; r.addEventListener('input',()=>{const v=parseFloat(r.value);b.textContent=Math.round(v*100)+'%';try{localStorage.setItem('tw_flyout_scale',String(v));}catch(_){}clearTimeout(t);t=setTimeout(()=>window.__twApplyFlyoutScale&&window.__twApplyFlyoutScale(null,v),60);});
+    w.innerHTML='<span>一覧</span><input type="range" min="0.2" max="1" step="0.02"><b><input type="number" class="tw-fly-pct" min="20" max="100" step="1" inputmode="numeric" aria-label="一覧の大きさ(%)">%</b>';
+    const r=w.querySelector('input[type=range]'), b=w.querySelector('.tw-fly-pct'); r.value=cur; b.value=Math.round(cur*100);
+    let t=0; const apply=v=>{try{localStorage.setItem('tw_flyout_scale',String(v));}catch(_){}clearTimeout(t);t=setTimeout(()=>window.__twApplyFlyoutScale&&window.__twApplyFlyoutScale(null,v),60);};
+    const fromNum=()=>{let n=parseFloat(b.value);if(!isFinite(n))return;n=Math.max(20,Math.min(100,Math.round(n)));const v=n/100;r.value=v;apply(v);};
+    b.addEventListener('input',fromNum);b.addEventListener('change',()=>{fromNum();b.value=Math.round(parseFloat(r.value)*100);});
+    b.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')b.blur();});
+    ['pointerdown','touchstart','mousedown','click'].forEach(ev=>b.addEventListener(ev,e=>e.stopPropagation()));
+    r.addEventListener('input',()=>{const v=parseFloat(r.value);b.value=Math.round(v*100);try{localStorage.setItem('tw_flyout_scale',String(v));}catch(_){}clearTimeout(t);t=setTimeout(()=>window.__twApplyFlyoutScale&&window.__twApplyFlyoutScale(null,v),60);});
     ['pointerdown','touchstart','mousedown'].forEach(ev=>r.addEventListener(ev,e=>e.stopPropagation()));
     tb.prepend(w);
   }
@@ -49859,7 +49866,7 @@ function setup(){
     var b=document.createElement('button');b.id='twxModeBtn';b.type='button';b.title='中を見る画面のモード切替';
     b.onclick=function(){mode=mode==='mini'?'full':'mini';try{localStorage.setItem('twxMode',mode)}catch(_){}apply()};
     h.insertBefore(b,h.firstChild);
-    var r=document.createElement('button');r.id='twxRunBtn';r.type='button';r.textContent='▶ 実行';r.title='エディタを閉じて実行画面を大きく表示(「中を見る」で戻る)';
+    var r=document.createElement('button');r.id='twxRunBtn';r.type='button';r.textContent='実行';r.title='エディタを閉じて実行画面を大きく表示(「中を見る」で戻る)';
     r.onclick=function(){var c=document.getElementById('closeInspectorButton');c&&c.click()};
     h.insertBefore(r,h.firstChild);
   }
@@ -49906,7 +49913,7 @@ html body .inspector-meta-detail{font-size:11px!important;color:var(--ed-mute)!i
 html body .inspector-workspace-toolbar{display:flex!important;flex-wrap:wrap;align-items:center;gap:6px 8px!important;min-height:46px;padding:7px 12px!important;background:#fff!important;border-bottom:1px solid var(--ed-line)!important}
 html body .inspector-workspace-toolbar .grp,html body .inspector-workspace-toolbar .tw-fly-ctl{display:flex!important;align-items:center;gap:2px!important;height:var(--ed-h)!important;padding:2px!important;background:var(--ed-soft)!important;border:0!important;border-radius:var(--ed-r)!important;box-sizing:border-box}
 html body .inspector-workspace-toolbar .tw-fly-ctl{padding:0 10px!important;gap:6px!important;font-size:11.5px!important;font-weight:700;color:var(--ed-mute)}
-html body .inspector-workspace-toolbar .tw-fly-ctl input{width:70px;height:20px}
+html body .inspector-workspace-toolbar .tw-fly-ctl input[type=range]{width:70px;height:20px}
 html body .inspector-workspace-toolbar .grp button,html body .inspector-workspace-toolbar .grp select{height:26px!important;min-width:28px;padding:0 9px!important;border:0!important;border-radius:6px!important;background:transparent!important;color:var(--ed-text)!important;font-size:12px!important;font-weight:700!important;box-shadow:none!important}
 html body .inspector-workspace-toolbar .grp button:hover{background:#fff!important;box-shadow:0 1px 2px rgba(31,45,74,.12)!important}
 html body .inspector-workspace-toolbar .grp button:disabled{opacity:.4}
@@ -50004,7 +50011,7 @@ html body .inspector-dialog *{scrollbar-width:thin;scrollbar-color:#c4cfdd trans
    q.onclick=function(e){e.stopPropagation();q.classList.toggle('on',mini.classList.toggle('tw-info'))};mb.insertBefore(q,mb.querySelector('.twxm-size'))}
   var bar=bd.querySelector('.inspector-workspace-toolbar'),host=bar&&bar.parentNode;
   if(bar&&!bar.querySelector('#twPal')){var p=el('button','twPal');p.className='tw-btn';
-   var label=function(){p.textContent=host.classList.contains('tw-pal-off')?'▶ ブロック':'◀ 隠す'};
+   var label=function(){p.textContent=host.classList.contains('tw-pal-off')?'ブロック':'隠す'};
    p.onclick=function(){host.classList.toggle('tw-pal-off');label()};label();bar.insertBefore(p,bar.firstChild)}
   var isMini=bd.classList.contains('twx-minion'),pal=document.getElementById('twPal');
   if(isMini&&!bd.__twMini&&pal&&host&&!host.classList.contains('tw-pal-off'))pal.click();
@@ -50023,7 +50030,7 @@ html body .inspector-dialog *{scrollbar-width:thin;scrollbar-color:#c4cfdd trans
  html body .inspector-workspace-toolbar .tb-nav .tw-script-select,html body .inspector-workspace-toolbar .tb-nav .twx-selwrap select{max-width:96px!important}
  html body .inspector-workspace-toolbar .grp button,html body .inspector-workspace-toolbar .grp select{padding:0 6px!important;font-size:11.5px!important}
  html body .inspector-workspace-toolbar .tb-nav .tw-btn{padding:0 6px!important;font-size:11px!important;white-space:nowrap}
- html body .inspector-workspace-toolbar .tw-fly-ctl input{width:48px}
+ html body .inspector-workspace-toolbar .tw-fly-ctl input[type=range]{width:48px}
 }
 </style>
 <style id="tw-meta-below">

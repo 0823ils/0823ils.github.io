@@ -50120,7 +50120,7 @@ function translate(target,proc){
   function vexp(b,fn){if(!b)return;fn(b);var ks=Object.keys(b.inputs);for(var q=0;q<ks.length;q++){var i=b.inputs[ks[q]];if(i&&i.block)vexp(B(i.block),fn);}}
   /* ループ内で値が変わらない温度変数による割り算を、ループの前に逆数を1回だけ計算して掛け算にする */
   function hoist(each){if(R.norcp)return null;var W={},D=[],sd={};
-    each(function(b){var o=b.opcode;if(o==='data_setvariableto'||o==='data_changevariableby')W[key(b.fields.VARIABLE)]=1;});
+    each(function(b){var o=b.opcode;if(o==='data_setvariableto'||o==='data_changevariableby')W[key(b.fields.VARIABLE)]=1;if(o==='control_forVar'||o==='control_forVarRepeat')W[key(b.fields.VAR)]=1;});
     each(function(b){if(b.opcode==='operator_divide'){var dn=I(b,'NUM2');if(dn&&dn.opcode==='data_variable'){var f=dn.fields.VARIABLE,k=key(f);if(k!==loop&&writes[k]&&!W[k]&&!rcp[k]&&!sd[k]){sd[k]=1;D.push(f);}}}});
     var pre='',ks=[];D.forEach(function(f){var k=key(f),nm='rc'+(n++);pre+='let '+nm+'=1.0/'+temp(f)+';';rcp[k]=nm;ks.push(k);});return {pre:pre,ks:ks};}
   function unhoist(h){if(h)h.ks.forEach(function(k){delete rcp[k];});}
@@ -50207,6 +50207,11 @@ function translate(target,proc){
     else if(o==='control_if'){var mp=maxPat(b,s);if(mp)out+=mp;else out+='if'+cond(I(b,'CONDITION'),s)+'{'+sub(b,'SUBSTACK',s,isT)+'}\n';}
     else if(o==='control_if_else')out+='if'+cond(I(b,'CONDITION'),s)+'{'+sub(b,'SUBSTACK',s,isT)+'}else{'+sub(b,'SUBSTACK2',s,isT)+'}\n';
     else if(o==='control_repeat'){var r='r'+(n++),h1=hoist(function(fn){visit(b.inputs.SUBSTACK&&b.inputs.SUBSTACK.block?B(b.inputs.SUBSTACK.block):null,fn,{});});out+='{'+(h1?h1.pre:'')+'for(var '+r+'=floor('+num(I(b,'TIMES'),s)+'+0.5);'+r+'>0.0;'+r+'-=1.0){'+sub(b,'SUBSTACK',s)+'}}\n';unhoist(h1);}
+    else if(o==='control_forVarRepeat'||o==='control_forVar'){var fv=b.fields.VAR;if(key(fv)===loop)throw Error('ループ変数「'+fv.value+'」は繰り返しの先頭の「1ずつ変える」以外では書き換えられません');
+      var fr='r'+(n++),fss=b.inputs.SUBSTACK&&b.inputs.SUBSTACK.block?B(b.inputs.SUBSTACK.block):null,fh=hoist(function(fn){visit(fss,fn,{});fn(b);}),fst=num(I(b,'STEP'),s);
+      if(o==='control_forVarRepeat')out+='{'+(fh?fh.pre:'')+temp(fv)+'='+num(I(b,'START'),s)+';for(var '+fr+'=floor('+num(I(b,'COUNT'),s)+'+0.5);'+fr+'>0.0;'+fr+'-=1.0){'+sub(b,'SUBSTACK',s)+temp(fv)+'+='+fst+';}}\n';
+      else out+='{'+(fh?fh.pre:'')+temp(fv)+'='+num(I(b,'START'),s)+';for(var '+fr+'=0;'+fr+'<100000;'+fr+'++){if(!'+cond(I(b,'COND'),s)+'){break;}'+sub(b,'SUBSTACK',s)+temp(fv)+'+='+fst+';}}\n';
+      unhoist(fh);}
     else if(o==='control_while'){var q='r'+(n++),cb=I(b,'CONDITION'),fs=b.inputs.SUBSTACK&&b.inputs.SUBSTACK.block?B(b.inputs.SUBSTACK.block):null,h2=hoist(function(fn){visit(fs,fn,{});vexp(cb,fn);});
       out+='{'+(h2?h2.pre:'')+'for(var '+q+'=0;'+q+'<100000;'+q+'++){if(!'+cond(cb,s)+'){break;}'+sub(b,'SUBSTACK',s)+'}}\n';
       unhoist(h2);}
@@ -50248,6 +50253,7 @@ function translate(target,proc){
     return 'if(!pass2){let xi='+x+';let vv='+v+';lm'+li+'(xi,vv,'+(mx?'true':'false')+');}else{let xi='+x+';let vv='+v+';if(ldb'+li+'(xi)==bitcast<u32>(vv)){'+dep+'}}\n';}
   function scan(b,seen){for(;b;b=b.next?B(b.next):null){var o=b.opcode;
       if(o==='data_setvariableto'||o==='data_changevariableby'){var k=key(b.fields.VARIABLE);if(k!==loop)writes[k]=true;}
+      if(o==='control_forVar'||o==='control_forVarRepeat'){var kv=key(b.fields.VAR);if(kv!==loop)writes[kv]=true;}
       ['SUBSTACK','SUBSTACK2'].forEach(function(sk){var i=b.inputs[sk];if(i&&i.block)scan(B(i.block),seen);});
       if(o==='procedures_call'&&!seen[b.mutation.proccode]){seen[b.mutation.proccode]=true;var d=bl.getProcedureDefinition(b.mutation.proccode);if(d){var db=B(d);if(db.next)scan(B(db.next),seen);}}}}
   function isInd(s0,rep){var ss=rep.inputs.SUBSTACK;if(!ss||!ss.block)return false;var f1=B(ss.block),l=f1,v0=I(s0,'VALUE'),vk=key(s0.fields.VARIABLE);

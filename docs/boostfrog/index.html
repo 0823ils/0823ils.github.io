@@ -44866,12 +44866,12 @@ add();document.addEventListener('DOMContentLoaded',add)})();</script>
       var sc=this.workspace_.scale||1,saved=window.__twFlyoutSaved&&window.__twFlyoutSaved();
       var key=s.width+'|'+sc+'|'+(saved?1:0);
       if(this.__twW&&this.__twK===key)return this.__twW;
-      var max=Math.max(110,Math.min(saved?100000:340,Math.round(s.width*(saved?.75:.4)))),right=0;
+      var max=Math.max(110,Math.min(saved?100000:480,Math.round(s.width*(saved?.75:.55)))),right=0;
       try{var bb=this.workspace_.getBlocksBoundingBox();if(bb&&isFinite(bb.width)&&bb.width>0)right=bb.x+bb.width}catch(e){}
       try{(this.buttons_||[]).forEach(function(b){try{var p=b.getPosition();right=Math.max(right,p.x+(b.width||0))}catch(e){}})}catch(e){}
       if(!(right>0))return Math.min(def,max);
       /* 幅は中身の長さに合わせず固定(引数の多い定義ブロックで広がらないように) */
-      var w=Math.max(110,Math.min(max,Math.ceil(260*sc+26)));
+      var w=Math.max(110,Math.min(max,Math.ceil(364*sc+26)));
       this.__twW=w;this.__twK=key;return w;
     };
     TP.getWidth=function(){

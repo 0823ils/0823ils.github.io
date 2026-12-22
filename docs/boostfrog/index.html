@@ -43077,7 +43077,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       controls.append(
         grp(undo, redo),
         grp(mk('－', twT('縮小', 'Zoom out'), () => workspace.zoomCenter(-1)), mk('＋', twT('拡大', 'Zoom in'), () => workspace.zoomCenter(1)), mk(twT('全体', 'Fit'), twT('全体表示', 'Zoom to fit'), () => workspace.zoomToFit(24)), mk(twT('整理', 'Tidy'), twT('スクリプトを整理', 'Clean up'), () => workspace.cleanUp())),
-        '', save);
+        '');   // SB3保存ボタンは無し(保存は別のボタンから)
       controls.querySelectorAll('button').forEach(b => { if (!b.className) b.className = ''; });
       toolbar.appendChild(controls);
     }

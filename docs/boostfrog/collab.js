@@ -959,8 +959,22 @@
     } catch (_) {}
     return false;
   }
+  /* 部屋に残っている古い版の「ローカル変数/リスト」は、中身を使わず、今のエディタに組み込みの版を読み込む */
+  function currentBuiltin(url) {
+    try {
+      if (builtinSrc(url)) return url;
+      var m = /id: '(localVars|localLists)'/.exec(decodeURIComponent(escape(atob(url.slice(url.indexOf(',') + 1)))));
+      var src = m && window[m[1] === 'localVars' ? '__twLocalVarsExtSource' : '__twLocalListsExtSource'];
+      if (src) return 'data:application/javascript;base64,' + btoa(unescape(encodeURIComponent(src)));
+    } catch (_) {}
+    return url;
+  }
   async function applyExt(e, vm) {
     var em = vm.extensionManager; if (!em) return;
+    if (e.url && /^data:application\/javascript;base64,/.test(e.url)) {
+      var cur = currentBuiltin(e.url);
+      if (cur !== e.url) { var idm = /id: '(localVars|localLists)'/.exec(decodeURIComponent(escape(atob(e.url.slice(e.url.indexOf(',') + 1))))); if (idm && em.isExtensionLoaded(idm[1])) return; e = Object.assign({}, e, { url: cur }); }
+    }
     depth++;
     try {
       if (e.id) { if (!em.isExtensionLoaded(e.id)) ORIG.em_loadExtensionIdSync.call(em, e.id); }

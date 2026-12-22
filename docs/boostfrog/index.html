@@ -14224,15 +14224,12 @@ yield;
         const outerStore = this.promotionStore;
         this.reuseLoaded = null;
         const promoted = new Map(outer || []);
-        const entry = !PLAIN_MODE && loop.entryState ? loop.entryState.variables : null;
         this.promotionStore = "";
         this.source += "{\n";
-        for (const [reference, { written, variable }] of variables) {
+        for (const [reference, { written }] of variables) {
           const local = this.localVariables.next();
           promoted.set(reference, local);
-          const type = entry ? entry[variable.id] : 0;
-          const number = type && (type & InputType.NUMBER_OR_NAN) === type ? "+" : "";
-          this.source += `let ${local} = ${loaded && loaded.get(reference) || `${number}${reference}.value`};
+          this.source += `let ${local} = ${loaded && loaded.get(reference) || `${reference}.value`};
 `;
           if (written) this.promotionStore += `${reference}.value = ${local};
 `;

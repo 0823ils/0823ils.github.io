@@ -60136,6 +60136,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     var zipOrig = vm._saveProjectZip.bind(vm);
     vm._saveProjectZip = function () {
       var zip = zipOrig();
+      if (vm.__twNoConvert) return zip;
       try {
         var text = vm.toJSON(), pj0 = JSON.parse(text), lw = wrapLoose(pj0) + capHats(pj0), res = convert(pj0);
         if (res.converted || lw) { zip.file('project.json', JSON.stringify(res.projectJson)); zip.file(ORIG, text); }

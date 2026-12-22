@@ -15713,6 +15713,27 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
     };
     nj.__twi=1;B.Block.prototype.jsonInit=nj;return true;
   }
+  /* ---- 内部用の変数(__op_atan2_t1 や __ll_ で始まるもの)を、変数の一覧・選択肢に出さない ---- */
+  var INT=/^__(op|ll)_/;
+  function patchHide(){
+    var B=window.Blockly;
+    if(!B||!B.Workspace||!B.Workspace.prototype.getVariablesOfType||!B.FieldVariable||!B.FieldVariable.dropdownCreate||!B.DataCategory)return false;
+    if(B.Workspace.prototype.getVariablesOfType.__twh)return true;
+    var og=B.Workspace.prototype.getVariablesOfType;
+    var ng=function(t){var r=og.apply(this,arguments);if(window.__twHideInt&&r&&r.filter)r=r.filter(function(v){return !INT.test(v.name||'')});return r};
+    ng.__twh=1;B.Workspace.prototype.getVariablesOfType=ng;
+    var od=B.FieldVariable.dropdownCreate;
+    B.FieldVariable.dropdownCreate=function(){
+      window.__twHideInt=true;
+      try{var o=od.apply(this,arguments);var cur=this.variable_&&this.variable_.name;
+        return o.filter(function(x){return !INT.test(String(x[0]||''))||x[0]===cur})}
+      finally{window.__twHideInt=false}
+    };
+    var oc=B.DataCategory;
+    var nc=function(){window.__twHideInt=true;try{return oc.apply(this,arguments)}finally{window.__twHideInt=false}};
+    Object.keys(oc).forEach(function(k){nc[k]=oc[k]});B.DataCategory=nc;
+    return true;
+  }
   /* ---- 拡張機能のブロックの文章 ---- */
   function trInfo(info){
     try{
@@ -15735,7 +15756,7 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
     try{if(cur==='en')setTimeout(function(){try{em.refreshBlocks()}catch(e){}},0)}catch(e){}
     return true;
   }
-  var t0=setInterval(function(){try{patchBlockly()}catch(e){}try{patchExt()}catch(e){}},80);
+  var t0=setInterval(function(){try{patchBlockly()}catch(e){}try{patchHide()}catch(e){}try{patchExt()}catch(e){}},80);
   window.__twcSetLang=function(l){
     if(l!=='ja'&&l!=='en')return;
     if(l===cur)return;
@@ -51881,7 +51902,7 @@ html body .stage-controlbar{gap:4px}
  html body .inspector-workspace-toolbar>*{flex:none!important}
 }
 </style>
-<script src="collab.js?v=42"></script>
+<script src="collab.js?v=43"></script>
 <script id="tw-new">(function(){
  var B='UEsDBBQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAcHJvamVjdC5qc29uxZPNjtMwFIVfxfK6VEmbNCHbkUZCQmLRWYAQixv7NkTjn8q+CS1VN9MNb8ALsOEReJ6+CLKTdjIIiZkVq+gc51wf+0sOnMA1SJ5X7OOBt35N0CCvGLkOZ4wb0EHxwZ4x3oNroVYYAofjjHHVerqK2lmQAqaOsuL+qoTVGs3jquicQ0M31lMXN0riS1GNlcB7pDcylNiIusyzlcgTTFOZLRZ1UW5knuMykwUWsd+lcA3iXjq7TYOpZY47es6Iue+bkJBAcGudhpgaTWcJqLXmBg2hez/Wfep+CO7x04xxbzsj4yGC6q0aTpgmIaRgj+6dk+jGKYR6a3nFVkH0rUR758D4LTg0Ys8rll8X1gQUz2gNj8kd3dn1FlF8fgum6QaAplPqOGNTphtQfgr1/PDrfPp+Pv08P/w4n76l/5vvApKslKnAYrWp6yVsClGIpMRVWpSFwHrKdxzyB95/TXgh3qz8K9+sfCHgNKLzba0mv9ZuvI79+PTt18e4bB2KsCuv2OtoOGgaGAZcOF6arWkffQ5KMXChFo8NtTUtWXftiDtC41trro5GggCLe9R97MqX82SexE9BB5nMF4OEBk28LvoiXgmrFNT8ePwNUEsDBBQAAAAIAKaFkV3PFW0magAAAJAAAAAkAAAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnbYsxDsMgDAC/YnkPxnQiChn6liKwmkIVEOb5VaOO3U66u62NBCOeTWoJyIYRVB49B3QIOUrK/cIhUe91BlwYFgYHDmG+jtIC5t7fK5GqGr2ZeiZy1lpqI/2SdR5Snv9C9t7TZXHfvsf+AVBLAwQUAAAACACmhZFdV/Hea9UAAABvAQAAJAAAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z32Qy27DIBBFf2U0WdcQQ7FdhSyy76KfEGGwUShYQI3z95XrJH0suhp0dTlzNIc0DzDrmGzwEvfVHqHYPo8SO4EwajuMeXvPVpdTWCRSoNAJWLPl3fkkccx5eiGklFIVVoU4kJpSStI84PGgbFROg1ok8hZBXbcZJXKOYKxzEndcdY0xCCnHcNESd4w1TKl78HRz4kh+ARm/AekXUDx4xpg/VVH/X53OeYRe4iujIGp44y00LQgB68et6oPXPxTNt/Dd7/kROOu1Ok8SY/jw/bpgPcfxE1BLAQIUAxQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAAAAAAAAAAACAAQAAAABwcm9qZWN0Lmpzb25QSwECFAMUAAAACACmhZFdzxVtJmoAAACQAAAAJAAAAAAAAAAAAAAAgAH1AQAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnUEsBAhQDFAAAAAgApoWRXVfx3mvVAAAAbwEAACQAAAAAAAAAAAAAAIABoQIAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z1BLBQYAAAAAAwADAN4AAAC4AwAAAAA=';
  function bytes(){var bin=atob(B),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer}

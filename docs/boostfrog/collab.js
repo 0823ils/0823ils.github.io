@@ -456,6 +456,28 @@
     }
     try { store.deleteVariable(lose); } catch (_) {}
   }
+  // コメントを消したとき、プロジェクトの中身(VM)にコメントが残ってしまうのを防ぐ
+  function syncDeleteComments(tg, j, ws) {
+    try {
+      if (j.type !== 'comment_delete' || !tg || !tg.comments) return;
+      var drop = function (cid) {
+        var c = tg.comments[cid]; if (!c) return;
+        if (c.blockId) { var vb = tg.blocks.getBlock(c.blockId); if (vb && vb.comment === cid) vb.comment = null; }
+        delete tg.comments[cid];
+      };
+      if (j.commentId) drop(j.commentId);
+      if (ws) {
+        Object.keys(tg.comments).forEach(function (cid) {
+          var c = tg.comments[cid];
+          if (c.blockId) { var wb = ws.getBlockById(c.blockId); if (wb && !wb.comment) drop(cid); }
+          else { var tops = ws.getTopComments ? ws.getTopComments() : []; if (!tops.some(function (x) { return x.id === cid; })) drop(cid); }
+        });
+      } else if (j.blockId) {
+        Object.keys(tg.comments).forEach(function (cid) { if (tg.comments[cid].blockId === j.blockId) drop(cid); });
+      }
+      if (tg.runtime && tg.runtime.requestBlocksUpdate) tg.runtime.requestBlocksUpdate();
+    } catch (_) {}
+  }
   function vmVarSync(tg, j) {
     try {
       var vm = vmRef(), st = vm && vm.runtime.getTargetForStage(); if (!st || !tg) return;
@@ -529,6 +551,7 @@
         withEditing(tg, function () { try { ev.run(true); } catch (er) { if (!/^var_/.test(j.type)) throw er; } try { Blockly.Events.fireNow_ && Blockly.Events.fireNow_(); } catch (_) {} });          // 画面とVMの「編集中のスプライト」がずれていても、正しいスプライトに入れる
         vmVarSync(tg, j);
         syncCreateComments(tg, j);
+        syncDeleteComments(tg, j, ws);
         if (j.type === 'comment_create' && j.blockId && j.text != null) {   // ブロックのコメントは、作るときの文字が抜けるので、あとから入れる
           var cbk = ws.getBlockById(j.blockId); if (cbk && cbk.getCommentText && cbk.getCommentText() !== j.text) cbk.setCommentText(j.text);
         }
@@ -545,6 +568,7 @@
     }
     tg.blocks.blocklyListen(ev2);
     syncCreateComments(tg, j);
+    syncDeleteComments(tg, j, null);
   }
 
   // ---------- 新しい人に、いまのプロジェクトを渡す ----------

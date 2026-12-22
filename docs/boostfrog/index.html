@@ -50586,6 +50586,7 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
   function vmx(){return window.__scaf&&window.__scaf.vm}
   function txt(b){try{return b.comment?String(b.comment.getText()):null}catch(e){return null}}
   function isG(b){var t=txt(b);return t!==null&&RX.test(t)}
+  function twDragging(){try{var B=window.Blockly;if(!B)return false;if(B.dragMode_)return true;var w=B.getMainWorkspace&&B.getMainWorkspace();return !!(w&&w.isDragging&&w.isDragging())||!!(B.Gesture&&B.Gesture.inProgress&&B.Gesture.inProgress())}catch(e){return false}}
   function fieldsFix(b,on){
     try{(b.inputList||[]).forEach(function(i){(i.fieldRow||[]).forEach(function(f){
       if(f&&(f.name==='VAR'||f.name==='VARIABLE'||f.name==='LIST')&&f.fieldGroup_){var rc=f.fieldGroup_.querySelector('rect');if(rc){if(on){rc.style.fill=P2;rc.style.stroke=P3}else{rc.style.fill='';rc.style.stroke=''}}}})})}catch(e){}
@@ -50593,8 +50594,8 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
   function paint(b,on){
     if(!b||!b.setColourFromRawValues_)return;
     fieldsFix(b,on);
-    if(on){if(!b.__twg){b.__twg=[b.colour_,b.colourSecondary_,b.colourTertiary_,b.colourQuaternary_];b.setColourFromRawValues_(P1,P2,P3,P3);try{b.rendered&&b.render()}catch(e){}}}
-    else if(b.__twg){var o=b.__twg;b.__twg=null;b.setColourFromRawValues_(o[0],o[1],o[2],o[3]);try{b.rendered&&b.render()}catch(e){}}
+    if(on){if(!b.__twg){b.__twg=[b.colour_,b.colourSecondary_,b.colourTertiary_,b.colourQuaternary_];b.setColourFromRawValues_(P1,P2,P3,P3);try{!twDragging()&&b.rendered&&b.render()}catch(e){}}}
+    else if(b.__twg){var o=b.__twg;b.__twg=null;b.setColourFromRawValues_(o[0],o[1],o[2],o[3]);try{!twDragging()&&b.rendered&&b.render()}catch(e){}}
   }
   function hide(b,on){
     try{var c=b.comment,g=c&&c.bubble_&&c.bubble_.bubbleGroup_;if(g)g.classList[on?'add':'remove']('tw-gpu-hide')}catch(e){}
@@ -50633,10 +50634,10 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
   }
   function onEv(e){
     if(!e)return;var t=e.type;
-    if(t==='create'||t==='change'||t==='move'||/^comment/.test(t))quick(e);
+    if(t==='create'||t==='change'||t==='move'||/^comment/.test(t)){if(!twDragging())quick(e)}
     if(t==='create'||t==='delete'||t==='move'||t==='finished_loading'||/^comment/.test(t)||t==='change')schedule(t==='finished_loading'?0:null);
     /* パレットから出したブロックは、コメントが少し遅れて付くので、何度か見直す */
-    if(t==='create'||t==='move'){[120,350,800,1600].forEach(function(ms){setTimeout(function(){quick(e);try{refresh(cur)}catch(_){}},ms)})}
+    if(t==='create'||t==='move'){[120,350,800,1600].forEach(function(ms){setTimeout(function(){if(twDragging())return;quick(e);try{refresh(cur)}catch(_){}},ms)})}
   }
   function setText(c,v){
     var B=BL();try{B.Events.fire(new B.Events.CommentChange(c,{text:c.text_},{text:v}))}catch(e){}
@@ -50697,7 +50698,7 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
     var ws=window.__inspWS;
     if(ws&&ws!==cur&&ws.addChangeListener){cur=ws;try{ws.addChangeListener(onEv)}catch(e){}schedule(300)}
     /* 読み込み直後・スプライト切り替え直後は、コメントが遅れて付くので、毎回見直す(すでに合っていれば何もしない) */
-    try{if(ws&&!document.hidden&&ws.getAllBlocks)refresh(ws)}catch(e){}
+    try{if(ws&&!document.hidden&&ws.getAllBlocks&&!twDragging())refresh(ws)}catch(e){}
     /* 実行で分かった「GPUにできない理由」をブロックの警告に反映 */
     if(known.length&&window.__raster&&window.__raster.wb){known.forEach(function(b){warn(b,true)})}
     /* パレット(フライアウト)内の gpu コメント付き繰り返しも紫にする */

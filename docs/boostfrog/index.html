@@ -44179,6 +44179,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         if (id) {
           const bytes = await loadScratchProjectId(id);
           await loadProjectData(bytes, scratchTitles.get(id) || `Scratch project ${id}`);
+          try { if (window.parent !== window) window.parent.postMessage({ twcProjectLink: String(id) }, location.origin); } catch (_) {}
         } else {
           let directUrl = value;
           if (!/^https?:\/\//i.test(directUrl)) directUrl = `https://${directUrl}`;

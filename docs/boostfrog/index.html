@@ -50301,7 +50301,7 @@ function translate(target,proc){
     var fvf=L0.fields.VAR;loop=key(fvf);
     if(first){var fw=false;visit(first,function(b2){if((b2.opcode==='data_setvariableto'||b2.opcode==='data_changevariableby')&&key(b2.fields.VARIABLE)===loop)fw=true;},{});if(fw)throw Error('forの中身で、繰り返しの変数を書き換えないでください');}
     var fj=vars.findIndex(function(v){return key(v)===loop;});if(fj<0)fj=vars.push(fvf)-1;
-    loopExpr='(P['+(1+fj)+']+idx*'+fl(stv)+')';ind={f:fvf,st:stv};
+    loopExpr='(P['+(1+fj)+']+(idx-1.0)*'+fl(stv)+')';ind={f:fvf,st:stv};
     if(first){scan(first,{});body=seq(first,{},true);}
     if(lo0==='control_forVarRepeat'){var fc=I(L0,'COUNT');if(!fc)throw Error('回数が空です');okc(fc,'回数');count=cnt0(fc.id);}
     else{

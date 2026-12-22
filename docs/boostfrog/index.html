@@ -50226,7 +50226,9 @@ function translate(target,proc){
       case 'operator_power':return 'powf('+A('NUM1')+','+A('NUM2')+')';
       case 'operator_round':return 'floor('+A('NUM')+'+0.5)';
       case 'operator_mathop':var x=A('NUM'),m={abs:'abs(#)',floor:'floor(#)',ceiling:'ceil(#)',sqrt:'sqrt(#)',sin:'sin(radians(#))',cos:'cos(radians(#))',tan:'tan(radians(#))',asin:'degrees(asin(#))',acos:'degrees(acos(#))',atan:'degrees(atan(#))',ln:'log(#)',log:'(log(#)/2.302585)','e ^':'exp(#)','10 ^':'exp((#)*2.302585)'}[b.fields.OPERATOR.value];return m.replace('#',x);
-    }throw Error('未対応: '+o);}
+    }
+    if(/^operator_(gt|lt|equals|and|or|not)$/.test(o)||o==='data_listcontainsitem')return 'select(0.0,1.0,'+cond(b,s)+')';
+    throw Error('未対応: '+o);}
   function cond(b,s){if(!b)return 'false';var o=b.opcode,c={operator_gt:'>',operator_lt:'<',operator_equals:'=='}[o];
     if(c)return '('+num(I(b,'OPERAND1'),s)+c+num(I(b,'OPERAND2'),s)+')';
     if(o==='operator_and'||o==='operator_or')return '('+cond(I(b,'OPERAND1'),s)+(o==='operator_and'?'&&':'||')+cond(I(b,'OPERAND2'),s)+')';

@@ -4,8 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>scratch TWC</title>
+<script>try{var t=localStorage.getItem('twc_theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'||t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
 <style>
 body{margin:0;font-family:sans-serif;background:#fff;color:#111}
+html[data-theme="dark"] body{background:#0f1613;color:#e6efea}
 #nf{text-align:center;padding:48px}
 iframe{display:block;width:100%;height:100vh;height:100dvh;border:0}
 </style>
@@ -48,14 +50,14 @@ iframe{display:block;width:100%;height:100vh;height:100dvh;border:0}
 
   var CSS = '.project-meta{display:none!important}' +
     '#twc-info .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 16px}#twc-info .cols>div{display:flex;flex-direction:column;min-width:0}#twc-info .cols .text{flex:1}' +
-    '#twc-info{box-sizing:border-box;width:100%;max-width:1100px;margin:12px auto;padding:16px 20px;background:#fff;border-radius:16px;color:#111;font-size:14px;text-align:left}' +
+    '#twc-info{box-sizing:border-box;width:100%;max-width:1100px;margin:12px auto;padding:16px 20px;background:var(--surface);border-radius:16px;color:var(--ink);font-size:14px;text-align:left}' +
     '#twc-info .title{font-size:22px;font-weight:bold}#twc-info .h{font-weight:bold;margin:20px 0 8px}' +
-    '#twc-info .text{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef1fa;border-radius:10px;padding:12px 16px;line-height:1.7}' +
-    '#twc-info a{color:#4D97FF}#twc-info .link{border:0;background:none;color:#4D97FF;cursor:pointer;padding:0;font-size:14px}' +
+    '#twc-info .text{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--tint);border-radius:10px;padding:12px 16px;line-height:1.7}' +
+    '#twc-info a{color:var(--brand-ink)}#twc-info .link{border:0;background:none;color:var(--brand-ink);cursor:pointer;padding:0;font-size:14px}' +
     '#twc-info .star{font-size:40px;border:0;background:none;color:#ddd;cursor:pointer;padding:2px 4px}#twc-info .star.on{color:#f5b301}' +
     '#twc-info .row{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px}' +
-    '#twc-info .s{width:28px;color:#f5b301}#twc-info .n{width:44px;text-align:right;color:#666}' +
-    '#twc-info .bar{flex:1;height:10px;background:#eef1f6;border-radius:5px;overflow:hidden}#twc-info .bar div{height:100%;background:#f5b301}';
+    '#twc-info .s{width:28px;color:#f5b301}#twc-info .n{width:44px;text-align:right;color:var(--ink2)}' +
+    '#twc-info .bar{flex:1;height:10px;background:var(--surface2);border-radius:5px;overflow:hidden}#twc-info .bar div{height:100%;background:#f5b301}';
 
   // URLはリンクにする（本文はHTMLとして解釈しない）
   function linkify(box, text) {
@@ -189,7 +191,7 @@ iframe{display:block;width:100%;height:100vh;height:100dvh;border:0}
   document.addEventListener('DOMContentLoaded', function () {
     document.title = 'SbexeBoost - ' + id;
     var f = el('iframe');
-    f.src = '/boostfrog/?v=3' + location.search.replace(/^\?/, '&') + '#' + id;
+    f.src = '/boostfrog/?v=70' + location.search.replace(/^\?/, '&') + '#' + id;
     f.title = 'SbexeBoost';
     f.allow = 'fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope';
     f.allowFullscreen = true;

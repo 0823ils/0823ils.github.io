@@ -42358,7 +42358,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         const gpuCat = parsed.createElement('category');
         gpuCat.setAttribute('name', 'GPU');
         gpuCat.setAttribute('id', 'gpu');
-        gpuCat.setAttribute('colour', '#1f9d62');
+        gpuCat.setAttribute('colour', '#8E44AD');
         gpuCat.setAttribute('secondaryColour', '#7D3C98');
         gpuCat.setAttribute('custom', 'GPU_PROCEDURE');
         if (more && more.parentNode) more.parentNode.insertBefore(gpuCat, more.nextSibling); else root.appendChild(gpuCat);
@@ -50393,14 +50393,19 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
 <script id="tw-gpu-loops">(function(){
   /* 「gpu」というコメントが付いた 回繰り返す / まで繰り返す は、このサイトではGPUで実行される。
      エディタでは そのコメントを隠して、ブロックを紫にする。本物のScratch/TurboWarpでは普通のコメント付きの繰り返しとして動く。 */
-  var P1='#1f9d62',P2='#188652',P3='#137043',RX=/^\s*gpu\s*(\n|$)/i,LOOP={control_repeat:1,control_repeat_until:1,control_while:1,control_for_each:1,control_forVar:1,control_forVarRepeat:1};
+  var P1='#8E44AD',P2='#7D3C98',P3='#6C3483',RX=/^\s*gpu\s*(\n|$)/i,LOOP={control_repeat:1,control_repeat_until:1,control_while:1,control_for_each:1,control_forVar:1,control_forVarRepeat:1};
   var sigs={},cur=null,tm=null,known=[];
   function BL(){return window.Blockly}
   function vmx(){return window.__scaf&&window.__scaf.vm}
   function txt(b){try{return b.comment?String(b.comment.getText()):null}catch(e){return null}}
   function isG(b){var t=txt(b);return t!==null&&RX.test(t)}
+  function fieldsFix(b,on){
+    try{(b.inputList||[]).forEach(function(i){(i.fieldRow||[]).forEach(function(f){
+      if(f&&(f.name==='VAR'||f.name==='VARIABLE'||f.name==='LIST')&&f.fieldGroup_){var rc=f.fieldGroup_.querySelector('rect');if(rc){if(on){rc.style.fill=P2;rc.style.stroke=P3}else{rc.style.fill='';rc.style.stroke=''}}}})})}catch(e){}
+  }
   function paint(b,on){
     if(!b||!b.setColourFromRawValues_)return;
+    fieldsFix(b,on);
     if(on){if(!b.__twg){b.__twg=[b.colour_,b.colourSecondary_,b.colourTertiary_,b.colourQuaternary_];b.setColourFromRawValues_(P1,P2,P3,P3)}}
     else if(b.__twg){var o=b.__twg;b.__twg=null;b.setColourFromRawValues_(o[0],o[1],o[2],o[3])}
   }

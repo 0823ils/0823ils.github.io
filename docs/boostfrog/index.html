@@ -44868,7 +44868,8 @@ add();document.addEventListener('DOMContentLoaded',add)})();</script>
       try{var bb=this.workspace_.getBlocksBoundingBox();if(bb&&isFinite(bb.width)&&bb.width>0)right=bb.x+bb.width}catch(e){}
       try{(this.buttons_||[]).forEach(function(b){try{var p=b.getPosition();right=Math.max(right,p.x+(b.width||0))}catch(e){}})}catch(e){}
       if(!(right>0))return Math.min(def,max);
-      var w=Math.max(110,Math.min(max,Math.ceil(right*sc+26)));
+      /* 幅は中身の長さに合わせず固定(引数の多い定義ブロックで広がらないように) */
+      var w=Math.max(110,Math.min(max,Math.ceil(260*sc+26)));
       this.__twW=w;this.__twK=key;return w;
     };
     TP.getWidth=function(){

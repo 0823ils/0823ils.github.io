@@ -133,6 +133,14 @@
     return fetch(url(p), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) });
   }
   function leave() {
+    // ページを閉じる/再読み込みする直前に、まだ送っていない操作があれば、先に送る(取りこぼし防止)
+    try {
+      if (ready && !sending && !closedByUs && ROLE !== 'view') {
+        var rest = [];
+        for (var qi = 0; qi < queue.length && rest.length < 50 && !queue[qi].pending; qi++) { if (!queue[qi].skip) rest.push({ ln: queue[qi].ln, t: queue[qi].t, e: queue[qi].e }); }
+        if (rest.length) { var body = JSON.stringify({ room: ROOM, cid: CID, ops: rest }); if (body.length < 60000) fetch(url('op'), { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: body }); }
+      }
+    } catch (_) {}
     closedByUs = true; if (hbT) clearInterval(hbT);
     try { if (es) es.close(); } catch (_) {}
     stopPresence();

@@ -560,8 +560,18 @@
         .co-hero { padding: 16px; border-radius: 14px; background: linear-gradient(135deg, var(--tint), var(--b-f4eeff)); margin-bottom: 14px; }
         .co-hero h3 { margin: 0 0 6px; font-size: 17px; }
         .co-hero p { margin: 0 0 12px; color: var(--ink2); line-height: 1.6; }
-        .co-name { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
-        .co-name input { flex: 1; min-width: 140px; max-width: 260px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; background: var(--surface); }
+        .co-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; max-width: 760px; }
+        .co-wide { grid-column: 1 / -1; }
+        .co-f { display: block; min-width: 0; }
+        .co-form b { font-size: 13px; }
+        .co-form small { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; color: var(--mute); line-height: 1.5; }
+        .co-f > input, .co-f > textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 5px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 16px; color: var(--ink); background: var(--surface); resize: vertical; }
+        .co-f > input:read-only { opacity: .6; }
+        .co-acc { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 5px; }
+        .co-acc label, .co-ai { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; }
+        .co-acc label:has(input:checked), .co-ai:has(input:checked) { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
+        .co-form input[type=radio], .co-form input[type=checkbox] { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--brand); }
+        @media (max-width: 640px) { .co-form, .co-acc { grid-template-columns: minmax(0, 1fr); } }
         .co-actions { display: flex; gap: 8px; flex-wrap: wrap; }
         .co-btn { border: 0; border-radius: 10px; padding: 10px 16px; font-size: 14px; font-weight: 800; cursor: pointer; background: var(--brand); color: #fff; }
         .co-btn.sub { background: var(--surface); color: var(--brand-ink); border: 1px solid var(--line); }
@@ -8145,7 +8155,14 @@ function pgSync() {
 }
 // ===== 共同編集（みんなで同じプロジェクトのブロックを、リアルタイムに組む） =====
 var coList = null, coTimer = 0, coJoin = '', coPending = '', coBusy = false;
+// 表示する名前（自由に変えられる）。編集できる人かどうかは、いつもログイン名（coUser）で決まる
+var coUserOk = false;
 function coName() {
+    var v = ''; try { v = localStorage.getItem('twc_co_disp') || ''; } catch (e) {}
+    v = v.replace(/[<>]/g, '').trim().slice(0, 20);
+    return coUserOk && v ? v : coUser();
+}
+function coUser() {
     var v = loginUser && loginUser.username ? loginUser.username : '';
     return v.replace(/[<>]/g, '').slice(0, 20);
 }
@@ -8169,10 +8186,11 @@ async function coLoad() {
         // 「特定の人だけ」の部屋は、名前が入れる人に入っている人と、作った人（鍵を持つ人）にだけ出る
         var okq = [];
         try { for (var ki = 0; ki < localStorage.length; ki++) { var kn = localStorage.key(ki) || ''; if (kn.indexOf('twc_co_key_') === 0) { var kv = (localStorage.getItem(kn) || '').replace(/[^a-z0-9]/g, ''); if (kv) okq.push(kn.slice(11) + ':' + kv); } } } catch (e) {}
-        var r = await fetch(TWC_CHAT_API + '/api/collab/rooms?name=' + encodeURIComponent(coName()) + (okq.length ? '&ok=' + encodeURIComponent(okq.join(',')) : ''), { cache: 'no-store' });
+        var r = await fetch(TWC_CHAT_API + '/api/collab/rooms?name=' + encodeURIComponent(coUser()) + '&user=' + encodeURIComponent(coUser()) + (okq.length ? '&ok=' + encodeURIComponent(okq.join(',')) : ''), { cache: 'no-store' });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         var d = await r.json();
         coList = d.rooms || [];
+        if (coUserOk !== !!d.user) { coUserOk = !!d.user; coNameSync(); }
     } catch (e) { coList = coList || null; if (coList === null) coList = 'err'; }
     coPaintRooms();
 }
@@ -8186,13 +8204,31 @@ function coPaint() {
     }
     if (!document.getElementById('co-name-in')) {
         v.innerHTML = '<div class="co-hero"><h3>みんなでブロックを組む</h3>' +
-            '<p>同じプロジェクトを、何人かで同時に開いて、リアルタイムにブロックを組めます。ログインしていなくても、名前を入れるだけで入れます。</p>' +
-            '<div class="co-name"><label for="co-name-in"><b>名前</b></label><input id="co-name-in" readonly maxlength="20" placeholder="表示される名前" value="' + esc(nm) + '" oninput="try{localStorage.setItem(\'twc_co_name\',this.value.trim())}catch(e){}"></div>' +
+            '<p>同じプロジェクトを、何人かで同時に開いて、リアルタイムにブロックを組めます。</p>' +
+            '<div class="co-form">' +
+            '<label class="co-f"><b>あなたの名前</b><input id="co-name-in" maxlength="20" placeholder="' + esc(coUser()) + '" value="' + esc(nm) + '" oninput="coNameSet(this.value)"><small id="co-name-n"></small></label>' +
+            '<label class="co-f"><b>部屋の名前</b><input id="co-new-t" maxlength="40" placeholder="' + esc(coUser()) + 'の部屋"></label>' +
+            '<div class="co-f co-wide"><b>入れる人・編集できる人</b><div class="co-acc">' +
+            [['open', 'だれでも編集', '一覧に出て、だれでも入れます'], ['view', '見るのは自由', '編集は、指定した人だけ'], ['private', '指定した人だけ', '一覧に出ません']].map(function(x) { return '<label><input type="radio" name="co-new-a" value="' + x[0] + '"' + (x[0] === 'open' ? ' checked' : '') + ' onchange="coNewSync()"><span><b>' + x[1] + '</b><small>' + x[2] + '</small></span></label>'; }).join('') + '</div></div>' +
+            '<label class="co-f" id="co-new-lw" style="display:none"><b>編集できる人</b><textarea id="co-new-l" rows="3" placeholder="ログイン名を、1行に1人"></textarea><small>あなたは、いつでも編集できます</small></label>' +
+            '<label class="co-f" id="co-new-vw" style="display:none"><b>見るだけの人</b><textarea id="co-new-v" rows="3" placeholder="ログイン名を、1行に1人"></textarea></label>' +
+            '<label class="co-ai co-wide"><input type="checkbox" id="co-new-ai"><span><b>AIとの共同開発を使う</b><small>Claudeなどから、この部屋を読んだり編集したりできます。合言葉は、部屋の設定に出ます</small></span></label>' +
+            '</div>' +
             '<div class="co-actions"><button class="co-btn" onclick="coCreate(\'blank\')">＋ 空のプロジェクトで、部屋を作る</button><button class="co-btn sub" onclick="coCreate(\'pick\')">SB3・Scratchの作品で、部屋を作る</button></div>' +
-            '<div class="co-note">部屋の人がいなくなって30分たつと、部屋は消えます。プロジェクトは自動では保存されないので、大事なものは、編集画面の保存（SB3）で書き出してください。</div></div>' +
+            '<div class="co-note">部屋と作品は自動で保存され、全員が抜けても残ります。設定は、作ったあとでも変えられます。</div></div>' +
             '<div class="co-rooms-h">いま開いている部屋</div><div id="co-rooms"></div>';
     }
-    coPaintRooms();
+    coNameSync(); coPaintRooms();
+}
+function coNameSet(v) { try { localStorage.setItem('twc_co_disp', v.trim()); } catch (e) {} }
+function coNameSync() {
+    var i = document.getElementById('co-name-in'), n = document.getElementById('co-name-n'); if (!i) return;
+    i.readOnly = !coUserOk; if (document.activeElement !== i) i.value = coName();
+    n.textContent = coUserOk ? '画面に出る名前です。編集できるかどうかは、ログイン名（' + coUser() + '）で決まります' : '名前を変えるには、サーバーの更新が必要です';
+}
+function coNewSync() {
+    var a = (document.querySelector('input[name="co-new-a"]:checked') || {}).value || 'open';
+    document.getElementById('co-new-lw').style.display = a === 'open' ? 'none' : ''; document.getElementById('co-new-vw').style.display = a === 'private' ? '' : 'none';
 }
 function coPaintRooms() {
     var el = document.getElementById('co-rooms');
@@ -8213,12 +8249,21 @@ async function coCreate(mode) {
     if (!loginUser) { showToast('共同開発は、ログインが必要です'); openLogin(); return; }
     var name = coName();
     if (!name) { showToast('先に、名前を入れてください'); var i = document.getElementById('co-name-in'); if (i) i.focus(); return; }
+    var gv = function(id) { var e = document.getElementById(id); return e ? e.value : ''; }, sp = function(t) { return t.split(/[,\n、]/).map(function(x) { return x.trim(); }).filter(Boolean); };
+    var acc = (document.querySelector('input[name="co-new-a"]:checked') || {}).value || 'open', allow = acc === 'open' ? [] : sp(gv('co-new-l')), viewers = acc === 'private' ? sp(gv('co-new-v')) : [];
+    var ai = !!(document.getElementById('co-new-ai') || {}).checked, title = gv('co-new-t').trim() || coUser() + 'の部屋';
+    var post = function(p, b) { return fetch(TWC_CHAT_API + '/api/collab/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); };
     coBusy = true;
     try {
-        var r = await fetch(TWC_CHAT_API + '/api/collab/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: name + 'の部屋' }) });
+        var r = await post('create', { title: title });
         var d = await r.json();
         if (!r.ok || !d.id) throw new Error(d && d.error || ('HTTP ' + r.status));
+        if (acc !== 'open') {   // 人を限る設定ができなかったら、だれでも入れる部屋のまま残さない
+            var sr = null; try { sr = await post('settings', { room: d.id, key: d.key, access: acc, allow: allow, viewers: viewers }); } catch (e) {}
+            if (!sr || !sr.ok) { try { await post('delete', { room: d.id, key: d.key }); } catch (e) {} throw new Error('settings'); }
+        }
         try { localStorage.setItem('twc_co_key_' + d.id, d.key || ''); } catch (e) {}
+        if (ai) { var ar = null; try { ar = await post('ai', { room: d.id, key: d.key, on: true }); } catch (e) {} showToast(ar && ar.ok ? 'AIの合言葉は、部屋の設定に出ています' : 'AIとの共同開発は、オンにできませんでした（サーバーの更新が必要です）'); }
         coOpen(d.id, mode);
     } catch (e) { showToast('部屋を作れませんでした'); }
     coBusy = false;
@@ -8228,14 +8273,13 @@ async function coOpen(id, mode) {
     var name = coName();
     if (!loginUser) { coPending = id; showToast('共同開発は、ログインが必要です'); coPaint(); return; }
     if (!name) { coPending = id; showToast('先に、名前を入れてください'); coPaint(); var i = document.getElementById('co-name-in'); if (i) i.focus(); return; }
-    try { localStorage.setItem('twc_co_name', name); } catch (e) {}
     var key = coKey(id), info = null;
-    try { var ir = await fetch(TWC_CHAT_API + '/api/collab/room-info?room=' + id + '&name=' + encodeURIComponent(name) + (key ? '&ok=' + key : ''), { cache: 'no-store' }); if (ir.ok) info = await ir.json(); else if (ir.status === 404) { showToast('この部屋は、もうありません'); return; } } catch (e) {}
-    if (info && !info.allowed) { showToast('この部屋は、入れる人が決まっています。部屋を作った人に、「' + name + '」を追加してもらってください'); return; }
+    try { var ir = await fetch(TWC_CHAT_API + '/api/collab/room-info?room=' + id + '&name=' + encodeURIComponent(coUser()) + '&user=' + encodeURIComponent(coUser()) + (key ? '&ok=' + key : ''), { cache: 'no-store' }); if (ir.ok) info = await ir.json(); else if (ir.status === 404) { showToast('この部屋は、もうありません'); return; } } catch (e) {}
+    if (info && !info.allowed) { showToast('この部屋は、入れる人が決まっています。部屋を作った人に、「' + coUser() + '」を追加してもらってください'); return; }
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=82&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=83&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coChatInit();
@@ -8257,15 +8301,15 @@ async function coSetOpen() {
     var box = document.getElementById('co-dk-set');
     if (!box) return;
     if (box.style.display === 'block') { box.style.display = 'none'; return; }
-    var key = coKey(coJoin), nm = coName(), d = null;
+    var key = coKey(coJoin), nm = coUser(), d = null;
     try { var r = await fetch(TWC_CHAT_API + '/api/collab/room-info?room=' + coJoin + '&name=' + encodeURIComponent(nm) + '&ok=' + key, { cache: 'no-store' }); d = await r.json(); } catch (e) {}
     if (!d || !d.owner) { showToast('設定できるのは、部屋を作った人だけです'); return; }
     box.innerHTML = '<label>部屋の名前<input id="co-st-t" maxlength="40" value="' + esc(d.title) + '"></label>' +
         '<label>入れる人・編集できる人</label><div class="co-st-r"><label><input type="radio" name="co-st-a" value="open"' + (d.access !== 'private' && d.access !== 'view' ? ' checked' : '') + ' onchange="coSetSync()"> 誰でも入れて、編集もできる（一覧に出る）</label>' +
         '<label><input type="radio" name="co-st-a" value="view"' + (d.access === 'view' ? ' checked' : '') + ' onchange="coSetSync()"> 誰でも見られる。編集は、指定した人だけ（一覧に出る）</label>' +
         '<label><input type="radio" name="co-st-a" value="private"' + (d.access === 'private' ? ' checked' : '') + ' onchange="coSetSync()"> 指定した人だけ入れる。編集か見るだけかを選べる（一覧に出ない）</label></div>' +
-        '<label id="co-st-lw">編集できる人の名前（カンマか改行で区切る。自分は常に編集できます）<textarea id="co-st-l" rows="3">' + esc((d.allow || []).join('\n')) + '</textarea></label>' +
-        '<label id="co-st-vw">見るだけの人の名前<textarea id="co-st-v" rows="3">' + esc((d.viewers || []).join('\n')) + '</textarea></label>' +
+        '<label id="co-st-lw">編集できる人のログイン名（カンマか改行で区切る。自分は常に編集できます）<textarea id="co-st-l" rows="3">' + esc((d.allow || []).join('\n')) + '</textarea></label>' +
+        '<label id="co-st-vw">見るだけの人のログイン名<textarea id="co-st-v" rows="3">' + esc((d.viewers || []).join('\n')) + '</textarea></label>' +
         '<div class="co-st-b"><button onclick="coSetSave()" class="go">保存</button><button onclick="coSetOpen()">閉じる</button></div>';
     box.style.display = 'block';
     coSetSync();
@@ -10410,7 +10454,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=82&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=83&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

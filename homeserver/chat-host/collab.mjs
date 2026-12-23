@@ -588,7 +588,7 @@ export function createCollabHub(deps = {}) {
     const room = aiRoom(a.room_key);
     if (!room.aiUndo) { room.aiUndo = readJson(aiFile(room, 'ai-undo.json'), []); let n = Math.max(0, ...room.aiUndo.map(x => x.n || 0)); if (room.aiUndo.some(x => !x.n)) { n = 0; for (const x of room.aiUndo) x.n = ++n; } }   // 前の版で書いた編集には番号がない
     if (!room.aiExt) room.aiExt = readJson(aiFile(room, 'ai-ext.json'), {});
-    const host = { load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, ask: (k, p, ms) => aiAsk(room, k, p, ms), seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
+    const host = { load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, people: () => live(room).map(x => ({ name: x.user || x.name, edit: x.role !== 'view', ready: !x.needsSnap })), ask: (k, p, ms) => aiAsk(room, k, p, ms), seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
     const run = (room.aiQueue || Promise.resolve()).then(() => AI.runTool(host, name, a));
     room.aiQueue = run.catch(() => {});
     return run;
@@ -609,7 +609,7 @@ export function createCollabHub(deps = {}) {
     let m; try { m = JSON.parse((await body(1024 * 1024)).toString()); } catch { return json(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
     if (!m || m.id === undefined) { res.writeHead(202); res.end(); return true; }
     const ok = (result) => json(200, { jsonrpc: '2.0', id: m.id, result });
-    if (m.method === 'initialize') return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'boostfrog', version: '5' }, instructions: 'BoostFrogの共同編集の部屋にあるScratch作品を、短いコードの形で読み書きする。まず overview（目次と書き方）、次に read_code / search で必要な所だけ読み、edit_code / write_code で直し、run で動かして結果を確かめる。' });
+    if (m.method === 'initialize') return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'boostfrog', version: '6' }, instructions: 'BoostFrogの共同編集の部屋にあるScratch作品を、短いコードの形で読み書きする。まず overview（目次と書き方）、次に read_code / search で必要な所だけ読み、edit_code / write_code で直し、run で動かして結果を確かめる。' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: AI.toolList(!!urlKey) });
     if (m.method === 'tools/call') {

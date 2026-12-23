@@ -348,87 +348,124 @@
     return o;
   }
   var AIKEYS = { space: ' ', 'left arrow': 'ArrowLeft', 'right arrow': 'ArrowRight', 'up arrow': 'ArrowUp', 'down arrow': 'ArrowDown', enter: 'Enter' };
+  // 「10以上」などの条件。">=10" "<3" "!=a" "1..5" "==>=10"(文字として比べる) か、値そのもの
+  function aiCond(c) {
+    var num = function (x) { return String(x).trim() !== '' && isFinite(Number(x)); }, eq = function (x, y) { return String(x) === String(y) || (num(x) && num(y) && Math.abs(Number(x) - Number(y)) <= 1e-9 * Math.max(1, Math.abs(Number(x)), Math.abs(Number(y)))); };
+    if (typeof c !== 'string') return function (x) { return eq(x, c); };
+    var r = /^(-?[\d.]+)\.\.(-?[\d.]+)$/.exec(c); if (r) return function (x) { return num(x) && Number(x) >= Number(r[1]) && Number(x) <= Number(r[2]); };
+    var m = /^(>=|<=|!=|==|>|<)\s*([\s\S]*)$/.exec(c); if (!m) return function (x) { return eq(x, c); };
+    var w = m[2], n = num(w); return { '==': function (x) { return eq(x, w); }, '!=': function (x) { return !eq(x, w); }, '>': function (x) { return n && num(x) && Number(x) > Number(w); }, '<': function (x) { return n && num(x) && Number(x) < Number(w); }, '>=': function (x) { return n && num(x) && Number(x) >= Number(w); }, '<=': function (x) { return n && num(x) && Number(x) <= Number(w); } }[m[1]];
+  }
+  // "x" "L[3]" "L.length" を、変数と、値の読み方に分ける
+  function aiKey(k, sprite) {
+    var f = aiFind(k, sprite), m = /^(.*?)(?:\[(\d+)\]|\.(length))?$/.exec(k), i = null;
+    if (!f) { f = aiFind(m[1], sprite); i = m[2] ? Number(m[2]) : m[3] ? 0 : null; }
+    if (!f) return null;
+    return { v: f.v, get: function (raw) { return i === 0 ? raw.length : i ? (Array.isArray(raw) ? aiVal(raw[i - 1] === undefined ? '' : raw[i - 1]) : '') : Array.isArray(raw) ? raw.slice(0, 5000).map(aiVal) : aiVal(raw); } };
+  }
+  var aiPaused = false;
   async function aiRun(p) {
     var vm = vmRef(), rt = vm.runtime, T = Math.max(0.1, Math.min(30, Number(p.seconds) || 3)) * 1000, errs = [], says = [], keys = (p.keys || []).slice(0, 10).map(String), old = null, frames = 0;
-    var pushing = null, seenE = {}, cleanup = [];
-    var err = function (m) {   // どのスクリプトの実行中に出たエラーかも、一緒に返す
-      m = String(m).slice(0, 400); if (/^\[collab\]/.test(m)) return; var th = rt.sequencer && rt.sequencer.activeThread, id = pushing || (th && th.topBlock) || null, k = m + '|' + id;
-      if (errs.length < 20 && !seenE[k]) { seenE[k] = 1; errs.push({ m: m, script: id }); }
+    var pushing = null, seenE = {}, cleanup = [], errDef = null;
+    var err = function (m) {   // どのスクリプト・定義・ブロックの実行中に出たエラーかも、一緒に返す
+      m = String(m).slice(0, 400); if (/^\[collab\]/.test(m)) return; var th = rt.sequencer && rt.sequencer.activeThread, id = pushing || (th && th.topBlock) || null, top = aiStack[aiStack.length - 1], def = errDef || (top && top.r && top.r.proc) || null, blk = !pushing && th && th.lastBlock || null, k = m + '|' + id;
+      errDef = null; if (errs.length < 20 && !seenE[k]) { seenE[k] = 1; errs.push({ m: m, script: id, def: def, block: blk }); }
     };
     var oe = console.error, ow = console.warn, text = function (a) { return Array.prototype.map.call(a, function (x) { return x && x.message || (typeof x === 'object' ? '' : String(x)); }).join(' '); };
-    var onErr = function (e) { err(e.message || e); }, onCE = function (t, e) { pushing = window.__twcErrBlock || null; try { err('コンパイルエラー（' + (t && t.getName ? t.getName() : '?') + '）: ' + (e && e.message || e)); } finally { pushing = null; } }, onSay = function (t, ty, m) { if (m !== '' && says.length < 40) says.push((t.getName ? t.getName() : '?') + ': ' + String(m).slice(0, 200)); }, onFrame = function () { frames++; };
+    var onErr = function (e) { err(e.message || e); }, onCE = function (t, e) { pushing = window.__twcErrBlock || null; try { err('コンパイルエラー（' + (t && t.getName ? t.getName() : '?') + '）: ' + (e && e.message || e)); } finally { pushing = null; } }, onSay = function (t, ty, m) { if (m !== '' && says.length < 40) says.push((t.getName ? t.getName() : '?') + ': ' + String(m).slice(0, 200)); };
+    var steps = p.steps ? Math.max(1, Math.min(2000, Math.floor(p.steps))) : 0, onFrame = function () { frames++; if (steps && frames >= steps && !stop) { stop = 'steps'; vm.setPaused(true); } };
     var busy = function () { return rt.threads.some(function (t) { return !t.updateMonitor && t.status !== 4; }); };
-    var snap = function () { var o = {}; originals().forEach(function (t) { for (var id in t.variables) { var v = t.variables[id]; if (v.type !== 'broadcast_msg') o[id] = { n: v.name, s: t.isStage ? '' : t.sprite.name, v: v.type === 'list' ? 'L' + v.value.length : aiVal(v.value) }; } }); return o; };
+    var hash = function (a) { var h = 5381, step = Math.max(1, Math.floor(a.length / 50000)); for (var i = 0; i < a.length; i += step) { var s = String(a[i]), n = Math.min(s.length, 200); for (var j = 0; j < n; j++) h = (h * 33 ^ s.charCodeAt(j)) | 0; h = (h * 33 ^ 7) | 0; } return h; };
+    var snap = function () { var o = {}; originals().forEach(function (t) { for (var id in t.variables) { var v = t.variables[id]; if (v.type !== 'broadcast_msg') o[id] = { n: v.name, s: t.isStage ? '' : t.sprite.name, v: v.type === 'list' ? null : aiVal(v.value), l: v.type === 'list' ? v.value.length : null, h: v.type === 'list' ? hash(v.value) : 0 }; } }); return o; };
     var key = function (down) { keys.forEach(function (k) { vm.postIOData('keyboard', { key: AIKEYS[k] || k, isDown: down }); }); };
-    var before = snap(), t0, done = false, asked = null, out;
+    // 変数などの、いまの状態をまとめて読む。until のときは、条件が成り立った瞬間に呼ばれる
+    var collect = function () {
+      var after = snap(), o = { changed: [], data: aiData({ names: p.read, sprite: p.sprite, limit: p.limit }).items }, diff = {};
+      Object.keys(after).forEach(function (id) { var a = after[id], b = before[id]; if (!b || (a.v === b.v && a.l === b.l && a.h === b.h)) return; diff[id] = 1; if (o.changed.length < 80) o.changed.push([(a.s ? a.s + ' の ' : '') + a.n, b.v, a.v, b.l, a.l]); });
+      if (p.expect) o.expect = Object.keys(p.expect).slice(0, 50).map(function (k) { var f = aiKey(k, p.sprite), w = p.expect[k]; if (!f) return [k, null, 1]; var g = f.get(f.v.value); return [k, g, 0, Array.isArray(w) || Array.isArray(g) ? null : !!aiCond(w)(g)]; });
+      if (p.report) { o.all = []; originals().forEach(function (t) { for (var id in t.variables) { var v = t.variables[id]; if (v.type === 'broadcast_msg' || o.all.length >= 300 || (p.only_changed && !diff[id])) continue; var nm = (t.isStage ? '' : t.sprite.name + ' の ') + v.name; o.all.push(v.type === 'list' ? { name: nm, len: v.value.length, from: 0, list: v.value.slice(0, 10).map(aiVal) } : { name: nm, value: aiVal(v.value) }); } }); }
+      return o;
+    };
+    var before = snap(), t0 = performance.now(), done = false, asked = null, out, stop = '', held = null, runs = 0, runMs = 0;
     status('AIが作品を動かしています');
-    var watch = (p.watch || []).slice(0, 10).map(String), logs = [], prof = {}, fast = p.fast && !watch.length;   // watch のときは、途中の値が見えるように、まとめて計算する高速化を切る
+    var watch = (p.watch || []).slice(0, 10).map(String), logs = [], prof = {}, during = Object.keys(p.during || {}).slice(0, 20), until = Object.keys(p.until || {}).slice(0, 10), rep = p.repeat && !p.resume && !until.length && !steps ? Math.max(1, Math.min(1000, Math.floor(p.repeat))) : 1;
+    var look = watch.length || during.length || until.length, fast = p.fast && !look, hits = {}, uf = [];   // 途中の値を見るときは、まとめて計算する高速化を切る
     try {
       console.error = function () { err(text(arguments)); return oe.apply(this, arguments); }; console.warn = function () { var m = text(arguments); if (/gpu-loop/.test(m)) err(m); return ow.apply(this, arguments); };
-      window.addEventListener('error', onErr); rt.on('COMPILE_ERROR', onCE); rt.on('SAY', onSay); rt.on('AFTER_EXECUTE', onFrame);
-      if (vm.isPaused && vm.isPaused()) vm.setPaused(false);
-      if (rt.frameLoop ? !rt.frameLoop.running : !rt._steppingInterval) vm.start();   // まだ一度も実行していない画面では、処理のループが止まっている
-      old = Object.assign({}, rt.compilerOptions); window.__twcErrBlock = null;   // 終わらない定義で、画面が固まらないようにする
-      await sleep(30);
-      vm.stopAll();
-      if (p.profile) {
-        window.__twcThread = function (fn, k, target) { return aiTimed(fn, k, target, prof); };
-        cleanup.push(function () { window.__twcThread = null; });
+      window.addEventListener('error', onErr); rt.on('COMPILE_ERROR', onCE); rt.on('SAY', onSay);
+      if (p.resume && !(aiPaused && vm.isPaused() && busy())) throw new Error('一時停止しているものがありません（pause: true で止めたあとに、resume: true で続きを動かせます）');
+      if (!p.resume) {
+        if (vm.isPaused && vm.isPaused()) vm.setPaused(false);
+        if (rt.frameLoop ? !rt.frameLoop.running : !rt._steppingInterval) vm.start();   // まだ一度も実行していない画面では、処理のループが止まっている
+        old = Object.assign({}, rt.compilerOptions); window.__twcErrBlock = null;
+        await sleep(30);
+        vm.stopAll();
+        if (p.profile || !fast) {   // 定義の出入りを見て、時間を測る・エラーの出た定義を知る
+          window.__twcThread = function (fn, k, target) { return aiTimed(fn, k, target, prof, function (r) { if (!errDef) errDef = r.proc; }); };
+          cleanup.push(function () { window.__twcThread = null; });
+        }
+        vm.setCompilerOptions({ warpTimer: !fast });   // 終わらない定義で画面が固まらないようにする。覚えていた変換結果も、ここで作り直される
       }
-      vm.setCompilerOptions({ warpTimer: !fast });   // 終わらない定義で画面が固まらないようにする。覚えていた変換結果も、ここで作り直される
-      t0 = performance.now();
-      watch.forEach(function (name) { var f = aiFind(name, p.sprite), l = { name: name, n: 0, first: [], last: [], missing: !f }; logs.push(l); if (f) cleanup.push(aiWatch(f.v, l, function () { return Math.round((performance.now() - t0) * 10) / 10; })); });
-      if (p.script) {
-        var tg = null; originals().forEach(function (t) { if (t.blocks._blocks[p.script]) tg = t; });
-        if (!tg) throw new Error('スクリプト #' + p.script + ' がありません');
-        if (tg.blocks._blocks[p.script].opcode === 'procedures_definition') throw new Error('定義は直接動かせません。呼び出すスクリプトを動かしてください');
-        vm.stopAll(); key(true); t0 = performance.now(); rt._pushThread(p.script, tg, { stackClick: true });
-      } else if (p.broadcast) { vm.stopAll(); key(true); t0 = performance.now(); rt.startHats('event_whenbroadcastreceived', { BROADCAST_OPTION: String(p.broadcast) }); }
-      else { key(true); t0 = performance.now(); vm.greenFlag(); key(true); }
-      while (performance.now() - t0 < T) {
-        await sleep(20);
-        if (!busy()) { await sleep(40); if (!busy()) { done = true; break; } }
-        var q = document.querySelector('.sc-question-text'); if (q && q.offsetParent && asked === null) asked = q.textContent;
+      // 見張る変数ごとに、変わったときの処理をまとめて1回だけ付ける
+      var spy = new Map(), on = function (v, f) { if (!spy.has(v)) spy.set(v, []); spy.get(v).push(f); }, ms1 = function () { return Math.round((performance.now() - t0) * 10) / 10; };
+      watch.forEach(function (name) { var f = aiFind(name, p.sprite), l = { name: name, n: 0, first: [], last: [], missing: !f }; logs.push(l); if (!f) return; var prev = f.v.type === 'list' ? undefined : aiVal(f.v.value), start = prev, sent = false;
+        l.start = start; on(f.v, function (raw, what) { var x = what != null ? what : aiVal(raw); if (p.watch_mode !== 'all' && what == null && x === prev) return; prev = x; l.n++; var e = [ms1(), x, what != null ? 1 : 0]; if (l.first.length < (p.watch_mode === 'ends' ? 1 : 150)) l.first.push(e); else { l.last.push(e); if (l.last.length > (p.watch_mode === 'ends' ? 1 : 50)) l.last.shift(); } }); });
+      during.forEach(function (k) { var f = aiKey(k, p.sprite); if (!f) { hits[k] = { missing: 1 }; return; } var c = aiCond(p.during[k]), h = hits[k] = { hit: null, seen: [] }; on(f.v, function (raw) { var x = f.get(raw); if (Array.isArray(x)) return; if (h.hit === null && c(x)) h.hit = [ms1(), x]; if (h.hit === null) { if (!h.seen.length) h.seen = [x, x]; else if (Number(x) < Number(h.seen[0])) h.seen[0] = x; else if (Number(x) > Number(h.seen[1])) h.seen[1] = x; } }); });
+      until.forEach(function (k) { var f = aiKey(k, p.sprite); if (!f) throw new Error('until の「' + k + '」という変数・リストがありません'); uf.push({ f: f, c: aiCond(p.until[k]) }); });
+      uf.forEach(function (u) { on(u.f.v, function () { if (stop) return; if (uf.every(function (x) { return x.c(x.f.get(x.f.v.value)); })) { stop = 'until'; held = collect(); held.ms = ms1(); vm.setPaused(true); } }); });
+      spy.forEach(function (fs, v) { cleanup.push(aiWatch(v, function (raw, what) { for (var i = 0; i < fs.length; i++) fs[i](raw, what); })); });
+      var limit = performance.now() + T;
+      for (runs = 0; runs < rep && performance.now() < limit && !stop;) {
+        var tR = performance.now(); if (!runs) t0 = tR; done = false;
+        if (p.resume) { rt.on('AFTER_EXECUTE', onFrame); key(true); aiPaused = false; vm.setPaused(false); }
+        else if (p.script) {
+          var tg = null; originals().forEach(function (t) { if (t.blocks._blocks[p.script]) tg = t; });
+          if (!tg) throw new Error('スクリプト #' + p.script + ' がありません');
+          if (tg.blocks._blocks[p.script].opcode === 'procedures_definition') throw new Error('定義は直接動かせません。呼び出すスクリプトを動かしてください');
+          vm.stopAll(); key(true); if (!runs) rt.on('AFTER_EXECUTE', onFrame); rt._pushThread(p.script, tg, { stackClick: true });
+        } else if (p.broadcast) { vm.stopAll(); key(true); if (!runs) rt.on('AFTER_EXECUTE', onFrame); rt.startHats('event_whenbroadcastreceived', { BROADCAST_OPTION: String(p.broadcast) }); }
+        else { key(true); if (!runs) rt.on('AFTER_EXECUTE', onFrame); vm.greenFlag(); key(true); }
+        while (performance.now() < limit && !stop) {
+          await sleep(rep > 1 ? 1 : 20);
+          if (!busy() && !stop) { if (rep > 1) { done = true; break; } await sleep(40); if (!busy()) { done = true; break; } }
+          var q = document.querySelector('.sc-question-text'); if (q && q.offsetParent && asked === null) asked = q.textContent;
+        }
+        runs++; runMs += performance.now() - tR;
+        if (!done) break;
       }
-      var ms = performance.now() - t0, after = snap(), ch = [];
-      Object.keys(after).forEach(function (id) { var a = after[id], b = before[id]; if (b && a.v !== b.v && ch.length < 80) ch.push([(a.s ? a.s + ' の ' : '') + a.n, b.v, a.v]); });
+      var ms = performance.now() - t0; if (p.pause && !stop && !done) { vm.setPaused(true); stop = 'time'; }
       cleanup.splice(0).forEach(function (f) { f(); });
-      out = { done: done, watch: logs, prof: Object.keys(prof).map(function (k) { return prof[k]; }).sort(function (a, b) { return b.self - a.self; }).slice(0, 60), ms: Math.round(ms), frames: frames, errors: errs, says: says, asked: asked, changed: ch, data: aiData({ names: p.read, sprite: p.sprite, limit: p.limit }).items, threads: rt.threads.filter(function (t) { return !t.updateMonitor; }).length,
-        sprites: originals().filter(function (t) { return !t.isStage; }).slice(0, 40).map(function (t) { var c = costumesOf(t)[t.currentCostume]; return [t.sprite.name, Math.round(t.x * 100) / 100, Math.round(t.y * 100) / 100, t.direction, t.size, !!t.visible, c ? c.name : '', t.sprite.clones.length - 1]; }) };
-      if (p.expect) out.expect = Object.keys(p.expect).slice(0, 50).map(function (k) {
-        var m = /^(.*?)(?:\[(\d+)\]|\.(length))?$/.exec(k), f = aiFind(k, p.sprite), i = null; if (!f) { f = aiFind(m[1], p.sprite); i = m[2] ? Number(m[2]) : m[3] ? 0 : null; }
-        if (!f) return [k, null, 1]; var v = f.v.value;
-        return [k, i === 0 ? v.length : i ? (Array.isArray(v) ? aiVal(v[i - 1] === undefined ? '' : v[i - 1]) : '') : Array.isArray(v) ? v.slice(0, 5000).map(aiVal) : aiVal(v), 0];
-      });
-      if (p.report) { out.gpu = aiGpu({}); out.all = []; originals().forEach(function (t) { for (var id in t.variables) { var v = t.variables[id]; if (v.type === 'broadcast_msg' || out.all.length >= 300) continue; var nm = (t.isStage ? '' : t.sprite.name + ' の ') + v.name; out.all.push(v.type === 'list' ? { name: nm, len: v.value.length, from: 0, list: v.value.slice(0, 10).map(aiVal) } : { name: nm, value: aiVal(v.value) }); } }); }
+      out = Object.assign({ done: done, stop: stop, runs: runs, rep: rep, watch: logs, during: during.map(function (k) { return [k, hits[k]]; }), prof: p.profile ? Object.keys(prof).map(function (k) { return prof[k]; }).sort(function (a, b) { return b.self - a.self; }).slice(0, 60) : [], ms: Math.round(ms * 10) / 10, frames: frames, errors: errs, says: says, asked: asked, threads: rt.threads.filter(function (t) { return !t.updateMonitor && t.status !== 4; }).length,
+        sprites: originals().filter(function (t) { return !t.isStage; }).slice(0, 40).map(function (t) { var c = costumesOf(t)[t.currentCostume]; return [t.sprite.name, Math.round(t.x * 100) / 100, Math.round(t.y * 100) / 100, t.direction, t.size, !!t.visible, c ? c.name : '', t.sprite.clones.length - 1]; }) }, held || collect());
+      if (p.report) out.gpu = aiGpu({});
       if (p.screenshot) try { out.image = await aiShot(rt); } catch (_) {}
     } finally {
       cleanup.splice(0).forEach(function (f) { try { f(); } catch (_) {} });
       key(false); console.error = oe; console.warn = ow; window.removeEventListener('error', onErr);
       [['COMPILE_ERROR', onCE], ['SAY', onSay], ['AFTER_EXECUTE', onFrame]].forEach(function (x) { rt.removeListener(x[0], x[1]); });
-      if (!p.keep_running) vm.stopAll();
+      if (p.pause && out && !done && busy()) { aiPaused = true; out.paused = 1; vm.setPaused(true); }   // 続きから動かせるように、止めたままにする
+      else if (!p.resume || out) { aiPaused = false; if (!p.keep_running || stop) vm.stopAll(); if (vm.isPaused()) vm.setPaused(false); }
       if (old) vm.setCompilerOptions({ warpTimer: !!old.warpTimer });
       status('');
     }
     return out;
   }
   // 変数・リストが変わるたびに記録する。終わったら、もとの形に戻す
-  function aiWatch(v, log, time) {
-    var add = function (x) { log.n++; var e = [time(), x]; if (log.first.length < 150) log.first.push(e); else { log.last.push(e); if (log.last.length > 50) log.last.shift(); } };
+  function aiWatch(v, hit) {
     var wrap = function (arr) {
       return new Proxy(arr, {
-        set: function (t, k, x) { var len = t.length; if (k === 'length' && x === len) return true; t[k] = x; if (k === 'length') add(x === 0 ? '空になった' : x + '個になった'); else if (/^\d+$/.test(k)) add('[' + (Number(k) + 1) + '] = ' + JSON.stringify(aiVal(x))); return true; }
+        set: function (t, k, x) { var len = t.length; if (k === 'length' && x === len) return true; t[k] = x; if (k === 'length') hit(t, x === 0 ? '空になった' : x + '個になった'); else if (/^\d+$/.test(k)) hit(t, '[' + (Number(k) + 1) + '] = ' + JSON.stringify(aiVal(x))); return true; }
       });
     };
     var raw = v.value, isL = v.type === 'list', cur = isL ? wrap(raw) : raw;
-    Object.defineProperty(v, 'value', { configurable: true, enumerable: true, get: function () { return cur; }, set: function (x) { raw = x; if (isL) { cur = wrap(x); add(x.length ? x.length + '個になった' : '空になった'); } else { cur = x; add(aiVal(x)); } } });
+    Object.defineProperty(v, 'value', { configurable: true, enumerable: true, get: function () { return cur; }, set: function (x) { raw = x; if (isL) { cur = wrap(x); hit(x, x.length ? x.length + '個になった' : '空になった'); } else { cur = x; hit(x, null); } } });
     return function () { Object.defineProperty(v, 'value', { configurable: true, enumerable: true, writable: true, value: raw }); };
   }
   // 定義ごとの時間。self は、中で呼んだほかの定義の時間を除いたもの
   var aiStack = [];
-  function aiTimed(fn, key, target, prof) {
+  function aiTimed(fn, key, target, prof, onThrow) {
     var name = key.slice(1), k = (target.isStage ? 'Stage' : target.sprite.name) + '|' + name, r = prof[k] || (prof[k] = { sprite: target.isStage ? 'Stage' : target.sprite.name, proc: name, calls: 0, total: 0, self: 0 });
-    var step = function (f) { var s = { c: 0 }, t = performance.now(); aiStack.push(s); try { return f(); } finally { var d = performance.now() - t; aiStack.pop(); if (!aiStack.some(function (x) { return x.r === r; })) r.total += d; r.self += d - s.c; if (aiStack.length) aiStack[aiStack.length - 1].c += d; } };
+    var step = function (f) { var s = { c: 0 }, t = performance.now(); aiStack.push(s); try { return f(); } catch (e) { onThrow(r); throw e; } finally { var d = performance.now() - t; aiStack.pop(); if (!aiStack.some(function (x) { return x.r === r; })) r.total += d; r.self += d - s.c; if (aiStack.length) aiStack[aiStack.length - 1].c += d; } };
     var gen = fn && fn.constructor && fn.constructor.name === 'GeneratorFunction';
     if (gen) return function* () { r.calls++; var g = fn.apply(this, arguments), x; for (;;) { x = step(function () { aiStack[aiStack.length - 1].r = r; return g.next(); }); if (x.done) return x.value; yield x.value; } };
     return function () { r.calls++; var a = arguments, me = this; return step(function () { aiStack[aiStack.length - 1].r = r; return fn.apply(me, a); }); };

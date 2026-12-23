@@ -765,10 +765,10 @@ const AI_TOOLS = [
   tool('write_code', 'スクリプトを追加、または丸ごと書き換える（書き方は overview）。間違いがあれば何も反映せず、行番号つきで知らせる。変わったブロックだけを差し替える。', { sprite: SP, code: S('コード。複数のスクリプトを書ける。先頭のブロック（whenFlag など）、define、#ID の行、separate の行で分かれる'), dry_run: { type: 'boolean', description: 'true なら反映せず、間違い・変わる行・使われるブロックを返す' } }, ['sprite', 'code'], false),
   tool('delete_scripts', 'スクリプトや定義を丸ごと削除する。', { sprite: SP, scripts: { type: 'array', items: { type: 'string' }, description: 'スクリプトのIDか、定義の名前' } }, ['sprite', 'scripts'], false, { destructiveHint: true }),
   tool('create_data', '変数・リストを作る。', { variables: { type: 'array', items: { type: 'string' } }, lists: { type: 'array', items: { type: 'string' } }, sprite: S('指定すると、このスプライト専用になる。省略すると、すべてのスプライト用') }, [], false),
-  tool('delete_data', '変数・リストを消す。使っているブロックが残っているものは消さずに、場所を知らせる。', { variables: { type: 'array', items: { type: 'string' } }, lists: { type: 'array', items: { type: 'string' } }, sprite: S('このスプライト専用のものを消すとき。省略すると、すべてのスプライト用') }, [], false, { destructiveHint: true }),
+  tool('delete_data', '変数・リストを消す。使っているブロックが残っているものは消さずに、場所を知らせる。undo では戻せない。', { unused: { type: 'boolean', description: 'true なら、どこでも使っていない変数・リストを、全部まとめて消す（sprite を省略すると、すべてのスプライトが対象）' }, keep: { type: 'array', items: { type: 'string' }, description: 'unused のとき、残す名前' }, dry_run: { type: 'boolean', description: 'true なら、消えるものを見るだけ' }, variables: { type: 'array', items: { type: 'string' } }, lists: { type: 'array', items: { type: 'string' } }, sprite: S('このスプライト専用のものを消すとき。省略すると、すべてのスプライト用') }, [], false, { destructiveHint: true }),
   tool('get_data', '変数・リストの今の値を読む。部屋を開いている人がいれば、その画面の値。names を省略すると、名前と個数の一覧。', { names: { type: 'array', items: { type: 'string' } }, sprite: S('スプライト専用のものを優先して探す'), offset: { type: 'number', description: 'リストの何個目から（0から）' }, limit: { type: 'number', description: 'リストを何個まで（初め100、最大2000）' } }, [], true),
   tool('set_data', '変数・リストに値を入れる（テスト用の入力など）。', { name: S('変数かリストの名前'), value: { description: '変数なら文字か数、リストなら配列' }, sprite: S('スプライト専用のもののとき') }, ['name', 'value'], false),
-  tool('run', '部屋を開いている人の画面で、作品を実際に動かして結果を返す。終わったか、時間、変わった変数、エラー、せりふ、スプライトの状態、read で指定した値。コードを直したら、これで確かめる。', { seconds: { type: 'number', description: '最大で何秒動かすか（初め3、最大30）。先に終われば、すぐ返る' }, script: S('このIDのスクリプトだけを動かす。省略すると旗を押す'), broadcast: S('旗の代わりに、このメッセージを送る'), read: { type: 'array', items: { type: 'string' }, description: '終わったときに値を読む変数・リスト' }, expect: { type: 'object', description: '期待する値。合っているかと、違う所を返す。例 {"out[4]": "15", "L.length": 3, "L": [1, 2, 3]}' }, watch: { type: 'array', items: { type: 'string' }, description: '変わるたびに値を記録する変数・リスト（10個まで）' }, profile: { type: 'boolean', description: 'true なら、定義ごとの呼び出し回数と時間を返す（fast: true と一緒に使うと、本当の速さに近い）' }, report: { type: 'boolean', description: 'true なら、すべての変数・リストの値と、gpu_check の結果も一緒に返す' }, sprite: S('read で優先するスプライト'), limit: { type: 'number', description: 'リストを何個まで読むか' }, keys: { type: 'array', items: { type: 'string' }, description: '動かしている間、押し続けるキー（例 right arrow, space, w）' }, screenshot: { type: 'boolean', description: 'true なら、最後の画面の画像も返す' }, fast: { type: 'boolean', description: '速さを測るとき true。終わらない定義があると画面が固まるので、正しく動くと分かっているときだけ使う' }, keep_running: { type: 'boolean', description: 'true なら、終わったあとも止めない' } }, [], false),
+  tool('run', '部屋を開いている人の画面で、作品を実際に動かして結果を返す。終わったか、時間、変わった変数、エラー、せりふ、スプライトの状態、read で指定した値。コードを直したら、これで確かめる。', { seconds: { type: 'number', description: '最大で何秒動かすか（初め3、最大30）。先に終われば、すぐ返る' }, script: S('このIDのスクリプトだけを動かす。省略すると旗を押す'), broadcast: S('旗の代わりに、このメッセージを送る'), read: { type: 'array', items: { type: 'string' }, description: '終わったときに値を読む変数・リスト' }, expect: { type: 'object', description: '終わったときの期待。合っているかと、違う所を返す。値そのものか、条件の文字（">=10" "<3" "!=0" "1..5"。記号で始まる文字と比べるときは "==" を前に付ける）か、リスト全体の配列。例 {"out[4]": "15", "L.length": ">=3", "L": [1, 2, 3]}' }, during: { type: 'object', description: '途中で一度でも成り立ったかを調べる条件。書き方は expect と同じ（配列以外）' }, until: { type: 'object', description: 'この条件がすべて成り立った瞬間に止めて、その瞬間の値を返す。例 {"top": 16}' }, steps: { type: 'number', description: 'この回数だけ画面を更新したら止める' }, pause: { type: 'boolean', description: 'true なら、until / steps / 時間切れで止まったとき、終わらせずに一時停止しておく。次に resume: true で続きを動かす' }, resume: { type: 'boolean', description: 'true なら、旗を押さずに、一時停止したところから続ける' }, repeat: { type: 'number', description: '同じ実行を何回も繰り返す（最大1000、時間内）。profile と一緒に使うと、速い定義の時間も1回あたりで細かく分かる' }, watch: { type: 'array', items: { type: 'string' }, description: '変わるたびに値を記録する変数・リスト（10個まで）' }, watch_mode: { type: 'string', enum: ['changes', 'ends', 'all'], description: 'changes: 値が変わったときだけ（初め）。ends: 最初と最後だけ。all: 同じ値を入れたときも' }, profile: { type: 'boolean', description: 'true なら、定義ごとの呼び出し回数と時間を返す（fast: true と一緒に使うと、本当の速さに近い）' }, report: { type: 'boolean', description: 'true なら、すべての変数・リストの値と、gpu_check の結果も一緒に返す' }, only_changed: { type: 'boolean', description: 'true なら、report に、変わった変数・リストだけを出す' }, sprite: S('read で優先するスプライト'), limit: { type: 'number', description: 'リストを何個まで読むか' }, keys: { type: 'array', items: { type: 'string' }, description: '動かしている間、押し続けるキー（例 right arrow, space, w）' }, screenshot: { type: 'boolean', description: 'true なら、最後の画面の画像も返す' }, fast: { type: 'boolean', description: '速さを測るとき true。終わらない定義があると画面が固まるので、正しく動くと分かっているときだけ使う' }, keep_running: { type: 'boolean', description: 'true なら、終わったあとも止めない' } }, [], false),
   tool('gpu_check', '「gpu」コメント付きの繰り返しが、GPUで動く形になっているかを調べて、動かない理由を返す。', { sprite: S('省略すると全スプライト') }, [], true),
   tool('edit_assets', 'スプライト・コスチューム・音・拡張機能の操作。undo では戻せない。action: add_sprite(name, svg?) / rename_sprite(sprite, name) / delete_sprite(sprite) / set_sprite(sprite, props) / add_costume(sprite, name, svg) / rename_costume(sprite, target, name) / delete_costume(sprite, target) / rename_sound(sprite, target, name) / delete_sound(sprite, target) / add_extension(name: pen, music などのID か、https://extensions.turbowarp.org/ のURL)', { action: S('操作の名前'), sprite: SP, name: S('新しい名前'), target: S('今のコスチューム・音の名前'), svg: S('コスチュームの絵（SVG）。中心は center_x, center_y で変えられる'), center_x: { type: 'number' }, center_y: { type: 'number' }, props: { type: 'object', description: 'x, y, size, direction, visible, costume, rotationStyle, draggable, volume' } }, ['action'], false, { destructiveHint: true }),
   tool('history', 'いつ・だれが・どこを変えたかの一覧。AIの編集には番号が付き、undo の to に使える。', { number: { type: 'number', description: 'この番号のAIの編集で、変わった行を見る' } }, [], true),
@@ -806,7 +806,7 @@ const page = (s, off) => {
 const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 
 // host: { load() -> {json, note}, push(t, events), ext() , undoList, saveUndo() }
-const VERSION = 'v5';
+const VERSION = 'v6';
 // AI側に古い道具の一覧しか見えていなくても、新しい道具を使えるようにする: code や scripts に「!道具の名前 {引数}」と書く。
 // 消す・壊すおそれのある道具は、同じ注意が付いている delete_scripts からだけ呼べる
 function viaOld(name, a) {
@@ -824,6 +824,14 @@ const toolHelp = () => `サーバー: BoostFrog ${VERSION}、道具は${AI_TOOLS
 引数（? は省略できる）:
 ${AI_TOOLS.filter(t => /^(run|get_data|set_data|delete_data|gpu_check|history|undo|edit_assets|search)$/.test(t.name)).map(t => `  ${t.name}(${Object.entries(t.inputSchema.properties).filter(([k]) => k !== 'room_key').map(([k, v]) => k + (t.inputSchema.required.includes(k) ? '' : '?') + ': ' + (v.type || '値')).join(', ')})${t.name === 'edit_assets' ? ' …' + t.description : ''}`).join('\n')}`;
 
+// ブロック・モニター・「◯の△」で使われている変数・リストのID
+function usedIds(json) {
+  const u = new Set(), names = new Set();
+  for (const t of json.targets) for (const b of Object.values(t.blocks || {})) { if (Array.isArray(b)) { u.add(b[2]); continue; } for (const f of ['VARIABLE', 'LIST', 'VAR']) if (b.fields && b.fields[f]) u.add(b.fields[f][1]); if (b.opcode === 'sensing_of' && b.fields && b.fields.PROPERTY) names.add(b.fields.PROPERTY[0]); for (const v of Object.values(b.inputs || {})) for (const x of v) if (Array.isArray(x) && x[0] >= 12) u.add(x[2]); }
+  for (const t of json.targets) for (const [id, v] of Object.entries(t.variables || {})) if (names.has(v[0])) u.add(id);
+  for (const m of json.monitors || []) if (m.visible) u.add(m.id);
+  return u;
+}
 export async function runTool(host, name, a) {
   const via = viaOld(name, a);
   if (via) {
@@ -851,31 +859,36 @@ export async function runTool(host, name, a) {
     return (id) => m.get(id) || '#' + id;
   };
   const gpuText = (r, at) => `${r.gpu ? 'この部屋の人の画面では、GPUが使えます。' : `この部屋の人の画面では、GPUが使えません（${r.no || '理由は不明'}）。普通の処理で動きます。下は、GPUで動く形かどうかだけの判定です。`}\n` + (r.items.length ? r.items.map(x => `${x.ok ? '○ GPUで動く形です' : '× GPUで動きません。理由: ' + x.why}\n    ${at(x.id)}${x.last ? '\n    前回の実行: ' + x.last : ''}`).join('\n') : '「gpu」コメントの付いた繰り返しはありません。');
+  const cond = (c) => typeof c === 'string' && /^(>=|<=|!=|==|>|<)|\.\./.test(c) ? c : '= ' + JSON.stringify(c);
   if (name === 'run') {
     const sec = Math.max(0.1, Math.min(30, Number(a.seconds) || 3));
     if (a.broadcast || a.script) a.script = a.script && String(a.script).replace(/^#/, '');
-    const r = await host.ask('run', { seconds: sec, script: a.script, broadcast: a.broadcast, read: Array.isArray(a.read) ? a.read.map(String) : [], sprite: a.sprite, limit: a.limit, keys: Array.isArray(a.keys) ? a.keys : [], screenshot: !!a.screenshot, watch: Array.isArray(a.watch) ? a.watch.map(String) : [], expect: a.expect && typeof a.expect === 'object' ? Object.fromEntries(Object.keys(a.expect).map(k => [k, 1])) : null, profile: !!a.profile, report: !!a.report, fast: !!a.fast, keep_running: !!a.keep_running }, sec * 1000 + 40000);
-    const o = [r.done ? `最後まで動いて終わりました（${r.ms}ms）` : `${sec}秒たったので${a.keep_running ? '結果を読みました（動いたままです）' : '止めました'}。まだ動いていたスクリプト: ${r.threads}個`];
+    const obj = (v) => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length ? v : null;
+    const r = await host.ask('run', { seconds: sec, script: a.script, broadcast: a.broadcast, read: Array.isArray(a.read) ? a.read.map(String) : [], sprite: a.sprite, limit: a.limit, keys: Array.isArray(a.keys) ? a.keys : [], screenshot: !!a.screenshot, watch: Array.isArray(a.watch) ? a.watch.map(String) : [], expect: obj(a.expect), during: obj(a.during), until: obj(a.until), steps: a.steps, pause: !!a.pause, resume: !!a.resume, repeat: a.repeat, watch_mode: a.watch_mode, only_changed: !!a.only_changed, profile: !!a.profile, report: !!a.report, fast: !!a.fast, keep_running: !!a.keep_running }, sec * 1000 + 40000);
+    const o = [r.stop === 'until' ? `until の条件が成り立ったので、その瞬間（${r.ms}ms）で止めました。値は、その瞬間のものです` : r.stop === 'steps' ? `画面を${r.frames}回更新したので止めました（${r.ms}ms）` : r.done ? `最後まで動いて終わりました（${r.ms}ms${r.rep > 1 ? `。${r.runs}回くり返しました` : ''}）` : r.rep > 1 && r.runs > 1 ? `${sec}秒の間に、${r.runs}回くり返しました（指定は${r.rep}回。増やすなら seconds を長くする）` : `${sec}秒たったので${a.keep_running ? '結果を読みました（動いたままです）' : '止めました'}。まだ動いていたスクリプト: ${r.threads}個`];
+    if (r.paused) o.push('一時停止しています。resume: true で続きを動かせます');
     if (r.frames && r.ms > 500) o.push(`画面の更新: 1秒に約${Math.round(r.frames / r.ms * 1000)}回${a.fast ? '' : '（安全のための制限つき。本当の速さは fast: true で測る）'}`);
     const at = r.errors.length || r.gpu ? await locate() : null;
     if (r.expect) {
       const eq = (x, y) => String(x) === String(y) || (String(x).trim() !== '' && String(y).trim() !== '' && Number.isFinite(Number(x)) && Number.isFinite(Number(y)) && Math.abs(Number(x) - Number(y)) <= 1e-9 * Math.max(1, Math.abs(Number(x)), Math.abs(Number(y)))), j = (v) => JSON.stringify(v) === undefined ? '' : JSON.stringify(v).slice(0, 300);
-      const res = r.expect.map(([k, got, missing]) => {
+      const res = r.expect.map(([k, got, missing, ok]) => {
         const want = a.expect[k]; if (missing) return `× ${k}: その変数・リストがありません`;
         if (Array.isArray(want)) { if (!Array.isArray(got)) return `× ${k}: リストではありません（今 ${j(got)}）`; const n = Math.max(want.length, got.length), bad = []; for (let i = 0; i < n; i++) if (i >= want.length || i >= got.length || !eq(want[i], got[i])) bad.push(i); return bad.length ? `× ${k}: ${bad.length}か所違います（個数 期待${want.length}・今${got.length}）。${bad.slice(0, 8).map(i => `[${i + 1}] 期待 ${i < want.length ? j(want[i]) : 'なし'}・今 ${i < got.length ? j(got[i]) : 'なし'}`).join('、')}` : `○ ${k}`; }
-        return !Array.isArray(got) && eq(want, got) ? `○ ${k} = ${j(got)}` : `× ${k}: 期待 ${j(want)}・今 ${j(got)}`;
+        return !Array.isArray(got) && ok ? `○ ${k} = ${j(got)}${typeof want === 'string' && /^(>|<|!=)|\.\./.test(want) ? `（${want}）` : ''}` : `× ${k}: 期待 ${j(want)}・今 ${j(got)}`;
       }), ng = res.filter(x => x[0] === '×').length;
       o.unshift(ng ? `不合格: ${res.length}個のうち${ng}個が違います` : `合格: ${res.length}個すべて期待どおり`, ...res.map(x => '  ' + x));
     }
-    if (r.errors.length) o.push('エラー・注意:', ...r.errors.map(x => '  ' + x.m + (x.script ? '\n    場所: ' + at(x.script) : ''))); else o.push('エラーはありません');
+    if (r.errors.length) o.push('エラー・注意:', ...r.errors.map(x => '  ' + x.m + (x.script ? '\n    場所: ' + at(x.script) + (x.def ? ` → 定義「${x.def}」の中` : '') : '') + (x.block && x.block !== x.script ? '\n    直前に動いたブロック: ' + at(x.block) : ''))); else o.push('エラーはありません');
     if (r.asked) o.push('質問して、答えを待っています: ' + r.asked);
-    for (const w of r.watch || []) o.push(w.missing ? `${w.name} の記録: ありません` : `${w.name} の記録（${w.n}回変わりました。左は開始からのms）:${w.first.length ? '' : ' なし'}`, ...w.first.map(([t, v]) => `  ${t}: ${typeof v === 'string' && /^(\[\d+\] = |空になった|\d+個になった)/.test(v) ? v : JSON.stringify(v)}`), ...(w.n > w.first.length + w.last.length ? [`  …${w.n - w.first.length - w.last.length}回分を省略…`] : []), ...w.last.map(([t, v]) => `  ${t}: ${typeof v === 'string' && /^\[\d+\] = /.test(v) ? v : JSON.stringify(v)}`));
-    if (a.profile) o.push(r.prof.length ? '定義ごとの時間（「自分」は、中で呼んだ定義の分を除いた時間。遅い順）:' : '定義の記録はありません。', ...r.prof.filter(x => x.calls).map(x => `  [${x.sprite}] ${x.proc}: 自分 ${x.self.toFixed(2)}ms、合計 ${x.total.toFixed(2)}ms、${x.calls}回`), '  ここに出ない定義は、呼ばれていません。測っている間は、短い定義の自動の組み込みを止めるので、全体は普段より少し遅くなります。');
+    if (r.during && r.during.length) o.push('途中の条件:', ...r.during.map(([k, h]) => `  ${h.missing ? `× ${k}: その変数・リストがありません` : h.hit ? `○ ${k} ${cond(a.during[k])}: ${h.hit[0]}ms に ${JSON.stringify(h.hit[1])}` : `× ${k} ${cond(a.during[k])}: 一度も成り立ちませんでした（${h.seen.length ? `動いた範囲 ${JSON.stringify(h.seen[0])} 〜 ${JSON.stringify(h.seen[1])}` : '一度も変わっていません'}）`}`));
+    const row = ([t, v, w]) => `  ${t}: ${w ? v : JSON.stringify(v)}`;
+    for (const w of r.watch || []) o.push(w.missing ? `${w.name} の記録: ありません` : `${w.name} の記録（${w.n}回${w.start !== undefined ? `、始まりは ${JSON.stringify(w.start)}` : ''}。左は開始からのms）:${w.first.length ? '' : ' 変わりませんでした'}`, ...w.first.map(row), ...(w.n > w.first.length + w.last.length ? [`  …${w.n - w.first.length - w.last.length}回分を省略…`] : []), ...w.last.map(row));
+    const R1 = Math.max(1, r.runs || 1), D1 = R1 >= 10 ? 4 : 2; if (a.profile) o.push(...(R1 > 1 ? [`（${R1}回の平均。1回あたり）`] : ['（ブラウザの時計は0.1ms刻みです。速い定義を比べるときは、repeat: 200 などを付けると細かく分かります）']), r.prof.length ? '定義ごとの時間（「自分」は、中で呼んだ定義の分を除いた時間。遅い順）:' : '定義の記録はありません。', ...r.prof.filter(x => x.calls).map(x => `  [${x.sprite}] ${x.proc}: 自分 ${(x.self / R1).toFixed(D1)}ms、合計 ${(x.total / R1).toFixed(D1)}ms、${+(x.calls / R1).toFixed(1)}回`), '  ここに出ない定義は、呼ばれていません。測っている間は、短い定義の自動の組み込みを止めるので、全体は普段より少し遅くなります。');
     if (r.data.length) o.push('値:', ...r.data.map(x => '  ' + dataItem(x)));
-    if (r.changed.length) o.push('変わった変数（L は、リストの個数）:', ...r.changed.map(([n, b, c]) => `  ${n}: ${JSON.stringify(b).slice(0, 120)} → ${JSON.stringify(c).slice(0, 120)}`));
+    if (r.changed.length) o.push('変わった変数・リスト:', ...r.changed.map(([n, b, c, bl, cl]) => cl != null ? `  ${n}: ${bl}個 → ${cl}個${bl === cl ? '（中身が変わりました）' : ''}` : `  ${n}: ${JSON.stringify(b).slice(0, 120)} → ${JSON.stringify(c).slice(0, 120)}`));
     if (r.says.length) o.push('せりふ:', ...r.says.map(x => '  ' + x));
     o.push('スプライト:', ...r.sprites.map(([n, x, y, d, z, v, c, k]) => `  ${n}: (${x}, ${y}) 向き${d} 大きさ${z} ${v ? '表示' : '非表示'} コスチューム「${c}」${k ? ` クローン${k}個` : ''}`));
-    if (r.all) o.push('すべての変数・リスト（リストは最初の10個）:', ...r.all.map(x => '  ' + dataItem(x)));
+    if (r.all) o.push(a.only_changed ? '変わった変数・リストの値（リストは最初の10個）:' : 'すべての変数・リスト（リストは最初の10個）:', ...r.all.map(x => '  ' + dataItem(x)));
     if (r.gpu) o.push('GPU:', gpuText(r.gpu, at));
     return { text: page(o.join('\n')), image: r.image };
   }
@@ -886,20 +899,19 @@ export async function runTool(host, name, a) {
   if (name === 'edit_assets') { const { room_key, ...p } = a, r = await host.ask('asset', p, 40000); host.journal({ ai: 1, who: 'AI', sprite: a.sprite || a.name || '', text: a.action }); return r.msg; }
   if (name === 'history') {
     if (a.number != null) { const u = host.undo.find(x => x.n === Number(a.number)); if (!u) throw new CodeError('その番号の編集は、残っていません（元に戻したか、古すぎます）'); return u.xs.map(x => `[${u.t}] #${x.root}\n` + diffText(x.before || '', x.after || '', 200)).join('\n\n'); }
-    const U = '\n\nundo で戻せるAIの編集（undo の to に番号。行の中身は history の number で見られる）:\n' + (host.undo.slice(-30).reverse().map(x => `[${x.n}] ${x.at ? when(x.at) : '（前の版での編集）'} ${x.t}: ${xsText(x.xs).join('\n    ')}`).join('\n') || 'なし');
+    const U = '\n\nundo で戻せるAIの編集（undo の to に番号。行の中身は history の number で見られる）:\n' + (host.undo.slice(-30).reverse().map(x => `[${x.n}] ${x.at ? when(x.at) : '（日時の記録なし。番号の機能ができる前に、AIが書いた編集）'} ${x.t}: ${xsText(x.xs).join('\n    ')}`).join('\n') || 'なし');
     const l = host.log(); return l.length ? l.slice(-80).reverse().map(x => x.ai ? `${when(x.at)} AI${x.no ? ' [' + x.no + ']' : ''} ${x.sprite}: ${x.text}` : `${when(x.at)}${x.end ? '〜' + when(x.end).split(' ')[1] : ''} ${x.who} ${x.sprite}: ${x.n}回の操作${x.k ? '（' + Object.entries(x.k).map(([k, n]) => k + n).join('、') + '）' : ''}`).join('\n') + U : '記録はまだありません。' + U;
   }
   const { json, note, offline } = await host.load(), N = note ? note + '\n\n' : '';
   const J0 = json, cxOf = (t) => context(json, t, host.ext());
   if (name === 'overview') {
-    const o = [], used = new Set();
-    for (const t of json.targets) for (const b of Object.values(t.blocks || {})) { if (Array.isArray(b)) { used.add(b[2]); continue; } for (const f of ['VARIABLE', 'LIST', 'VAR']) if (b.fields && b.fields[f]) used.add(b.fields[f][1]); for (const v of Object.values(b.inputs || {})) for (const x of v) if (Array.isArray(x) && x[0] >= 12) used.add(x[2]); }
+    const o = [], used = usedIds(json);
     for (const t of json.targets) {
       const cx = cxOf(t), v = Object.values(t.variables || {}).map(x => x[0]), l = Object.values(t.lists || {}).map(x => `${x[0]}(${(x[1] || []).length})`), all = scripts(cx);
       o.push(`## ${t.isStage ? 'Stage' : t.name}`);
       if (v.length) o.push((t.isStage ? '共通の変数: ' : 'このスプライトの変数: ') + v.join(', '));
       if (l.length) o.push((t.isStage ? '共通のリスト(個数): ' : 'このスプライトのリスト(個数): ') + l.join(', '));
-      const un = ['variables', 'lists'].flatMap(k => Object.entries(t[k] || {}).filter(([id]) => !used.has(id)).map(([, x]) => x[0])); if (un.length) o.push('そのうち、どのブロックも使っていないもの: ' + un.join(', '));
+      const un = ['variables', 'lists'].flatMap(k => Object.entries(t[k] || {}).filter(([id]) => !used.has(id)).map(([, x]) => x[0])); if (un.length) o.push('そのうち、どこでも使っていないもの（delete_data の unused: true で消せる）: ' + un.join(', '));
       o.push('コスチューム: ' + t.costumes.map(c => c.name).slice(0, 30).join(', ') + (t.sounds.length ? ' / 音: ' + t.sounds.map(c => c.name).slice(0, 30).join(', ') : ''));
       for (const s of all) o.push(`${title(s)}  #${s.id} ${lines(s.chain).length}行`);
       for (const c of Object.values(t.comments || {})) if (!c.blockId) o.push('メモ: ' + String(c.text).slice(0, 200).replace(/\n/g, ' '));
@@ -907,7 +919,9 @@ export async function runTool(host, name, a) {
     }
     const e = Object.values(host.ext());
     o.push('拡張機能: ' + ([...new Set([...(json.extensions || []), ...e.map(x => x.id)])].join(', ') || 'なし'), '', GUIDE);
-    return N + page(toolHelp() + '\n\n' + o.join('\n'), a.offset);
+    const pp = host.people(), ed = pp.filter(x => x.edit && x.ready);
+    const st = `部屋にいる人: ${pp.length ? pp.map(x => x.name + (x.edit ? '' : '（閲覧のみ）')).join('、') : 'いません'}\nいまできること: 読む ○ / 書く ${note ? '×（' + note + '）' : '○' + (ed.length ? '' : '（次に部屋を開いた人の画面に反映）')} / run・gpu_check・edit_assets ${ed.length ? '○' : '×（編集できる人が部屋を開くと使えます）'}\n`;
+    return page(st + toolHelp() + '\n\n' + o.join('\n'), a.offset);
   }
   if (name === 'search') {
     const V = a.variable != null ? String(a.variable) : null, q = V != null ? nm(V) : String(a.text || ''), o = []; let n = 0; if (!q) throw new CodeError('text か variable に、探すものを入れてください');
@@ -983,6 +997,15 @@ export async function runTool(host, name, a) {
     }
     if (ev.length) { host.push(keyOf(t), ev); host.journal({ ai: 1, who: 'AI', sprite: t.isStage ? 'Stage' : t.name, text: 'データを作成: ' + ev.map(e => e.varName).join(', ').slice(0, 200) }); }
     return [ev.length ? `作りました: ${ev.map(e => e.varName).join(', ')}` : '', have.length ? `すでにあります: ${have.join(', ')}` : ''].filter(Boolean).join('\n') || '名前がありません。';
+  }
+  if (name === 'delete_data' && a.unused) {
+    const used = usedIds(json), keep = new Set((a.keep || []).map(String)), out = [];
+    for (const t of a.sprite ? [findSprite(json, a.sprite)] : json.targets) {
+      const ev = [['variables', ''], ['lists', 'list']].flatMap(([k, type]) => Object.entries(t[k] || {}).filter(([id, v]) => !used.has(id) && !keep.has(v[0]) && !v[2]).map(([id, v]) => ({ type: 'var_delete', varId: id, varName: v[0], varType: type, isLocal: !t.isStage, isCloud: false }))); if (!ev.length) continue;
+      out.push(`${t.isStage ? '共通' : t.name}: ${ev.map(e => e.varName + (e.varType ? `（リスト${t.lists[e.varId][1].length}個）` : '')).join(', ')}`);
+      if (!a.dry_run) { host.push(keyOf(t), ev); host.journal({ ai: 1, who: 'AI', sprite: t.isStage ? 'Stage' : t.name, text: '使っていないデータを削除: ' + ev.map(e => e.varName).join(', ').slice(0, 300) }); }
+    }
+    return out.length ? (a.dry_run ? '消えるもの（まだ消していません）:\n' : '消しました:\n') + out.join('\n') : '使っていない変数・リストはありません。';
   }
   if (name === 'delete_data') {
     const t = a.sprite ? findSprite(json, a.sprite) : json.targets.find(x => x.isStage), ev = [], no = [];

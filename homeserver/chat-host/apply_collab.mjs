@@ -11,6 +11,7 @@ const f = p => path.join(root, p);
 if (!fs.existsSync(f('server.mjs'))) { console.error('server.mjs がありません。フォルダを確認してください:', root); process.exit(1); }
 
 fs.copyFileSync(path.join(here, 'collab.mjs'), f('collab.mjs'));
+fs.copyFileSync(path.join(here, 'collab-ai.mjs'), f('collab-ai.mjs'));
 console.log('collab.mjs: 入れました（新しい版）');
 
 let sv = fs.readFileSync(f('server.mjs'), 'utf8');

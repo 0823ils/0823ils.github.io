@@ -1,0 +1,822 @@
+// 共同編集のAI用（MCPコネクタ）。作品のブロックを、短いコードの形で読み書きする。collab.mjs と同じフォルダに置く。
+//   sb3 の JSON → ノード（toChain） → コード（print）
+//   コード → 構文（parse） → ノード（resolve） → 前との差分だけを、共同編集の操作（create / move / delete）にする（plan）
+import { randomBytes } from 'node:crypto';
+import { inflateRawSync } from 'node:zlib';
+
+export function zipEntry(buf, want) {
+  let e = buf.length - 22; while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('sb3を読めません');
+  let p = buf.readUInt32LE(e + 16);
+  for (let i = buf.readUInt16LE(e + 10); i > 0; i--) {
+    const method = buf.readUInt16LE(p + 10), size = buf.readUInt32LE(p + 20), n = buf.readUInt16LE(p + 28), x = buf.readUInt16LE(p + 30), c = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
+    if (buf.toString('utf8', p + 46, p + 46 + n) === want) {
+      const start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28), data = buf.subarray(start, start + size);
+      return method === 8 ? inflateRawSync(data, { maxOutputLength: 128 * 1024 * 1024 }) : data;
+    }
+    p += 46 + n + x + c;
+  }
+  throw new Error('project.json がありません');
+}
+
+// ---------- 標準ブロックの表。種類: n数 a角度 w0以上の整数 p正の数 i整数 s文字 c色 b条件 f選択欄 V変数 L リスト B メッセージの選択欄、それ以外はメニューのブロック名（:のあとは欄の名前） ----------
+const SPEC = {};
+for (const line of `motion_movesteps STEPS=n
+motion_turnright DEGREES=n
+motion_turnleft DEGREES=n
+motion_goto TO=motion_goto_menu
+motion_gotoxy X=n Y=n
+motion_glideto SECS=n TO=motion_glideto_menu
+motion_glidesecstoxy SECS=n X=n Y=n
+motion_pointindirection DIRECTION=a
+motion_pointtowards TOWARDS=motion_pointtowards_menu
+motion_changexby DX=n
+motion_setx X=n
+motion_changeyby DY=n
+motion_sety Y=n
+motion_ifonedgebounce
+motion_setrotationstyle STYLE=f
+motion_xposition
+motion_yposition
+motion_direction
+looks_sayforsecs MESSAGE=s SECS=n
+looks_say MESSAGE=s
+looks_thinkforsecs MESSAGE=s SECS=n
+looks_think MESSAGE=s
+looks_switchcostumeto COSTUME=looks_costume
+looks_nextcostume
+looks_switchbackdropto BACKDROP=looks_backdrops
+looks_switchbackdroptoandwait BACKDROP=looks_backdrops
+looks_nextbackdrop
+looks_changesizeby CHANGE=n
+looks_setsizeto SIZE=n
+looks_changeeffectby EFFECT=f CHANGE=n
+looks_seteffectto EFFECT=f VALUE=n
+looks_cleargraphiceffects
+looks_show
+looks_hide
+looks_gotofrontback FRONT_BACK=f
+looks_goforwardbackwardlayers FORWARD_BACKWARD=f NUM=i
+looks_costumenumbername NUMBER_NAME=f
+looks_backdropnumbername NUMBER_NAME=f
+looks_size
+sound_playuntildone SOUND_MENU=sound_sounds_menu
+sound_play SOUND_MENU=sound_sounds_menu
+sound_stopallsounds
+sound_changeeffectby EFFECT=f VALUE=n
+sound_seteffectto EFFECT=f VALUE=n
+sound_cleareffects
+sound_changevolumeby VOLUME=n
+sound_setvolumeto VOLUME=n
+sound_volume
+event_whenflagclicked
+event_whenkeypressed KEY_OPTION=f
+event_whenthisspriteclicked
+event_whenstageclicked
+event_whenbackdropswitchesto BACKDROP=f
+event_whengreaterthan WHENGREATERTHANMENU=f VALUE=n
+event_whenbroadcastreceived BROADCAST_OPTION=B
+event_broadcast BROADCAST_INPUT=event_broadcast_menu:BROADCAST_OPTION
+event_broadcastandwait BROADCAST_INPUT=event_broadcast_menu:BROADCAST_OPTION
+control_wait DURATION=p
+control_repeat TIMES=w
+control_forever
+control_if CONDITION=b
+control_if_else CONDITION=b
+control_wait_until CONDITION=b
+control_repeat_until CONDITION=b
+control_while CONDITION=b
+control_for_each VARIABLE=V VALUE=w
+control_all_at_once
+control_stop STOP_OPTION=f
+control_start_as_clone
+control_create_clone_of CLONE_OPTION=control_create_clone_of_menu
+control_delete_this_clone
+control_get_counter
+control_incr_counter
+control_clear_counter
+sensing_touchingobject TOUCHINGOBJECTMENU=sensing_touchingobjectmenu
+sensing_touchingcolor COLOR=c
+sensing_coloristouchingcolor COLOR=c COLOR2=c
+sensing_distanceto DISTANCETOMENU=sensing_distancetomenu
+sensing_askandwait QUESTION=s
+sensing_answer
+sensing_keypressed KEY_OPTION=sensing_keyoptions
+sensing_mousedown
+sensing_mousex
+sensing_mousey
+sensing_setdragmode DRAG_MODE=f
+sensing_loudness
+sensing_timer
+sensing_resettimer
+sensing_of PROPERTY=f OBJECT=sensing_of_object_menu
+sensing_current CURRENTMENU=f
+sensing_dayssince2000
+sensing_username
+operator_add NUM1=n NUM2=n
+operator_subtract NUM1=n NUM2=n
+operator_multiply NUM1=n NUM2=n
+operator_divide NUM1=n NUM2=n
+operator_mod NUM1=n NUM2=n
+operator_random FROM=n TO=n
+operator_gt OPERAND1=s OPERAND2=s
+operator_lt OPERAND1=s OPERAND2=s
+operator_equals OPERAND1=s OPERAND2=s
+operator_and OPERAND1=b OPERAND2=b
+operator_or OPERAND1=b OPERAND2=b
+operator_not OPERAND=b
+operator_join STRING1=s STRING2=s
+operator_letter_of LETTER=w STRING=s
+operator_length STRING=s
+operator_contains STRING1=s STRING2=s
+operator_round NUM=n
+operator_mathop OPERATOR=f NUM=n
+data_setvariableto VARIABLE=V VALUE=s
+data_changevariableby VARIABLE=V VALUE=n
+data_showvariable VARIABLE=V
+data_hidevariable VARIABLE=V
+data_addtolist LIST=L ITEM=s
+data_deleteoflist LIST=L INDEX=i
+data_deletealloflist LIST=L
+data_insertatlist LIST=L INDEX=i ITEM=s
+data_replaceitemoflist LIST=L INDEX=i ITEM=s
+data_itemoflist LIST=L INDEX=i
+data_itemnumoflist LIST=L ITEM=s
+data_lengthoflist LIST=L
+data_listcontainsitem LIST=L ITEM=s
+data_showlist LIST=L
+data_hidelist LIST=L
+pen_clear
+pen_stamp
+pen_penDown
+pen_penUp
+pen_setPenColorToColor COLOR=c
+pen_changePenColorParamBy COLOR_PARAM=pen_menu_colorParam:colorParam VALUE=n
+pen_setPenColorParamTo COLOR_PARAM=pen_menu_colorParam:colorParam VALUE=n
+pen_changePenSizeBy SIZE=n
+pen_setPenSizeTo SIZE=n
+procedures_return VALUE=s`.split('\n')) {
+  const [op, ...a] = line.split(' ');
+  SPEC[op] = a.map(x => { const [name, kind] = x.split('='); return { name, kind }; });
+}
+const PRIM = { n: ['math_number', 'NUM'], a: ['math_angle', 'NUM'], w: ['math_whole_number', 'NUM'], p: ['math_positive_number', 'NUM'], i: ['math_integer', 'NUM'], s: ['text', 'TEXT'], c: ['colour_picker', 'COLOUR'] };
+const MENU_DEF = { motion_goto_menu: '_random_', motion_glideto_menu: '_random_', motion_pointtowards_menu: '_mouse_', sensing_touchingobjectmenu: '_mouse_', sensing_distancetomenu: '_mouse_', sensing_keyoptions: 'space', control_create_clone_of_menu: '_myself_', sensing_of_object_menu: '_stage_', pen_menu_colorParam: 'color' };
+const BIN = { '||': ['operator_or', 1], '&&': ['operator_and', 2], '==': ['operator_equals', 3], '<': ['operator_lt', 3], '>': ['operator_gt', 3], '+': ['operator_add', 4], '-': ['operator_subtract', 4], '*': ['operator_multiply', 5], '/': ['operator_divide', 5], '%': ['operator_mod', 5] };
+const BIN_OF = Object.fromEntries(Object.entries(BIN).map(([s, [op, p]]) => [op, [s, p]]));
+const MATH = { abs: 'abs', floor: 'floor', ceil: 'ceiling', sqrt: 'sqrt', sin: 'sin', cos: 'cos', tan: 'tan', asin: 'asin', acos: 'acos', atan: 'atan', ln: 'ln', log: 'log', exp: 'e ^', pow10: '10 ^' };
+const MATH_OF = Object.fromEntries(Object.entries(MATH).map(([a, b]) => [b, a]));
+const FN = { random: 'operator_random', join: 'operator_join', letter: 'operator_letter_of', length: 'operator_length', contains: 'operator_contains', round: 'operator_round', broadcast: 'event_broadcast', broadcastAndWait: 'event_broadcastandwait', wait: 'control_wait', waitUntil: 'control_wait_until', stop: 'control_stop', key: 'sensing_keypressed', timer: 'sensing_timer', whenFlag: 'event_whenflagclicked', whenReceive: 'event_whenbroadcastreceived', whenKey: 'event_whenkeypressed' };
+const FN_OF = Object.fromEntries(Object.entries(FN).map(([a, b]) => [b, a]));
+const KW = new Set(['if', 'else', 'repeat', 'forever', 'until', 'while', 'for', 'define', 'slow', 'call', 'list', 'return']);
+const LISTM = { push: ['data_addtolist', ['ITEM']], clear: ['data_deletealloflist', []], delete: ['data_deleteoflist', ['INDEX']], insert: ['data_insertatlist', ['INDEX', 'ITEM']] };
+const LISTR = { indexOf: ['data_itemnumoflist', ['ITEM']], contains: ['data_listcontainsitem', ['ITEM']] };
+const IDENT = /^[\p{L}_][\p{L}\p{N}_]*$/u;
+const HAT = (op) => /^(event_when|control_start_as_clone$|procedures_definition$)/.test(op);
+
+// ---------- ノード → コード ----------
+const nm = (s) => IDENT.test(s) && !KW.has(s) ? s : '`' + String(s).replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\n/g, '\\n') + '`';
+const isNum = (v) => /^-?\d+(\.\d+)?$/.test(v) && String(Number(v)) === v;
+const str = (v) => isNum(v) ? v : JSON.stringify(v);
+const simpleProc = (pc) => { const m = /^(\S+)((?: %[sbn])*)$/.exec(pc); return m && IDENT.test(m[1]) && !KW.has(m[1]) && !FN[m[1]] && !MATH[m[1]] && !SPEC[m[1]] ? m[1] : null; };
+function expr(e, prec = 0) {
+  if (!e) return '_';
+  if (e.lit != null) return str(e.lit);
+  if (e.v != null) return nm(e.v);
+  if (e.l != null) return `list(${nm(e.l)})`;
+  if (e.g != null) return '@' + nm(e.g);
+  const b = BIN_OF[e.op], i = e.in || {};
+  if (b) { const s = `${expr(i[SPEC[e.op][0].name], b[1])} ${b[0]} ${expr(i[SPEC[e.op][1].name], b[1] + 1)}`; return prec > b[1] ? `(${s})` : s; }
+  if (e.op === 'operator_not') return '!' + expr(i.OPERAND, 9);
+  if (e.op === 'operator_mathop' && MATH_OF[e.f.OPERATOR]) return `${MATH_OF[e.f.OPERATOR]}(${expr(i.NUM)})`;
+  if (e.op === 'data_itemoflist') return `${nm(e.f.LIST)}[${expr(i.INDEX)}]`;
+  if (e.op === 'data_lengthoflist') return `${nm(e.f.LIST)}.length`;
+  for (const k in LISTR) if (LISTR[k][0] === e.op) return `${nm(e.f.LIST)}.${k}(${expr(i.ITEM)})`;
+  return call(e);
+}
+function call(e) {
+  const i = e.in || {}, f = e.f || {};
+  if (e.op === 'procedures_call') { const s = !e.amb && simpleProc(e.proc); return (s ? s : 'call ' + JSON.stringify(e.proc)) + '(' + e.args.map(x => expr(x)).join(', ') + ')'; }
+  if (SPEC[e.op]) return (FN_OF[e.op] || e.op) + '(' + SPEC[e.op].map(a => a.kind === 'V' || a.kind === 'L' ? nm(f[a.name] || '') : /^[fB]$/.test(a.kind) ? JSON.stringify(f[a.name] || '') : expr(i[a.name])).join(', ') + ')';
+  return e.op + '(' + [...Object.entries(f).map(([k, v]) => k + ': ' + JSON.stringify(v)), ...Object.entries(i).filter(([, v]) => v).map(([k, v]) => k + ': ' + expr(v))].join(', ') + ')';
+}
+function head(s) {
+  const i = s.in || {}, f = s.f || {};
+  switch (s.op) {
+    case 'data_setvariableto': return `${nm(f.VARIABLE)} = ${expr(i.VALUE)}`;
+    case 'data_changevariableby': if (i.VALUE && i.VALUE.lit != null && isNum(i.VALUE.lit) && i.VALUE.lit[0] === '-') return `${nm(f.VARIABLE)} -= ${i.VALUE.lit.slice(1)}`;
+      return `${nm(f.VARIABLE)} += ${expr(i.VALUE)}`;
+    case 'data_replaceitemoflist': return `${nm(f.LIST)}[${expr(i.INDEX)}] = ${expr(i.ITEM)}`;
+    case 'control_if': case 'control_if_else': return `if (${expr(i.CONDITION)})`;
+    case 'control_repeat': return `repeat (${expr(i.TIMES)})`;
+    case 'control_forever': return 'forever';
+    case 'control_repeat_until': return `until (${expr(i.CONDITION)})`;
+    case 'control_while': return `while (${expr(i.CONDITION)})`;
+    case 'control_for_each': return `for (${nm(f.VARIABLE)} in ${expr(i.VALUE)})`;
+    case 'procedures_return': return `return ${expr(i.VALUE)}`;
+    case 'procedures_definition': {
+      const sp = !s.amb && simpleProc(s.proc);
+      return (s.warp ? 'define ' : 'define slow ') + (sp || JSON.stringify(s.proc)) + '(' + s.names.map((n, k) => nm(n) + (s.types[k] === 'b' ? '?' : '')).join(', ') + ')';
+    }
+  }
+  for (const k in LISTM) if (LISTM[k][0] === s.op) return `${nm(f.LIST)}.${k}(${LISTM[k][1].map(x => expr(i[x])).join(', ')})`;
+  if (s.v != null || s.g != null || s.l != null) return expr(s);
+  return BIN_OF[s.op] || s.op === 'operator_not' ? expr(s) : /^(data_itemoflist|data_lengthoflist|data_itemnumoflist|data_listcontainsitem|operator_mathop)$/.test(s.op) ? expr(s) : call(s);
+}
+const cmt = (s) => s.c != null && s.c !== '' ? ' // ' + s.c.replace(/\\/g, '\\\\').replace(/\n/g, '\\n') : '';
+function lines(chain, d = 0, out = []) {
+  const pad = '  '.repeat(d);
+  for (const s of chain) {
+    if (!s.sub) { out.push(pad + head(s) + cmt(s)); continue; }
+    out.push(pad + head(s) + ' {' + cmt(s));
+    lines(s.sub[0], d + 1, out);
+    for (const x of s.sub.slice(1)) { out.push(pad + '} else {'); lines(x, d + 1, out); }
+    out.push(pad + '}');
+  }
+  return out;
+}
+const one = (s) => lines([s]).join('\n');
+// define は、下につながるブロックを { } の中に入れて見せる
+const viewOf = (chain) => chain.length && chain[0].op === 'procedures_definition' ? [{ ...chain[0], sub: [chain.slice(1)] }] : chain;
+const print = (chain) => lines(viewOf(chain)).join('\n');
+
+// ---------- sb3 → ノード ----------
+export function context(json, tg, ext) {
+  const stage = json.targets.find(t => t.isStage), defs = new Map(), byName = new Map(), learned = {};
+  for (const [id, b] of Object.entries(tg.blocks || {})) if (b.opcode === 'procedures_prototype' && b.mutation) {
+    const m = b.mutation, P = (x) => { try { return JSON.parse(x || '[]'); } catch { return []; } };
+    const def = { proc: m.proccode, ids: P(m.argumentids), names: P(m.argumentnames), defaults: m.argumentdefaults || '[]', warp: String(m.warp) === 'true', types: [...m.proccode.matchAll(/%([sbn])/g)].map(x => x[1]), root: b.parent, proto: id };
+    if (!defs.has(def.proc)) defs.set(def.proc, def);
+  }
+  const addName = (pc) => { const s = simpleProc(pc); if (s) byName.set(s, byName.has(s) && byName.get(s) !== pc ? null : pc); };
+  for (const pc of defs.keys()) addName(pc);
+  // 定義が消えていて、呼び出しだけが残っているもの（そのスクリプトの、ほかの所は直せるように）
+  for (const b of Object.values(tg.blocks || {})) if (b.opcode === 'procedures_call' && b.mutation && !defs.has(b.mutation.proccode)) {
+    const pc = b.mutation.proccode, types = [...String(pc).matchAll(/%([sbn])/g)].map(x => x[1]); let ids = []; try { ids = JSON.parse(b.mutation.argumentids || '[]'); } catch {}
+    if (ids.length !== types.length) continue;
+    defs.set(pc, { proc: pc, ids, names: types.map((_, i) => '引数' + (i + 1)), types, defaults: JSON.stringify(types.map(t => t === 'b' ? 'false' : '')), warp: String(b.mutation.warp) === 'true' }); addName(pc);
+  }
+  // 作品の中の使われ方から、拡張ブロックの欄の種類を覚える
+  for (const t of json.targets) for (const b of Object.values(t.blocks || {})) {
+    if (!b.opcode || SPEC[b.opcode] || /^(procedures|argument)_/.test(b.opcode)) continue;
+    const o = learned[b.opcode] || (learned[b.opcode] = { f: {}, in: {} });
+    if (b.mutation) o.mut = true;
+    for (const k of Object.keys(b.fields || {})) o.f[k] = 1;
+    for (const [k, v] of Object.entries(b.inputs || {})) {
+      if (/^SUBSTACK/.test(k)) { o.sub = Math.max(o.sub || 0, k === 'SUBSTACK' ? 1 : 2); continue; }
+      const sh = v[0] === 3 ? v[2] : v[1];
+      if (Array.isArray(sh) && v[0] !== 2) o.in[k] = sh[0] === 10 ? 's' : sh[0] === 9 ? 'c' : sh[0] === 8 ? 'a' : sh[0] === 11 ? 'event_broadcast_menu:BROADCAST_OPTION' : 'n';
+      else if (typeof sh === 'string' && t.blocks[sh] && t.blocks[sh].shadow) { const fl = Object.keys(t.blocks[sh].fields || {}); if (fl.length === 1) o.in[k] = t.blocks[sh].opcode + ':' + fl[0]; }
+      else if (!o.in[k]) o.in[k] = 'b';
+    }
+  }
+  return { json, tg, stage, defs, byName, learned, ext: ext || {} };
+}
+function toExpr(cx, v) {
+  const B = cx.tg.blocks; if (!v) return null;
+  const x = v[1]; if (x == null) return null;
+  if (Array.isArray(x)) return x[0] === 12 ? { v: x[1] } : x[0] === 13 ? { l: x[1] } : { lit: String(x[1]) };
+  const b = B[x]; if (!b) return null;
+  if (Array.isArray(b)) return b[0] === 12 ? { v: b[1] } : { l: b[1] };
+  if (b.shadow && !/^argument_/.test(b.opcode)) { const f = Object.values(b.fields || {}); if (f.length === 1) return { lit: String(f[0][0]) }; }
+  return toNode(cx, x);
+}
+function toNode(cx, id) {
+  const b = cx.tg.blocks[id], n = { id, op: b.opcode, in: {}, f: {} };
+  if (b.opcode === 'data_variable') return { id, v: b.fields.VARIABLE[0] };
+  if (b.opcode === 'data_listcontents') return { id, l: b.fields.LIST[0] };
+  if (/^argument_reporter_/.test(b.opcode)) return { id, g: b.fields.VALUE[0], b: b.opcode === 'argument_reporter_boolean' };
+  if (b.comment && cx.tg.comments && cx.tg.comments[b.comment]) n.c = String(cx.tg.comments[b.comment].text || '');
+  if (b.opcode === 'procedures_definition') {
+    const pr = b.inputs.custom_block && cx.tg.blocks[b.inputs.custom_block[1]], d = pr && pr.mutation && cx.defs.get(pr.mutation.proccode);
+    if (d) return { ...n, proc: d.proc, names: d.names, types: d.types, warp: d.warp, amb: cx.byName.get(simpleProc(d.proc)) !== d.proc };
+  }
+  if (b.opcode === 'procedures_call' && b.mutation) {
+    const ids = (() => { try { return JSON.parse(b.mutation.argumentids || '[]'); } catch { return []; } })();
+    return { ...n, proc: b.mutation.proccode, args: ids.map(k => toExpr(cx, b.inputs[k])), amb: cx.byName.get(simpleProc(b.mutation.proccode)) !== b.mutation.proccode };
+  }
+  for (const [k, v] of Object.entries(b.fields || {})) n.f[k] = String(v[0]);
+  for (const [k, v] of Object.entries(b.inputs || {})) if (!/^SUBSTACK/.test(k)) n.in[k] = toExpr(cx, v);
+  const two = b.opcode === 'control_if_else' || (b.inputs && b.inputs.SUBSTACK2);
+  if (two || (b.inputs && b.inputs.SUBSTACK) || /^control_(if|repeat|forever|repeat_until|while|for_each|all_at_once)$/.test(b.opcode) || (extInfo(cx, b.opcode) || {}).sub)
+    n.sub = (two ? ['SUBSTACK', 'SUBSTACK2'] : ['SUBSTACK']).map(k => b.inputs && b.inputs[k] ? toChain(cx, b.inputs[k][1]) : []);
+  return n;
+}
+function toChain(cx, id) {
+  const out = [];
+  for (let g = 0; id && cx.tg.blocks[id] && g < 20000; g++) { if (Array.isArray(cx.tg.blocks[id])) break; out.push(toNode(cx, id)); id = cx.tg.blocks[id].next; }
+  return out;
+}
+export function scripts(cx) {
+  const r = [];
+  for (const [id, b] of Object.entries(cx.tg.blocks || {})) if (!Array.isArray(b) && b.topLevel && !b.shadow) r.push({ id, x: b.x || 0, y: b.y || 0, chain: toChain(cx, id) });
+  return r.filter(s => s.chain.length);
+}
+// 拡張ブロックの形: ブラウザから届いた情報があればそれを、なければ作品の中の使われ方を使う
+function extInfo(cx, op) {
+  const i = op.indexOf('_'), e = cx.ext[op.slice(0, i)], b = e && e.blocks.find(x => x.op === op), l = cx.learned[op];
+  if (!b) return l || null;
+  const o = { f: {}, in: {}, def: {}, sub: b.sub || 0, order: [], mut: b.dyn, bt: b.bt };
+  for (const a of b.args) {
+    o.order.push(a.n);
+    if (a.field) o.f[a.n] = 1;
+    else o.in[a.n] = a.menu ? `${e.id}_menu_${a.menu}:${a.menu}` : { number: 'n', angle: 'a', Boolean: 'b', color: 'c', string: 's', costume: 'looks_costume:COSTUME', sound: 'sound_sounds_menu:SOUND_MENU', matrix: 'matrix:MATRIX', note: 'note:NOTE' }[a.t] || 's';
+    if (l && l.in[a.n] && !a.field) o.in[a.n] = l.in[a.n];
+    if (a.d != null) o.def[a.n] = String(a.d);
+  }
+  return o;
+}
+
+// ---------- コード → 構文 ----------
+class CodeError extends Error {}
+function lex(src) {
+  const T = []; let i = 0, ln = 1, nl = true;
+  const push = (t, v) => { T.push({ t, v, ln, nl }); nl = false; };
+  const bad = (m) => { throw new CodeError(`${ln}行目: ${m}`); };
+  while (i < src.length) {
+    const c = src[i];
+    if (c === '\n') { ln++; i++; nl = true; continue; }
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === ';') { i++; nl = true; continue; }
+    if (c === '#' && nl) { let j = src.indexOf('\n', i); if (j < 0) j = src.length; push('#', src.slice(i + 1, j).trim()); i = j; continue; }
+    if (src.startsWith('//', i)) { let j = src.indexOf('\n', i); if (j < 0) j = src.length; const k = nl; push('//', src.slice(i + 2, j).trim().replace(/\\(n|\\)/g, (_, x) => x === 'n' ? '\n' : '\\')); nl = k; i = j; continue; }
+    if (c === '"' || c === "'") {
+      let j = i + 1; while (j < src.length && src[j] !== c) { if (src[j] === '\n') bad('文字列が閉じていません'); j += src[j] === '\\' ? 2 : 1; }
+      if (j >= src.length) bad('文字列が閉じていません');
+      const raw = src.slice(i, j + 1); let v;
+      try { v = JSON.parse(c === '"' ? raw : '"' + raw.slice(1, -1).replace(/\\'/g, "'").replace(/\\?"/g, '\\"') + '"'); } catch { bad('文字列の書き方が正しくありません: ' + raw.slice(0, 40)); }
+      push('s', v); i = j + 1; continue;
+    }
+    if (c === '`') { let j = i + 1, v = ''; while (j < src.length && src[j] !== '`') { if (src[j] === '\\') { j++; v += src[j] === 'n' ? '\n' : src[j]; } else v += src[j]; j++; } if (j >= src.length) bad('` が閉じていません'); push('id', v); T[T.length - 1].q = 1; i = j + 1; continue; }
+    let m = /^(\d+(\.\d+)?|\.\d+)(e[+-]?\d+)?/i.exec(src.slice(i, i + 40)); if (m) { push('n', m[0]); i += m[0].length; continue; }
+    m = /^[\p{L}_][\p{L}\p{N}_]*/u.exec(src.slice(i, i + 200)); if (m) { push('id', m[0]); i += m[0].length; continue; }
+    m = /^(\+=|-=|\*=|\/=|==|!=|>=|<=|&&|\|\||[-+*/%=<>!(){}\[\],.:@?])/.exec(src.slice(i, i + 2)); if (m) { push(m[0], m[0]); i += m[0].length; continue; }
+    bad('使えない文字です: ' + c);
+  }
+  T.push({ t: 'eof', ln, nl: true }); return T;
+}
+function parse(src) {
+  const T = lex(src); let p = 0, depth = 0, nest = 0;
+  const pk = (k = 0) => T[p + k], is = (t, v) => pk().t === t && (v == null || pk().v === v), kw = (v) => pk().t === 'id' && !pk().q && pk().v === v;
+  const bad = (m, t = pk()) => { throw new CodeError(`${t.ln}行目: ${m}`); };
+  const eat = (t) => is(t) ? T[p++] : bad(`「${t}」が必要ですが、${is('eof') ? '終わり' : '「' + pk().v + '」'} でした`);
+  const wrap = (f) => { depth++; const r = f(); depth--; return r; };
+  const binary = (prec) => {
+    if (++nest > 400) bad('式が複雑すぎます');
+    let a = unary();
+    for (;;) {
+      const t = pk(); if (t.nl && !depth) break;
+      const neg = { '!=': '==', '>=': '<', '<=': '>' }[t.t], b = BIN[neg || t.t]; if (!b || b[1] < prec) break;
+      p++; const r = binary(b[1] + 1), [x, y] = SPEC[b[0]];
+      a = { op: b[0], in: { [x.name]: a, [y.name]: r }, f: {}, ln: t.ln };
+      if (neg) a = { op: 'operator_not', in: { OPERAND: a }, f: {}, ln: t.ln };
+    }
+    nest--; return a;
+  };
+  const unary = () => {
+    const t = pk();
+    if (is('!')) { p++; return { op: 'operator_not', in: { OPERAND: unary() }, f: {}, ln: t.ln }; }
+    if (is('-')) { p++; if (is('n')) return { lit: '-' + T[p++].v }; return { op: 'operator_subtract', in: { NUM1: { lit: '0' }, NUM2: unary() }, f: {}, ln: t.ln }; }
+    return atom();
+  };
+  const args = () => { eat('('); return wrap(() => { const a = []; while (is('//')) p++; while (!is(')')) { let name = null; if (pk().t === 'id' && pk(1).t === ':') { name = pk().v; p += 2; } a.push({ name, e: binary(0) }); while (is('//')) p++; if (!is(')')) eat(','); while (is('//')) p++; } p++; return a; }); };
+  const callOf = (t) => { if (t.v === 'call' && !t.q) { const s = eat('s'); return { k: 'proc', proc: s.v, a: args(), ln: t.ln }; } return { k: 'call', n: t.v, a: args(), ln: t.ln }; };
+  const atom = () => {
+    const t = pk(); if (t.nl && !depth && p && T[p - 1].t !== '{') bad('式が途中で終わっています', T[p - 1]);
+    if (is('n') || is('s')) { p++; return { lit: String(t.v) }; }
+    if (is('(')) { p++; const e = wrap(() => { const r = binary(0); eat(')'); return r; }); return e; }
+    if (is('@')) { p++; return { g: eat('id').v, ln: t.ln }; }
+    if (!is('id')) bad('式が必要です（「' + (t.v || '終わり') + '」）');
+    p++;
+    if (t.v === '_' && !t.q) return null;
+    if (t.v === 'list' && !t.q && is('(')) { p++; const n = eat('id'); eat(')'); return { l: n.v, ln: t.ln }; }
+    if ((t.v === 'call' && !t.q && is('s')) || (is('(') && !pk().nl)) return callOf(t);
+    if (is('[') && !pk().nl) { p++; const i = wrap(() => { const r = binary(0); eat(']'); return r; }); return { op: 'data_itemoflist', in: { INDEX: i }, f: { LIST: t.v }, ln: t.ln }; }
+    if (is('.') && !pk().nl) {
+      p++; const m = eat('id').v;
+      if (m === 'length') return { op: 'data_lengthoflist', in: {}, f: { LIST: t.v }, ln: t.ln };
+      const k = Object.hasOwn(LISTR, m) && LISTR[m]; if (!k) bad(`リストの .${m} は、式では使えません（length / indexOf / contains）`, t);
+      const a = args(); if (a.length !== 1) bad(`.${m} の引数は1つです`, t); return { op: k[0], in: { ITEM: a[0].e }, f: { LIST: t.v }, ln: t.ln };
+    }
+    return { v: t.v, ln: t.ln };
+  };
+  const cond = () => { eat('('); return wrap(() => { const r = binary(0); eat(')'); return r; }); };
+  const block = (s) => { eat('{'); if (s && is('//') && !pk().nl) s.c = T[p++].v; const r = body('}'); eat('}'); return r; };
+  const body = (end) => {
+    const out = []; let note = null; if (++nest > 200) bad('入れ子が深すぎます');
+    for (;;) {
+      if (is('//')) { note = T[p++].v; continue; }
+      if (is(end) || is('eof') || is('#')) break;
+      if (out.length && !pk().nl) bad('1行に1つずつ書いてください（「' + pk().v + '」の前で改行）');
+      if (!end && out.length && (kw('define') || (out[0].op === 'procedures_definition'))) break;
+      const s = stmt(); if (is('//') && !pk().nl) { if (!s.sub) s.c = T[p++].v; else p++; }
+      if (note != null && s.c == null) s.c = note; note = null; out.push(s);
+    }
+    nest--; return out;
+  };
+  const S = (op, i, f, ln) => ({ op, in: i || {}, f: f || {}, ln });
+  const stmt = () => {
+    const t = pk(), ln = t.ln; if (!is('id')) bad('文が必要です（「' + t.v + '」）');
+    if (!t.q) switch (t.v) {
+      case 'if': { p++; const s = S('control_if', { CONDITION: cond() }, {}, ln); s.sub = [block(s)]; if (kw('else')) { p++; s.op = 'control_if_else'; if (kw('if')) s.sub.push([stmt()]); else s.sub.push(block()); } return s; }
+      case 'repeat': { p++; const s = S('control_repeat', { TIMES: cond() }, {}, ln); s.sub = [block(s)]; return s; }
+      case 'forever': { p++; const s = S('control_forever', {}, {}, ln); s.sub = [block(s)]; return s; }
+      case 'until': case 'while': { p++; const s = S(t.v === 'until' ? 'control_repeat_until' : 'control_while', { CONDITION: cond() }, {}, ln); s.sub = [block(s)]; return s; }
+      case 'for': { p++; eat('('); const v = eat('id').v; if (!kw('in')) bad('for (変数 in 回数) と書いてください'); p++; const e = wrap(() => { const r = binary(0); eat(')'); return r; }); const s = S('control_for_each', { VALUE: e }, { VARIABLE: v }, ln); s.sub = [block(s)]; return s; }
+      case 'return': p++; return S('procedures_return', { VALUE: binary(0) }, {}, ln);
+      case 'define': {
+        p++; let warp = true; if (kw('slow')) { warp = false; p++; }
+        const n = T[p++]; if (n.t !== 's' && n.t !== 'id') bad('define のあとに名前が必要です', n);
+        eat('('); const names = [], types = []; while (!is(')')) { names.push(eat('id').v); if (is('?')) { p++; types.push('b'); } else types.push('s'); if (!is(')')) eat(','); } p++;
+        const s = { op: 'procedures_definition', in: {}, f: {}, ln, proc: n.t === 's' ? n.v : null, short: n.t === 'id' ? n.v : null, names, types, warp }; s.sub = [block(s)]; return s;
+      }
+    }
+    if ((t.v === 'call' && !t.q && pk(1).t === 's') || pk(1).t === '(') { p++; const c = callOf(t); c.stmt = 1; if (is('{') && !pk().nl) { c.sub = [block(c)]; if (kw('else')) { p++; c.sub.push(block()); } } return c; }
+    p++;
+    if (is('[')) { p++; const i = wrap(() => { const r = binary(0); eat(']'); return r; }); if (is('+=')) { p++; return S('data_replaceitemoflist', { INDEX: i, ITEM: { op: 'operator_add', in: { NUM1: { op: 'data_itemoflist', in: { INDEX: structuredClone(i) }, f: { LIST: t.v }, ln }, NUM2: binary(0) }, f: {}, ln } }, { LIST: t.v }, ln); } eat('='); return S('data_replaceitemoflist', { INDEX: i, ITEM: binary(0) }, { LIST: t.v }, ln); }
+    if (is('.')) { p++; const m = eat('id').v, k = Object.hasOwn(LISTM, m) && LISTM[m]; if (!k) bad(`リストの .${m} はありません（push / clear / delete / insert）`, t); const a = args(); if (a.length !== k[1].length) bad(`.${m} の引数は${k[1].length}個です`, t); return S(k[0], Object.fromEntries(k[1].map((x, j) => [x, a[j].e])), { LIST: t.v }, ln); }
+    if (is('=')) { p++; return S('data_setvariableto', { VALUE: binary(0) }, { VARIABLE: t.v }, ln); }
+    if (is('+=')) { p++; return S('data_changevariableby', { VALUE: binary(0) }, { VARIABLE: t.v }, ln); }
+    if (is('-=')) { p++; const e = binary(0); return S('data_changevariableby', { VALUE: e && e.lit != null && isNum(e.lit) ? { lit: String(-Number(e.lit)) } : { op: 'operator_subtract', in: { NUM1: { lit: '0' }, NUM2: e }, f: {}, ln } }, { VARIABLE: t.v }, ln); }
+    if (is('*=') || is('/=')) { const o = T[p++].t === '*=' ? 'operator_multiply' : 'operator_divide'; return S('data_setvariableto', { VALUE: { op: o, in: { NUM1: { v: t.v, ln }, NUM2: binary(0) }, f: {}, ln } }, { VARIABLE: t.v }, ln); }
+    bad('「' + t.v + '」のあとが分かりません');
+  };
+  const out = [];
+  while (!is('eof')) {
+    let id = null; if (is('#')) id = T[p++].v;
+    while (is('//')) p++;
+    if (is('eof')) break;
+    const ln = pk().ln, c = body(null); if (!c.length) { if (is('}')) bad('「}」が余っています'); continue; }
+    out.push({ id, chain: c, ln });
+  }
+  return out;
+}
+
+// ---------- 構文 → ノード（名前・引数・種類を確かめる） ----------
+function resolver(cx) {
+  const errs = [], newVars = [];
+  const err = (ln, m) => { if (errs.length < 12) errs.push(`${ln || '?'}行目: ${m}`); };
+  const T = [cx.tg, cx.stage];
+  const near = (n, all) => { const l = n.toLowerCase(), c = [...new Set(all)].filter(x => x.toLowerCase() === l || x.toLowerCase().includes(l) || (x.length > 2 && l.includes(x.toLowerCase()))).slice(0, 4); return c.length ? `（近い名前: ${c.join(', ')}）` : ''; };
+  const find = (k, n) => { for (const t of T) for (const [id, v] of Object.entries(t[k] || {})) if (v[0] === n) return id; return null; };
+  const names = (k) => T.flatMap(t => Object.values(t[k] || {}).map(v => v[0]));
+  const needV = (n, ln) => { if (!find('variables', n)) err(ln, `変数「${n}」がありません${near(n, names('variables'))}。create_data で作れます`); };
+  const needL = (n, ln) => { if (!find('lists', n)) err(ln, `リスト「${n}」がありません${near(n, names('lists'))}。create_data で作れます`); };
+  const bcast = (n) => { const e = Object.entries(cx.stage.broadcasts || {}).find(v => v[1] === n); if (e) return e[0]; const id = 'ai' + randomBytes(8).toString('hex'); (cx.stage.broadcasts || (cx.stage.broadcasts = {}))[id] = n; newVars.push({ id, name: n, type: 'broadcast_msg' }); return id; };
+  const isBool = (e) => e && (e.g != null ? e.b : e.op === 'procedures_call' || /^(operator_(and|or|not|gt|lt|equals|contains)|sensing_(touching|coloris|keypressed|mousedown|online)|data_listcontainsitem)/.test(e.op || '') || (e.op && (extInfo(cx, e.op) || {}).bt === 'Boolean') || (e.op && !SPEC[e.op] && !(extInfo(cx, e.op) || {}).bt));
+  const val = (e, kind, ln, D) => {
+    const r = ex(e, D);
+    if (kind === 'b' && r && !isBool(r)) err(ln, `条件の場所に、条件ではないもの（${expr(r).slice(0, 60)}）が入っています。${r.lit != null || r.v != null || r.op ? '「== 1」などで比べてください' : ''}`);
+    return r;
+  };
+  const constant = (e, ln, what) => { if (e && e.lit != null) return e.lit; if (e && e.v != null) return e.v; err(ln, `${what} には、文字を直接書いてください（ブロックは入りません）`); return ''; };
+  const callNode = (e, D) => {
+    const ln = e.ln; let op, a = e.a;
+    if (e.k === 'proc' || (!Object.hasOwn(FN, e.n) && !Object.hasOwn(MATH, e.n) && !SPEC[e.n] && (cx.byName.has(e.n)))) {
+      const pc = e.k === 'proc' ? e.proc : cx.byName.get(e.n);
+      if (pc === null) { err(ln, `「${e.n}」という定義が複数あります。call "名前 %s"(...) の形で書いてください`); return { lit: '' }; }
+      const d = cx.defs.get(pc); if (!d) { err(ln, `定義「${pc}」がありません${near(pc, [...cx.defs.keys()])}`); return { lit: '' }; }
+      if (a.length !== d.ids.length) err(ln, `「${pc}」の引数は${d.ids.length}個です（${d.names.join(', ')}）。${a.length}個書かれています`);
+      return { op: 'procedures_call', proc: pc, args: d.ids.map((_, i) => a[i] ? val(a[i].e, d.types[i] === 'b' ? 'b' : 's', ln, D) : null), amb: cx.byName.get(simpleProc(pc)) !== pc, in: {}, f: {}, ln };
+    }
+    if (Object.hasOwn(MATH, e.n)) { if (a.length !== 1) err(ln, `${e.n} の引数は1つです`); return { op: 'operator_mathop', f: { OPERATOR: MATH[e.n] }, in: { NUM: a[0] ? ex(a[0].e, D) : null }, ln }; }
+    op = Object.hasOwn(FN, e.n) ? FN[e.n] : e.n;
+    const n = { op, in: {}, f: {}, ln }, sp = Object.hasOwn(SPEC, op) ? SPEC[op] : null;
+    if (sp) {
+      if (a.length !== sp.length) err(ln, `${e.n} の引数は${sp.length}個です（${sp.map(x => x.name).join(', ')}）。${a.length}個書かれています`);
+      sp.forEach((s, i) => {
+        const x = a.find(y => y.name === s.name) || (a[i] && !a[i].name ? a[i] : null); if (!x) return;
+        if (s.kind === 'V' || s.kind === 'L') { const v = x.e && (x.e.v ?? x.e.l ?? x.e.lit); (s.kind === 'V' ? needV : needL)(String(v), ln); n.f[s.name] = String(v); }
+        else if (s.kind === 'f' || s.kind === 'B') { n.f[s.name] = constant(x.e, ln, `${e.n} の ${s.name}`); if (s.kind === 'B') bcast(n.f[s.name]); }
+        else { n.in[s.name] = val(x.e, s.kind, ln, D); if (/^event_broadcast_menu/.test(s.kind) && n.in[s.name] && n.in[s.name].lit != null) bcast(n.in[s.name].lit); }
+      });
+      return n;
+    }
+    const info = /^[A-Za-z0-9]+_\w+$/.test(op) && !/^(procedures|argument)_/.test(op) ? extInfo(cx, op) : null;
+    if (!info) { err(ln, `「${e.n}」というブロックも定義もありません${near(e.n, [...Object.keys(SPEC), ...cx.byName.keys(), ...Object.values(cx.ext).flatMap(x => x.blocks.map(b => b.op))])}`); return { lit: '' }; }
+    const all = info.order || [...Object.keys(info.f), ...Object.keys(info.in)];
+    a.forEach((x, i) => {
+      const k = x.name || (info.order && info.order[i]); if (!k || !all.includes(k)) return err(ln, `${op} に「${x.name || (i + 1) + '番目'}」という欄はありません（${all.join(', ') || '欄なし'}）。欄の名前: 値 の形で書いてください`);
+      if (info.f[k]) n.f[k] = constant(x.e, ln, `${op} の ${k}`); else n.in[k] = val(x.e, info.in[k], ln, D);
+    });
+    for (const k of all) { if (info.f[k]) { if (n.f[k] == null) { if (info.def && info.def[k] != null) n.f[k] = info.def[k]; else err(ln, `${op} の ${k} が必要です`); } } else if (!(k in n.in) && info.in[k] !== 'b') n.in[k] = { lit: (info.def && info.def[k]) || '' }; }
+    // 印刷の順番を、いつも同じにする
+    n.f = Object.fromEntries(Object.entries(n.f)); n.in = Object.fromEntries(all.filter(k => k in n.in).map(k => [k, n.in[k]]));
+    if (info.sub) n.sub = [];
+    return n;
+  };
+  const ex = (e, D) => {
+    if (!e) return null;
+    if (e.lit != null) return e;
+    if (e.v != null) { if (!find('variables', e.v)) { if (find('lists', e.v)) return { l: e.v }; if (D && D.names.includes(e.v)) err(e.ln, `「${e.v}」は引数です。@${nm(e.v)} と書いてください`); else needV(e.v, e.ln); } return { v: e.v }; }
+    if (e.l != null) { needL(e.l, e.ln); return e; }
+    if (e.g != null) { if (D) { const i = D.names.indexOf(e.g); if (i >= 0) return { g: e.g, b: D.types[i] === 'b' }; } if (/^is (compiled|turbowarp|forkphorus)\?$/.test(e.g)) return { g: e.g, b: true }; err(e.ln, `引数「@${e.g}」は、この定義にありません${D ? '（' + D.names.join(', ') + '）' : ''}`); return { g: e.g }; }
+    if (e.k) { const n = callNode(e, D); if (n.op === 'procedures_call') n.ret = 1; if (n.op && (n.sub || HAT(n.op))) err(e.ln, `「${n.op}」は、値としては使えません`); return n; }
+    if (e.f.LIST != null) needL(e.f.LIST, e.ln);
+    const n = { op: e.op, f: e.f, in: {}, ln: e.ln };
+    for (const s of SPEC[e.op]) if (s.name in e.in) n.in[s.name] = val(e.in[s.name], s.kind, e.ln, D);
+    return n;
+  };
+  const chain = (list, D) => list.map((s, i) => {
+    let n;
+    if (s.k) {
+      n = callNode(s, D);
+      const want = n.sub || /^control_all_at_once$/.test(n.op || '');
+      if (s.sub && !want) err(s.ln, `「${s.n || s.proc}」は { } を持てません`);
+      if (want) n.sub = (s.sub || [[]]).map(c => chain(c, D));
+      if (HAT(n.op || '') && (i || D)) err(s.ln, `「${s.n}」は、スクリプトの先頭にしか置けません`);
+      if (n.op && /^(operator_|sensing_(touching|coloris|distanceto|answer|keypressed|mouse|loudness|timer|of|current|days|username)|motion_(x|y)position|motion_direction|looks_(size|costumenumber|backdropnumber)|sound_volume)/.test(n.op)) err(s.ln, `「${s.n}」は値のブロックなので、単独の文にはできません`);
+    } else {
+      n = { op: s.op, f: s.f, in: {}, ln: s.ln };
+      if (s.op === 'procedures_definition') err(s.ln, 'define は、ほかのブロックの中には書けません');
+      if (s.f.VARIABLE != null) needV(s.f.VARIABLE, s.ln);
+      if (s.f.LIST != null) needL(s.f.LIST, s.ln);
+      for (const x of SPEC[s.op] || []) if (x.name in s.in) n.in[x.name] = val(s.in[x.name], x.kind, s.ln, D);
+      if (s.sub) n.sub = s.sub.map(c => chain(c, D));
+    }
+    if (s.c != null) n.c = s.c;
+    if (i < list.length - 1 && (/^control_(forever|delete_this_clone)$/.test(n.op) || (n.op === 'control_stop' && n.f.STOP_OPTION !== 'other scripts in sprite') || n.op === 'procedures_return')) err(list[i + 1].ln, `${head(n)} の下には、つなげません`);
+    return n;
+  });
+  // 新しい define を先に登録しておく（あとの行・ほかのスクリプトから呼べるように）
+  const declare = (items) => {
+    for (const it of items) {
+      const s = it.chain[0]; if (s.op !== 'procedures_definition') continue;
+      let pc = s.proc; const known = s.short && cx.byName.get(s.short);
+      if (pc == null) { const d = known && cx.defs.get(known); pc = d && d.types.length === s.names.length && d.types.every((t, i) => (t === 'b') === (s.types[i] === 'b')) ? known : [s.short, ...s.types.map(t => '%' + t)].join(' '); }
+      const types = [...pc.matchAll(/%([sbn])/g)].map(x => x[1]);
+      if (types.length !== s.names.length) { err(s.ln, `定義名の %s / %b の数（${types.length}）と、引数の数（${s.names.length}）が違います`); }
+      if (new Set(s.names).size !== s.names.length) err(s.ln, '引数の名前が重なっています');
+      const old = cx.defs.get(pc);
+      const d = { proc: pc, types, names: s.names, warp: s.warp, ids: old ? old.ids : types.map(() => 'ai' + randomBytes(8).toString('hex')), defaults: old ? old.defaults : JSON.stringify(types.map(t => t === 'b' ? 'false' : '')), root: old && old.root };
+      cx.defs.set(pc, d); const sm = simpleProc(pc); if (sm && !cx.byName.has(sm)) cx.byName.set(sm, pc); else if (sm && cx.byName.get(sm) !== pc) cx.byName.set(sm, null);
+      it.def = d;
+    }
+  };
+  const script = (it) => {
+    if (!it.def) return chain(it.chain, null);
+    const s = it.chain[0], d = it.def;
+    return [{ op: 'procedures_definition', proc: d.proc, names: d.names, types: d.types, warp: d.warp, in: {}, f: {}, ...(s.c != null ? { c: s.c } : {}), amb: cx.byName.get(simpleProc(d.proc)) !== d.proc, def: d }, ...chain(s.sub[0], d)];
+  };
+  return { errs, newVars, find, bcast, declare, script };
+}
+
+// ---------- ノード → Blockly の XML ----------
+const X = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function builder(cx, R) {
+  let ids = [];
+  const id = () => { const x = 'ai' + randomBytes(8).toString('hex'); ids.push(x); return x; };
+  const fV = (k, n) => `<field name="${k}" id="${X(R.find(k === 'LIST' ? 'lists' : 'variables', n))}" variabletype="${k === 'LIST' ? 'list' : ''}">${X(n)}</field>`;
+  const fB = (n) => `<field name="BROADCAST_OPTION" id="${X(R.bcast(n))}" variabletype="broadcast_msg">${X(n)}</field>`;
+  const shadow = (kind, v) => {
+    if (kind === 'b') return '';
+    if (PRIM[kind]) return `<shadow type="${PRIM[kind][0]}" id="${id()}"><field name="${PRIM[kind][1]}">${X(v ?? (kind === 'c' ? '#ff0000' : ''))}</field></shadow>`;
+    const [op, f0] = kind.split(':'), f = f0 || { motion_goto_menu: 'TO', motion_glideto_menu: 'TO', motion_pointtowards_menu: 'TOWARDS', looks_costume: 'COSTUME', looks_backdrops: 'BACKDROP', sound_sounds_menu: 'SOUND_MENU', control_create_clone_of_menu: 'CLONE_OPTION', sensing_touchingobjectmenu: 'TOUCHINGOBJECTMENU', sensing_distancetomenu: 'DISTANCETOMENU', sensing_keyoptions: 'KEY_OPTION', sensing_of_object_menu: 'OBJECT' }[op];
+    if (v == null) { v = MENU_DEF[op]; if (v == null) return ''; }
+    return `<shadow type="${X(op)}" id="${id()}">${f === 'BROADCAST_OPTION' ? fB(v) : `<field name="${X(f)}">${X(v)}</field>`}</shadow>`;
+  };
+  const value = (k, kind, e) => { if (!e) return ''; return `<value name="${X(k)}">${e.lit != null ? shadow(kind === 'b' ? 's' : kind, e.lit) : shadow(kind) + block(e, '')}</value>`; };
+  const block = (n, next) => {
+    const me = id();
+    if (n.v != null) return `<block type="data_variable" id="${me}">${fV('VARIABLE', n.v)}</block>`;
+    if (n.l != null) return `<block type="data_listcontents" id="${me}">${fV('LIST', n.l)}</block>`;
+    if (n.g != null) return `<block type="argument_reporter_${n.b ? 'boolean' : 'string_number'}" id="${me}"><field name="VALUE">${X(n.g)}</field></block>`;
+    let s = '';
+    if (n.op === 'procedures_definition') {
+      const d = n.def || cx.defs.get(n.proc);
+      s += `<statement name="custom_block"><shadow type="procedures_prototype" id="${id()}"><mutation proccode="${X(d.proc)}" argumentids="${X(JSON.stringify(d.ids))}" argumentnames="${X(JSON.stringify(d.names))}" argumentdefaults="${X(d.defaults)}" warp="${d.warp}"></mutation>${d.ids.map((a, i) => `<value name="${X(a)}"><shadow type="argument_reporter_${d.types[i] === 'b' ? 'boolean' : 'string_number'}" id="${id()}"><field name="VALUE">${X(d.names[i])}</field></shadow></value>`).join('')}</shadow></statement>`;
+    } else if (n.op === 'procedures_call') {
+      const d = cx.defs.get(n.proc);
+      s += `<mutation proccode="${X(d.proc)}" argumentids="${X(JSON.stringify(d.ids))}" warp="${d.warp}"${n.ret ? ' return="1"' : ''}></mutation>` + d.ids.map((a, i) => value(a, d.types[i] === 'b' ? 'b' : 's', n.args[i])).join('');
+    } else {
+      if (n.op === 'control_stop') s += `<mutation hasnext="${n.f.STOP_OPTION === 'other scripts in sprite'}"></mutation>`;
+      const sp = SPEC[n.op], info = sp ? null : extInfo(cx, n.op);
+      if (info && info.mut) throw new CodeError(`書き込みませんでした。${n.ln || '?'}行目: 「${n.op}」は形が変わる特別なブロックなので、AIからは作れません（このブロックがある行は、変えないでください）`);
+      const xid = !sp ? n.op.slice(0, n.op.indexOf('_')) : /^pen_/.test(n.op) ? 'pen' : null;
+      if (xid && !cx.ext[xid] && !(cx.json.extensions || []).includes(xid)) throw new CodeError(`書き込みませんでした。${n.ln || '?'}行目: 拡張機能「${xid}」が、この作品にまだ入っていません。人に「＋拡張機能」から追加してもらってください`);
+      for (const [k, v] of Object.entries(n.f)) { const kd = sp && (sp.find(x => x.name === k) || {}).kind; s += kd === 'V' || kd === 'L' ? fV(k, v) : kd === 'B' ? fB(v) : `<field name="${X(k)}">${X(v)}</field>`; }
+      for (const [k, v] of Object.entries(n.in)) s += value(k, sp ? sp.find(x => x.name === k).kind : (info && info.in[k]) || 's', v);
+    }
+    if (n.c != null && n.c !== '') s = s.replace(/^((?:<mutation[^>]*><\/mutation>)?)/, (m) => m + `<comment pinned="false" h="60" w="200">${X(n.c)}</comment>`);
+    (n.sub || []).forEach((c, i) => { if (c.length) s += `<statement name="SUBSTACK${i ? i + 1 : ''}">${chain(c).xml}</statement>`; });
+    n.nid = me;
+    return `<block type="${X(n.op)}" id="${me}">${s}${next ? `<next>${next}</next>` : ''}</block>`;
+  };
+  const chain = (c) => { let xml = ''; for (let i = c.length - 1; i >= 0; i--) xml = block(c[i], xml); return { xml, first: c[0].nid, last: c[c.length - 1].nid }; };
+  const make = (c, x, y) => { ids = []; const r = chain(c); return { ev: { type: 'create', blockId: r.first, xml: r.xml.replace('<block ', `<block x="${Math.round(x)}" y="${Math.round(y)}" `), ids }, first: r.first, last: r.last }; };
+  return { make };
+}
+
+// ---------- 差分 → 共同編集の操作 ----------
+function allIds(tg, id, withNext) {
+  const out = [], go = (i, nx) => { const b = tg.blocks[i]; if (!b) return; out.push(i); if (Array.isArray(b)) return; for (const v of Object.values(b.inputs || {})) for (const c of v.slice(1)) if (typeof c === 'string') go(c, true); if (nx && b.next) go(b.next, true); };
+  go(id, withNext); return [...new Set(out)];
+}
+function planChain(cx, W, o, m, parent, ev) {   // parent: {id, input} 中身の先頭をつなぐ場所
+  const A = o.map(one), C = m.map(one), n = A.length, k = C.length;
+  let s = 0; while (s < n && s < k && A[s] === C[s]) s++;
+  let t = 0; while (t < n - s && t < k - s && A[n - 1 - t] === C[k - 1 - t]) t++;
+  const a = A.slice(s, n - t), b = C.slice(s, k - t), gaps = [];
+  if (a.length * b.length > 4e6) gaps.push([s, n - t, s, k - t]);
+  else {
+    const L = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    let i = 0, j = 0, i0 = 0, j0 = 0; const cut = () => { if (i > i0 || j > j0) gaps.push([s + i0, s + i, s + j0, s + j]); };
+    while (i < a.length && j < b.length) { if (a[i] === b[j]) { cut(); i++; j++; i0 = i; j0 = j; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+    i = a.length; j = b.length; cut();
+  }
+  for (const [i0, i1, j0, j1] of gaps.reverse()) {
+    if (i1 - i0 === j1 - j0 && i1 > i0) {   // 頭が同じ C型ブロックなら、中だけを直す
+      const pairs = o.slice(i0, i1).map((x, q) => [x, m[j0 + q]]);
+      if (pairs.every(([x, y]) => x.op === y.op && x.sub && y.sub && x.sub.length === y.sub.length && head(x) + cmt(x) === head(y) + cmt(y))) { for (const [x, y] of pairs) x.sub.forEach((c, q) => planChain(cx, W, c, y.sub[q], { id: x.id, input: q ? 'SUBSTACK' + (q + 1) : 'SUBSTACK' }, ev)); continue; }
+    }
+    const before = i0 ? { id: o[i0 - 1].id } : parent, rest = i1 < n ? o[i1].id : null;
+    const mv = (id, from, to) => ev.push({ type: 'move', blockId: id, ...(from ? { oldParentId: from.id, ...(from.input ? { oldInputName: from.input } : {}) } : {}), ...(to ? { newParentId: to.id, ...(to.input ? { newInputName: to.input } : {}) } : { newCoordinate: '-600,-600' }) });
+    if (rest) mv(rest, i1 > i0 ? { id: o[i1 - 1].id } : before, null);
+    if (i1 > i0) { mv(o[i0].id, before, null); const ids = []; for (const x of o.slice(i0, i1)) ids.push(...allIds(cx.tg, x.id, false)); ev.push({ type: 'delete', blockId: o[i0].id, ids }); }
+    let last = before;
+    if (j1 > j0) { const r = W.make(m.slice(j0, j1), -600, -600); ev.push(r.ev); mv(r.first, null, before); last = { id: r.last }; }
+    if (rest) mv(rest, null, last);
+  }
+}
+const del = (cx, id) => ({ type: 'delete', blockId: id, ids: allIds(cx.tg, id, true) });
+
+// 書き込みの中心。items = parse() の結果。返り値: { ev, done:[{root, before, after, x, y}] }
+function planWrite(cx, items) {
+  const R = resolver(cx), old = scripts(cx), byId = new Map(old.map(s => [s.id, s]));
+  const oldText = new Map(old.map(s => [s.id, print(s.chain)]));   // 名前の登録が変わる前の見え方
+  const oldDefs = new Map(cx.defs);
+  R.declare(items);
+  const plans = items.map(it => {
+    let cur = null;
+    if (it.id) { cur = byId.get(it.id); if (!cur) R.errs.push(`${it.ln}行目: スクリプト #${it.id} がありません。read_code で読み直してください`); }
+    else if (it.def && it.def.root) cur = byId.get(it.def.root);
+    return { cur, chain: R.script(it), def: it.def };
+  });
+  if (R.errs.length) throw new CodeError('書き込みませんでした。\n' + R.errs.join('\n'));
+  const W = builder(cx, R), ev = R.newVars.map(v => ({ type: 'var_create', varId: v.id, varName: v.name, varType: v.type, isLocal: false, isCloud: false })), done = [];
+  let ny = old.reduce((q, s) => Math.max(q, s.y + 60 + 40 * lines(s.chain).length), 0) + 60;
+  for (const { cur, chain, def } of plans) {
+    const after = print(chain);
+    if (cur && print(cur.chain) === after) { done.push({ root: cur.id, same: 1, after }); continue; }
+    const od = def && oldDefs.get(def.proc), sameHead = cur && one({ ...cur.chain[0], sub: undefined }) === one({ ...chain[0], sub: undefined }) && (!od || (od.warp === def.warp && JSON.stringify(od.names) === JSON.stringify(def.names)));
+    const wasFirst = cur && !!cur.chain[0].sub === !!chain[0].sub;
+    if (cur && sameHead && wasFirst) {
+      const head0 = { ...chain[0] };
+      if (cur.chain[0].sub) planChain(cx, W, [cur.chain[0]], [head0], null, ev);
+      planChain(cx, W, cur.chain.slice(1), chain.slice(1), { id: cur.id }, ev);
+      done.push({ root: cur.id, before: oldText.get(cur.id), after, x: cur.x, y: cur.y });
+    } else {
+      if (cur) ev.push(del(cx, cur.id));
+      const r = W.make(chain, cur ? cur.x : 40, cur ? cur.y : ny); if (!cur) ny += 100 + 40 * lines(chain).length;
+      ev.push(r.ev); done.push({ root: r.first, was: cur && cur.id, before: cur ? oldText.get(cur.id) : null, after, x: cur ? cur.x : 40, y: cur ? cur.y : ny });
+    }
+  }
+  // 名前を変えた・引数を変えた定義の、古い呼び出しが残っていないか
+  const gone = plans.filter(p => p.cur && p.cur.chain[0].op === 'procedures_definition' && (!p.def || p.def.proc !== p.cur.chain[0].proc)).map(p => p.cur.chain[0].proc).filter(pc => !plans.some(p => p.def && p.def.proc === pc));
+  const rest = [...old.filter(s => !plans.some(p => p.cur === s)).map(s => s.chain), ...plans.map(p => p.chain)];
+  for (const pc of gone) if (rest.some(c => usesProc(c, pc))) throw new CodeError(`書き込みませんでした。定義「${pc}」がなくなりますが、まだ呼び出している所があります。呼び出し側も同じ edits / code の中で直してください（search で探せます）`);
+  return { ev, done };
+}
+
+export const GUIDE = `コードの書き方（Scratchのブロックと1対1）
+x = 式 / x += 式 …変数。空白や記号のある名前は \`my var\`
+L[i] = v / L.push(v) / L.insert(i, v) / L.delete(i) / L.clear() / 式で L[i], L.length, L.indexOf(v), L.contains(v), list(L)
+if (条件) { } else { } / repeat (回数) { } / forever { } / until (条件) { }（条件が真になるまで） / while / for (x in 回数) { }
+演算 + - * / % == < > && || ! 、random(a,b) join(a,b) letter(i,s) length(s) contains(s,t) round abs floor ceil sqrt sin cos tan asin acos atan ln log exp pow10（角度は度）
+define 名前(a, b) { } …定義ブロック（画面を再描画せずに実行）。define slow は再描画あり。条件の引数は a?。中では @a と書く。呼び出しは 名前(1, 2)。記号入りの名前は define "abc %s 番"(n) { } と call "abc %s 番"(1)
+whenFlag() whenReceive("m") whenKey("space") broadcast("m") broadcastAndWait("m") wait(秒) waitUntil(条件) stop("all"|"this script"|"other scripts in sprite") key("space") timer()
+ほかの標準ブロックは opcode(値, …) の順番どおり: motion_gotoxy(0, 10), looks_seteffectto("ghost", 50), sensing_mousex()
+拡張ブロックは opcode(欄の名前: 値)。list_extension_blocks で調べる
+_ は空の欄。行の終わりの // 文字 は、そのブロックに付いたコメント。1行に1文
+#ID の行は、すぐ下のスクリプトのID。書くときに付けると、そのスクリプトを置き換え、付けないと新しく追加する。define は、名前が同じなら置き換わる
+GPU: コメントが gpu の repeat / until と、名前が「gpu: 」で始まる定義は、BoostFrogではGPUで並列に実行される。各回が互いに独立な、数の計算・リストの読み書き・ペン描画の繰り返しに向く。gpu のコメントは消さない`;
+
+const S = (description) => ({ type: 'string', description }), KEY = { room_key: S('部屋の合言葉（部屋を作った人が「部屋の設定」で出せる）') };
+const tool = (name, description, props, required, ro, extra) => ({ name, description, inputSchema: { type: 'object', properties: { ...KEY, ...props }, required: ['room_key', ...required] }, annotations: { readOnlyHint: !!ro, ...extra } });
+const SP = S('スプライト名。ステージは Stage');
+export const AI_TOOLS = [
+  tool('overview', 'Scratch作品の目次。スプライト、変数、リスト、定義とスクリプトの一覧（ID・行数）、使っている拡張機能、コードの書き方を返す。最初に1回呼ぶ。', {}, [], true),
+  tool('read_code', 'スクリプトを短いコードの形で読む。必要なものだけ scripts で選ぶと速い。', { sprite: SP, scripts: { type: 'array', items: { type: 'string' }, description: 'スクリプトのID、または定義の名前。省略すると全部' }, offset: { type: 'number', description: '長くて途中で切れたとき、続きの位置' } }, ['sprite'], true),
+  tool('search', '作品全体のコードから、文字（変数名・定義名・ブロック名など）を含む行を探す。', { text: S('探す文字'), sprite: S('省略すると全スプライト') }, ['text'], true),
+  tool('edit_code', '今あるスクリプトの一部を書き換える。old は read_code で見えたとおりの文字で、そのスクリプトの中に1か所だけあること。edits は、全部まとめて確かめてから反映する。小さい直しは write_code よりこちらが速い。', { sprite: SP, edits: { type: 'array', items: { type: 'object', properties: { script: S('スクリプトのIDか、定義の名前'), old: S('今のコードの一部'), new: S('新しいコード') }, required: ['script', 'old', 'new'] } }, dry_run: { type: 'boolean', description: 'true なら確かめるだけで、反映しない' } }, ['sprite', 'edits'], false),
+  tool('write_code', 'スクリプトを追加、または丸ごと書き換える（書き方は overview）。間違いがあれば何も反映せず、行番号つきで知らせる。変わったブロックだけを差し替える。', { sprite: SP, code: S('コード。複数のスクリプトを書ける。間は #ID の行、define、または separate で分ける'), dry_run: { type: 'boolean', description: 'true なら確かめるだけで、反映しない' } }, ['sprite', 'code'], false),
+  tool('delete_scripts', 'スクリプトや定義を丸ごと削除する。', { sprite: SP, scripts: { type: 'array', items: { type: 'string' }, description: 'スクリプトのIDか、定義の名前' } }, ['sprite', 'scripts'], false, { destructiveHint: true }),
+  tool('create_data', '変数・リストを作る。', { variables: { type: 'array', items: { type: 'string' } }, lists: { type: 'array', items: { type: 'string' } }, sprite: S('指定すると、このスプライト専用になる。省略すると、すべてのスプライト用') }, [], false),
+  tool('undo', 'AIが最後にした編集を、1回分もとに戻す。続けて呼ぶと、さらに前へ戻る。人が同じスクリプトを直したあとは、上書きせずに止まる。', {}, [], false),
+  tool('list_extension_blocks', '拡張機能で使えるブロックと、欄・メニューの選択肢を調べる。', { extension: S('拡張機能のID。省略すると一覧') }, [], true),
+];
+
+function findSprite(json, name) {
+  const t = json.targets.find(x => !x.isStage && x.name === name) || (/^(stage|ステージ)$/i.test(String(name)) ? json.targets.find(x => x.isStage) : null);
+  if (!t) throw new CodeError('スプライトがありません: ' + name + '（あるもの: ' + json.targets.map(x => x.isStage ? 'Stage' : x.name).join(', ') + '）');
+  return t;
+}
+function pick(cx, all, key) {
+  const k = String(key).replace(/^#/, '').trim();
+  const s = all.find(x => x.id === k) || all.find(x => x.chain[0].proc != null && (x.chain[0].proc === k || simpleProc(x.chain[0].proc) === k));
+  if (!s) throw new CodeError(`スクリプト「${key}」がありません。overview で確かめてください`);
+  return s;
+}
+const title = (s) => head(s.chain[0]);
+const page = (s, off) => {
+  const from = Math.max(0, Math.floor(Number(off)) || 0); let end = Math.min(s.length, from + 60000);
+  if (end < s.length) { const nl = s.lastIndexOf('\n', end); if (nl > from) end = nl + 1; }
+  return s.slice(from, end) + (end < s.length ? `\n…（全${s.length}文字の${end}文字目まで。続きは offset: ${end}）` : '');
+};
+const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
+
+// host: { load() -> {json, note}, push(t, events), ext() , undoList, saveUndo() }
+export async function runTool(host, name, a) {
+  if (name === 'list_extension_blocks') {
+    const ext = host.ext(), list = Object.values(ext);
+    if (!a.extension) {
+      if (list.length) return list.map(e => `${e.id}（${e.name}）: ${e.blocks.length}ブロック`).join('\n');
+      return '拡張機能の情報がまだありません。部屋に編集できる人が入ると届きます。作品で使われている拡張ブロックは、read_code の書き方をまねれば使えます。';
+    }
+    const e = ext[a.extension] || list.find(x => x.name === a.extension); if (!e) throw new CodeError('その拡張機能はありません。あるもの: ' + (list.map(x => x.id).join(', ') || 'なし'));
+    const used = new Set(e.blocks.flatMap(b => b.args.map(x => x.menu).filter(Boolean)));
+    return page([`${e.name}（${e.id}）`, ...e.blocks.map(b => `${b.op}(${b.args.map(x => `${x.n}: ${x.menu ? 'メニュー<' + x.menu + '>' : x.t}${x.d != null && x.d !== '' ? ' = ' + str(String(x.d)) : ''}`).join(', ')})${b.sub ? ' { }' : ''} …${b.bt}「${b.text}」${b.dyn ? '（AIからは作れません）' : ''}`), ...Object.entries(e.menus).filter(([k]) => used.has(k)).map(([k, v]) => `メニュー ${k}: ${v.items ? v.items.map(x => JSON.stringify(x)).join(', ') : '（実行時に決まる）'}`)].join('\n'));
+  }
+  const { json, note } = await host.load(), N = note ? note + '\n\n' : '';
+  const cxOf = (t) => context(json, t, host.ext());
+  if (name === 'overview') {
+    const o = [];
+    for (const t of json.targets) {
+      const cx = cxOf(t), v = Object.values(t.variables || {}).map(x => x[0]), l = Object.values(t.lists || {}).map(x => `${x[0]}(${(x[1] || []).length})`), all = scripts(cx);
+      o.push(`## ${t.isStage ? 'Stage' : t.name}`);
+      if (v.length) o.push((t.isStage ? '共通の変数: ' : 'このスプライトの変数: ') + v.join(', '));
+      if (l.length) o.push((t.isStage ? '共通のリスト(個数): ' : 'このスプライトのリスト(個数): ') + l.join(', '));
+      o.push('コスチューム: ' + t.costumes.map(c => c.name).slice(0, 30).join(', ') + (t.sounds.length ? ' / 音: ' + t.sounds.map(c => c.name).slice(0, 30).join(', ') : ''));
+      for (const s of all) o.push(`${title(s)}  #${s.id} ${lines(s.chain).length}行`);
+      for (const c of Object.values(t.comments || {})) if (!c.blockId) o.push('メモ: ' + String(c.text).slice(0, 200).replace(/\n/g, ' '));
+      o.push('');
+    }
+    const e = Object.values(host.ext());
+    o.push('拡張機能: ' + ([...new Set([...(json.extensions || []), ...e.map(x => x.id)])].join(', ') || 'なし'), '', GUIDE);
+    return N + page(o.join('\n'));
+  }
+  if (name === 'search') {
+    const q = String(a.text || '').toLowerCase(), o = []; let n = 0; if (!q) throw new CodeError('text に、探す文字を入れてください');
+    for (const t of a.sprite ? [findSprite(json, a.sprite)] : json.targets) { const cx = cxOf(t); for (const s of scripts(cx)) { let h = 0; print(s.chain).split('\n').forEach((L, i) => { if (!L.toLowerCase().includes(q)) return; if (++n > 120) return; if (!h++) o.push(`[${t.isStage ? 'Stage' : t.name}] ${title(s)}  #${s.id}`); o.push(`  ${i + 1}: ${L.trim().slice(0, 300)}`); }); } }
+    return N + (n ? `${n}件${n > 120 ? '（最初の120件）' : ''}\n${o.join('\n')}` : '見つかりませんでした');
+  }
+  if (name === 'read_code') {
+    const cx = cxOf(findSprite(json, a.sprite)), all = scripts(cx), want = Array.isArray(a.scripts) && a.scripts.length ? a.scripts.map(k => pick(cx, all, k)) : all;
+    return N + (want.length ? page(want.map(s => `#${s.id}\n${print(s.chain)}`).join('\n\n'), a.offset) : 'スクリプトはありません');
+  }
+  // ---- 書き込み ----
+  if (note) throw new CodeError('いまは編集できません。' + note);
+  const same = (t, xs) => async () => {   // 反映されたかを、もう一度読んで確かめる
+    const r = await host.load(); if (r.note) return `\n（部屋に人がいないので、画面への反映は確認していません）`;
+    const tg = findSprite(r.json, t.isStage ? 'Stage' : t.name), cx = context(r.json, tg, host.ext()), now = new Map(scripts(cx).map(s => [s.id, print(s.chain)])), ng = xs.filter(x => x.after != null && now.get(x.root) !== x.after);
+    return ng.length ? '\n注意: 次のスクリプトは、書いた内容と今の内容が違います（人が同時に直した可能性があります）。read_code で確かめてください: ' + ng.map(x => '#' + x.root).join(', ') : '\n反映を確認しました。';
+  };
+  const apply = async (t, r, what) => {
+    const ch = r.done.filter(x => !x.same); if (!ch.length) return '変更はありません（今と同じコードです）。';
+    if (a.dry_run) return `間違いはありません（まだ反映していません）。変わるスクリプト: ${ch.length}個`;
+    host.push(keyOf(t), r.ev);
+    if (what !== 'undo') { host.undo.push({ t: t.isStage ? 'Stage' : t.name, xs: ch }); while (host.undo.length > 30) host.undo.shift(); }
+    host.saveUndo();
+    return `${ch.map(x => `${x.after == null ? '削除' : x.before == null ? '追加' : '変更'} ${(x.after || x.before).split('\n')[0].replace(/ \{.*$/, '').slice(0, 80)}  #${x.root}`).join('\n')}${await same(t, ch)()}`;
+  };
+  if (name === 'write_code') { const t = findSprite(json, a.sprite), cx = cxOf(t), items = String(a.code || '').split(/^\s*separate\s*$/m).flatMap(c => parse(c)); if (!items.length) throw new CodeError('コードが空です'); return apply(t, planWrite(cx, items)); }
+  if (name === 'edit_code') {
+    const t = findSprite(json, a.sprite), cx = cxOf(t), all = scripts(cx), txt = new Map(); if (!Array.isArray(a.edits) || !a.edits.length) throw new CodeError('edits が空です');
+    a.edits.forEach((e, i) => {
+      const s = pick(cx, all, e.script), cur = txt.get(s.id) ?? print(s.chain), old = String(e.old || ''), n = old ? cur.split(old).length - 1 : 0;
+      if (n !== 1) throw new CodeError(`${i + 1}番目の編集: old が${n ? n + 'か所あります。前後の行も含めて、1か所に決まるようにしてください' : '見つかりません。read_code で今のコードを確かめてください'}。何も反映していません`);
+      txt.set(s.id, cur.replace(old, () => String(e.new ?? '')));
+    });
+    const items = [...txt].flatMap(([id, code]) => { const p = parse(code); if (p.length !== 1) throw new CodeError('編集後のコードが、1つのスクリプトになっていません。何も反映していません'); p[0].id = id; return p; });
+    return apply(t, planWrite(cx, items));
+  }
+  if (name === 'delete_scripts') {
+    const t = findSprite(json, a.sprite), cx = cxOf(t), all = scripts(cx), xs = [...new Set((a.scripts || []).map(k => pick(cx, all, k)))];
+    for (const s of xs) if (s.chain[0].proc != null && s.chain[0].op === 'procedures_definition') { const u = all.find(o => !xs.includes(o) && JSON.stringify(o.chain).includes('"op":"procedures_call"') && usesProc(o.chain, s.chain[0].proc)); if (u) throw new CodeError(`定義「${s.chain[0].proc}」は、#${u.id}（${title(u)}）で使われているので削除できません`); }
+    return apply(t, { ev: xs.map(s => del(cx, s.id)), done: xs.map(s => ({ root: s.id, before: print(s.chain), after: null, x: s.x, y: s.y })) });
+  }
+  if (name === 'create_data') {
+    const t = a.sprite ? findSprite(json, a.sprite) : json.targets.find(x => x.isStage), stage = json.targets.find(x => x.isStage), ev = [], made = [];
+    for (const [k, type] of [['variables', ''], ['lists', 'list']]) for (const raw of a[k] || []) {
+      const n = String(raw).trim().slice(0, 100); if (!n) continue;
+      if ([t, stage].some(q => Object.values(q[k] || {}).some(v => v[0] === n)) || made.includes(type + n)) continue;
+      made.push(type + n); ev.push({ type: 'var_create', varId: 'ai' + randomBytes(8).toString('hex'), varName: n, varType: type, isLocal: !t.isStage, isCloud: false });
+    }
+    if (ev.length) host.push(keyOf(t), ev);
+    return ev.length ? `作りました: ${ev.map(e => e.varName).join(', ')}` : 'すべて、すでにあります。';
+  }
+  if (name === 'undo') {
+    const u = host.undo[host.undo.length - 1]; if (!u) return '元に戻せるAIの編集はありません。';
+    const t = findSprite(json, u.t), cx = cxOf(t), all = new Map(scripts(cx).map(s => [s.id, s]));
+    for (const x of u.xs) if (x.after != null && (!all.get(x.root) || print(all.get(x.root).chain) !== x.after)) throw new CodeError(`#${x.root} は、AIの編集のあとに変えられているので、元に戻すのをやめました。`);
+    const back = u.xs.filter(x => { if (x.before == null) return false; try { return parse(x.before).length === 1; } catch { return false; } }), items = back.flatMap(x => { const p = parse(x.before); if (x.after != null) p[0].id = x.root; return p; });
+    const r = items.length ? planWrite(cx, items) : { ev: [], done: [] };
+    r.done.forEach((d, i) => { const x = back[i]; for (const v of host.undo) if (v !== u) for (const y of v.xs) if (y.root === x.root || (x.was && y.root === x.was)) y.root = d.root; });   // さらに前へ戻せるように、IDを付け替える
+    for (const x of u.xs) if (x.before == null) { r.ev.push(del(cx, x.root)); r.done.push({ root: x.root, before: x.after, after: null }); }
+    const m = await apply(t, r, 'undo'); if (!a.dry_run) { host.undo.splice(host.undo.indexOf(u), 1); host.saveUndo(); }
+    return '元に戻しました。\n' + m;
+  }
+  throw new CodeError('その機能はありません: ' + name);
+}
+function usesProc(v, pc) { if (!v || typeof v !== 'object') return false; if (v.op === 'procedures_call' && v.proc === pc) return true; return Object.values(v).some(x => usesProc(x, pc)); }
+export const _test = { parse, print, scripts, context, planWrite };

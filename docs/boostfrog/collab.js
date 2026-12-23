@@ -278,6 +278,37 @@
   }
 
   var replaying = false;
+  // 読み込んである拡張機能のブロック一覧を、サーバーに渡す（AIが「使えるブロック」を調べるため）。変わったときだけ送る
+  var extSig = '', extBusy = false;
+  function extList() {
+    var rt = vmRef().runtime, T = function (t) { return typeof t === 'string' ? t : t && t.default || ''; };
+    return (rt._blockInfo || []).map(function (c) {
+      var mi = c.menuInfo || {}, menus = {};
+      Object.keys(mi).forEach(function (k) {
+        var it = mi[k] && mi[k].items !== undefined ? mi[k].items : mi[k];
+        menus[k] = { items: Array.isArray(it) ? it.slice(0, 100).map(function (x) { return x && typeof x === 'object' ? String(x.value) : String(x); }) : null };
+      });
+      return { id: c.id, name: T(c.name), menus: menus, blocks: (c.blocks || []).filter(function (b) { return b && b.info && b.info.opcode && !/^(button|label|xml)$/.test(b.info.blockType); }).map(function (b) {
+        var i = b.info, as = i.arguments || {}, tx = Array.isArray(i.text) ? i.text.map(T).join(' / ') : T(i.text), sub = i.blockType === 'conditional' || i.blockType === 'loop' ? Math.min(2, i.branchCount || 1) : 0;
+        var used = Object.keys(as).filter(function (k) { return tx.indexOf('[' + k + ']') >= 0 && as[k].type !== 'image'; }).sort(function (x, y) { return tx.indexOf('[' + x + ']') - tx.indexOf('[' + y + ']'); });
+        return { op: c.id + '_' + i.opcode, text: tx, bt: i.blockType, sub: sub, dyn: !!i.isDynamic, args: used.map(function (k) {
+          var a = as[k], m = a.menu && mi[a.menu], o = { n: k, t: a.type || 'string', d: a.defaultValue == null ? null : String(T(a.defaultValue) || a.defaultValue) };
+          if (a.menu) { o.menu = a.menu; if (!(m && m.acceptReporters)) o.field = 1; if (o.d == null && menus[a.menu] && menus[a.menu].items) o.d = menus[a.menu].items[0]; }
+          return o;
+        }) };
+      }) };
+    });
+  }
+  function sendExt() {
+    if (!ready || extBusy || ROLE === 'view' || closedByUs || extSig === null) return;
+    try {
+      var l = extList(), sig = l.map(function (c) { return c.id + c.blocks.length; }).join();
+      if (sig === extSig) return;
+      extBusy = true;
+      jpost('ext', { room: ROOM, cid: CID, ext: l }).then(function (r) { extBusy = false; if (r.ok) extSig = sig; else if (r.status === 404) extSig = null; }).catch(function () { extBusy = false; });   // 404: 古いサーバー
+    } catch (_) { extBusy = false; }
+  }
+
   function becomeReady() {
     ready = true; replaying = true; status('');
     try { window.__twOpenInspector(); } catch (e) { console.warn(e); }
@@ -287,7 +318,7 @@
       try { alert('共同編集中は、作品を丸ごと入れ替えられません（ほかの人の画面と、ずれてしまうため）。\n別の作品を使うときは、いったん退出して、新しい部屋を作ってください。'); } catch (_) {}
       return true;
     };
-    startPresence();
+    startPresence(); setTimeout(sendExt, 3000); setInterval(sendExt, 5000);
     // 読み込み中に届いた操作を、順番に再生する
     // プロジェクトの読み込みと、ブロックの画面の準備が終わってから再生する（早すぎると、読み込みで上書きされて消える）
     var tries = 0;
@@ -618,6 +649,7 @@
       if (j.oldCoordinate) { var c = String(j.oldCoordinate).split(','); ev2.oldCoordinate = { x: parseFloat(c[0]), y: parseFloat(c[1]) }; }
     }
     withEditing(tg, function () { tg.blocks.blocklyListen(ev2); });
+    if (j.type === 'delete' && Array.isArray(j.ids)) Object.keys(tg.comments).forEach(function (id) { var bi = tg.comments[id].blockId; if (bi && j.ids.indexOf(bi) >= 0 && !tg.blocks._blocks[bi]) delete tg.comments[id]; });   // 消えたブロックに付いていたコメントも消す
     syncCreateComments(tg, j);
     syncDeleteComments(tg, j, null);
     if (partial && touches) uiRefresh();          // 画面に出ているブロックも関わっていたら、作り直す

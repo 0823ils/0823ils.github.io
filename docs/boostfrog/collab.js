@@ -57,7 +57,7 @@
     '#twc-co-bar button:hover{background:rgba(255,255,255,.14);color:#fff}#twc-co-bar button.on{background:var(--brand);color:#fff}' +
     '#twc-co-bar #twc-co-exit:hover{background:#e5484d}' +
     '#twc-co-badge{display:none;position:absolute;top:-2px;right:-2px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:#ff4d4d;color:#fff;font:800 10px/16px system-ui;font-style:normal;text-align:center}' +
-    '#twc-co-bar button.gear{font-size:16px}';
+    '#twc-co-bar button.gear{font-size:16px}' + (P.get('nochat') ? '#twc-co-chat{display:none!important}' : '');   // アプリ版には、チャットがない
   document.head.appendChild(barCss);
   function mountBar() { if (document.body && !bar.isConnected) document.body.appendChild(bar); }
   if (document.body) mountBar(); else document.addEventListener('DOMContentLoaded', mountBar);

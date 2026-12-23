@@ -168,7 +168,8 @@ export function createCollabHub(deps = {}) {
         try {
           for (const line of fs.readFileSync(path.join(rdir(id), 'log.jsonl'), 'utf8').split('\n')) {
             if (!line) continue;
-            try { const o = JSON.parse(line); if (o && o.seq > room.snapSeq) { room.log.push(o); room.seq = Math.max(room.seq, o.seq); } } catch {}
+            try { const o = JSON.parse(line); if (o && o.cid && o.ln > (room.lastLn.get(o.cid) || 0)) room.lastLn.set(o.cid, o.ln);   // 再起動の直前に受け取った操作の再送を、二重に数えない
+            if (o && o.seq > room.snapSeq) { room.log.push(o); room.seq = Math.max(room.seq, o.seq); } } catch {}
           }
         } catch {}
         room.logStart = room.log.length ? room.log[0].seq : room.snapSeq + 1;
@@ -310,12 +311,15 @@ export function createCollabHub(deps = {}) {
             if (peer.res === res) { peer.res = null; peer.gone = now(); peer.timer = setTimeout(() => { if (!peer.res) dropPeer(room, cid); }, graceMs + 500); if (peer.timer.unref) peer.timer.unref(); }
           });
           const others = live(room).filter(p => p.cid !== cid);
-          if (resumed && !isNew) {
+          /* 再起動や長い切断で自分を忘れていても、続きの記録が残っていれば、そのまま再開させる */
+          if (resumed) {
             // つなぎ直し: 取りこぼした分だけ送る（ログに残っていなければ、読み込み直してもらう）
-            if (since + 1 < room.logStart && since < room.seq) { send(peer, 'resync', {}); }
+            peer.needsSnap = false; if (peer.wait) { clearTimeout(peer.wait); peer.wait = null; }
+            if ((since + 1 < room.logStart && since < room.seq) || since > room.seq) { send(peer, 'resync', {}); }
             else {
               send(peer, 'hello', { role, access: room.access, seq: room.seq, peers: names(room), title: room.title, first: false, resumed: true, max: maxPeers, pres: presOf(room, cid) });
               for (const o of room.log) if (o.seq > since) send(peer, 'op', o);
+              if (isNew) toAll(room, 'join', { cid, name }, cid);
             }
             return true;
           }

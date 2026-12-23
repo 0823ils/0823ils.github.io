@@ -561,6 +561,7 @@
         .co-hero h3 { margin: 0 0 6px; font-size: 17px; }
         .co-hero p { margin: 0 0 12px; color: var(--ink2); line-height: 1.6; }
         .co-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; max-width: 760px; }
+        #co-new { margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
         .co-wide { grid-column: 1 / -1; }
         .co-f { display: block; min-width: 0; }
         .co-form b { font-size: 13px; }
@@ -8206,16 +8207,18 @@ function coPaint() {
         v.innerHTML = '<div class="co-hero"><h3>みんなでブロックを組む</h3>' +
             '<p>同じプロジェクトを、何人かで同時に開いて、リアルタイムにブロックを組めます。</p>' +
             '<div class="co-form">' +
-            '<label class="co-f"><b>あなたの名前</b><input id="co-name-in" maxlength="20" placeholder="' + esc(coUser()) + '" value="' + esc(nm) + '" oninput="coNameSet(this.value)"><small id="co-name-n"></small></label>' +
-            '<label class="co-f"><b>部屋の名前</b><input id="co-new-t" maxlength="40" placeholder="' + esc(coUser()) + 'の部屋"></label>' +
+            '<label class="co-f"><b>あなたの名前</b><input id="co-name-in" maxlength="20" placeholder="' + esc(coUser()) + '" value="' + esc(nm) + '" oninput="coNameSet(this.value)"><small id="co-name-n"></small></label></div>' +
+            '<div class="co-actions" id="co-new-open"><button class="co-btn" onclick="coNewShow(true)">＋ 新しい部屋を作る</button></div>' +
+            '<div id="co-new" style="display:none"><h3>新しい部屋を作る</h3><div class="co-form">' +
+            '<label class="co-f co-wide"><b>部屋の名前</b><input id="co-new-t" maxlength="40" placeholder="' + esc(coUser()) + 'の部屋"></label>' +
             '<div class="co-f co-wide"><b>入れる人・編集できる人</b><div class="co-acc">' +
             [['open', 'だれでも編集', '一覧に出て、だれでも入れます'], ['view', '見るのは自由', '編集は、指定した人だけ'], ['private', '指定した人だけ', '一覧に出ません']].map(function(x) { return '<label><input type="radio" name="co-new-a" value="' + x[0] + '"' + (x[0] === 'open' ? ' checked' : '') + ' onchange="coNewSync()"><span><b>' + x[1] + '</b><small>' + x[2] + '</small></span></label>'; }).join('') + '</div></div>' +
             '<label class="co-f" id="co-new-lw" style="display:none"><b>編集できる人</b><textarea id="co-new-l" rows="3" placeholder="ログイン名を、1行に1人"></textarea><small>あなたは、いつでも編集できます</small></label>' +
             '<label class="co-f" id="co-new-vw" style="display:none"><b>見るだけの人</b><textarea id="co-new-v" rows="3" placeholder="ログイン名を、1行に1人"></textarea></label>' +
             '<label class="co-ai co-wide"><input type="checkbox" id="co-new-ai"><span><b>AIとの共同開発を使う</b><small>Claudeなどから、この部屋を読んだり編集したりできます。合言葉は、部屋の設定に出ます</small></span></label>' +
             '</div>' +
-            '<div class="co-actions"><button class="co-btn" onclick="coCreate(\'blank\')">＋ 空のプロジェクトで、部屋を作る</button><button class="co-btn sub" onclick="coCreate(\'pick\')">SB3・Scratchの作品で、部屋を作る</button></div>' +
-            '<div class="co-note">部屋と作品は自動で保存され、全員が抜けても残ります。設定は、作ったあとでも変えられます。</div></div>' +
+            '<div class="co-actions"><button class="co-btn" onclick="coCreate(\'blank\')">空のプロジェクトで作る</button><button class="co-btn sub" onclick="coCreate(\'pick\')">SB3・Scratchの作品で作る</button><button class="co-btn sub" onclick="coNewShow(false)">やめる</button></div>' +
+            '<div class="co-note">部屋と作品は自動で保存され、全員が抜けても残ります。設定は、作ったあとでも変えられます。</div></div></div>' +
             '<div class="co-rooms-h">いま開いている部屋</div><div id="co-rooms"></div>';
     }
     coNameSync(); coPaintRooms();
@@ -8225,6 +8228,10 @@ function coNameSync() {
     var i = document.getElementById('co-name-in'), n = document.getElementById('co-name-n'); if (!i) return;
     i.readOnly = !coUserOk; if (document.activeElement !== i) i.value = coName();
     n.textContent = coUserOk ? '画面に出る名前です。編集できるかどうかは、ログイン名（' + coUser() + '）で決まります' : '名前を変えるには、サーバーの更新が必要です';
+}
+function coNewShow(on) {
+    document.getElementById('co-new').style.display = on ? '' : 'none'; document.getElementById('co-new-open').style.display = on ? 'none' : '';
+    if (on && window.innerWidth > 700) document.getElementById('co-new-t').focus();
 }
 function coNewSync() {
     var a = (document.querySelector('input[name="co-new-a"]:checked') || {}).value || 'open';
@@ -8264,6 +8271,7 @@ async function coCreate(mode) {
         }
         try { localStorage.setItem('twc_co_key_' + d.id, d.key || ''); } catch (e) {}
         if (ai) { var ar = null; try { ar = await post('ai', { room: d.id, key: d.key, on: true }); } catch (e) {} showToast(ar && ar.ok ? 'AIの合言葉は、部屋の設定に出ています' : 'AIとの共同開発は、オンにできませんでした（サーバーの更新が必要です）'); }
+        coNewShow(false); document.getElementById('co-new-t').value = '';
         coOpen(d.id, mode);
     } catch (e) { showToast('部屋を作れませんでした'); }
     coBusy = false;

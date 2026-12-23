@@ -1086,7 +1086,12 @@
     selfNew = d.slice(0, 3).join(' / ');
     return !d.length;
   }
+  // エディタ（ブロックの画面）が開いているか。閉じて実行画面を見ている間は、確認の処理を減らして、作品の速さを優先する
+  function edOpen() { var b = document.getElementById('inspectorBackdrop'); return !!b && !b.classList.contains('hidden'); }
+  var chkAt = 0;
   function chkTick() {
+    if (!edOpen() && Date.now() - chkAt < 10000) return;
+    chkAt = Date.now();
     if (quiet() && !busyHands()) {
       var good = true; try { good = selfOk(); } catch (_) {}
       if (good) selfBad = 0; else if (++selfBad >= 2) {
@@ -1794,7 +1799,8 @@
     document.addEventListener('pointermove', onPointer, true);
     document.addEventListener('pointerdown', onPointer, true);     // タップしただけでも、位置を送る
     pollT = setInterval(pollMine, 150);
-    drawT = 1; (function loop() { if (!drawT) return; try { drawPeers(); } catch (_) {} drawRaf = requestAnimationFrame(loop); })();   // スクロールやズームに、1コマも遅れずに付いていく
+    drawT = 1; (function loop() { if (!drawT) return; try { drawPeers(); } catch (_) {} if (edOpen()) drawRaf = requestAnimationFrame(loop); else setTimeout(loop, 400); })();   // エディタを閉じている間は、描くものがないので休む
+      // スクロールやズームに、1コマも遅れずに付いていく
     tileT = setInterval(paintTiles, 400);
     pollMine(); sendPres();
   }

@@ -174,7 +174,7 @@
     es.addEventListener('snap_ready', function (ev) { receiveSnapshot(JSON.parse(ev.data)); });
     es.addEventListener('snap_none', function (ev) { if (ready || loading) return; var d = {}; try { d = JSON.parse(ev.data); } catch (_) {} appliedSeq = d.seq || 0; startFirst(); });
     es.addEventListener('snap_fail', function () { status('他の人から、プロジェクトを受け取れませんでした。いったん退出して、入り直してください'); });
-    es.addEventListener('resync', function () { if (ready) healReload(); else status('つなぎ直しに失敗しました。いったん退出して、入り直してください'); });
+    es.addEventListener('resync', function () { if (!ready || !healReload('記録が残っていない')) status('つなぎ直しに失敗しました。いったん退出して、入り直してください'); });
     es.onerror = function () {
       try { es.close(); } catch (_) {}
       if (closedByUs) return;
@@ -259,7 +259,7 @@
   // 作品をもう持っているのに、サーバーが「作品待ちの人」として扱っているとき: 受け取り済みと伝える(伝えないと、保存や、後から来た人への受け渡しを頼まれない)
   var lateSnap = null;
   async function ackSnapshot(d) {
-    if (Number(d.seq) > appliedSeq) { healReload(); return; }   // 切れている間の操作が、もう記録に残っていない。新しい中身をもらい直す
+    if (Number(d.seq) > appliedSeq && healReload('切れている間の操作 ' + appliedSeq + '→' + d.seq)) return;   // 切れている間の操作が、もう記録に残っていない。新しい中身をもらい直す
     try { var r = await fetch(url('snapshot', 'req=' + d.req)); try { if (r.body) await r.body.cancel(); } catch (_) {} } catch (_) {}
   }
   async function receiveSnapshot(d) {
@@ -789,26 +789,29 @@
   }
   // 画面(ブロックの見た目)と、中身(実行されるデータ)が食い違っていないか。食い違っていたら、中身から画面を作り直す
   var selfBad = 0;
+  var selfWhy = '', selfTried = {};
   function selfOk() {
+    selfWhy = '';
     var ws = window.__inspWS, tg = window.__twxTarget && window.__twxTarget(); if (!ws || !tg || wsBusy(tg)) return true;
     var sel = document.querySelector('#inspectorBackdrop .tw-script-select'); if (sel && sel.value !== 'all') return true;
     var bl = tg.blocks._blocks, seen = 0, all = ws.getAllBlocks(false), ok = true;
     for (var i = 0; i < all.length && ok; i++) {
       var b = all[i], v = bl[b.id]; if (!b.isShadow()) seen++;
-      if (v) for (var ik in v.inputs) if (v.inputs[ik].block && bl[v.inputs[ik].block]) { var wi = b.getInput(ik); if (wi && wi.connection && !wi.connection.targetBlock()) ok = false; }
-      if (!v || v.opcode !== b.type) { ok = false; break; }
-      if (!b.isShadow()) { var wc = !!b.comment, cc = v.comment && tg.comments[v.comment]; if (wc !== !!cc || (cc && b.getCommentText && b.getCommentText() !== cc.text)) { ok = false; break; } }
-      var pw = b.getParent(); if ((pw ? pw.id : null) !== (v.parent || null)) { ok = false; break; }
-      for (var k in v.fields) { var f = b.getField(k); if (f && String(f.getValue()) !== String(v.fields[k].id || v.fields[k].value) && String(f.getValue()) !== String(v.fields[k].value)) { ok = false; break; } }
+      if (v) for (var ik in v.inputs) if (v.inputs[ik].block && bl[v.inputs[ik].block]) { var wi = b.getInput(ik); if (wi && wi.connection && !wi.connection.targetBlock()) { ok = false; selfWhy = '入力 ' + v.opcode + '.' + ik; } }
+      if (!v || v.opcode !== b.type) { ok = false; selfWhy = '種類 ' + b.type; break; }
+      if (!b.isShadow()) { var wc = !!b.comment, cc = v.comment && tg.comments[v.comment]; if (wc !== !!cc || (cc && b.getCommentText && b.getCommentText() !== cc.text)) { ok = false; selfWhy = 'コメント ' + b.type; break; } }
+      var pw = b.getParent(); if ((pw ? pw.id : null) !== (v.parent || null)) { ok = false; selfWhy = '親 ' + b.type; break; }
+      for (var k in v.fields) { var f = b.getField(k); if (f && String(f.getValue()) !== String(v.fields[k].id || v.fields[k].value) && String(f.getValue()) !== String(v.fields[k].value)) { ok = false; selfWhy = '項目 ' + b.type + '.' + k; break; } }
     }
-    if (ok) { var n = 0; for (var id in bl) if (!bl[id].shadow) n++; if (n !== seen) ok = false; }
+    if (ok) { var n = 0; for (var id in bl) if (!bl[id].shadow) n++; if (n !== seen) { ok = false; selfWhy = '数 ' + (n - seen); } }
     if (ok) { var tc = ws.getTopComments().filter(function (c) { return !c.blockId; }), vc = Object.keys(tg.comments).filter(function (id) { return !tg.comments[id].blockId; }); if (tc.length !== vc.length || tc.some(function (c) { return !tg.comments[c.id] || tg.comments[c.id].text !== c.getText(); })) ok = false; }
     return ok;
   }
   function chkTick() {
     if (quiet() && !busyHands()) {
       var good = true; try { good = selfOk(); } catch (_) {}
-      if (good) selfBad = 0; else if (++selfBad >= 2) { selfBad = 0; if (window.__twcDebug) console.log('[collab] 画面を作り直します'); uiRefresh(); return; }
+      var wk = selfWhy + '|' + ((window.__twxTarget && window.__twxTarget() || {}).id || '');
+      if (good || selfTried[wk] >= 2) selfBad = 0; else if (++selfBad >= 2) { selfBad = 0; selfTried[wk] = (selfTried[wk] || 0) + 1; console.warn('[collab] 画面と中身の違い:', wk); if (window.__twcDebug) console.log('[collab] 画面を作り直します'); uiRefresh(); return; }
     }
     if (!quiet() || ROLE === 'view' || peers.length < 2) return;
     try { originals().forEach(tidy); } catch (e) { console.warn('[collab] tidy', e); }
@@ -834,8 +837,10 @@
       var win = x[1][2] !== x[2][2] ? x[1][2] > x[2][2] : CID < rec.cid;
       if (win && ROLE !== 'view') sendFix(x[0]); else lose = true;
     });
-    if (mine.s !== e.h.s || Object.keys(mine.t).length !== Object.keys(e.h.t).length) { assetSuspect++; if (assetSuspect >= 3 && CID > rec.cid) { healReload(); return; } forceChk = Math.max(forceChk, 1); lastSentHash = ''; }
-    else if (lose) { forceChk = Math.max(forceChk, 1); }       // 相手にも、自分の指紋を見てもらう
+    if (mine.s !== e.h.s || Object.keys(mine.t).length !== Object.keys(e.h.t).length) { assetSuspect++; if (assetSuspect === 3) console.warn('[collab] コスチューム・音・スプライトの一覧が、ほかの人と違います', mine.s, e.h.s, Object.keys(mine.t).join(), Object.keys(e.h.t).join());
+      if (assetSuspect >= 3 && CID > rec.cid && healReload('コスチューム・音・スプライトの一覧の違い')) return;
+      if (assetSuspect < 6) { forceChk = Math.max(forceChk, 1); lastSentHash = ''; } }
+    else if (lose && loseN(bad)) { forceChk = Math.max(forceChk, 1); }       // 相手にも、自分の指紋を見てもらう
   }
   async function zip1(str) { var s = new Blob([str]).stream().pipeThrough(new CompressionStream('gzip')); return new Uint8Array(await new Response(s).arrayBuffer()); }
   async function unzip1(u8) { var s = new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip')); return new Response(s).text(); }
@@ -851,8 +856,12 @@
     if (peers.some(function (p) { return p.cid < CID; })) return;      // 1人だけが頼む
     agreeSeq = lastRealOp; agreeAt = Date.now(); jpost('save', { room: ROOM, cid: CID }).catch(function () {});
   }
+  var fixN = {}, loseC = { op: -1, n: 0 };
+  function loseN() { if (loseC.op !== lastRealOp) loseC = { op: lastRealOp, n: 0 }; return ++loseC.n <= 6; }
   function sendFix(key) {
-    var now = Date.now(); if (now - (fixAt[key] || 0) < 2500) return; fixAt[key] = now;
+    var fx = fixN[key]; if (!fx || fx.op !== lastRealOp) fx = fixN[key] = { op: lastRealOp, n: 0 };
+    if (fx.n >= 3) { if (fx.n++ === 3) console.warn('[collab] そろえても直らないずれ:', key); return; }
+    var now = Date.now(); if (now - (fixAt[key] || 0) < 2500) return; fixAt[key] = now; fx.n++;
     var t = originals().filter(function (x) { return tKey(x) === key; })[0]; if (!t) return;
     var base = appliedSeq, str = dumpTarget(t), tk = targetKey(t);
     reserve(async function () {
@@ -893,14 +902,15 @@
       var a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.closest('.blocklyWidgetDiv,.injectionDiv,.blocklyDropDownDiv'));
     } catch (_) { return false; }
   }
-  function healReload() {
-    var key = 'twc_heal_' + ROOM, now = Date.now(), arr = [];
-    try { arr = JSON.parse(sessionStorage.getItem(key) || '[]').filter(function (t) { return now - t < 120000; }); } catch (_) {}
-    if (arr.length >= 3) { status('ほかの人の画面と、ずれています。いったん退出して、入り直してください'); return; }
-    arr.push(now); try { sessionStorage.setItem(key, JSON.stringify(arr)); } catch (_) {}
-    status('ほかの人の画面と、ずれたので、正しい中身をもらい直しています…');
+  /* 自動の読み込み直しは、10分に1回だけ。直らないずれのために、何度も読み込み直しが続かないようにする。しなかったら false */
+  function healReload(why) {
+    var key = 'twc_heal_' + ROOM, now = Date.now(), last = 0;
+    try { last = Number(sessionStorage.getItem(key)) || 0; if (now - last < 600000) { console.warn('[collab] 読み込み直しはしません:', why); return false; } sessionStorage.setItem(key, String(now)); if (sessionStorage.getItem(key) !== String(now)) return false; } catch (_) { return false; }
+    console.warn('[collab] 読み込み直します:', why);
+    status('正しい中身をもらい直しています…');
     leave();
     setTimeout(function () { location.reload(); }, 400);
+    return true;
   }
   function startChk() { if (!chkTimer) chkTimer = setInterval(chkTick, 1000); }
 

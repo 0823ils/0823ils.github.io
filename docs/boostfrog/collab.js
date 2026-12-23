@@ -1061,7 +1061,7 @@
     var bl = tg.blocks._blocks, all = ws.getAllBlocks(false), on = {}, out = [];
     all.forEach(function (b) {
       var v = bl[b.id]; on[b.id] = 1;
-      if (!v || v.opcode !== b.type) { if (!b.isShadow() || v) out.push('種類 ' + b.type + ' ' + b.id); return; }
+      if (!v || v.opcode !== (window.__twRec ? window.__twRec.back(b.type) : b.type)) { if (!b.isShadow() || v) out.push('種類 ' + b.type + ' ' + b.id); return; }
       for (var ik in v.inputs) if (v.inputs[ik].block && bl[v.inputs[ik].block]) { var wi = b.getInput(ik); if (wi && wi.connection && !wi.connection.targetBlock()) out.push('入力 ' + b.type + '.' + ik + ' ' + b.id); }
       if (!b.isShadow()) { var wc = !!b.comment, cc = v.comment && tg.comments[v.comment]; if (wc !== !!cc || (cc && b.getCommentText && b.getCommentText() !== cc.text)) out.push('コメント ' + b.type + ' ' + b.id); }
       var pw = b.getParent(); if ((pw ? pw.id : null) !== (v.parent || null)) out.push('親 ' + b.type + ' ' + b.id);

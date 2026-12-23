@@ -20,9 +20,13 @@ console.log('API', await w.evaluate(async () => { try { return (await fetch('htt
 // 共同編集: サイトの画面が中で開き、サイトのAPIと通信でき、ログイン情報の置き場が使えるか
 await w.evaluate(() => __bfCoEdit()); let fr = null; for (let i = 0; i < 40 && !fr; i++) { await w.waitForTimeout(1000); fr = w.frames().find((f) => f.url().startsWith('https://0823ils.github.io/')); }
 if (!fr) { console.log('共同編集 開けない'); process.exit(1); }
-await fr.waitForFunction(() => document.getElementById('co-view') && document.getElementById('co-view').innerText.length > 5, null, { timeout: 60000 });
-console.log('共同編集', await fr.evaluate(async () => { const t = async (u) => { try { return (await fetch(u, { cache: 'no-store' })).status; } catch (e) { return String(e); } }; localStorage.setItem('bf_smoke', '1'); return [document.getElementById('co-view').innerText.slice(0, 40).replace(/\n/g, ' '), 'API ' + await t(TWC_API), '部屋 ' + await t(TWC_CHAT_API + '/api/collab/rooms?name=&user=')].join(' | '); }).catch(String));
-await w.waitForTimeout(15000); await w.screenshot({ path: 'smoke.png' });
+await fr.waitForSelector('#un', { timeout: 60000 }); console.log('ログイン', (await fr.innerText('main')).slice(0, 30).replace(/\n/g, ' '));
+await w.screenshot({ path: 'smoke-login.png' });
+await fr.evaluate(() => { localStorage.setItem('twc_user', JSON.stringify({ username: 'boostfrog-smoke', id: 0, token: 'x', expires_at: Date.now() + 6e4 })); location.reload(); }).catch(() => {});
+await w.waitForTimeout(6000); fr = w.frames().find((f) => f.url().includes('/app/co/')); await fr.waitForFunction(() => document.querySelector('#rooms .room,#rooms .empty') && !/読み込んで|Loading/.test(document.getElementById('rooms').innerText), null, { timeout: 60000 });
+console.log('部屋の一覧', (await fr.innerText('#rooms')).slice(0, 30).replace(/\n/g, ' ')); await fr.evaluate(() => localStorage.removeItem('twc_user'));
+await w.waitForTimeout(3000); await w.screenshot({ path: 'smoke.png' }); await fr.evaluate(() => document.getElementById('back').click()); await w.waitForTimeout(500); console.log('戻る', await w.evaluate(() => !document.getElementById('bf-co')));
+await w.waitForTimeout(12000);
 await app.evaluate(({ app }) => app.quit()).catch(() => {}); await new Promise((r) => setTimeout(r, 5000));
 const got = fs.existsSync(path.join(dir, 'ud/web/index.html')); console.log('終了と取り込み', got ? fs.readdirSync(path.join(dir, 'ud/web')).join() : 'なし');
 if (!got) process.exit(1); if (!gl) process.exit(0);

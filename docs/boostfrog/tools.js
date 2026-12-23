@@ -27,8 +27,6 @@
     '.bf-row i{flex:none;align-self:stretch;width:5px;border-radius:3px}.bf-row.go{cursor:pointer;border-radius:9px;border-top-color:transparent}.bf-row.go:hover,.bf-row.on{background:var(--tint)}' +
     '.bf-row kbd{flex:none;font:600 12px system-ui,sans-serif;color:var(--ink2);background:var(--fill);border-radius:6px;padding:3px 8px}' +
     '.bf-q{box-sizing:border-box;width:calc(100% - 24px);margin:12px;flex:none;height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:10px;background:var(--surface2);color:var(--ink);font:500 16px system-ui,sans-serif;outline:0}.bf-q:focus{border-color:var(--brand)}' +
-    '#bfActs{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;display:none;gap:2px;padding:4px;background:var(--surface);border:1px solid var(--line2);border-radius:13px;box-shadow:0 6px 22px rgba(10,40,25,.24)}#bfActs.on{display:flex}' +
-    '#bfActs button{height:42px;min-width:52px;padding:0 11px;border:0;border-radius:9px;background:transparent;color:var(--ink);font:600 13px system-ui,sans-serif;white-space:nowrap}#bfActs button:active{background:var(--tint)}#bfActs .del{color:#c93636}html[data-theme="dark"] #bfActs .del{color:#ff8f8f}' +
     '#bfToast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483001;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:9px 10px 9px 16px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--line2);box-shadow:0 8px 28px rgba(10,40,25,.26);font:500 13px/1.45 system-ui,sans-serif}' +
     '#bfToast button{flex:none;height:34px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink2);font:600 13px system-ui,sans-serif;cursor:pointer}#bfToast button.bfgo{background:var(--brand);border-color:var(--brand);color:#fff}' +
     '#bfSplit{position:absolute;left:-5px;top:0;bottom:0;width:10px;cursor:col-resize;touch-action:none;z-index:5}#bfSplit::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:2px;background:transparent}#bfSplit:hover::after,#bfSplit.on::after{background:var(--brand)}' +
@@ -147,25 +145,6 @@
     }).catch(function () {});
   }, 2600);
 
-  function real(b) { while (b && b.isShadow() && b.getParent()) b = b.getParent(); return b; }
-  function toXml(b) { var x = Blockly.Xml.blockToDom(b); [x].concat([].slice.call(x.querySelectorAll('block,shadow,comment'))).forEach(function (e) { e.removeAttribute('id'); }); return x; }
-  function text(b) { var s = ''; try { s = b.toString(80); } catch (_) {} return s.replace(/^flag /, '').replace(/\*\s*$/, '').replace(/\s+/g, ' ').trim() || b.type; }
-  function stash(b) { b = real(b); if (b) window.__twBackpack.script(b).then(function (ok) { toast(ok ? T('バックパックに入れました', 'Added to backpack') : T('入れられませんでした', 'Could not add')); }); }
-  function paste(xml, at) {
-    var w = ws(), B = window.Blockly; if (!w || !w.rendered) { toast(T('スクリプトの画面で使えます', 'Open the Scripts tab first')); return; }
-    if (typeof xml === 'string') xml = B.Xml.textToDom('<xml>' + xml + '</xml>').firstElementChild;
-    var miss = [].concat([xml], [].slice.call(xml.querySelectorAll('block,shadow'))).filter(function (e) { return e.getAttribute('type') && !B.Blocks[e.getAttribute('type')]; })[0];
-    if (miss) { toast(T('先に拡張機能「' + miss.getAttribute('type').split('_')[0] + '」を入れてください', 'Add the extension "' + miss.getAttribute('type').split('_')[0] + '" first')); return; }
-    // 変数やメッセージは、同じ名前のものがあればそれにつなぐ
-    [].forEach.call(xml.querySelectorAll('field[variabletype]'), function (f) { var id = f.getAttribute('id'); if (id && w.getVariableById(id)) return; var v = w.getVariable(f.textContent, f.getAttribute('variabletype')); if (v) f.setAttribute('id', v.getId()); });
-    var g0 = B.Events.getGroup(); if (!g0) B.Events.setGroup(true);
-    try {
-      var b = B.Xml.domToBlock(xml, w), p = b.getRelativeToSurfaceXY(), m = w.getMetrics(), s = w.scale;
-      if (!at) { var bar = document.querySelector('#inspectorBackdrop .scratchCategoryMenu'), l = matchMedia('(orientation:portrait) and (max-width:700px)').matches && bar ? bar.getBoundingClientRect().width : 0; at = {x: (m.viewLeft + l + 28) / s, y: (m.viewTop + 40) / s}; while (w.getTopBlocks(false).some(function (q) { var r = q.getRelativeToSurfaceXY(); return q !== b && Math.abs(r.x - at.x) < 14 && Math.abs(r.y - at.y) < 14; })) { at.x += 24; at.y += 24; } }
-      b.moveBy(at.x - p.x, at.y - p.y); b.select();
-    } finally { if (!g0) B.Events.setGroup(false); }
-    return b;
-  }
   /* ---------- 作品チェック ---------- */
   function check() {
     var v = vm(), out = [], sent = {}, got = {}, dyn = false, used = {}, props = {}, rt = v.runtime;
@@ -251,24 +230,23 @@
   /* ---------- ヘッダーの「ツール」 ---------- */
   window.__bfToolMenu = function () { return [[T('すばやく操作', 'Quick actions'), openQuick], [T('ブロックを探して追加', 'Find a block'), acts[2][1]], [T('作品チェック', 'Project check'), openCheck], [T('自動保存から戻す', 'Autosave'), openBackups]].concat(matchMedia('(pointer:coarse)').matches ? [] : [[T('キー操作の一覧', 'Shortcuts'), openKeys]]); };
 
-  /* ---------- 指で使うとき: 選んだブロックの操作を下に出す ---------- */
-  var touch = false, bar = null;
-  document.addEventListener('pointerdown', function (e) { touch = e.pointerType === 'touch' || e.pointerType === 'pen'; }, true);
-  function picked() { var B = window.Blockly, b = B && B.selected, w = ws(); if (!b || !w || b.workspace !== w || b.isInFlyout || typeof b.getParent !== 'function') return null; return real(b); }
-  function actBar() {
-    var w = ws(), b = touch && isOpen() && !panel && picked(), host = document.querySelector('#inspectorBackdrop .inspector-workspace-stage');
-    var wd = window.Blockly && Blockly.WidgetDiv && Blockly.WidgetDiv.isVisible && Blockly.WidgetDiv.isVisible();
-    var on = !!(b && host && host.offsetParent && w && !w.isDragging() && !wd);
-    if (!bar) { if (!on) return; bar = el('div'); bar.id = 'bfActs';
-      [[T('複製', 'Copy'), function (b) { var p = b.getRelativeToSurfaceXY(); paste(toXml(b), {x: p.x + 30, y: p.y + 30}); }], [T('しまう', 'Stash'), stash],
-        [T('削除', 'Delete'), function (b) { Blockly.Events.setGroup(true); try { b.dispose(true, false); } finally { Blockly.Events.setGroup(false); } toast(T('削除しました', 'Deleted'), [[T('元に戻す', 'Undo'), function () { var w = ws(); w && w.undo(false); }]], 5000); }, 'del'],
-        [T('ほか', 'More'), function (b, x) { var r = x.getBoundingClientRect(); b.showContextMenu_({clientX: Math.max(4, Math.min(r.left, innerWidth - 230)), clientY: r.top, preventDefault: function () {}, stopPropagation: function () {}}); }]]
-        .forEach(function (d) { var x = el('button', d[2] || '', d[0]); x.onclick = function (e) { e.stopPropagation(); var q = picked(); if (q) d[1](q, x); setTimeout(actBar, 30); }; bar.appendChild(x); });
-      ['pointerdown', 'mousedown', 'touchstart'].forEach(function (n) { bar.addEventListener(n, function (e) { e.stopPropagation(); }); }); }
-    if (on && bar.parentNode !== host) { if (getComputedStyle(host).position === 'static') host.style.position = 'relative'; host.appendChild(bar); }
-    bar.classList.toggle('on', on);
-  }
-  document.addEventListener('pointerup', function () { setTimeout(actBar, 60); }, true); setInterval(function () { if (touch) actBar(); }, 300);
+  /* ---------- 指で使うとき: ブロックを軽く押すと、いつもの(右クリックと同じ)メニューを出す ---------- */
+  var tap = null;
+  document.addEventListener('pointerdown', function (e) {
+    var g = e.pointerType !== 'mouse' && e.isPrimary && isOpen() && e.target.closest && e.target.closest('.blocklyDraggable'), w = ws();
+    tap = g && w && w.getParentSvg().contains(g) && !g.closest('.blocklyFlyout') ? {x: e.clientX, y: e.clientY, t: Date.now()} : null;
+  }, true);
+  document.addEventListener('pointermove', function (e) { if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 10) tap = null; }, true);
+  document.addEventListener('pointercancel', function () { tap = null; }, true);
+  document.addEventListener('pointerup', function () {
+    var p = tap; tap = null; if (!p || Date.now() - p.t > 450) return; // 長押しは、もともとメニューが出る
+    setTimeout(function () {
+      var B = window.Blockly, w = ws(), b = B && B.selected;
+      if (!b || !w || b.workspace !== w || typeof b.showContextMenu_ !== 'function' || w.isDragging()) return;
+      if ((B.WidgetDiv.isVisible && B.WidgetDiv.isVisible()) || (B.DropDownDiv && B.DropDownDiv.isVisible && B.DropDownDiv.isVisible())) return; // 数字や文字を直しているとき
+      window.__twMenuBlock = b; try { b.showContextMenu_({clientX: p.x, clientY: p.y + 14, changedTouches: [{identifier: 0, clientX: p.x, clientY: p.y}], preventDefault: function () {}, stopPropagation: function () {}}); } finally { window.__twMenuBlock = null; }
+    }, 120);
+  }, true);
 
   /* ---------- パソコン: 実行画面の幅をドラッグで変える ---------- */
   setInterval(function () {

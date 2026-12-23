@@ -10,9 +10,9 @@
 body{margin:0;font-family:sans-serif;background:#fff;color:#111}
 html[data-theme="dark"] body{background:#0f1613;color:#e6efea}
 #nf{text-align:center;padding:48px}
-/* 端末の下のバー(戻る・ホームなど)に隠れる分は、中へ伝わらないので、ここで引いておく */
+/* 高さは「いつでも見えている分」(svh)にする。dvh は、アドレスバーのない全画面のアプリでも、バーが消えた分まで広く出ることがあり、下が画面の外に隠れる */
 html,body{height:100%;overflow:hidden;overscroll-behavior:none}
-iframe{display:block;position:fixed;left:0;top:0;width:100%;height:100vh;height:calc(100dvh - env(safe-area-inset-bottom,0px));border:0}
+iframe{display:block;position:fixed;left:0;top:0;width:100%;height:100%;height:calc(min(100svh,100dvh) - env(safe-area-inset-bottom,0px));border:0}
 /* 左上の3本線で開くメニュー（サイトのメニューと同じ中身） */
 :root{--s:#fff;--i:#1f3329;--b:#11794a;--t:#e3f5eb}
 html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-scheme:dark}
@@ -51,6 +51,17 @@ html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-sc
     f.allowFullscreen = true;
     document.body.textContent = '';
     document.body.append(f);
+    // 見えている高さより大きくなっていたら、縮める。?size=1 を付けると、測った値を画面に出す(調べる用)
+    var probe = function (css) { var e = el('div'); e.style.cssText = 'position:fixed;top:0;width:0;visibility:hidden;height:' + css; document.body.append(e); var h = e.getBoundingClientRect().height; e.remove(); return h; };
+    var info = null;
+    function fitFrame() {
+      f.style.maxHeight = ''; var vv = window.visualViewport, v = { svh: probe('100svh'), dvh: probe('100dvh'), lvh: probe('100lvh'), inner: innerHeight, outer: outerHeight, client: document.documentElement.clientHeight, vv: vv && vv.scale === 1 ? Math.round(vv.height) : 0, screen: screen.height, env: probe('env(safe-area-inset-bottom,0px)') };
+      var max = Math.min.apply(null, [v.svh, v.inner, v.outer, v.client, v.vv].filter(function (n) { return n > 100; }));
+      if (f.getBoundingClientRect().height > max + 1 && !document.fullscreenElement) f.style.maxHeight = max + 'px';
+      if (info) info.textContent = JSON.stringify(v) + ' → ' + Math.round(f.getBoundingClientRect().height);
+    }
+    if (/[?&]size=1/.test(location.search)) { info = el('div'); info.style.cssText = 'position:fixed;left:0;right:0;top:120px;z-index:99;padding:8px;background:#000;color:#fff;font:13px monospace;word-break:break-all'; document.body.append(info); }
+    fitFrame(); window.addEventListener('resize', fitFrame); if (window.visualViewport) visualViewport.addEventListener('resize', fitFrame); document.addEventListener('fullscreenchange', fitFrame); [300, 1500].forEach(function (t) { setTimeout(fitFrame, t); });
     window.addEventListener('message', function (e) {
       if (e.source !== f.contentWindow || !e.data) return;
       if (/^\d{1,12}$/.test(String(e.data.twcProjectLink || ''))) {   // BoostFrog の中で別の作品を開いたら、アドレスと題名を合わせる

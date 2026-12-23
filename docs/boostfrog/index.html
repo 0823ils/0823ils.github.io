@@ -7609,6 +7609,7 @@ var require_enums = __commonJS({
       LIST_ADD: "list.add",
       LIST_INSERT: "list.instert",
       LIST_REPLACE: "list.replace",
+      LIST_SWAP: "list.swap",
       LIST_DELETE_ALL: "list.deleteAll",
       LIST_DELETE: "list.delete",
       LIST_SHOW: "list.show",
@@ -7727,6 +7728,7 @@ var require_enums = __commonJS({
       OP_POW_E: "op.e^",
       OP_POW_10: "op.10^",
       OP_MOD: "op.mod",
+      OP_BIT: "op.bit",
       OP_MULTIPLY: "op.multiply",
       OP_NOT: "op.not",
       OP_OR: "op.or",
@@ -8442,6 +8444,8 @@ var require_name_flow = __commonJS({
       "operator_mod",
       "operator_round",
       "operator_mathop",
+      "operator_bit",
+      "data_swapitemsoflist",
       "data_variable",
       "data_changevariableby",
       "data_showvariable",
@@ -9011,6 +9015,34 @@ var require_irgen = __commonJS({
             return new IntermediateInput(InputOpcode.LIST_CONTAINS, InputType.BOOLEAN, {
               list: this.descendVariable(block, "LIST", LIST_TYPE),
               item: this.descendInputOfBlock(block, "ITEM")
+            });
+          case "operator_bit": {
+            const op = String(block.fields.OP.value);
+            const type = op === "shr" ? InputType.NUMBER : InputType.NUMBER_INT & ~InputType.NUMBER_NEG_ZERO;
+            return new IntermediateInput(InputOpcode.OP_BIT, type, {
+              op,
+              left: this.descendInputOfBlock(block, "NUM1").toType(InputType.NUMBER),
+              right: this.descendInputOfBlock(block, "NUM2").toType(InputType.NUMBER)
+            });
+          }
+          case "data_dictget":
+            return new IntermediateInput(InputOpcode.LIST_GET, InputType.ANY, {
+              list: this.descendDictValues(block),
+              index: this.dictIndex(block)
+            });
+          case "data_dicthas":
+            return new IntermediateInput(InputOpcode.LIST_CONTAINS, InputType.BOOLEAN, {
+              list: this.descendVariable(block, "LIST", LIST_TYPE),
+              item: this.descendInputOfBlock(block, "KEY", true)
+            });
+          case "data_dictcount":
+            return new IntermediateInput(InputOpcode.LIST_LENGTH, InputType.NUMBER_POS_INT | InputType.NUMBER_ZERO, {
+              list: this.descendVariable(block, "LIST", LIST_TYPE)
+            });
+          case "data_dictkey":
+            return new IntermediateInput(InputOpcode.LIST_GET, InputType.ANY, {
+              list: this.descendVariable(block, "LIST", LIST_TYPE),
+              index: this.descendInputOfBlock(block, "N")
             });
           case "data_itemnumoflist":
             return new IntermediateInput(InputOpcode.LIST_INDEX_OF, InputType.NUMBER_POS_INT | InputType.NUMBER_ZERO, {
@@ -9654,6 +9686,17 @@ var require_irgen = __commonJS({
               item: this.descendInputOfBlock(block, "ITEM", storeKeyOf(block.fields.LIST, list))
             });
           }
+          case "data_swapitemsoflist":
+            return new IntermediateStackBlock(StackOpcode.LIST_SWAP, {
+              list: this.descendVariable(block, "LIST", LIST_TYPE),
+              a: this.descendInputOfBlock(block, "A"),
+              b: this.descendInputOfBlock(block, "B")
+            });
+          case "data_dictset":
+          case "data_dictchange":
+          case "data_dictdelete":
+          case "data_dictclear":
+            return this.descendDictCommand(block);
           case "data_replaceitemoflist": {
             const list = this.descendVariable(block, "LIST", LIST_TYPE);
             return new IntermediateStackBlock(StackOpcode.LIST_REPLACE, {
@@ -9933,6 +9976,65 @@ var require_irgen = __commonJS({
         }
         const stackId = input.block;
         return this.walkStack(stackId);
+      }
+      /* 連想配列: キーのリストと値のリストの操作に分けて、リストの命令としてコンパイルする */
+      descendDictValues(block) {
+        return this.descendVariable({ fields: { LIST: window.__twDictVals(this.target, block.fields.LIST) } }, "LIST", LIST_TYPE);
+      }
+      dictIndex(block) {
+        return new IntermediateInput(InputOpcode.LIST_INDEX_OF, InputType.NUMBER_POS_INT | InputType.NUMBER_ZERO, {
+          list: this.descendVariable(block, "LIST", LIST_TYPE),
+          item: this.descendInputOfBlock(block, "KEY", true)
+        });
+      }
+      /** 何度計算しても同じで、軽い値か */
+      isRepeatable(value, depth = 0) {
+        const op = value.opcode;
+        if (value.yields || depth > 4) return false;
+        if (!(op === InputOpcode.CONSTANT || op === InputOpcode.VAR_GET || op === InputOpcode.PROCEDURE_ARGUMENT || op === InputOpcode.LIST_GET || op === InputOpcode.LIST_LENGTH || op === InputOpcode.LIST_INDEX_OF || op === InputOpcode.LIST_CONTAINS || op.startsWith("cast.") || op.startsWith("op.") && op !== InputOpcode.OP_RANDOM)) return false;
+        return Object.values(value.inputs).every((child) => !(child instanceof IntermediateInput) || this.isRepeatable(child, depth + 1));
+      }
+      descendDictCommand(block) {
+        const stack = (...blocks) => new IntermediateStack(blocks);
+        const command = (opcode, inputs) => new IntermediateStackBlock(opcode, inputs);
+        const vals = this.descendDictValues(block);
+        const keys = this.descendVariable(block, "LIST", LIST_TYPE);
+        const always = this.createConstantInput(true).toType(InputType.BOOLEAN);
+        if (block.opcode === "data_dictclear") {
+          return command(StackOpcode.CONTROL_IF_ELSE, {
+            condition: always,
+            whenTrue: stack(command(StackOpcode.LIST_DELETE_ALL, { list: keys }), command(StackOpcode.LIST_DELETE_ALL, { list: vals })),
+            whenFalse: stack()
+          });
+        }
+        const key = () => this.descendInputOfBlock(block, "KEY", true);
+        const isDelete = block.opcode === "data_dictdelete";
+        if (!this.isRepeatable(key()) || !isDelete && !this.isRepeatable(this.descendInputOfBlock(block, "VALUE", true))) {
+          return this.descendCompatLayerStack(block);
+        }
+        const condition = new IntermediateInput(InputOpcode.LIST_CONTAINS, InputType.BOOLEAN, { list: keys, item: key() });
+        if (isDelete) {
+          return command(StackOpcode.CONTROL_IF_ELSE, {
+            condition,
+            whenTrue: stack(
+              command(StackOpcode.LIST_DELETE, { list: vals, index: this.dictIndex(block) }),
+              command(StackOpcode.LIST_DELETE, { list: keys, index: this.dictIndex(block) })
+            ),
+            whenFalse: stack()
+          });
+        }
+        const isChange = block.opcode === "data_dictchange";
+        const value = () => isChange ? this.descendInputOfBlock(block, "VALUE").toType(InputType.NUMBER) : this.descendInputOfBlock(block, "VALUE", true);
+        const added = value();
+        const replaced = isChange ? new IntermediateInput(InputOpcode.OP_ADD, InputType.NUMBER_OR_NAN, {
+          left: new IntermediateInput(InputOpcode.LIST_GET, InputType.ANY, { list: vals, index: this.dictIndex(block) }).toType(InputType.NUMBER),
+          right: value()
+        }) : value();
+        return command(StackOpcode.CONTROL_IF_ELSE, {
+          condition,
+          whenTrue: stack(command(StackOpcode.LIST_REPLACE, { list: vals, index: this.dictIndex(block), item: replaced })),
+          whenFalse: stack(command(StackOpcode.LIST_ADD, { list: vals, item: added }), command(StackOpcode.LIST_ADD, { list: keys, item: key() }))
+        });
       }
       /**
        * Descend into and walk the siblings of a stack.
@@ -10754,6 +10856,7 @@ var require_list_search = __commonJS({
       const found = text === null ? index.numbers.get(number) : index.texts.get(text);
       return found === undefined ? -1 : found;
     };
+    if (typeof window !== "undefined") window.__twListFind = listFind;
     module2.exports = {
       listFind,
       listsMayHaveChanged,
@@ -11154,6 +11257,16 @@ const listReplace = (list, idx, value) => {
     } else {
         listReplaceSlow(list, idx, value);
     }
+}`;
+    runtimeFunctions.listSwap = `const listSwap = (list, a, b) => {
+    const array = list.value;
+    const i = listIndex(a, array.length);
+    const j = listIndex(b, array.length);
+    if (i === -1 || j === -1) return;
+    const item = array[i];
+    array[i] = array[j];
+    array[j] = item;
+    list._monitorUpToDate = false;
 }`;
     runtimeFunctions.listInsert = `const listInsert = (list, idx, value) => {
     const index = listIndex(idx, list.value.length + 1);
@@ -12712,6 +12825,7 @@ var require_jsgen = __commonJS({
       StackOpcode.LIST_ADD,
       StackOpcode.LIST_INSERT,
       StackOpcode.LIST_REPLACE,
+      StackOpcode.LIST_SWAP,
       StackOpcode.LIST_DELETE,
       StackOpcode.LIST_DELETE_ALL
     ]);
@@ -13236,6 +13350,17 @@ var require_jsgen = __commonJS({
             return primary(`Math.log(${argument(node.value)})`);
           case InputOpcode.OP_LOG_10:
             return expression(`Math.log(${argument(node.value)}) / Math.LN10`, Precedence.MULTIPLICATIVE);
+          case InputOpcode.OP_BIT: {
+            const whole = (input) => {
+              const value = input.opcode === InputOpcode.CONSTANT ? Math.floor(+input.inputs.value) : NaN;
+              if (value === (value | 0)) return `${value < 0 ? `(${value})` : value}`;
+              if (input.opcode === InputOpcode.OP_BIT && input.inputs.op !== "shr") return `(${argument(input)})`;
+              return `Math.floor(${argument(input)})`;
+            };
+            if (node.op === "shr") return primary(`Math.floor(${at(node.left, Precedence.MULTIPLICATIVE)} / (1 << ${whole(node.right)} >>> 0))`);
+            const sign = { and: "&", or: "|", xor: "^", shl: "<<" }[node.op] || "&";
+            return expression(`${whole(node.left)} ${sign} ${whole(node.right)}`, Precedence.BITWISE_OR);
+          }
           case InputOpcode.OP_MOD: {
             this.descendedIntoModulo = true;
             if (node.right.opcode === InputOpcode.CONSTANT) {
@@ -13748,6 +13873,10 @@ yield;
           }
           case StackOpcode.LIST_REPLACE:
             this.source += `listReplace(${this.referenceVariable(node.list)}, ${this.descendInputAt(node.index, Precedence.LOWEST)}, ${this.descendInputAt(node.item, Precedence.LOWEST)});
+`;
+            break;
+          case StackOpcode.LIST_SWAP:
+            this.source += `listSwap(${this.referenceVariable(node.list)}, ${this.descendInputAt(node.a, Precedence.LOWEST)}, ${this.descendInputAt(node.b, Precedence.LOWEST)});
 `;
             break;
           case StackOpcode.LIST_SHOW:
@@ -14774,6 +14903,7 @@ var require_irreuse = __commonJS({
       StackOpcode.LIST_ADD,
       StackOpcode.LIST_INSERT,
       StackOpcode.LIST_REPLACE,
+      StackOpcode.LIST_SWAP,
       StackOpcode.LIST_DELETE,
       StackOpcode.LIST_DELETE_ALL
     ]);
@@ -16742,7 +16872,7 @@ Blockly.VariableMap.prototype.renameVariableWithConflict_=function(a,b,c,d){var 
 Blockly.VariableMap.prototype.createVariable=function(a,b,c,d,e){var f=this.getVariable(a,b);if(f)return c&&f.getId()!=c&&console.warn('Variable "'+a+'" is already in use and its id is "'+f.getId()+'" which conflicts with the passed in id, "'+c+'".'),f;if(c&&(f=this.getVariableById(c)))return console.warn('Variable id, "'+c+'", is already in use.'),f;c=c||Blockly.utils.genUid();b=b||"";f=new Blockly.VariableModel(this.workspace,a,b,c,d,e);this.variableMap_[b]?this.variableMap_[b].push(f):this.variableMap_[b]=
 [f];return f};Blockly.VariableMap.prototype.deleteVariable=function(a){for(var b=this.variableMap_[a.type],c=0,d;d=b[c];c++)if(d.getId()==a.getId()){b.splice(c,1);Blockly.Events.fire(new Blockly.Events.VarDelete(a));break}};
 Blockly.VariableMap.prototype.deleteVariableById=function(a){var b=this.getVariableById(a);if(b){var c=b.name,d=this.getVariableUsesById(a);a=0;for(var e;e=d[a];a++)if(e.type==Blockly.PROCEDURES_DEFINITION_BLOCK_TYPE||"procedures_defreturn"==e.type){a=e.getFieldValue("NAME");c=Blockly.Msg.CANNOT_DELETE_VARIABLE_PROCEDURE.replace("%1",c).replace("%2",a);Blockly.alert(c);return}var f=this;1<d.length?(c=Blockly.Msg.DELETE_VARIABLE_CONFIRMATION.replace("%1",String(d.length)).replace("%2",c),Blockly.confirm(c,
-function(a){a&&f.deleteVariableInternal_(b,d)})):f.deleteVariableInternal_(b,d)}else console.warn("Can't delete non-existent variable: "+a)};Blockly.VariableMap.prototype.deleteVariableInternal_=function(a,b){var c=Blockly.Events.getGroup();c||Blockly.Events.setGroup(!0);try{for(var d=0;d<b.length;d++)b[d].dispose(!0,!1);this.deleteVariable(a)}finally{c||Blockly.Events.setGroup(!1)}};
+function(a){a&&f.deleteVariableInternal_(b,d)})):f.deleteVariableInternal_(b,d)}else console.warn("Can't delete non-existent variable: "+a)};Blockly.VariableMap.prototype.deleteVariableInternal_=function(a,b){var c=Blockly.Events.getGroup();c||Blockly.Events.setGroup(!0);try{for(var d=0;d<b.length;d++)b[d].dispose(!0,!1);d=Blockly.twDict.mate(this,a);this.deleteVariable(a);d&&this.deleteVariableInternal_(d,this.getVariableUsesById(d.getId()))}finally{c||Blockly.Events.setGroup(!1)}};
 Blockly.VariableMap.prototype.getVariable=function(a,b){if(b=this.variableMap_[b||""])for(var c=0,d;d=b[c];c++)if(d.name==a)return d;return null};Blockly.VariableMap.prototype.getVariableById=function(a){for(var b=Object.keys(this.variableMap_),c=0;c<b.length;c++)for(var d=b[c],e=0,f;f=this.variableMap_[d][e];e++)if(f.getId()==a)return f;return null};Blockly.VariableMap.prototype.getVariablesOfType=function(a){return(a=this.variableMap_[a||""])?a.slice():[]};
 Blockly.VariableMap.prototype.getVariableTypes=function(){for(var a=Object.keys(this.variableMap_),b=!1,c=0;c<a.length;c++)""==a[c]&&(b=!0);b||a.push("");return a};Blockly.VariableMap.prototype.getAllVariables=function(){for(var a=[],b=Object.keys(this.variableMap_),c=0;c<b.length;c++)a=a.concat(this.variableMap_[b[c]]);return a};
 Blockly.VariableMap.prototype.getVariableUsesById=function(a){for(var b=[],c=this.workspace.getAllBlocks(),d=0;d<c.length;d++){var e=c[d].getVarModels();if(e)for(var f=0;f<e.length;f++)e[f].getId()==a&&b.push(c[d])}return b};Blockly.Events.CommentBase=function(a){this.commentId=a.id;this.workspaceId=a.workspace.id;this.blockId=a.blockId||null;this.group=Blockly.Events.group_;this.recordUndo=Blockly.Events.recordUndo};goog.inherits(Blockly.Events.CommentBase,Blockly.Events.Abstract);Blockly.Events.CommentBase.prototype.toJson=function(){var a={type:this.type};this.group&&(a.group=this.group);this.commentId&&(a.commentId=this.commentId);this.blockId&&(a.blockId=this.blockId);return a};
@@ -17110,20 +17240,20 @@ Blockly.Variables.createVariable=function(a,b,c){if(c==Blockly.BROADCAST_MESSAGE
 Blockly.Variables.nameValidator_=function(a,b,c,d,e,f){return a==Blockly.BROADCAST_MESSAGE_VARIABLE_TYPE?Blockly.Variables.validateBroadcastMessageName_(b,c,f):a==Blockly.LIST_VARIABLE_TYPE?Blockly.Variables.validateScalarVarOrListName_(b,c,d,!1,a,Blockly.Msg.LIST_ALREADY_EXISTS):Blockly.Variables.validateScalarVarOrListName_(b,c,d,e,a,Blockly.Msg.VARIABLE_ALREADY_EXISTS)};
 Blockly.Variables.validateBroadcastMessageName_=function(a,b,c){return a?(b=b.getVariable(a,Blockly.BROADCAST_MESSAGE_VARIABLE_TYPE))?(c&&c(b.getId()),null):a:null};Blockly.Variables.validateScalarVarOrListName_=function(a,b,c,d,e,f){a=Blockly.Variables.trimName_(a);if(!a)return null;d&&(a=Blockly.Variables.CLOUD_PREFIX+a);return b.getVariable(a,e)||0<=c.indexOf(a)?(Blockly.alert(f.replace("%1",a)),null):a};
 Blockly.Variables.renameVariable=function(a,b,c){var d=b.type;if(d==Blockly.BROADCAST_MESSAGE_VARIABLE_TYPE)console.warn("Unexpected attempt to rename a broadcast message with id: "+b.getId()+" and name: "+b.name);else{if(d==Blockly.LIST_VARIABLE_TYPE){var e=Blockly.Msg.RENAME_LIST_TITLE;var f=Blockly.Msg.RENAME_LIST_MODAL_TITLE}else e=Blockly.Msg.RENAME_VARIABLE_TITLE,f=Blockly.Msg.RENAME_VARIABLE_MODAL_TITLE;var g=Blockly.Variables.nameValidator_.bind(null,d);e=e.replace("%1",b.name);var h=b.name;
-b.isCloud&&0==b.name.indexOf(Blockly.Variables.CLOUD_PREFIX)&&(h=h.substring(Blockly.Variables.CLOUD_PREFIX.length));Blockly.prompt(e,h,function(d,e){b.isCloud&&0<d.length&&0==d.indexOf(Blockly.Variables.CLOUD_PREFIX)&&(d=d.substring(Blockly.Variables.CLOUD_PREFIX.length));e=e||[];(e=g(d,a,b.isLocal?[]:e,b.isCloud))?(a.renameVariableById(b.getId(),e),c&&c(d)):c&&c(null)},f,d)}};Blockly.Variables.trimName_=function(a){return a?goog.string.trim(a):a};
+b.isCloud&&0==b.name.indexOf(Blockly.Variables.CLOUD_PREFIX)&&(h=h.substring(Blockly.Variables.CLOUD_PREFIX.length));Blockly.prompt(e,h,function(d,e){b.isCloud&&0<d.length&&0==d.indexOf(Blockly.Variables.CLOUD_PREFIX)&&(d=d.substring(Blockly.Variables.CLOUD_PREFIX.length));e=e||[];(e=g(d,a,b.isLocal?[]:e,b.isCloud))?(d=Blockly.twDict.mate(a,b),a.renameVariableById(b.getId(),e),d&&a.renameVariableById(d.getId(),e+Blockly.twDict.S),c&&c(e)):c&&c(null)},f,d)}};Blockly.Variables.trimName_=function(a){return a?goog.string.trim(a):a};
 Blockly.Variables.generateVariableFieldXml_=function(a,b){var c=a.type;""==c&&(c="''");return'<field name="'+(b||"VARIABLE")+'" id="'+a.getId()+'" variabletype="'+goog.string.htmlEscape(c)+'">'+goog.string.htmlEscape(a.name)+"</field>"};Blockly.Variables.getOrCreateVariablePackage=function(a,b,c,d){var e=Blockly.Variables.getVariable(a,b,c,d);e||(e=Blockly.Variables.createVariable_(a,b,c,d));return e};
 Blockly.Variables.getVariable=function(a,b,c,d){var e=a.getPotentialVariableMap();if(b){var f=a.getVariableById(b);!f&&e&&(f=e.getVariableById(b))}else if(c){if(void 0==d)throw Error("Tried to look up a variable by name without a type");f=a.getVariable(c,d);!f&&e&&(f=e.getVariable(c,d))}return f};
-Blockly.Variables.createVariable_=function(a,b,c,d){var e=a.getPotentialVariableMap();c||(c=Blockly.Variables.generateUniqueName(a.isFlyout?a.targetWorkspace:a));return e?e.createVariable(c,d,b):a.createVariable(c,d,b)};Blockly.Variables.getAddedVariables=function(a,b){a=a.getAllVariables();var c=[];if(b.length!=a.length)for(var d=0;d<a.length;d++){var e=a[d];b.includes(e)||c.push(e)}return c};Blockly.DataCategory=function(a){var b=a.getVariablesOfType("");b.sort(Blockly.VariableModel.compareByName);var c=[];Blockly.DataCategory.addCreateButton(c,a,"VARIABLE");for(var d=0;d<b.length;d++)Blockly.DataCategory.addDataVariable(c,b[d]);0<b.length&&(c[c.length-1].setAttribute("gap",28),b=b[0],Blockly.DataCategory.addSetVariableTo(c,b),Blockly.DataCategory.addChangeVariableBy(c,b),Blockly.DataCategory.addShowVariable(c,b),Blockly.DataCategory.addHideVariable(c,b));Blockly.DataCategory.addCreateButton(c,
-a,"LIST");b=a.getVariablesOfType(Blockly.LIST_VARIABLE_TYPE);b.sort(Blockly.VariableModel.compareByName);for(d=0;d<b.length;d++)Blockly.DataCategory.addDataList(c,b[d]);0<b.length&&(c[c.length-1].setAttribute("gap",28),b=b[0],Blockly.DataCategory.addAddToList(c,b),Blockly.DataCategory.addSep(c),Blockly.DataCategory.addDeleteOfList(c,b),Blockly.DataCategory.addDeleteAllOfList(c,b),Blockly.DataCategory.addInsertAtList(c,b),Blockly.DataCategory.addReplaceItemOfList(c,b),Blockly.DataCategory.addSep(c),
-Blockly.DataCategory.addItemOfList(c,b),Blockly.DataCategory.addItemNumberOfList(c,b),Blockly.DataCategory.addLengthOfList(c,b),Blockly.DataCategory.addListContainsItem(c,b),Blockly.DataCategory.addSetListText(c,b),Blockly.DataCategory.addSplitInto(c,b),Blockly.DataCategory.addJoinList(c,b),Blockly.DataCategory.addSep(c),Blockly.DataCategory.addShowList(c,b),Blockly.DataCategory.addHideList(c,b));return c};Blockly.DataCategory.addDataVariable=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_variable","VARIABLE");a[a.length-1].setAttribute("id",b.getId())};
+Blockly.Variables.createVariable_=function(a,b,c,d){var e=a.getPotentialVariableMap();c||(c=Blockly.Variables.generateUniqueName(a.isFlyout?a.targetWorkspace:a));return e?e.createVariable(c,d,b):a.createVariable(c,d,b)};Blockly.Variables.getAddedVariables=function(a,b){a=a.getAllVariables();var c=[];if(b.length!=a.length)for(var d=0;d<a.length;d++){var e=a[d];b.includes(e)||c.push(e)}return c};Blockly.twDict={S:" \u2192",names:function(a){for(var b={},c=0;c<a.length;c++)b[a[c].name]=1;return b},isKeys:function(a,b){return!!b[a.name+Blockly.twDict.S]},isVals:function(a,b){var c=Blockly.twDict.S,d=a.name;return d.length>c.length&&d.slice(-c.length)===c&&!!b[d.slice(0,-c.length)]},part:function(a){var b=Blockly.twDict.names(a),c={dict:[],vals:{},list:[]};a.forEach(function(d){Blockly.twDict.isKeys(d,b)?c.dict.push(d):Blockly.twDict.isVals(d,b)?c.vals[d.name]=d:c.list.push(d)});return c},mate:function(a,b){return b&&b.type===Blockly.LIST_VARIABLE_TYPE?a.getVariable(b.name+Blockly.twDict.S,Blockly.LIST_VARIABLE_TYPE):null},create:function(a){var b=Blockly.Msg,c=b.NEW_LIST_TITLE,d=b.LIST_MODAL_TITLE;b.NEW_LIST_TITLE="新しい連想配列の名前：";b.LIST_MODAL_TITLE="新しい連想配列";try{Blockly.Variables.createVariable(a,function(e){var f=e&&a.getVariableById(e);if(f&&!Blockly.twDict.mate(a,f)){var g=a.createVariable(f.name+Blockly.twDict.S,Blockly.LIST_VARIABLE_TYPE,null,f.isLocal,!1),h=a.isFlyout?a:a.getFlyout();h&&h.setCheckboxState&&h.setCheckboxState(g.getId(),!0)}},Blockly.LIST_VARIABLE_TYPE)}finally{b.NEW_LIST_TITLE=c;b.LIST_MODAL_TITLE=d}}};Blockly.DataCategory=function(a){var b=a.getVariablesOfType("");b.sort(Blockly.VariableModel.compareByName);var c=[];Blockly.DataCategory.addCreateButton(c,a,"VARIABLE");for(var d=0;d<b.length;d++)Blockly.DataCategory.addDataVariable(c,b[d]);0<b.length&&(c[c.length-1].setAttribute("gap",28),b=b[0],Blockly.DataCategory.addSetVariableTo(c,b),Blockly.DataCategory.addChangeVariableBy(c,b),Blockly.DataCategory.addShowVariable(c,b),Blockly.DataCategory.addHideVariable(c,b));Blockly.DataCategory.addCreateButton(c,
+a,"LIST");b=a.getVariablesOfType(Blockly.LIST_VARIABLE_TYPE);b.sort(Blockly.VariableModel.compareByName);var twD=Blockly.twDict.part(b);b=twD.list;for(d=0;d<b.length;d++)Blockly.DataCategory.addDataList(c,b[d]);0<b.length&&(c[c.length-1].setAttribute("gap",28),b=b[0],Blockly.DataCategory.addAddToList(c,b),Blockly.DataCategory.addSep(c),Blockly.DataCategory.addDeleteOfList(c,b),Blockly.DataCategory.addDeleteAllOfList(c,b),Blockly.DataCategory.addInsertAtList(c,b),Blockly.DataCategory.addReplaceItemOfList(c,b),Blockly.DataCategory.addBlock(c,b,"data_swapitemsoflist","LIST",["A","math_integer",1],["B","math_integer",2]),Blockly.DataCategory.addSep(c),
+Blockly.DataCategory.addItemOfList(c,b),Blockly.DataCategory.addItemNumberOfList(c,b),Blockly.DataCategory.addLengthOfList(c,b),Blockly.DataCategory.addListContainsItem(c,b),Blockly.DataCategory.addSetListText(c,b),Blockly.DataCategory.addSplitInto(c,b),Blockly.DataCategory.addJoinList(c,b),Blockly.DataCategory.addSep(c),Blockly.DataCategory.addShowList(c,b),Blockly.DataCategory.addHideList(c,b));Blockly.DataCategory.addCreateButton(c,a,"DICT");b=twD.dict;for(d=0;d<b.length;d++){Blockly.DataCategory.addDataList(c,b[d]);var twV=twD.vals[b[d].name+Blockly.twDict.S];twV&&Blockly.DataCategory.addDataList(c,twV)}if(b.length){c[c.length-1].setAttribute("gap",28);b=b[0];var twA=Blockly.DataCategory.addBlock;twA(c,b,"data_dictset","LIST",["KEY","text","りんご"],["VALUE","text","100"]);twA(c,b,"data_dictchange","LIST",["KEY","text","りんご"],["VALUE","math_number",1]);twA(c,b,"data_dictdelete","LIST",["KEY","text","りんご"]);twA(c,b,"data_dictclear","LIST");Blockly.DataCategory.addSep(c);twA(c,b,"data_dictget","LIST",["KEY","text","りんご"]);twA(c,b,"data_dicthas","LIST",["KEY","text","りんご"]);twA(c,b,"data_dictcount","LIST");twA(c,b,"data_dictkey","LIST",["N","math_integer",1])}return c};Blockly.DataCategory.addDataVariable=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_variable","VARIABLE");a[a.length-1].setAttribute("id",b.getId())};
 Blockly.DataCategory.addSetVariableTo=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_setvariableto","VARIABLE",["VALUE","text",0])};Blockly.DataCategory.addChangeVariableBy=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_changevariableby","VARIABLE",["VALUE","math_number",1])};Blockly.DataCategory.addShowVariable=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_showvariable","VARIABLE")};
 Blockly.DataCategory.addHideVariable=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_hidevariable","VARIABLE")};Blockly.DataCategory.addDataList=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_listcontents","LIST");a[a.length-1].setAttribute("id",b.getId())};Blockly.DataCategory.addAddToList=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_addtolist","LIST",["ITEM","text",Blockly.Msg.DEFAULT_LIST_ITEM])};
 Blockly.DataCategory.addDeleteOfList=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_deleteoflist","LIST",["INDEX","math_integer",1])};Blockly.DataCategory.addDeleteAllOfList=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_deletealloflist","LIST")};Blockly.DataCategory.addInsertAtList=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_insertatlist","LIST",["INDEX","math_integer",1],["ITEM","text",Blockly.Msg.DEFAULT_LIST_ITEM])};
 Blockly.DataCategory.addReplaceItemOfList=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_replaceitemoflist","LIST",["INDEX","math_integer",1],["ITEM","text",Blockly.Msg.DEFAULT_LIST_ITEM])};Blockly.DataCategory.addItemOfList=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_itemoflist","LIST",["INDEX","math_integer",1])};Blockly.DataCategory.addItemNumberOfList=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_itemnumoflist","LIST",["ITEM","text",Blockly.Msg.DEFAULT_LIST_ITEM])};
 Blockly.DataCategory.addLengthOfList=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_lengthoflist","LIST")};Blockly.DataCategory.addListContainsItem=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_listcontainsitem","LIST",["ITEM","text",Blockly.Msg.DEFAULT_LIST_ITEM])};Blockly.DataCategory.addShowList=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_showlist","LIST")};Blockly.DataCategory.addHideList=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_hidelist","LIST")};
-Blockly.DataCategory.addCreateButton=function(a,b,c){var d=goog.dom.createDom("button"),e=Blockly.Msg.NEW_VARIABLE,f="CREATE_VARIABLE",g=function(a){Blockly.Variables.createVariable(a.getTargetWorkspace(),null,"")};"LIST"===c&&(e=Blockly.Msg.NEW_LIST,f="CREATE_LIST",g=function(a){Blockly.Variables.createVariable(a.getTargetWorkspace(),null,Blockly.LIST_VARIABLE_TYPE)});d.setAttribute("text",e);d.setAttribute("callbackKey",f);b.registerButtonCallback(f,g);a.push(d)};
+Blockly.DataCategory.addCreateButton=function(a,b,c){var d=goog.dom.createDom("button"),e=Blockly.Msg.NEW_VARIABLE,f="CREATE_VARIABLE",g=function(a){Blockly.Variables.createVariable(a.getTargetWorkspace(),null,"")};"LIST"===c&&(e=Blockly.Msg.NEW_LIST,f="CREATE_LIST",g=function(a){Blockly.Variables.createVariable(a.getTargetWorkspace(),null,Blockly.LIST_VARIABLE_TYPE)});"DICT"===c&&(e="連想配列を作る",f="CREATE_DICT",g=function(a){Blockly.twDict.create(a.getTargetWorkspace())});d.setAttribute("text",e);d.setAttribute("callbackKey",f);b.registerButtonCallback(f,g);a.push(d)};
 Blockly.DataCategory.addBlock=function(a,b,c,d,e,f){if(Blockly.Blocks[c]){var g,h;e&&(g=Blockly.DataCategory.createValue(e[0],e[1],e[2]));f&&(h=Blockly.DataCategory.createValue(f[0],f[1],f[2]));b='<xml><block type="'+c+'" gap="10">'+Blockly.Variables.generateVariableFieldXml_(b,d)+g+h+"</block></xml>";b=Blockly.Xml.textToDom(b).firstChild;a.push(b)}};
-Blockly.DataCategory.createValue=function(a,b,c){switch(a){case "ITEM":case "S":case "D":var d="TEXT";break;case "INDEX":d="NUM";break;case "VALUE":d="math_number"===b?"NUM":"TEXT"}return'<value name="'+a+'"><shadow type="'+b+'"><field name="'+d+'">'+c+"</field></shadow></value>"};Blockly.DataCategory.addSetListText=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_setlisttext","LIST",["S","text","12 34 65"])};Blockly.DataCategory.addSplitInto=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_splitinto","LIST",["S","text","a,b,c"],["D","text",","])};Blockly.DataCategory.addJoinList=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_joinlist","LIST",["D","text",","])};Blockly.DataCategory.addSep=function(a){var b=Blockly.Xml.textToDom('<xml><sep gap="36"/></xml>').firstChild;a.push(b)};goog.dom.vendor={};goog.dom.vendor.getVendorJsPrefix=function(){return goog.userAgent.WEBKIT?"Webkit":goog.userAgent.GECKO?"Moz":goog.userAgent.IE?"ms":goog.userAgent.OPERA?"O":null};goog.dom.vendor.getVendorPrefix=function(){return goog.userAgent.WEBKIT?"-webkit":goog.userAgent.GECKO?"-moz":goog.userAgent.IE?"-ms":goog.userAgent.OPERA?"-o":null};
+Blockly.DataCategory.createValue=function(a,b,c){switch(a){case "ITEM":case "S":case "D":case "KEY":var d="TEXT";break;case "A":case "B":case "N":case "INDEX":d="NUM";break;case "VALUE":d="math_number"===b?"NUM":"TEXT"}return'<value name="'+a+'"><shadow type="'+b+'"><field name="'+d+'">'+c+"</field></shadow></value>"};Blockly.DataCategory.addSetListText=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_setlisttext","LIST",["S","text","12 34 65"])};Blockly.DataCategory.addSplitInto=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_splitinto","LIST",["S","text","a,b,c"],["D","text",","])};Blockly.DataCategory.addJoinList=function(a,b){Blockly.DataCategory.addBlock(a,b,"data_joinlist","LIST",["D","text",","])};Blockly.DataCategory.addSep=function(a){var b=Blockly.Xml.textToDom('<xml><sep gap="36"/></xml>').firstChild;a.push(b)};goog.dom.vendor={};goog.dom.vendor.getVendorJsPrefix=function(){return goog.userAgent.WEBKIT?"Webkit":goog.userAgent.GECKO?"Moz":goog.userAgent.IE?"ms":goog.userAgent.OPERA?"O":null};goog.dom.vendor.getVendorPrefix=function(){return goog.userAgent.WEBKIT?"-webkit":goog.userAgent.GECKO?"-moz":goog.userAgent.IE?"-ms":goog.userAgent.OPERA?"-o":null};
 goog.dom.vendor.getPrefixedPropertyName=function(a,b){if(b&&a in b)return a;var c=goog.dom.vendor.getVendorJsPrefix();return c?(c=c.toLowerCase(),a=c+goog.string.toTitleCase(a),!goog.isDef(b)||a in b?a:null):null};goog.dom.vendor.getPrefixedEventType=function(a){return((goog.dom.vendor.getVendorJsPrefix()||"")+a).toLowerCase()};goog.math.Box=function(a,b,c,d){this.top=a;this.right=b;this.bottom=c;this.left=d};goog.math.Box.boundingBox=function(a){for(var b=new goog.math.Box(arguments[0].y,arguments[0].x,arguments[0].y,arguments[0].x),c=1;c<arguments.length;c++)b.expandToIncludeCoordinate(arguments[c]);return b};goog.math.Box.prototype.getWidth=function(){return this.right-this.left};goog.math.Box.prototype.getHeight=function(){return this.bottom-this.top};
 goog.math.Box.prototype.clone=function(){return new goog.math.Box(this.top,this.right,this.bottom,this.left)};goog.DEBUG&&(goog.math.Box.prototype.toString=function(){return"("+this.top+"t, "+this.right+"r, "+this.bottom+"b, "+this.left+"l)"});goog.math.Box.prototype.contains=function(a){return goog.math.Box.contains(this,a)};
 goog.math.Box.prototype.expand=function(a,b,c,d){goog.isObject(a)?(this.top-=a.top,this.right+=a.right,this.bottom+=a.bottom,this.left-=a.left):(this.top-=a,this.right+=Number(b),this.bottom+=Number(c),this.left-=Number(d));return this};goog.math.Box.prototype.expandToInclude=function(a){this.left=Math.min(this.left,a.left);this.top=Math.min(this.top,a.top);this.right=Math.max(this.right,a.right);this.bottom=Math.max(this.bottom,a.bottom)};
@@ -18396,7 +18526,7 @@ Blockly.FieldVariable.prototype.initFlyoutBroadcast_=function(a){var b=Blockly.B
 Blockly.FieldVariable.prototype.setSourceBlock=function(a){goog.asserts.assert(!a.isShadow(),"Variable fields are not allowed to exist on shadow blocks.");Blockly.FieldVariable.superClass_.setSourceBlock.call(this,a)};Blockly.FieldVariable.prototype.getValue=function(){return this.variable_?this.variable_.getId():null};Blockly.FieldVariable.prototype.getText=function(){return this.variable_?this.variable_.name:""};Blockly.FieldVariable.prototype.getVariable=function(){return this.variable_};
 Blockly.FieldVariable.prototype.setValue=function(a){var b=Blockly.Variables.getVariable(this.sourceBlock_.workspace,a);if(!b)throw Error("Variable id doesn't point to a real variable!  ID was "+a);var c=b.type;if(!this.typeIsAllowed_(c))throw Error("Variable type doesn't match this field!  Type was "+c);this.sourceBlock_&&Blockly.Events.isEnabled()&&(c=this.variable_?this.variable_.getId():null,Blockly.Events.fire(new Blockly.Events.BlockChange(this.sourceBlock_,"field",this.name,c,a)));this.variable_=
 b;this.value_=a;this.setText(b.name)};Blockly.FieldVariable.prototype.typeIsAllowed_=function(a){var b=this.getVariableTypes_();if(!b)return!0;for(var c=0;c<b.length;c++)if(a==b[c])return!0;return!1};Blockly.FieldVariable.prototype.getVariableTypes_=function(){var a=this.variableTypes;if(null===a&&this.sourceBlock_)return this.sourceBlock_.workspace.getVariableTypes();a=a||[""];if(0==a.length)throw a=this.getText(),Error("'variableTypes' of field variable "+a+" was an empty list");return a};
-Blockly.FieldVariable.dropdownCreate=function(){if(!this.variable_)throw Error("Tried to call dropdownCreate on a variable field with no variable selected.");var a=[],b=this.getText(),c=null;this.sourceBlock_&&(c=this.sourceBlock_.workspace);if(c){var d=this.getVariableTypes_();a=[];for(var e=0;e<d.length;e++){var f=d[e],g=c.getVariablesOfType(f);a=a.concat(g);if(g=c.getPotentialVariableMap())f=g.getVariablesOfType(f),a=a.concat(f)}}a.sort(Blockly.VariableModel.compareByName);c=[];for(e=0;e<a.length;e++)c[e]=
+Blockly.FieldVariable.dropdownCreate=function(){if(!this.variable_)throw Error("Tried to call dropdownCreate on a variable field with no variable selected.");var a=[],b=this.getText(),c=null;this.sourceBlock_&&(c=this.sourceBlock_.workspace);if(c){var d=this.getVariableTypes_();a=[];for(var e=0;e<d.length;e++){var f=d[e],g=c.getVariablesOfType(f);a=a.concat(g);if(g=c.getPotentialVariableMap())f=g.getVariablesOfType(f),a=a.concat(f)}}if(this.defaultType_==Blockly.LIST_VARIABLE_TYPE){var tw=Blockly.twDict.part(a),twT=this.variable_;a=this.sourceBlock_&&/^data_dict/.test(this.sourceBlock_.type)?tw.dict:tw.list;a.indexOf(twT)<0&&a.push(twT)}a.sort(Blockly.VariableModel.compareByName);c=[];for(e=0;e<a.length;e++)c[e]=
 [a[e].name,a[e].getId()];this.defaultType_==Blockly.BROADCAST_MESSAGE_VARIABLE_TYPE?c.unshift([Blockly.Msg.NEW_BROADCAST_MESSAGE,Blockly.NEW_BROADCAST_MESSAGE_ID]):(this.defaultType_==Blockly.LIST_VARIABLE_TYPE?(a=Blockly.Msg.RENAME_LIST,e=Blockly.Msg.DELETE_LIST):(a=Blockly.Msg.RENAME_VARIABLE,e=Blockly.Msg.DELETE_VARIABLE),c.push([a,Blockly.RENAME_VARIABLE_ID]),e&&c.push([e.replace("%1",b),Blockly.DELETE_VARIABLE_ID]));return c};
 Blockly.FieldVariable.prototype.onItemSelected=function(a,b){a=b.getValue();if(this.sourceBlock_&&this.sourceBlock_.workspace){b=this.sourceBlock_.workspace;if(a==Blockly.RENAME_VARIABLE_ID){Blockly.Variables.renameVariable(b,this.variable_);return}if(a==Blockly.DELETE_VARIABLE_ID){b.deleteVariableById(this.variable_.getId());return}if(a==Blockly.NEW_BROADCAST_MESSAGE_ID){var c=this;Blockly.Variables.createVariable(b,function(a){a&&c.setValue(a)},Blockly.BROADCAST_MESSAGE_VARIABLE_TYPE);return}}this.setValue(a)};
 Blockly.FieldVariable.prototype.referencesVariables=function(){return!0};Blockly.Field.register("field_variable",Blockly.FieldVariable);/*
@@ -42194,7 +42324,7 @@ c.sort(function(a,b){return Blockly.scratchBlocksUtils.compareStrings(a.name,b.n
 Blockly.Constants.Data.CUSTOM_CONTEXT_MENU_GET_LIST_MIXIN={customContextMenu:function(a){if(!this.isCollapsed()){var b=this.getField("LIST").text_;if(this.isInFlyout){var c={text:Blockly.Msg.RENAME_LIST,enabled:!0,callback:Blockly.Constants.Data.RENAME_OPTION_CALLBACK_FACTORY(this,"LIST")};b={text:Blockly.Msg.DELETE_LIST.replace("%1",b),enabled:!0,callback:Blockly.Constants.Data.DELETE_OPTION_CALLBACK_FACTORY(this,"LIST")};a.push(c);a.push(b)}else{c=this.workspace.getVariablesOfType("list");c.sort(function(a,
 b){return Blockly.scratchBlocksUtils.compareStrings(a.name,b.name)});for(var d=0;d<c.length;d++){var e=c[d].name;if(e!=b){var f={enabled:!0};f.text=e;f.callback=Blockly.Constants.Data.VARIABLE_OPTION_CALLBACK_FACTORY(this,c[d].getId(),"LIST");a.push(f)}}}}}};Blockly.Extensions.registerMixin("contextMenu_getListBlock",Blockly.Constants.Data.CUSTOM_CONTEXT_MENU_GET_LIST_MIXIN);
 Blockly.Constants.Data.VARIABLE_OPTION_CALLBACK_FACTORY=function(a,b,c){return function(){var d=a.getField(c);d||console.log("Tried to get a variable field on the wrong type of block.");d.setValue(b)}};Blockly.Constants.Data.RENAME_OPTION_CALLBACK_FACTORY=function(a,b){return function(){var c=a.workspace,d=a.getField(b).getVariable();Blockly.Variables.renameVariable(c,d)}};
-Blockly.Constants.Data.DELETE_OPTION_CALLBACK_FACTORY=function(a,b){return function(){var c=a.workspace,d=a.getField(b).getVariable();c.deleteVariableById(d.getId())}};Blockly.Blocks.defaultToolbox='<xml id="toolbox-categories" style="display: none"><category name="%{BKY_CATEGORY_MOTION}" id="motion" colour="#4C97FF" secondaryColour="#3373CC"><block type="motion_movesteps" id="motion_movesteps"><value name="STEPS"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="motion_turnright" id="motion_turnright"><value name="DEGREES"><shadow type="math_number"><field name="NUM">15</field></shadow></value></block><block type="motion_turnleft" id="motion_turnleft"><value name="DEGREES"><shadow type="math_number"><field name="NUM">15</field></shadow></value></block><block type="motion_pointindirection" id="motion_pointindirection"><value name="DIRECTION"><shadow type="math_angle"><field name="NUM">90</field></shadow></value></block><block type="motion_pointtowards" id="motion_pointtowards"><value name="TOWARDS"><shadow type="motion_pointtowards_menu"></shadow></value></block><block type="motion_gotoxy" id="motion_gotoxy"><value name="X"><shadow id="movex" type="math_number"><field name="NUM">0</field></shadow></value><value name="Y"><shadow id="movey" type="math_number"><field name="NUM">0</field></shadow></value></block><block type="motion_goto" id="motion_goto"><value name="TO"><shadow type="motion_goto_menu"></shadow></value></block><block type="motion_glidesecstoxy" id="motion_glidesecstoxy"><value name="SECS"><shadow type="math_number"><field name="NUM">1</field></shadow></value><value name="X"><shadow id="glidex" type="math_number"><field name="NUM">0</field></shadow></value><value name="Y"><shadow id="glidey" type="math_number"><field name="NUM">0</field></shadow></value></block><block type="motion_glideto" id="motion_glideto"><value name="SECS"><shadow type="math_number"><field name="NUM">1</field></shadow></value><value name="TO"><shadow type="motion_glideto_menu"></shadow></value></block><block type="motion_changexby" id="motion_changexby"><value name="DX"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="motion_setx" id="motion_setx"><value name="X"><shadow id="setx" type="math_number"><field name="NUM">0</field></shadow></value></block><block type="motion_changeyby" id="motion_changeyby"><value name="DY"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="motion_sety" id="motion_sety"><value name="Y"><shadow id="sety" type="math_number"><field name="NUM">0</field></shadow></value></block><block type="motion_ifonedgebounce" id="motion_ifonedgebounce"></block><block type="motion_setrotationstyle" id="motion_setrotationstyle"></block><block type="motion_xposition" id="motion_xposition"></block><block type="motion_yposition" id="motion_yposition"></block><block type="motion_direction" id="motion_direction"></block></category><category name="%{BKY_CATEGORY_LOOKS}" id="looks" colour="#9966FF" secondaryColour="#774DCB"><block type="looks_show" id="looks_show"></block><block type="looks_hide" id="looks_hide"></block><block type="looks_switchcostumeto" id="looks_switchcostumeto"><value name="COSTUME"><shadow type="looks_costume"></shadow></value></block><block type="looks_nextcostume" id="looks_nextcostume"></block><block type="looks_nextbackdrop" id="looks_nextbackdrop"></block><block type="looks_switchbackdropto" id="looks_switchbackdropto"><value name="BACKDROP"><shadow type="looks_backdrops"></shadow></value></block><block type="looks_switchbackdroptoandwait" id="looks_switchbackdroptoandwait"><value name="BACKDROP"><shadow type="looks_backdrops"></shadow></value></block><block type="looks_changeeffectby" id="looks_changeeffectby"><value name="CHANGE"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="looks_seteffectto" id="looks_seteffectto"><value name="VALUE"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="looks_cleargraphiceffects" id="looks_cleargraphiceffects"></block><block type="looks_changesizeby" id="looks_changesizeby"><value name="CHANGE"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="looks_setsizeto" id="looks_setsizeto"><value name="SIZE"><shadow type="math_number"><field name="NUM">100</field></shadow></value></block><block type="looks_gotofrontback" id="looks_gotofrontback"></block><block type="looks_goforwardbackwardlayers" id="looks_goforwardbackwardlayers"><value name="NUM"><shadow type="math_integer"><field name="NUM">1</field></shadow></value></block><block type="looks_costumenumbername" id="looks_costumenumbername"></block><block type="looks_backdropnumbername" id="looks_backdropnumbername"></block><block type="looks_size" id="looks_size"></block></category><category name="%{BKY_CATEGORY_SOUND}" id="sound" colour="#D65CD6" secondaryColour="#BD42BD"><block type="sound_play" id="sound_play"><value name="SOUND_MENU"><shadow type="sound_sounds_menu"></shadow></value></block><block type="sound_playuntildone" id="sound_playuntildone"><value name="SOUND_MENU"><shadow type="sound_sounds_menu"></shadow></value></block><block type="sound_stopallsounds" id="sound_stopallsounds"></block><block type="sound_changeeffectby" id="sound_changeeffectby"><value name="VALUE"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="sound_seteffectto" id="sound_seteffectto"><value name="VALUE"><shadow type="math_number"><field name="NUM">100</field></shadow></value></block><block type="sound_cleareffects" id="sound_cleareffects"></block><block type="sound_changevolumeby" id="sound_changevolumeby"><value name="VOLUME"><shadow type="math_number"><field name="NUM">-10</field></shadow></value></block><block type="sound_setvolumeto" id="sound_setvolumeto"><value name="VOLUME"><shadow type="math_number"><field name="NUM">100</field></shadow></value></block><block type="sound_volume" id="sound_volume"></block></category><category name="%{BKY_CATEGORY_EVENTS}" id="events" colour="#FFD500" secondaryColour="#CC9900"><block type="event_whenflagclicked" id="event_whenflagclicked"></block><block type="event_whenkeypressed" id="event_whenkeypressed"></block><block type="event_whenthisspriteclicked" id="event_whenthisspriteclicked"></block><block type="event_whenbackdropswitchesto" id="event_whenbackdropswitchesto"></block><block type="event_whengreaterthan" id="event_whengreaterthan"><value name="VALUE"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="event_whenbroadcastreceived" id="event_whenbroadcastreceived"></block><block type="event_broadcast" id="event_broadcast"><value name="BROADCAST_INPUT"><shadow type="event_broadcast_menu"></shadow></value></block><block type="event_broadcastandwait" id="event_broadcastandwait"><value name="BROADCAST_INPUT"><shadow type="event_broadcast_menu"></shadow></value></block></category><category name="%{BKY_CATEGORY_CONTROL}" id="control" colour="#FFAB19" secondaryColour="#CF8B17"><block type="control_wait" id="control_wait"><value name="DURATION"><shadow type="math_positive_number"><field name="NUM">1</field></shadow></value></block><block type="control_repeat" id="control_repeat"><value name="TIMES"><shadow type="math_whole_number"><field name="NUM">10</field></shadow></value></block><block type="control_forever" id="control_forever"></block><block type="control_if" id="control_if"></block><block type="control_if_else" id="control_if_else"></block><block type="control_wait_until" id="control_wait_until"></block><block type="control_repeat_until" id="control_repeat_until"></block><block type="control_while" id="control_while"></block><block type="control_for_each" id="control_for_each"><value name="VALUE"><shadow type="math_whole_number"><field name="NUM">10</field></shadow></value></block><block type="control_forVar" id="control_forVar"><value name="START"><shadow type="math_number"><field name="NUM">0</field></shadow></value><value name="COND"></value><value name="STEP"><shadow type="math_number"><field name="NUM">1</field></shadow></value></block><block type="control_forVarRepeat" id="control_forVarRepeat"><value name="START"><shadow type="math_number"><field name="NUM">0</field></shadow></value><value name="STEP"><shadow type="math_number"><field name="NUM">1</field></shadow></value><value name="COUNT"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="control_stop" id="control_stop"></block><block type="control_get_counter" id="control_get_counter"></block><block type="control_incr_counter" id="control_incr_counter"></block><block type="control_clear_counter" id="control_clear_counter"></block><block type="control_all_at_once" id="control_all_at_once"></block><block type="control_start_as_clone" id="control_start_as_clone"></block><block type="control_create_clone_of" id="control_create_clone_of"><value name="CLONE_OPTION"><shadow type="control_create_clone_of_menu"></shadow></value></block><block type="control_delete_this_clone" id="control_delete_this_clone"></block></category><category name="%{BKY_CATEGORY_SENSING}" id="sensing" colour="#4CBFE6" secondaryColour="#2E8EB8"><block type="sensing_touchingobject" id="sensing_touchingobject"><value name="TOUCHINGOBJECTMENU"><shadow type="sensing_touchingobjectmenu"></shadow></value></block><block type="sensing_touchingcolor" id="sensing_touchingcolor"><value name="COLOR"><shadow type="colour_picker"></shadow></value></block><block type="sensing_coloristouchingcolor" id="sensing_coloristouchingcolor"><value name="COLOR"><shadow type="colour_picker"></shadow></value><value name="COLOR2"><shadow type="colour_picker"></shadow></value></block><block type="sensing_distanceto" id="sensing_distanceto"><value name="DISTANCETOMENU"><shadow type="sensing_distancetomenu"></shadow></value></block><block type="sensing_keypressed" id="sensing_keypressed"><value name="KEY_OPTION"><shadow type="sensing_keyoptions"></shadow></value></block><block type="sensing_mousedown" id="sensing_mousedown"></block><block type="sensing_mousex" id="sensing_mousex"></block><block type="sensing_mousey" id="sensing_mousey"></block><block type="sensing_setdragmode" id="sensing_setdragmode"></block><block type="sensing_loudness" id="sensing_loudness"></block><block type="sensing_timer" id="sensing_timer"></block><block type="sensing_resettimer" id="sensing_resettimer"></block><block type="sensing_of" id="sensing_of"><value name="OBJECT"><shadow type="sensing_of_object_menu"></shadow></value></block><block type="sensing_current" id="sensing_current"></block><block type="sensing_dayssince2000" id="sensing_dayssince2000"></block><block type="sensing_online" id="sensing_online"></block><block type="sensing_username" id="sensing_username"></block></category><category name="%{BKY_CATEGORY_OPERATORS}" id="operators" colour="#40BF4A" secondaryColour="#389438"><block type="operator_add" id="operator_add"><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_subtract" id="operator_subtract"><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_multiply" id="operator_multiply"><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_divide" id="operator_divide"><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_power" id="operator_power"><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_minmax" id="operator_minmax"><field name="OP">max</field><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_atan2" id="operator_atan2"><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_ternary" id="operator_ternary"><value name="CONDITION"></value><value name="TRUE_VAL"><shadow type="text"><field name="TEXT"></field></shadow></value><value name="FALSE_VAL"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="operator_substring" id="operator_substring"><value name="S"><shadow type="text"><field name="TEXT">apple</field></shadow></value><value name="A"><shadow type="math_whole_number"><field name="NUM">1</field></shadow></value><value name="B"><shadow type="math_whole_number"><field name="NUM">3</field></shadow></value></block><block type="operator_splitat" id="operator_splitat"><value name="S"><shadow type="text"><field name="TEXT">a,b,c</field></shadow></value><value name="D"><shadow type="text"><field name="TEXT">,</field></shadow></value><value name="N"><shadow type="math_whole_number"><field name="NUM">2</field></shadow></value></block><block type="operator_random" id="operator_random"><value name="FROM"><shadow type="math_number"><field name="NUM">1</field></shadow></value><value name="TO"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="operator_lt" id="operator_lt"><value name="OPERAND1"><shadow type="text"><field name="TEXT"></field></shadow></value><value name="OPERAND2"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="operator_equals" id="operator_equals"><value name="OPERAND1"><shadow type="text"><field name="TEXT"></field></shadow></value><value name="OPERAND2"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="operator_gt" id="operator_gt"><value name="OPERAND1"><shadow type="text"><field name="TEXT"></field></shadow></value><value name="OPERAND2"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="operator_ge" id="operator_ge"><value name="OPERAND1"><shadow type="text"><field name="TEXT"></field></shadow></value><value name="OPERAND2"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="operator_le" id="operator_le"><value name="OPERAND1"><shadow type="text"><field name="TEXT"></field></shadow></value><value name="OPERAND2"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="operator_ne" id="operator_ne"><value name="OPERAND1"><shadow type="text"><field name="TEXT"></field></shadow></value><value name="OPERAND2"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="operator_and" id="operator_and"></block><block type="operator_or" id="operator_or"></block><block type="operator_not" id="operator_not"></block><block type="operator_join" id="operator_join"><value name="STRING1"><shadow type="text"><field name="TEXT">hello</field></shadow></value><value name="STRING2"><shadow type="text"><field name="TEXT">world</field></shadow></value></block><block type="operator_letter_of" id="operator_letter_of"><value name="LETTER"><shadow type="math_whole_number"><field name="NUM">1</field></shadow></value><value name="STRING"><shadow type="text"><field name="TEXT">world</field></shadow></value></block><block type="operator_length" id="operator_length"><value name="STRING"><shadow type="text"><field name="TEXT">world</field></shadow></value></block><block type="operator_contains" id="operator_contains"><value name="STRING1"><shadow type="text"><field name="TEXT">hello</field></shadow></value><value name="STRING2"><shadow type="text"><field name="TEXT">world</field></shadow></value></block><block type="operator_mod" id="operator_mod"><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_round" id="operator_round"><value name="NUM"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_mathop" id="operator_mathop"><value name="NUM"><shadow type="math_number"><field name="NUM"></field></shadow></value></block></category><category name="%{BKY_CATEGORY_VARIABLES}" id="data" colour="#FF8C1A" secondaryColour="#DB6E00" custom="VARIABLE"></category><category name="%{BKY_CATEGORY_MYBLOCKS}" id="more" colour="#FF6680" secondaryColour="#FF4D6A" custom="PROCEDURE"></category><category name="Extensions" id="extensions" colour="#FF6680" secondaryColour="#FF4D6A" iconURI="../media/extensions/wedo2-block-icon.svg" showStatusButton="true"><block type="extension_pen_down" id="extension_pen_down"></block><block type="extension_music_drum" id="extension_music_drum"><value name="NUMBER"><shadow type="math_number"><field name="NUM">1</field></shadow></value></block><block type="extension_wedo_motor" id="extension_wedo_motor"></block><block type="extension_wedo_hat" id="extension_wedo_hat"></block><block type="extension_wedo_boolean" id="extension_wedo_boolean"></block><block type="extension_wedo_tilt_reporter" id="extension_wedo_reporter"><value name="TILT"><shadow type="extension_wedo_tilt_menu"></shadow></value></block><block type="extension_music_reporter" id="extension_music_reporter"></block><block type="extension_microbit_display" id="extension_microbit_display"><value name="MATRIX"><shadow type="matrix"><field name="MATRIX">0101010101100010101000100</field></shadow></value></block><block type="extension_music_play_note" id="extension_music_play_note"><value name="NOTE"><shadow type="note"><field name="NOTE">60</field></shadow></value><value name="BEATS"><shadow type="math_number"><field name="NUM">0.25</field></shadow></value></block></category></xml>';Blockly.Blocks.event={};Blockly.Blocks.event_whentouchingobject={init:function(){this.jsonInit({message0:Blockly.Msg.EVENT_WHENTOUCHINGOBJECT,args0:[{type:"input_value",name:"TOUCHINGOBJECTMENU"}],category:Blockly.Categories.event,extensions:["colours_event","shape_hat"]})}};
+Blockly.Constants.Data.DELETE_OPTION_CALLBACK_FACTORY=function(a,b){return function(){var c=a.workspace,d=a.getField(b).getVariable();c.deleteVariableById(d.getId())}};Blockly.Blocks.defaultToolbox='<xml id="toolbox-categories" style="display: none"><category name="%{BKY_CATEGORY_MOTION}" id="motion" colour="#4C97FF" secondaryColour="#3373CC"><block type="motion_movesteps" id="motion_movesteps"><value name="STEPS"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="motion_turnright" id="motion_turnright"><value name="DEGREES"><shadow type="math_number"><field name="NUM">15</field></shadow></value></block><block type="motion_turnleft" id="motion_turnleft"><value name="DEGREES"><shadow type="math_number"><field name="NUM">15</field></shadow></value></block><block type="motion_pointindirection" id="motion_pointindirection"><value name="DIRECTION"><shadow type="math_angle"><field name="NUM">90</field></shadow></value></block><block type="motion_pointtowards" id="motion_pointtowards"><value name="TOWARDS"><shadow type="motion_pointtowards_menu"></shadow></value></block><block type="motion_gotoxy" id="motion_gotoxy"><value name="X"><shadow id="movex" type="math_number"><field name="NUM">0</field></shadow></value><value name="Y"><shadow id="movey" type="math_number"><field name="NUM">0</field></shadow></value></block><block type="motion_goto" id="motion_goto"><value name="TO"><shadow type="motion_goto_menu"></shadow></value></block><block type="motion_glidesecstoxy" id="motion_glidesecstoxy"><value name="SECS"><shadow type="math_number"><field name="NUM">1</field></shadow></value><value name="X"><shadow id="glidex" type="math_number"><field name="NUM">0</field></shadow></value><value name="Y"><shadow id="glidey" type="math_number"><field name="NUM">0</field></shadow></value></block><block type="motion_glideto" id="motion_glideto"><value name="SECS"><shadow type="math_number"><field name="NUM">1</field></shadow></value><value name="TO"><shadow type="motion_glideto_menu"></shadow></value></block><block type="motion_changexby" id="motion_changexby"><value name="DX"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="motion_setx" id="motion_setx"><value name="X"><shadow id="setx" type="math_number"><field name="NUM">0</field></shadow></value></block><block type="motion_changeyby" id="motion_changeyby"><value name="DY"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="motion_sety" id="motion_sety"><value name="Y"><shadow id="sety" type="math_number"><field name="NUM">0</field></shadow></value></block><block type="motion_ifonedgebounce" id="motion_ifonedgebounce"></block><block type="motion_setrotationstyle" id="motion_setrotationstyle"></block><block type="motion_xposition" id="motion_xposition"></block><block type="motion_yposition" id="motion_yposition"></block><block type="motion_direction" id="motion_direction"></block></category><category name="%{BKY_CATEGORY_LOOKS}" id="looks" colour="#9966FF" secondaryColour="#774DCB"><block type="looks_show" id="looks_show"></block><block type="looks_hide" id="looks_hide"></block><block type="looks_switchcostumeto" id="looks_switchcostumeto"><value name="COSTUME"><shadow type="looks_costume"></shadow></value></block><block type="looks_nextcostume" id="looks_nextcostume"></block><block type="looks_nextbackdrop" id="looks_nextbackdrop"></block><block type="looks_switchbackdropto" id="looks_switchbackdropto"><value name="BACKDROP"><shadow type="looks_backdrops"></shadow></value></block><block type="looks_switchbackdroptoandwait" id="looks_switchbackdroptoandwait"><value name="BACKDROP"><shadow type="looks_backdrops"></shadow></value></block><block type="looks_changeeffectby" id="looks_changeeffectby"><value name="CHANGE"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="looks_seteffectto" id="looks_seteffectto"><value name="VALUE"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="looks_cleargraphiceffects" id="looks_cleargraphiceffects"></block><block type="looks_changesizeby" id="looks_changesizeby"><value name="CHANGE"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="looks_setsizeto" id="looks_setsizeto"><value name="SIZE"><shadow type="math_number"><field name="NUM">100</field></shadow></value></block><block type="looks_gotofrontback" id="looks_gotofrontback"></block><block type="looks_goforwardbackwardlayers" id="looks_goforwardbackwardlayers"><value name="NUM"><shadow type="math_integer"><field name="NUM">1</field></shadow></value></block><block type="looks_costumenumbername" id="looks_costumenumbername"></block><block type="looks_backdropnumbername" id="looks_backdropnumbername"></block><block type="looks_size" id="looks_size"></block></category><category name="%{BKY_CATEGORY_SOUND}" id="sound" colour="#D65CD6" secondaryColour="#BD42BD"><block type="sound_play" id="sound_play"><value name="SOUND_MENU"><shadow type="sound_sounds_menu"></shadow></value></block><block type="sound_playuntildone" id="sound_playuntildone"><value name="SOUND_MENU"><shadow type="sound_sounds_menu"></shadow></value></block><block type="sound_stopallsounds" id="sound_stopallsounds"></block><block type="sound_changeeffectby" id="sound_changeeffectby"><value name="VALUE"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="sound_seteffectto" id="sound_seteffectto"><value name="VALUE"><shadow type="math_number"><field name="NUM">100</field></shadow></value></block><block type="sound_cleareffects" id="sound_cleareffects"></block><block type="sound_changevolumeby" id="sound_changevolumeby"><value name="VOLUME"><shadow type="math_number"><field name="NUM">-10</field></shadow></value></block><block type="sound_setvolumeto" id="sound_setvolumeto"><value name="VOLUME"><shadow type="math_number"><field name="NUM">100</field></shadow></value></block><block type="sound_volume" id="sound_volume"></block></category><category name="%{BKY_CATEGORY_EVENTS}" id="events" colour="#FFD500" secondaryColour="#CC9900"><block type="event_whenflagclicked" id="event_whenflagclicked"></block><block type="event_whenkeypressed" id="event_whenkeypressed"></block><block type="event_whenthisspriteclicked" id="event_whenthisspriteclicked"></block><block type="event_whenbackdropswitchesto" id="event_whenbackdropswitchesto"></block><block type="event_whengreaterthan" id="event_whengreaterthan"><value name="VALUE"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="event_whenbroadcastreceived" id="event_whenbroadcastreceived"></block><block type="event_broadcast" id="event_broadcast"><value name="BROADCAST_INPUT"><shadow type="event_broadcast_menu"></shadow></value></block><block type="event_broadcastandwait" id="event_broadcastandwait"><value name="BROADCAST_INPUT"><shadow type="event_broadcast_menu"></shadow></value></block></category><category name="%{BKY_CATEGORY_CONTROL}" id="control" colour="#FFAB19" secondaryColour="#CF8B17"><block type="control_wait" id="control_wait"><value name="DURATION"><shadow type="math_positive_number"><field name="NUM">1</field></shadow></value></block><block type="control_repeat" id="control_repeat"><value name="TIMES"><shadow type="math_whole_number"><field name="NUM">10</field></shadow></value></block><block type="control_forever" id="control_forever"></block><block type="control_if" id="control_if"></block><block type="control_if_else" id="control_if_else"></block><block type="control_wait_until" id="control_wait_until"></block><block type="control_repeat_until" id="control_repeat_until"></block><block type="control_while" id="control_while"></block><block type="control_for_each" id="control_for_each"><value name="VALUE"><shadow type="math_whole_number"><field name="NUM">10</field></shadow></value></block><block type="control_forVar" id="control_forVar"><value name="START"><shadow type="math_number"><field name="NUM">0</field></shadow></value><value name="COND"></value><value name="STEP"><shadow type="math_number"><field name="NUM">1</field></shadow></value></block><block type="control_forVarRepeat" id="control_forVarRepeat"><value name="START"><shadow type="math_number"><field name="NUM">0</field></shadow></value><value name="STEP"><shadow type="math_number"><field name="NUM">1</field></shadow></value><value name="COUNT"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="control_stop" id="control_stop"></block><block type="control_get_counter" id="control_get_counter"></block><block type="control_incr_counter" id="control_incr_counter"></block><block type="control_clear_counter" id="control_clear_counter"></block><block type="control_all_at_once" id="control_all_at_once"></block><block type="control_start_as_clone" id="control_start_as_clone"></block><block type="control_create_clone_of" id="control_create_clone_of"><value name="CLONE_OPTION"><shadow type="control_create_clone_of_menu"></shadow></value></block><block type="control_delete_this_clone" id="control_delete_this_clone"></block></category><category name="%{BKY_CATEGORY_SENSING}" id="sensing" colour="#4CBFE6" secondaryColour="#2E8EB8"><block type="sensing_touchingobject" id="sensing_touchingobject"><value name="TOUCHINGOBJECTMENU"><shadow type="sensing_touchingobjectmenu"></shadow></value></block><block type="sensing_touchingcolor" id="sensing_touchingcolor"><value name="COLOR"><shadow type="colour_picker"></shadow></value></block><block type="sensing_coloristouchingcolor" id="sensing_coloristouchingcolor"><value name="COLOR"><shadow type="colour_picker"></shadow></value><value name="COLOR2"><shadow type="colour_picker"></shadow></value></block><block type="sensing_distanceto" id="sensing_distanceto"><value name="DISTANCETOMENU"><shadow type="sensing_distancetomenu"></shadow></value></block><block type="sensing_keypressed" id="sensing_keypressed"><value name="KEY_OPTION"><shadow type="sensing_keyoptions"></shadow></value></block><block type="sensing_mousedown" id="sensing_mousedown"></block><block type="sensing_mousex" id="sensing_mousex"></block><block type="sensing_mousey" id="sensing_mousey"></block><block type="sensing_setdragmode" id="sensing_setdragmode"></block><block type="sensing_loudness" id="sensing_loudness"></block><block type="sensing_timer" id="sensing_timer"></block><block type="sensing_resettimer" id="sensing_resettimer"></block><block type="sensing_of" id="sensing_of"><value name="OBJECT"><shadow type="sensing_of_object_menu"></shadow></value></block><block type="sensing_current" id="sensing_current"></block><block type="sensing_dayssince2000" id="sensing_dayssince2000"></block><block type="sensing_online" id="sensing_online"></block><block type="sensing_username" id="sensing_username"></block></category><category name="%{BKY_CATEGORY_OPERATORS}" id="operators" colour="#40BF4A" secondaryColour="#389438"><block type="operator_add" id="operator_add"><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_subtract" id="operator_subtract"><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_multiply" id="operator_multiply"><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_divide" id="operator_divide"><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_power" id="operator_power"><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_minmax" id="operator_minmax"><field name="OP">max</field><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_bit" id="operator_bit"><field name="OP">and</field><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_atan2" id="operator_atan2"><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_ternary" id="operator_ternary"><value name="CONDITION"></value><value name="TRUE_VAL"><shadow type="text"><field name="TEXT"></field></shadow></value><value name="FALSE_VAL"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="operator_substring" id="operator_substring"><value name="S"><shadow type="text"><field name="TEXT">apple</field></shadow></value><value name="A"><shadow type="math_whole_number"><field name="NUM">1</field></shadow></value><value name="B"><shadow type="math_whole_number"><field name="NUM">3</field></shadow></value></block><block type="operator_splitat" id="operator_splitat"><value name="S"><shadow type="text"><field name="TEXT">a,b,c</field></shadow></value><value name="D"><shadow type="text"><field name="TEXT">,</field></shadow></value><value name="N"><shadow type="math_whole_number"><field name="NUM">2</field></shadow></value></block><block type="operator_random" id="operator_random"><value name="FROM"><shadow type="math_number"><field name="NUM">1</field></shadow></value><value name="TO"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block><block type="operator_lt" id="operator_lt"><value name="OPERAND1"><shadow type="text"><field name="TEXT"></field></shadow></value><value name="OPERAND2"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="operator_equals" id="operator_equals"><value name="OPERAND1"><shadow type="text"><field name="TEXT"></field></shadow></value><value name="OPERAND2"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="operator_gt" id="operator_gt"><value name="OPERAND1"><shadow type="text"><field name="TEXT"></field></shadow></value><value name="OPERAND2"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="operator_ge" id="operator_ge"><value name="OPERAND1"><shadow type="text"><field name="TEXT"></field></shadow></value><value name="OPERAND2"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="operator_le" id="operator_le"><value name="OPERAND1"><shadow type="text"><field name="TEXT"></field></shadow></value><value name="OPERAND2"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="operator_ne" id="operator_ne"><value name="OPERAND1"><shadow type="text"><field name="TEXT"></field></shadow></value><value name="OPERAND2"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="operator_and" id="operator_and"></block><block type="operator_or" id="operator_or"></block><block type="operator_not" id="operator_not"></block><block type="operator_join" id="operator_join"><value name="STRING1"><shadow type="text"><field name="TEXT">hello</field></shadow></value><value name="STRING2"><shadow type="text"><field name="TEXT">world</field></shadow></value></block><block type="operator_letter_of" id="operator_letter_of"><value name="LETTER"><shadow type="math_whole_number"><field name="NUM">1</field></shadow></value><value name="STRING"><shadow type="text"><field name="TEXT">world</field></shadow></value></block><block type="operator_length" id="operator_length"><value name="STRING"><shadow type="text"><field name="TEXT">world</field></shadow></value></block><block type="operator_contains" id="operator_contains"><value name="STRING1"><shadow type="text"><field name="TEXT">hello</field></shadow></value><value name="STRING2"><shadow type="text"><field name="TEXT">world</field></shadow></value></block><block type="operator_mod" id="operator_mod"><value name="NUM1"><shadow type="math_number"><field name="NUM"></field></shadow></value><value name="NUM2"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_round" id="operator_round"><value name="NUM"><shadow type="math_number"><field name="NUM"></field></shadow></value></block><block type="operator_mathop" id="operator_mathop"><value name="NUM"><shadow type="math_number"><field name="NUM"></field></shadow></value></block></category><category name="%{BKY_CATEGORY_VARIABLES}" id="data" colour="#FF8C1A" secondaryColour="#DB6E00" custom="VARIABLE"></category><category name="%{BKY_CATEGORY_MYBLOCKS}" id="more" colour="#FF6680" secondaryColour="#FF4D6A" custom="PROCEDURE"></category><category name="Extensions" id="extensions" colour="#FF6680" secondaryColour="#FF4D6A" iconURI="../media/extensions/wedo2-block-icon.svg" showStatusButton="true"><block type="extension_pen_down" id="extension_pen_down"></block><block type="extension_music_drum" id="extension_music_drum"><value name="NUMBER"><shadow type="math_number"><field name="NUM">1</field></shadow></value></block><block type="extension_wedo_motor" id="extension_wedo_motor"></block><block type="extension_wedo_hat" id="extension_wedo_hat"></block><block type="extension_wedo_boolean" id="extension_wedo_boolean"></block><block type="extension_wedo_tilt_reporter" id="extension_wedo_reporter"><value name="TILT"><shadow type="extension_wedo_tilt_menu"></shadow></value></block><block type="extension_music_reporter" id="extension_music_reporter"></block><block type="extension_microbit_display" id="extension_microbit_display"><value name="MATRIX"><shadow type="matrix"><field name="MATRIX">0101010101100010101000100</field></shadow></value></block><block type="extension_music_play_note" id="extension_music_play_note"><value name="NOTE"><shadow type="note"><field name="NOTE">60</field></shadow></value><value name="BEATS"><shadow type="math_number"><field name="NUM">0.25</field></shadow></value></block></category></xml>';Blockly.Blocks.event={};Blockly.Blocks.event_whentouchingobject={init:function(){this.jsonInit({message0:Blockly.Msg.EVENT_WHENTOUCHINGOBJECT,args0:[{type:"input_value",name:"TOUCHINGOBJECTMENU"}],category:Blockly.Categories.event,extensions:["colours_event","shape_hat"]})}};
 Blockly.Blocks.event_touchingobjectmenu={init:function(){this.jsonInit({message0:"%1",args0:[{type:"field_dropdown",name:"TOUCHINGOBJECTMENU",options:[[Blockly.Msg.SENSING_TOUCHINGOBJECT_POINTER,"_mouse_"],[Blockly.Msg.SENSING_TOUCHINGOBJECT_EDGE,"_edge_"]]}],extensions:["colours_event","output_string"]})}};
 Blockly.Blocks.event_whenflagclicked={init:function(){this.jsonInit({id:"event_whenflagclicked",message0:Blockly.Msg.EVENT_WHENFLAGCLICKED,args0:[{type:"field_image",src:Blockly.mainWorkspace.options.pathToMedia+"green-flag.svg",width:24,height:24,alt:"flag"}],category:Blockly.Categories.event,extensions:["colours_event","shape_hat"]})}};
 Blockly.Blocks.event_whenthisspriteclicked={init:function(){this.jsonInit({message0:Blockly.Msg.EVENT_WHENTHISSPRITECLICKED,category:Blockly.Categories.event,extensions:["colours_event","shape_hat"]})}};Blockly.Blocks.event_whenstageclicked={init:function(){this.jsonInit({message0:Blockly.Msg.EVENT_WHENSTAGECLICKED,category:Blockly.Categories.event,extensions:["colours_event","shape_hat"]})}};
@@ -42254,7 +42384,7 @@ Blockly.Blocks.motion_xscroll={init:function(){this.jsonInit({message0:Blockly.M
 Blockly.Blocks.operators={};Blockly.Blocks.operator_add={init:function(){this.jsonInit({message0:Blockly.Msg.OPERATORS_ADD,args0:[{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};
 Blockly.Blocks.operator_subtract={init:function(){this.jsonInit({message0:Blockly.Msg.OPERATORS_SUBTRACT,args0:[{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};
 Blockly.Blocks.operator_multiply={init:function(){this.jsonInit({message0:Blockly.Msg.OPERATORS_MULTIPLY,args0:[{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};
-Blockly.Blocks.operator_divide={init:function(){this.jsonInit({message0:Blockly.Msg.OPERATORS_DIVIDE,args0:[{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.operator_power={init:function(){this.jsonInit({message0:"%1 ^ %2",args0:[{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.operator_minmax={init:function(){this.jsonInit({message0:"%1 %2 %3",args0:[{type:"field_dropdown",name:"OP",options:[["最大値","max"],["最小値","min"]]},{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.operator_atan2={init:function(){this.jsonInit({message0:"atan2 y= %1 x= %2",args0:[{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.operator_ternary={init:function(){this.jsonInit({message0:"%1 ? %2 : %3",args0:[{type:"input_value",name:"CONDITION",check:"Boolean"},{type:"input_value",name:"TRUE_VAL"},{type:"input_value",name:"FALSE_VAL"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.operator_substring={init:function(){this.jsonInit({message0:"%1 の %2 文字目から %3 文字目",args0:[{type:"input_value",name:"S"},{type:"input_value",name:"A"},{type:"input_value",name:"B"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_string"]})}};Blockly.Blocks.operator_splitat={init:function(){this.jsonInit({message0:"%1 を %2 で区切った %3 番目",args0:[{type:"input_value",name:"S"},{type:"input_value",name:"D"},{type:"input_value",name:"N"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_string"]})}};Blockly.Blocks.data_splitinto={init:function(){this.jsonInit({message0:"%1 を %2 で区切って %3 に入れる",args0:[{type:"input_value",name:"S"},{type:"input_value",name:"D"},{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]}],category:Blockly.Categories.dataLists,extensions:["colours_data_lists","shape_statement"]})}};Blockly.Blocks.data_setlisttext={init:function(){this.jsonInit({message0:"%1 を文字列 %2 にする",args0:[{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]},{type:"input_value",name:"S"}],category:Blockly.Categories.dataLists,extensions:["colours_data_lists","shape_statement"]})}};Blockly.Blocks.data_joinlist={init:function(){this.jsonInit({message0:"%1 を %2 でつなげた文字列",args0:[{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]},{type:"input_value",name:"D"}],output:null,category:Blockly.Categories.dataLists,extensions:["colours_data_lists"],outputShape:Blockly.OUTPUT_SHAPE_ROUND})}};
+Blockly.Blocks.operator_divide={init:function(){this.jsonInit({message0:Blockly.Msg.OPERATORS_DIVIDE,args0:[{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.operator_power={init:function(){this.jsonInit({message0:"%1 ^ %2",args0:[{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.operator_minmax={init:function(){this.jsonInit({message0:"%1 %2 %3",args0:[{type:"field_dropdown",name:"OP",options:[["最大値","max"],["最小値","min"]]},{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.operator_atan2={init:function(){this.jsonInit({message0:"atan2 y= %1 x= %2",args0:[{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.operator_ternary={init:function(){this.jsonInit({message0:"%1 ? %2 : %3",args0:[{type:"input_value",name:"CONDITION",check:"Boolean"},{type:"input_value",name:"TRUE_VAL"},{type:"input_value",name:"FALSE_VAL"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.operator_substring={init:function(){this.jsonInit({message0:"%1 の %2 文字目から %3 文字目",args0:[{type:"input_value",name:"S"},{type:"input_value",name:"A"},{type:"input_value",name:"B"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_string"]})}};Blockly.Blocks.operator_splitat={init:function(){this.jsonInit({message0:"%1 を %2 で区切った %3 番目",args0:[{type:"input_value",name:"S"},{type:"input_value",name:"D"},{type:"input_value",name:"N"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_string"]})}};Blockly.Blocks.data_splitinto={init:function(){this.jsonInit({message0:"%1 を %2 で区切って %3 に入れる",args0:[{type:"input_value",name:"S"},{type:"input_value",name:"D"},{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]}],category:Blockly.Categories.dataLists,extensions:["colours_data_lists","shape_statement"]})}};Blockly.Blocks.data_setlisttext={init:function(){this.jsonInit({message0:"%1 を文字列 %2 にする",args0:[{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]},{type:"input_value",name:"S"}],category:Blockly.Categories.dataLists,extensions:["colours_data_lists","shape_statement"]})}};Blockly.Blocks.operator_bit={init:function(){this.jsonInit({message0:"%1 %2 %3",args0:[{type:"input_value",name:"NUM1"},{type:"field_dropdown",name:"OP",options:[["ビット AND","and"],["ビット OR","or"],["ビット XOR","xor"],["左シフト","shl"],["右シフト","shr"]]},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.data_swapitemsoflist={init:function(){this.jsonInit({message0:"%1 の %2 番目と %3 番目を入れ替える",args0:[{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]},{type:"input_value",name:"A"},{type:"input_value",name:"B"}],category:Blockly.Categories.dataLists,extensions:["colours_data_lists","shape_statement"]})}};Blockly.Blocks.data_dictset={init:function(){this.jsonInit({message0:"連想配列 %1 の %2 を %3 にする",args0:[{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]},{type:"input_value",name:"KEY"},{type:"input_value",name:"VALUE"}],category:Blockly.Categories.dataLists,extensions:["colours_data_lists","shape_statement"]})}};Blockly.Blocks.data_dictchange={init:function(){this.jsonInit({message0:"連想配列 %1 の %2 を %3 ずつ変える",args0:[{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]},{type:"input_value",name:"KEY"},{type:"input_value",name:"VALUE"}],category:Blockly.Categories.dataLists,extensions:["colours_data_lists","shape_statement"]})}};Blockly.Blocks.data_dictdelete={init:function(){this.jsonInit({message0:"連想配列 %1 の %2 を消す",args0:[{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]},{type:"input_value",name:"KEY"}],category:Blockly.Categories.dataLists,extensions:["colours_data_lists","shape_statement"]})}};Blockly.Blocks.data_dictclear={init:function(){this.jsonInit({message0:"連想配列 %1 をすべて消す",args0:[{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]}],category:Blockly.Categories.dataLists,extensions:["colours_data_lists","shape_statement"]})}};Blockly.Blocks.data_dictget={init:function(){this.jsonInit({message0:"連想配列 %1 の %2",args0:[{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]},{type:"input_value",name:"KEY"}],category:Blockly.Categories.dataLists,output:null,extensions:["colours_data_lists"],outputShape:Blockly.OUTPUT_SHAPE_ROUND})}};Blockly.Blocks.data_dicthas={init:function(){this.jsonInit({message0:"連想配列 %1 に %2 がある",args0:[{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]},{type:"input_value",name:"KEY"}],category:Blockly.Categories.dataLists,extensions:["colours_data_lists","output_boolean"]})}};Blockly.Blocks.data_dictcount={init:function(){this.jsonInit({message0:"連想配列 %1 の個数",args0:[{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]}],category:Blockly.Categories.dataLists,output:null,extensions:["colours_data_lists"],outputShape:Blockly.OUTPUT_SHAPE_ROUND})}};Blockly.Blocks.data_dictkey={init:function(){this.jsonInit({message0:"連想配列 %1 の %2 番目のキー",args0:[{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]},{type:"input_value",name:"N"}],category:Blockly.Categories.dataLists,output:null,extensions:["colours_data_lists"],outputShape:Blockly.OUTPUT_SHAPE_ROUND})}};Blockly.Blocks.data_joinlist={init:function(){this.jsonInit({message0:"%1 を %2 でつなげた文字列",args0:[{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]},{type:"input_value",name:"D"}],output:null,category:Blockly.Categories.dataLists,extensions:["colours_data_lists"],outputShape:Blockly.OUTPUT_SHAPE_ROUND})}};
 Blockly.Blocks.operator_random={init:function(){this.jsonInit({message0:Blockly.Msg.OPERATORS_RANDOM,args0:[{type:"input_value",name:"FROM"},{type:"input_value",name:"TO"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};
 Blockly.Blocks.operator_lt={init:function(){this.jsonInit({message0:Blockly.Msg.OPERATORS_LT,args0:[{type:"input_value",name:"OPERAND1"},{type:"input_value",name:"OPERAND2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_boolean"]})}};
 Blockly.Blocks.operator_ge={init:function(){this.jsonInit({message0:"%1 ≥ %2",args0:[{type:"input_value",name:"OPERAND1"},{type:"input_value",name:"OPERAND2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_boolean"]})}};
@@ -42598,7 +42728,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       operator_random: '乱数', operator_gt: 'より大きい', operator_lt: 'より小さい', operator_equals: 'と等しい', operator_ge: '以上', operator_le: '以下', operator_ne: 'と等しくない',
       operator_and: 'かつ', operator_or: 'または', operator_not: 'ではない', operator_join: 'とを連結する',
       operator_letter_of: '番目の文字', operator_length: 'の長さ', operator_contains: 'を含む',
-      operator_mod: 'の余り', operator_round: 'を四捨五入', operator_mathop: 'の',
+      operator_bit: 'ビット演算', data_swapitemsoflist: '番目を入れ替える', data_dictset: '連想配列に入れる', data_dictchange: '連想配列の値を変える', data_dictdelete: '連想配列から消す', data_dictclear: '連想配列をすべて消す', data_dictget: '連想配列の値', data_dicthas: '連想配列にある', data_dictcount: '連想配列の個数', data_dictkey: '連想配列のキー', operator_mod: 'の余り', operator_round: 'を四捨五入', operator_mathop: 'の',
       data_variable: '変数', data_setvariableto: 'を〜にする', data_changevariableby: 'を変える',
       data_showvariable: '変数を表示', data_hidevariable: '変数を隠す', data_listcontents: 'リスト',
       data_addtolist: 'に追加する', data_deleteoflist: '番目を削除する', data_deletealloflist: 'すべて削除する',
@@ -51002,6 +51132,7 @@ function translate(target,proc){
       case 'operator_mod':return 'smod('+A('NUM1')+','+A('NUM2')+')';
       case 'operator_ternary':return 'select('+A('FALSE_VAL')+','+A('TRUE_VAL')+','+cond(I(b,'CONDITION'),s)+')';
       case 'operator_minmax':return (b.fields.OP.value==='min'?'min(':'max(')+A('NUM1')+','+A('NUM2')+')';
+      case 'operator_bit':{var ba=A('NUM1'),bb=A('NUM2'),bo=b.fields.OP.value;return bo==='shr'?'floor('+ba+'/exp2(f32(i32(floor('+bb+'))&31)))':bo==='shl'?'f32(i32(floor('+ba+'))<<(u32(i32(floor('+bb+')))&31u))':'f32(i32(floor('+ba+'))'+({and:'&',or:'|',xor:'^'}[bo])+'i32(floor('+bb+')))';}
       case 'operator_atan2':return 'degrees(atan2('+A('NUM1')+','+A('NUM2')+'))';
       case 'operator_power':return 'powf('+A('NUM1')+','+A('NUM2')+')';
       case 'operator_round':return 'floor('+A('NUM')+'+0.5)';
@@ -51192,6 +51323,7 @@ function evalCPU(target,b){if(!b)return 0;var f=function(k){var i=b.inputs[k];re
   if(b.opcode==='operator_mathop'){var x=f('NUM'),D=Math.PI/180,rr=({abs:Math.abs(x),floor:Math.floor(x),ceiling:Math.ceil(x),sqrt:Math.sqrt(x),sin:Math.sin(x*D),cos:Math.cos(x*D),tan:Math.tan(x*D),asin:Math.asin(x)/D,acos:Math.acos(x)/D,atan:Math.atan(x)/D,ln:Math.log(x),log:Math.log(x)/Math.LN10,'e ^':Math.exp(x),'10 ^':Math.pow(10,x)})[b.fields.OPERATOR.value];return isFinite(rr)?rr:0;}
   if(b.opcode==='operator_ternary'){var cb=b.inputs.CONDITION&&b.inputs.CONDITION.block&&target.blocks.getBlock(b.inputs.CONDITION.block);return condCPU(target,cb)?f('TRUE_VAL'):f('FALSE_VAL');}
   if(b.opcode==='operator_minmax'){return Math[b.fields.OP.value==='min'?'min':'max'](f('NUM1'),f('NUM2'));}
+  if(b.opcode==='operator_bit')return __twBit(b.fields.OP.value,f('NUM1'),f('NUM2'));
   if(b.opcode==='operator_atan2'){var ry=Math.atan2(f('NUM1'),f('NUM2'))*180/Math.PI;return isFinite(ry)?ry:0;}
   if(b.opcode==='operator_power'){var rp=Math.pow(f('NUM1'),f('NUM2'));return isFinite(rp)?rp:0;}
   var a=f('NUM1'),c=f('NUM2');if(b.opcode==='operator_mod'){var m=a%c;return (m!==0&&(m<0)!==(c<0))?m+c:m;}
@@ -51208,7 +51340,7 @@ function condOK(bl,b){if(!b)return false;var o=b.opcode;if(/^operator_(gt|lt|equ
 /* CPUで評価できる式か(回数・終わりの値に使える形) */
 function cpuOK(bl,b){if(!b)return true;if(b.fields&&(b.fields.NUM||b.fields.TEXT))return true;var o=b.opcode;if(o==='data_variable'||o==='data_lengthoflist')return true;
   if(o==='operator_ternary'){if(!condOK(bl,bl.getBlock(b.inputs.CONDITION&&b.inputs.CONDITION.block)))return false;var tv=['TRUE_VAL','FALSE_VAL'];for(var q=0;q<2;q++){var ti=b.inputs[tv[q]];if(ti&&ti.block&&!cpuOK(bl,bl.getBlock(ti.block)))return false;}return true;}
-  if(/^operator_(add|subtract|multiply|divide|mod|round|atan2|power)$/.test(o)||(o==='operator_mathop'&&/^(abs|floor|ceiling|sqrt|sin|cos|tan|asin|acos|atan|ln|log|e \^|10 \^)$/.test(b.fields.OPERATOR.value))){for(var k in b.inputs){var i=b.inputs[k];if(i&&i.block&&!cpuOK(bl,bl.getBlock(i.block)))return false;}return true;}return false;}
+  if(/^operator_(add|subtract|multiply|divide|mod|round|atan2|power|bit)$/.test(o)||(o==='operator_mathop'&&/^(abs|floor|ceiling|sqrt|sin|cos|tan|asin|acos|atan|ln|log|e \^|10 \^)$/.test(b.fields.OPERATOR.value))){for(var k in b.inputs){var i=b.inputs[k];if(i&&i.block&&!cpuOK(bl,bl.getBlock(i.block)))return false;}return true;}return false;}
 /* a から st ずつ変えながら、条件 op(i op E) が成り立つ間の繰り返し回数。終わらない(または不明)なら -1 */
 function cntRel(a,E,st,op){var r;
   if(op==='<')r=st>0?Math.max(0,Math.ceil((E-a)/st)):(a<E?-1:0);
@@ -54418,7 +54550,7 @@ async function searchable(){var console=window.console;
         if (!isStage) {
           options.push(getMenuItemMessage("createLocalVariable"));
         }
-      } else if (block.category_ === "data-lists") {
+      } else if (block.category_ === "data-lists" && !/^data_dict/.test(block.type)) {
         options.push(getMenuItemMessage("createGlobalList"));
         if (!isStage) {
           options.push(getMenuItemMessage("createLocalList"));
@@ -57624,7 +57756,7 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
    保存後のScratchでも毎回評価されるように、条件を変数へ計算する文に書き換える(各変換より先に呼ばれる) */
 (function () {
   'use strict';
-  var CUSTOM = /^(operator_(power|ternary|substring|splitat)|extraMath_|data_joinlist)/;
+  var CUSTOM = /^(operator_(power|ternary|substring|splitat|bit)|extraMath_|data_joinlist)/;
   var LOOPS = { control_repeat_until: 1, control_wait_until: 1, control_while: 1 };
   var seq = 0;
   function has(id, blocks, seen) {
@@ -57775,6 +57907,51 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
     for (var k in PRIMS) if (!vm.runtime._primitives[k]) vm.runtime._primitives[k] = PRIMS[k];
     return true;
   }
+  /* 連想配列: キーのリスト「名前」と、値のリスト「名前 →」。値のリストが無ければ同じ持ち主に作る */
+  function valsFor(target, field) {
+    var stage = target.runtime.getTargetForStage(), own = null, L = null;
+    [target, stage].forEach(function (o) { if (!L && o && o.variables[field.id]) { own = o; L = o.variables[field.id]; } });
+    if (!L) [target, stage].forEach(function (o) { if (!L && o) for (var i in o.variables) if (!L && o.variables[i].type === 'list' && o.variables[i].name === (field.name !== undefined ? field.name : field.value)) { own = o; L = o.variables[i]; } });
+    if (!L) { L = target.lookupOrCreateList(field.id, field.name !== undefined ? field.name : field.value); own = target; }
+    var nm = L.name + ' \u2192'; for (var j in own.variables) if (own.variables[j].type === 'list' && own.variables[j].name === nm) return [L, own.variables[j]];
+    var id = L.id + '.v', V = L.constructor, v = new V(id, nm, 'list', false); v.value = [];
+    if (own.sprite) own.sprite.clones.forEach(function (c) { if (!c.variables[id]) { var w = c === own ? v : new V(id, nm, 'list', false); w.value = w === v ? v.value : []; c.variables[id] = w; } });
+    own.variables[id] = v; return [L, v];
+  }
+  window.__twDictVals = function (target, field) { var v = valsFor(target, field)[1]; return { id: v.id, value: v.name }; };
+  function dictFind(L, k, util) {
+    if (typeof k !== 'number' && typeof k !== 'string') k = String(k);
+    if (util && util.runtime && util.runtime.runtimeOptions && util.runtime.runtimeOptions.caseSensitiveLists) return L.value.indexOf(k);
+    if (window.__twListFind) return window.__twListFind(L, k, null);
+    for (var i = 0; i < L.value.length; i++) if (cmp(L.value[i], k) === 0) return i; return -1;
+  }
+  function pushTo(l, v) { l.value.push(v); l._monitorUpToDate = l._monitorUpToDate > 1 ? 2 : false; }
+  function put(a, util, f) {
+    var d = valsFor(util.target, a.LIST), i = dictFind(d[0], a.KEY, util);
+    if (i < 0) { while (d[1].value.length < d[0].value.length) pushTo(d[1], ''); pushTo(d[0], a.KEY); pushTo(d[1], f(0)); }
+    else { d[1].value[i] = f(d[1].value[i]); d[1]._monitorUpToDate = false; }
+  }
+  function listIdx(v, n) { if (v === 'last') return n - 1; if (v === 'random' || v === 'any') return n ? Math.random() * n | 0 : -1; v = toNum(v); return v >= 1 && v < n + 1 ? Math.floor(v) - 1 : -1; }
+  function bitOp(op, a, b) {
+    a = Math.floor(toNum(a)); b = Math.floor(toNum(b));
+    return op === 'and' ? a & b : op === 'or' ? a | b : op === 'xor' ? a ^ b : op === 'shl' ? a << b : Math.floor(a / (1 << b >>> 0));
+  }
+  window.__twBit = bitOp;
+  Object.assign(PRIMS, {
+    operator_bit: function (a) { return bitOp(a.OP, a.NUM1, a.NUM2); },
+    data_swapitemsoflist: function (a, util) {
+      var l = getList(a, util); if (!l) return; var i = listIdx(a.A, l.value.length), j = listIdx(a.B, l.value.length); if (i < 0 || j < 0) return;
+      var t = l.value[i]; l.value[i] = l.value[j]; l.value[j] = t; l._monitorUpToDate = false;
+    },
+    data_dictset: function (a, util) { put(a, util, function () { return a.VALUE; }); },
+    data_dictchange: function (a, util) { put(a, util, function (o) { return toNum(o) + toNum(a.VALUE); }); },
+    data_dictdelete: function (a, util) { var d = valsFor(util.target, a.LIST), i = dictFind(d[0], a.KEY, util); if (i < 0) return; d.forEach(function (l) { l.value.splice(i, 1); l._monitorUpToDate = false; }); },
+    data_dictclear: function (a, util) { valsFor(util.target, a.LIST).forEach(function (l) { l.value = []; l._searchIndex = null; l._monitorUpToDate = false; }); },
+    data_dictget: function (a, util) { var d = valsFor(util.target, a.LIST), i = dictFind(d[0], a.KEY, util), v = i < 0 ? '' : d[1].value[i]; return v === undefined ? '' : v; },
+    data_dicthas: function (a, util) { return dictFind(valsFor(util.target, a.LIST)[0], a.KEY, util) >= 0; },
+    data_dictcount: function (a, util) { return valsFor(util.target, a.LIST)[0].value.length; },
+    data_dictkey: function (a, util) { var l = valsFor(util.target, a.LIST)[0].value, i = listIdx(a.N, l.length); return i < 0 ? '' : l[i]; }
+  });
   if (!register()) { var t0 = setInterval(function () { if (register()) clearInterval(t0); }, 400); }
 
   /* ---------- ブロックJSON生成の道具 ---------- */
@@ -61052,7 +61229,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     vm._saveProjectZip = function () {
       if (this.__twNoConvert) return o.apply(this, arguments);
       var own = Object.prototype.hasOwnProperty.call(this, 'toJSON'), j = this.toJSON;
-      this.toJSON = function () { var text = j.apply(this, arguments); if (!/"operator_(ge|le|ne)"/.test(text)) return text; var pj = JSON.parse(text); return convert(pj) ? JSON.stringify(pj) : text; };
+      this.toJSON = function () { var text = j.apply(this, arguments); if (!/"(operator_(ge|le|ne|bit)|data_dict|data_swapitemsoflist)/.test(text)) return text; var pj = JSON.parse(text), n = window.__twDictConvert ? window.__twDictConvert(pj) : 0; n += convert(pj); return n ? JSON.stringify(pj) : text; };
       try { return o.apply(this, arguments); } finally { if (own) this.toJSON = j; else delete this.toJSON; }
     };
     return true;
@@ -61547,7 +61724,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       });
     });
     /* 繰り返しの条件: 前の書き換えで文が要らなくなったものは、条件をその場に戻す */
-    var LC = c.index(/^__lc_/), hoisted = function (id) { var b = B[id]; if (!b) return false; for (var k in b.inputs) { var x = b.inputs[k][1]; if (Array.isArray(x) ? (x[0] === 12 && /^__(op_(pow|ter|atan2)|xm_|so_|cp_|ll_)/.test(x[1])) : hoisted(x)) return true; } return false; };
+    var LC = c.index(/^__lc_/), hoisted = function (id) { var b = B[id]; if (!b) return false; for (var k in b.inputs) { var x = b.inputs[k][1]; if (Array.isArray(x) ? (x[0] === 12 && /^__(op_(pow|ter|atan2)|xm_|so_|cp_|ll_|bit_)/.test(x[1])) : hoisted(x)) return true; } return false; };
     Object.keys(LC).forEach(function (nm) {
       if (LC[nm].length !== 1) return; var eq = LC[nm][0][0], lp = B[eq] && B[eq].parent, L = B[lp]; if (!L || L.opcode !== 'control_repeat_until' && L.opcode !== 'control_while') return;
       var isSet = function (x) { return x && B[x] && B[x].opcode === 'data_setvariableto' && B[x].fields.VARIABLE[0] === nm && typeof B[x].inputs.VALUE[1] === 'string'; };
@@ -61609,7 +61786,194 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     });
     return n;
   }
-  root.__twUnfast = function (pj) { var n = 0; (pj.targets || []).forEach(function (t) { n += unfastTarget(t, pj); }); return n; };
+  /* ---------- 連想配列・ビット演算・入れ替え ⇔ 標準ブロック ----------
+     連想配列「名前」は、キーのリスト「名前」と、値のリスト「名前 →」の2つで持つ(同じ番目どうしが組)。
+     保存: 全部の変換の前に、この場で標準ブロックへ直す。読み込み: 印(twfd… / twfb… / twfsw_)を見て元に戻す */
+  var DS = ' \u2192', P31 = 2147483648, P32 = 4294967296;
+  var DOPS = /^(operator_bit|data_dict(set|change|delete|clear|get|has|count|key)|data_swapitemsoflist)$/;
+  function dictTarget(t, stage) {
+    var c = new Ctx(t), B = c.B, ids = Object.keys(B).filter(function (i) { return B[i] && DOPS.test(B[i].opcode); }), n = 0;
+    if (!ids.length) return 0;
+    var inp = function (b, k, d) { return b.inputs[k] || d; }, use = function (x) { var first = true; return function () { if (first) { first = false; return x; } return c.clone(x); }; };
+    var valsOf = function (f) {
+      var o = t.lists && t.lists[f[1]] ? t : stage && stage.lists && stage.lists[f[1]] ? stage : null, i;
+      if (!o) [t, stage].forEach(function (q) { if (!o && q) for (i in q.lists || {}) if (q.lists[i][0] === f[0]) o = q; });
+      o = o || t; o.lists = o.lists || {}; var nm = (o.lists[f[1]] ? o.lists[f[1]][0] : f[0]) + DS;
+      for (i in o.lists) if (o.lists[i][0] === nm) return [nm, i];
+      i = f[1] + '.v'; o.lists[i] = [nm, []]; return [nm, i];
+    };
+    var place = function (old, neu) {   /* old のあった所に neu を置く */
+      var a = B[old], b = B[neu]; b.next = a.next || null; b.parent = a.parent || null; b.topLevel = !!a.topLevel; if (a.topLevel) { b.x = a.x; b.y = a.y; } if (a.shadow) b.shadow = true;
+      if (b.next && B[b.next]) B[b.next].parent = neu;
+      var p = b.parent && B[b.parent]; if (p) { if (p.next === old) p.next = neu; for (var k in p.inputs) for (var j = 1; j < p.inputs[k].length; j++) if (p.inputs[k][j] === old) p.inputs[k][j] = neu; }
+      for (var q in t.comments) if (t.comments[q].blockId === old) t.comments[q].blockId = neu;
+      if (a.comment) b.comment = a.comment; delete B[old]; n++;
+    };
+    var before = function (id, nid) {   /* 文 id の前に文 nid を入れる */
+      var a = B[id], b = B[nid], p = a.parent && B[a.parent]; b.next = id; b.parent = a.parent || null;
+      if (a.topLevel) { b.topLevel = true; b.x = a.x; b.y = a.y; a.topLevel = false; delete a.x; delete a.y; }
+      if (p) { if (p.next === id) p.next = nid; else for (var k in p.inputs) if (p.inputs[k][1] === id) p.inputs[k][1] = nid; }
+      a.parent = nid;
+    };
+    var once = function (id, x, max, name) { /* 何度も使う値: 軽い式はその場に写し、それ以外は先に変数へ入れる */
+      if (c.pure(x) && c.size(x) <= max) return x;
+      before(id, c.mk('data_setvariableto', { VALUE: x }, { VARIABLE: [name, c.varId(name)] }, c.id('twfpre'))); return c.v(name);
+    };
+    var op2 = function (op, a, b, id) { return c.rep('operator_' + op, { NUM1: a, NUM2: b }, {}, id); }, fl = function (a, id) { return c.rep('operator_mathop', { NUM: a }, { OPERATOR: ['floor', null] }, id); };
+    var cmp = function (op, a, b) { return [2, c.mk('operator_' + op, { OPERAND1: a, OPERAND2: b })]; };
+    var chain = function (a) { for (var i = 1; i < a.length; i++) { B[a[i - 1]].next = a[i]; B[a[i]].parent = a[i - 1]; } return [2, a[0]]; };
+    var L = function (l) { return { LIST: [l[0], l[1]] }; };
+
+    /* ビット演算 */
+    var table = function (op) {
+      var nm = '__bit_' + op, i; t.lists = t.lists || {}; for (i in t.lists) if (t.lists[i][0] === nm) return [nm, i];
+      i = c.id('twfbt_' + op); for (var a = 0, v = []; a < 16; a++) for (var b = 0; b < 16; b++) v.push(op === 'and' ? a & b : op === 'or' ? a | b : a ^ b); t.lists[i] = [nm, v]; return [nm, i];
+    };
+    var digit = function (op, i, A, C2) {
+      var h = function (x) { return op2('mod', fl(i ? op2('divide', x, NUM(Math.pow(16, i))) : x), NUM(16)); };
+      var d = c.rep('data_itemoflist', { INDEX: op2('add', op2('add', op2('multiply', h(A()), NUM(16)), h(C2())), NUM(1)) }, L(table(op)));
+      if (i === 7) d = op2('subtract', op2('mod', op2('add', d, NUM(8)), NUM(16)), NUM(8));
+      return i ? op2('multiply', d, NUM(Math.pow(16, i))) : d;
+    };
+    var sum = function (op, from, to, A, C2, id) { var r = null; for (var i = to; i >= from; i--) { var d = digit(op, i, A, C2); r = r ? op2('add', d, r, i === from ? id : undefined) : d; } return r; };
+    var bitProc = function (op) {
+      var code = '_bit_' + op + ' %s %s', d = c.def(code); if (d) return JSON.parse(B[B[d].inputs.custom_block[1]].mutation.argumentids);
+      var did = c.id('twfbd'), pid = c.id('twfbp'), aids = [c.id('twfba'), c.id('twfbb')], pin = {}, arg = function (q) { return function () { return c.rep('argument_reporter_string_number', {}, { VALUE: [q, null] }); }; }, rv = '__bit_r', F = function () { return { VARIABLE: [rv, c.varId(rv)] }; };
+      ['a', 'b'].forEach(function (q, i) { pin[aids[i]] = [1, c.mk('argument_reporter_string_number', {}, { VALUE: [q, null] }, null, { shadow: true })]; });
+      c.mk('procedures_prototype', pin, {}, pid, { shadow: true, mutation: { tagName: 'mutation', children: [], proccode: code, argumentids: JSON.stringify(aids), argumentnames: '["a","b"]', argumentdefaults: '["",""]', warp: 'true' } });
+      c.mk('procedures_definition', { custom_block: [1, pid] }, {}, did, { topLevel: true, x: 1900, y: { and: 2700, or: 3300, xor: 3900 }[op] });
+      var a = arg('a'), b = arg('b'), big = cmp('or', cmp('or', cmp('gt', a(), NUM(65535)), cmp('gt', b(), NUM(65535))), cmp('or', cmp('lt', a(), NUM(0)), cmp('lt', b(), NUM(0))));
+      var body = chain([c.mk('data_setvariableto', { VALUE: sum(op, 0, 3, a, b) }, F()), c.mk('control_if', { CONDITION: big, SUBSTACK: chain([c.mk('data_changevariableby', { VALUE: sum(op, 4, 7, a, b) }, F())]) })]);
+      B[did].next = body[1]; B[body[1]].parent = did; return aids;
+    };
+    var where = function (id) {   /* [文のid, 何度も評価される条件の中か] */
+      var cur = id, key = null, g = 0;
+      while (g++ < 1e5) { var p = B[B[cur].parent]; if (!p || p.next === cur) break; key = null; for (var k in p.inputs) if (p.inputs[k].indexOf(cur) > 0) key = k; if (/^SUBSTACK/.test(key || '')) break; cur = B[cur].parent; if (key) var last = key; }
+      var o = B[cur].opcode; return [cur, cur === id || /^(control_(repeat_until|wait_until|while|forVar)|localVars_forUntil|event_when)/.test(o) && !/^(START|COUNT|FROM|STEP)$/.test(last)];
+    };
+    var bits = function (list) {
+      list.forEach(function (id) {
+        var b = B[id]; if (!b) return; var op = String((b.fields.OP || ['and'])[0]), A = inp(b, 'NUM1', NUM(0)), N = inp(b, 'NUM2', NUM(0)), la = litNum(A), ln = litNum(N), r;
+        if (op === 'shl' || op === 'shr') {
+          var k = ln !== null && Number.isInteger(ln) && ln >= 0 && ln < 32 ? NUM(Math.pow(2, ln)) : c.rep('operator_round', { NUM: c.rep('operator_mathop', { NUM: op2('multiply', op2('mod', fl(N), NUM(32)), NUM('0.3010299956639812')) }, { OPERATOR: ['10 ^', null] }) });
+          r = op === 'shr' ? fl(op2('divide', A, k), c.id('twfbr')) : op2('subtract', op2('mod', op2('add', op2('multiply', fl(A), k), NUM(P31)), NUM(P32)), NUM(P31), c.id('twfbl'));
+          return place(id, r[1]);
+        }
+        if (op === 'and') for (var s = 2; s; s--) {   /* 片方が決まった数のとき */
+          var m = s === 2 ? ln : la, X = s === 2 ? A : N; if (m === null || !Number.isInteger(m) || m < 1 || m > 1073741824) continue;
+          if ((m & (m + 1)) === 0) return place(id, op2('mod', fl(X), NUM(m + 1), c.id('twfbm' + s))[1]);
+          if ((m & (m - 1)) === 0) return place(id, op2('multiply', op2('mod', fl(op2('divide', X, NUM(m))), NUM(2)), NUM(m), c.id('twfbs' + s))[1]);
+        }
+        var w = where(id), light = c.pure(A) && c.pure(N) && c.size(A) + c.size(N) < 60;
+        if (w[1] && light || w[0] === id) return place(id, sum(op, 0, 7, use(A), use(N), c.id('twfbi_' + op))[1]);
+        var ids2 = bitProc(op), ci = {}, V = t.variables || {}, k2 = 0, nm; ci[ids2[0]] = A; ci[ids2[1]] = N; do { nm = '__bit_t' + (++k2); } while (Object.keys(V).some(function (q) { return V[q][0] === nm; }));
+        var call = c.mk('procedures_call', ci, {}, c.id('twfbc'), { mutation: { tagName: 'mutation', children: [], proccode: '_bit_' + op + ' %s %s', argumentids: JSON.stringify(ids2), warp: 'true' } });
+        var st = c.mk('data_setvariableto', { VALUE: c.v('__bit_r') }, { VARIABLE: [nm, c.varId(nm)] });
+        before(w[0], st); before(st, call);
+        var pb = B[b.parent]; for (var q in pb.inputs) if (pb.inputs[q][1] === id) pb.inputs[q] = [3, [12, nm, c.varId(nm)], pb.inputs[q][2] || [10, '']];
+        for (var cm in t.comments) if (t.comments[cm].blockId === id) t.comments[cm].blockId = call; delete B[id]; n++;
+      });
+    };
+    var depth = function (id) { var k = 0, x = id; while (B[x] && B[x].parent && k < 1e5) { x = B[x].parent; k++; } return k; }, deepFirst = function (a) { var d = {}; a.forEach(function (i) { d[i] = depth(i); }); return a.sort(function (x, y) { return d[y] - d[x]; }); };
+    deepFirst(ids);
+
+    /* 先に式(読むだけのもの)を直し、あとで文を直す */
+    var stm = [];
+    bits(ids.filter(function (i) { return B[i].opcode === 'operator_bit'; }));
+    ids.forEach(function (id) {
+      var b = B[id]; if (!b) return; var f = b.fields.LIST, o = b.opcode;
+      if (o === 'data_dictget') return place(id, c.rep('data_itemoflist', { INDEX: c.rep('data_itemnumoflist', { ITEM: inp(b, 'KEY', LIT('')) }, L(f)) }, L(valsOf(f)), c.id('twfdg'))[1]);
+      if (o === 'data_dicthas') { valsOf(f); return place(id, c.rep('data_listcontainsitem', { ITEM: inp(b, 'KEY', LIT('')) }, L(f), c.id('twfdq'))[1]); }
+      if (o === 'data_dictcount') { valsOf(f); return place(id, c.rep('data_lengthoflist', {}, L(f), c.id('twfdn'))[1]); }
+      if (o === 'data_dictkey') { valsOf(f); return place(id, c.rep('data_itemoflist', { INDEX: inp(b, 'N', NUM(1)) }, L(f), c.id('twfdk'))[1]); }
+      stm.push(id);
+    });
+    stm.forEach(function (id) {
+      var b = B[id], f = b.fields.LIST, o = b.opcode, x;
+      if (o === 'data_swapitemsoflist') {
+        var Ai = once(id, inp(b, 'A', NUM(1)), 2, '__sw_a'), Bi = once(id, inp(b, 'B', NUM(1)), 2, '__sw_b'), ua = use(Ai), ub = use(Bi), tv = function () { return { VARIABLE: ['__sw_t', c.varId('__sw_t')] }; };
+        var word = function (q) { return Array.isArray(q[1]) && q[1][0] < 11 && isNaN(q[1][1]); }, len1 = function () { return op2('add', c.rep('data_lengthoflist', {}, L(f)), NUM(1)); };
+        var set = c.mk('data_setvariableto', { VALUE: c.rep('data_itemoflist', { INDEX: ua() }, L(f)) }, tv()), r2 = c.mk('data_replaceitemoflist', { INDEX: ub(), ITEM: c.v('__sw_t') }, L(f)), r1 = c.mk('data_replaceitemoflist', { INDEX: ua(), ITEM: c.rep('data_itemoflist', { INDEX: ub() }, L(f)) }, L(f));
+        var low = cmp('or', cmp('lt', word(Ai) ? NUM(1) : ua(), NUM(1)), cmp('lt', word(Bi) ? NUM(1) : ub(), NUM(1))), hi = cmp('and', cmp('lt', word(Ai) ? NUM(1) : ua(), len1()), cmp('lt', word(Bi) ? NUM(1) : ub(), len1()));
+        x = c.mk('control_if', { CONDITION: cmp('and', hi, [2, c.mk('operator_not', { OPERAND: low })]), SUBSTACK: chain([set, r1, r2]) }, {}, c.id('twfsw'));
+        return place(id, x);
+      }
+      var v = valsOf(f), K = inp(b, 'KEY', LIT(''));
+      if (o === 'data_dictclear') { x = c.mk('control_if', { CONDITION: cmp('gt', c.rep('data_lengthoflist', {}, L(f)), NUM(0)), SUBSTACK: chain([c.mk('data_deletealloflist', {}, L(f)), c.mk('data_deletealloflist', {}, L(v))]) }, {}, c.id('twfdc')); return place(id, x); }
+      K = once(id, K, 2, '__dc_k'); var k = use(K), has = function () { return [2, c.mk('data_listcontainsitem', { ITEM: k() }, L(f))]; }, at = function () { return c.rep('data_itemnumoflist', { ITEM: k() }, L(f)); };
+      if (o === 'data_dictdelete') { x = c.mk('control_if', { CONDITION: has(), SUBSTACK: chain([c.mk('data_deleteoflist', { INDEX: at() }, L(v)), c.mk('data_deleteoflist', { INDEX: at() }, L(f))]) }, {}, c.id('twfdd')); return place(id, x); }
+      var ch = o === 'data_dictchange', V0 = once(id, inp(b, 'VALUE', LIT('')), 3, '__dc_v'), vv = use(V0), add = c.mk('data_addtolist', { ITEM: k() }, L(f)), addv = c.mk('data_addtolist', { ITEM: ch ? op2('add', vv(), NUM(0)) : vv() }, L(v));
+      x = c.mk('control_if_else', { CONDITION: has(), SUBSTACK: chain([c.mk('data_replaceitemoflist', { INDEX: at(), ITEM: ch ? op2('add', c.rep('data_itemoflist', { INDEX: at() }, L(v)), vv()) : vv() }, L(v))]), SUBSTACK2: chain([addv, add]) }, {}, c.id(ch ? 'twfdh' : 'twfds'));
+      place(id, x);
+    });
+    return n;
+  }
+  root.__twDictConvert = function (pj) {
+    var n = 0, stage = (pj.targets || []).filter(function (t) { return t.isStage; })[0], C1 = function (t) { return new Ctx(t); };
+    /* 繰り返しの条件の中で、1回しか計算してはいけない値(乱数や定義の呼び出し)を使うビット演算は、条件を変数に出しておく */
+    var hard = (pj.targets || []).some(function (t) {
+      var c = C1(t), B = c.B, bad = function (inp) { var x = inp && inp[1], b = typeof x === 'string' && B[x]; if (!b) return false; if (b.opcode === 'operator_bit' && !/^sh/.test(b.fields.OP[0]) && !Object.keys(b.inputs).every(function (k) { return softPure(c, b.inputs[k]); })) return true; return Object.keys(b.inputs).some(function (k) { return bad(b.inputs[k]); }); };
+      return Object.keys(B).some(function (i) { return /^control_(repeat_until|wait_until|while)$/.test(B[i].opcode) && bad(B[i].inputs.CONDITION); });
+    });
+    if (hard && root.__twFixLoopConds) root.__twFixLoopConds(pj);
+    pj.targets.forEach(function (t) { n += dictTarget(t, stage); }); return n;
+  };
+  function softPure(c, inp) { var x = inp && inp[1], b = typeof x === 'string' && c.B[x]; if (!b) return true; if (!(PURE[b.opcode] || b.shadow || /^(operator_(bit|ge|le|ne)|data_dict(get|has|count|key))$/.test(b.opcode))) return false; for (var k in b.inputs) if (!softPure(c, b.inputs[k])) return false; return true; }
+
+  function undictTarget(t) {
+    var c = new Ctx(t), B = c.B, n = 0;
+    var walk = function (b, path) { for (var i = 0; b && i < path.length; i++) { var x = b.inputs && b.inputs[path[i]]; if (i === path.length - 1) return x; b = x && B[x[1]]; } return b; };
+    var blk = function (b, path) { var x = walk(b, path); return x && B[x[1]]; }, nx = function (b) { return b && b.next && B[b.next]; };
+    var fieldOf = function (b, name) { var f = b && b.fields && b.fields.LIST; if (!f) return null; for (var i in name ? t.lists || {} : {}) if (i === f[1]) return [t.lists[i][0], i]; return f.slice(); };
+    var put = function (id, op, inputs, fields) {
+      var old = B[id], pre = {}, p = old.parent, q;
+      while (p && /^twfpre_/.test(p) && B[p] && B[p].next && B[p].fields.VARIABLE) { pre[B[p].fields.VARIABLE[0]] = p; p = B[p].parent; }
+      var usedPre = {}; for (q in inputs) { if (!inputs[q]) return; var x = inputs[q][1]; if (Array.isArray(x) && x[0] === 12 && pre[x[1]]) { usedPre[x[1]] = 1; inputs[q] = B[pre[x[1]]].inputs.VALUE; } }
+      var keep = {}; for (q in inputs) for (var j = 1; j < inputs[q].length; j++) if (typeof inputs[q][j] === 'string') keep[inputs[q][j]] = 1;
+      var todo = c.kids(old); while (todo.length) { var k = todo.pop(); if (keep[k] || !B[k]) continue; todo = todo.concat(c.kids(B[k])); if (B[k].next) todo.push(B[k].next); delete B[k]; }
+      for (q in usedPre) c.unlink(pre[q]);
+      var nid = c.id('twu'), nb = Object.assign({}, old, { opcode: op, inputs: inputs, fields: fields || {} }); B[nid] = nb; delete B[id]; for (q in inputs) c.adopt(inputs[q], nid);
+      if (nb.next && B[nb.next]) B[nb.next].parent = nid;
+      var pb = nb.parent && B[nb.parent]; if (pb) { if (pb.next === id) pb.next = nid; for (q in pb.inputs) for (var jj = 1; jj < pb.inputs[q].length; jj++) if (pb.inputs[q][jj] === id) pb.inputs[q][jj] = nid; }
+      for (q in t.comments) if (t.comments[q].blockId === id) t.comments[q].blockId = nid; n++;
+    };
+    var pow = function (b, path) { var x = walk(b, path), l = litNum(x); return l !== null ? NUM(Math.round(Math.log2(l))) : walk(B[x && x[1]], ['NUM', 'NUM', 'NUM1', 'NUM1', 'NUM']); };
+    Object.keys(B).forEach(function (id) {
+      var b = B[id], m, a, f; if (!b || !(m = /^twf(d[a-z]|b[lr]|bm[12]|bs[12]|bi_[a-z]+|sw)_/.exec(id))) return; m = m[1];
+      try {
+        if (m === 'bl') return put(id, 'operator_bit', { NUM1: walk(b, ['NUM1', 'NUM1', 'NUM1', 'NUM1', 'NUM']), NUM2: pow(b, ['NUM1', 'NUM1', 'NUM1', 'NUM2']) }, { OP: ['shl', null] });
+        if (m === 'br') return put(id, 'operator_bit', { NUM1: walk(b, ['NUM', 'NUM1']), NUM2: pow(b, ['NUM', 'NUM2']) }, { OP: ['shr', null] });
+        if (/^b[ms]/.test(m)) { a = walk(b, m[1] === 'm' ? ['NUM1', 'NUM'] : ['NUM1', 'NUM1', 'NUM', 'NUM1']); f = NUM(litNum(b.inputs.NUM2) - (m[1] === 'm' ? 1 : 0)); return put(id, 'operator_bit', m[2] === '2' ? { NUM1: a, NUM2: f } : { NUM1: f, NUM2: a }, { OP: ['and', null] }); }
+        if (/^bi/.test(m)) return put(id, 'operator_bit', { NUM1: walk(b, ['NUM1', 'INDEX', 'NUM1', 'NUM1', 'NUM1', 'NUM1', 'NUM']), NUM2: walk(b, ['NUM1', 'INDEX', 'NUM1', 'NUM2', 'NUM1', 'NUM']) }, { OP: [m.slice(3), null] });
+        if (m === 'sw') { var s1 = blk(b, ['SUBSTACK']), s3 = nx(nx(s1)); return put(id, 'data_swapitemsoflist', { A: walk(s1, ['VALUE', 'INDEX']), B: walk(s3, ['INDEX']) }, { LIST: fieldOf(s3) }); }
+        if (m === 'dg') { a = blk(b, ['INDEX']); return put(id, 'data_dictget', { KEY: a.inputs.ITEM }, { LIST: fieldOf(a) }); }
+        if (m === 'dq') return put(id, 'data_dicthas', { KEY: b.inputs.ITEM }, { LIST: fieldOf(b) });
+        if (m === 'dn') return put(id, 'data_dictcount', {}, { LIST: fieldOf(b) });
+        if (m === 'dk') return put(id, 'data_dictkey', { N: b.inputs.INDEX }, { LIST: fieldOf(b) });
+        var cond = blk(b, ['CONDITION']);
+        if (m === 'dc') return put(id, 'data_dictclear', {}, { LIST: fieldOf(blk(b, ['SUBSTACK'])) });
+        if (m === 'dd') return put(id, 'data_dictdelete', { KEY: cond.inputs.ITEM }, { LIST: fieldOf(cond) });
+        var av = blk(b, ['SUBSTACK2']), ad = nx(av); a = m === 'dh' ? walk(av, ['ITEM', 'NUM1']) : walk(av, ['ITEM']);
+        if (m === 'ds' || m === 'dh') return put(id, m === 'ds' ? 'data_dictset' : 'data_dictchange', { KEY: ad.inputs.ITEM, VALUE: a }, { LIST: fieldOf(ad) });
+      } catch (e) { console.warn('[dict] 元に戻せないブロック', id, e); }
+    });
+    /* 定義を呼ぶ形のビット演算 */
+    c.calls(/^_bit_(and|or|xor) %s %s$/).forEach(function (id) {
+      var b = B[id], s = nx(b); if (!s || s.opcode !== 'data_setvariableto' || !/^__bit_t\d+$/.test(s.fields.VARIABLE[0])) return;
+      var a = c.args(b), op = /^_bit_(\w+)/.exec(b.mutation.proccode)[1], nm = s.fields.VARIABLE[0], after = {}, todo = [s.next]; if (!s.next) return;
+      while (todo.length) { var q = todo.pop(); if (!q || after[q] || !B[q]) continue; after[q] = 1; todo = todo.concat(c.kids(B[q])); if (B[q].next) todo.push(B[q].next); }
+      var us = (c.index(/^__bit_t\d+$/)[nm] || []).filter(function (u) { return after[u[0]]; }); if (!us.length) return;
+      us.forEach(function (u, i) { var y = c.mk('operator_bit', { NUM1: i ? c.clone(a[0]) : a[0], NUM2: i ? c.clone(a[1]) : a[1] }, { OP: [op, null] }, c.id('twu')); c.fixUse(u, [3, y]); if (!i) for (var cm in t.comments) if (t.comments[cm].blockId === id) t.comments[cm].blockId = y; });
+      c.unlink(b.next); c.unlink(id); n++;
+    });
+    if (n) {
+      ['and', 'or', 'xor'].forEach(function (op) { var code = '_bit_' + op + ' %s %s', d = c.def(code); if (d && !c.calls(new RegExp('^_bit_' + op + ' ')).length) c.dropTree(d); });
+      var txt = JSON.stringify(B); for (var i in t.variables) if (/^__(bit_(r|t\d+)|dc_[kv]|sw_[abt])$/.test(t.variables[i][0]) && txt.indexOf(JSON.stringify(i)) < 0) delete t.variables[i];
+      for (i in t.lists) if (/^__bit_(and|or|xor)$/.test(t.lists[i][0]) && txt.indexOf(JSON.stringify(i)) < 0) delete t.lists[i];
+    }
+    return n;
+  }
+  root.__twUnfast = function (pj) { var n = 0; (pj.targets || []).forEach(function (t) { n += undictTarget(t) + unfastTarget(t, pj); }); return n; };
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
   /* 保存: ほかの変換が全部入ったあと、いちばん外側で1回だけ実行する */

@@ -402,7 +402,7 @@
         .call-cap-line .tr { display: block; color: #ffe08a; margin-top: 1px; }
 
         /* ===== 通話中: Zoom風（暗い画面・参加者タイル・下のコントロールバー） ===== */
-        .call-panel.zoom { background: #1b1b20; border: 0; color: #e0eae5; padding: 12px 12px 10px; border-radius: 16px; box-shadow: 0 8px 28px rgba(11,28,20,.28); }
+        .call-panel.zoom { background: #101814; border: 0; color: #e0eae5; padding: 12px 12px 10px; border-radius: 16px; box-shadow: 0 8px 28px rgba(11,28,20,.28); }
         .call-panel.zoom .call-title { color: #fff; font-size: 14px; }
         .call-panel.zoom .call-sub { color: #96afa3; }
         .call-stage { position: relative; }
@@ -410,7 +410,7 @@
         .call-panel.zoom .call-who { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 0; }
         .call-panel.zoom .call-who.n1 { grid-template-columns: minmax(0, 520px); justify-content: center; }
         .call-panel.zoom .call-who.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .call-tile { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 10; min-height: 104px; padding: 0; border: 0; border-radius: 12px; background: #2b2c33; color: #fff; overflow: hidden; font-weight: 700; }
+        .call-tile { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 10; min-height: 104px; padding: 0; border: 0; border-radius: 12px; background: #202c26; color: #fff; overflow: hidden; font-weight: 700; }
         .call-tile::after { content: ''; position: absolute; inset: 0; border-radius: 12px; box-shadow: inset 0 0 0 3px transparent; pointer-events: none; z-index: 3; transition: box-shadow .12s; }
         .call-tile.speaking::after { box-shadow: inset 0 0 0 3px #2fd27a; }
         .call-tile.hand::after { box-shadow: inset 0 0 0 3px #f5b73d; }
@@ -436,15 +436,15 @@
         .cam-pv-act button:disabled { opacity: .45; cursor: default; }
         .call-tile.has-vid .call-av { display: none; }
         .call-tile .call-nm, .call-tile .call-off, .call-tile .call-st, .call-tile .call-kick, .call-tile .call-hand { z-index: 4; }
-        .call-tile .call-av { width: 25%; max-width: 76px; min-width: 44px; height: auto; aspect-ratio: 1; border-radius: 50%; box-shadow: none !important; background: #3a3c46; }
-        .call-tile .call-av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #3a3c46; }
+        .call-tile .call-av { width: 25%; max-width: 76px; min-width: 44px; height: auto; aspect-ratio: 1; border-radius: 50%; box-shadow: none !important; background: #2f4038; }
+        .call-tile .call-av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #2f4038; }
         .call-tile .call-nm { position: absolute; left: 8px; bottom: 7px; display: inline-flex; align-items: center; gap: 5px; max-width: calc(100% - 44px); padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,.55); font-size: 12px; font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .call-tile .call-off { position: absolute; display: none; right: 8px; bottom: 7px; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: #e5484d; stroke: #fff; box-sizing: border-box; }
         .call-tile.muted .call-off { display: block; }
         .call-tile .call-st { position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; }
         .call-tile .call-kick { position: absolute; top: 4px; right: 20px; color: #c1d8cd; background: rgba(0,0,0,.35); border-radius: 50%; width: 22px; height: 22px; padding: 0; }
         .call-tile .call-hand { top: 8px; left: 8px; right: auto; font-size: 22px; }
-        .call-tile.hand { background: #3a3320; }
+        .call-tile.hand { background: #2f2f1c; }
         .call-tile .call-fx { left: 50%; top: 40%; font-size: 34px; }
         .call-stage.has-share .call-who { display: flex; flex-wrap: wrap; gap: 8px; }
         .call-stage.has-share .call-cell { flex: 0 0 132px; }
@@ -500,46 +500,46 @@
         .call-stage.has-share .call-cell:not(.share) .call-cap-line .tr { font-size: 10px; }
         @media (max-width: 640px) { .call-tile .call-cap-line { font-size: 12px; padding: 3px 8px; } .call-tile .call-cap-line .tr { font-size: 11px; } }
         .call-panel.zoom .call-react { justify-content: center; margin: 10px 0 0; }
-        .call-panel.zoom .call-react button { background: #2b2c33; border-color: #3a3c46; font-size: 22px; padding: 6px 12px; }
-        .call-panel.zoom .call-react button:hover { background: #3a3c46; }
-        .call-panel.zoom .call-ctl { justify-content: center; align-items: stretch; gap: 6px; margin-top: 10px; padding: 8px; border-radius: 14px; background: #25262d; }
+        .call-panel.zoom .call-react button { background: #202c26; border-color: #2f4038; font-size: 22px; padding: 6px 12px; }
+        .call-panel.zoom .call-react button:hover { background: #2f4038; }
+        .call-panel.zoom .call-ctl { justify-content: center; align-items: stretch; gap: 6px; margin-top: 10px; padding: 8px; border-radius: 14px; background: #18221d; }
         .call-panel.zoom .call-ctl .call-btn { flex-direction: column; justify-content: center; gap: 3px; min-width: 64px; padding: 7px 10px 6px; border: 0; border-radius: 10px; background: transparent; color: #e0eae5; font-size: 11px; font-weight: 600; line-height: 1.2; }
-        .call-panel.zoom .call-ctl .call-btn:hover:not(:disabled) { background: #363843; }
+        .call-panel.zoom .call-ctl .call-btn:hover:not(:disabled) { background: #28382f; }
         .call-panel.zoom .call-ctl .call-btn svg { width: 24px; height: 24px; }
-        .call-panel.zoom .call-ctl .call-btn.mute.on { background: transparent; color: #ff7b80; }
+        .call-panel.zoom .call-ctl .call-btn.mute.on { background: transparent; color: #ff8f93; }
         .call-panel.zoom .call-ctl .call-btn.share { color: #2fd27a; }
-        .call-panel.zoom .call-ctl .call-btn.share.on { color: #ff7b80; }
-        .call-panel.zoom .call-ctl .call-btn.cam:not(.on) svg { color: #ff7b80; }
-        .call-panel.zoom .call-ctl .call-btn.share:disabled { color: #6c7385; }
+        .call-panel.zoom .call-ctl .call-btn.share.on { color: #ff8f93; }
+        .call-panel.zoom .call-ctl .call-btn.cam:not(.on) svg { color: #ff8f93; }
+        .call-panel.zoom .call-ctl .call-btn.share:disabled { color: #71857a; }
         .call-panel.zoom .call-ctl .call-btn.on-y { color: #f5b73d; }
         .call-panel.zoom .call-ctl .call-btn.on-y svg { fill: rgba(245,183,61,.22); }
         .call-panel.zoom .call-ctl .call-btn.leave { margin-left: 6px; background: #e5484d; color: #fff; min-width: 72px; }
         .call-panel.zoom .call-ctl .call-btn.leave:hover { background: #f05a5f !important; }
         /* 字幕・設定は、画面の下から出るシート（縦に伸びない。中だけスクロールする） */
         .call-set-wrap { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-end; justify-content: center; background: rgba(0,0,0,.5); }
-        .call-set { position: relative; width: min(520px, 100%); max-height: min(78vh, 640px); overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0 16px 14px; border-radius: 18px 18px 0 0; background: #25262d; color: #e0eae5; box-shadow: 0 -8px 30px rgba(0,0,0,.4); }
-        .call-set-top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 14px 0 8px; background: #25262d; font-size: 15px; font-weight: 800; }
-        .call-set-top button { border: 0; border-radius: 999px; width: 30px; height: 30px; font-size: 16px; line-height: 1; cursor: pointer; background: #3a3c46; color: #e0eae5; }
+        .call-set { position: relative; width: min(520px, 100%); max-height: min(78vh, 640px); overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0 16px 14px; border-radius: 18px 18px 0 0; background: #18221d; color: #e0eae5; box-shadow: 0 -8px 30px rgba(0,0,0,.4); }
+        .call-set-top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 14px 0 8px; background: #18221d; font-size: 15px; font-weight: 800; }
+        .call-set-top button { border: 0; border-radius: 999px; width: 30px; height: 30px; font-size: 16px; line-height: 1; cursor: pointer; background: #2f4038; color: #e0eae5; }
         @media (min-width: 700px) { .call-set-wrap { align-items: center; } .call-set { border-radius: 18px; } }
         .call-set-h { padding: 12px 0 4px; font-size: 11px; font-weight: 800; letter-spacing: .08em; color: #86a395; }
-        .call-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 0; border-bottom: 1px solid #30323b; cursor: pointer; }
+        .call-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 0; border-bottom: 1px solid #283530; cursor: pointer; }
         .call-row:last-child { border-bottom: 0; }
         .call-row-t { font-size: 14px; font-weight: 600; color: #e5f0eb; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
         .call-row-t small { font-size: 11px; font-weight: 400; color: #86a395; line-height: 1.4; }
         .call-set-note { padding: 8px 0; font-size: 12px; color: #86a395; }
         .sw { position: relative; flex: none; width: 44px; height: 26px; }
         .sw input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
-        .sw i { position: absolute; inset: 0; border-radius: 999px; background: #4a4d5a; transition: background .15s; }
+        .sw i { position: absolute; inset: 0; border-radius: 999px; background: #465a50; transition: background .15s; }
         .sw i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: transform .15s; }
         .sw input:checked + i { background: #2fb36d; }
         .sw input:checked + i::after { transform: translateX(18px); }
         .sw input:focus-visible + i { outline: 2px solid #85f9bf; outline-offset: 2px; }
-        .seg { flex: none; display: inline-flex; padding: 3px; border-radius: 10px; background: #1b1b20; gap: 2px; }
+        .seg { flex: none; display: inline-flex; padding: 3px; border-radius: 10px; background: #101814; gap: 2px; }
         .seg button { border: 0; background: transparent; color: #a5bfb3; font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
-        .seg button.on { background: #3cec96; color: #fff; }
+        .seg button.on { background: var(--brand2); color: #fff; }
         .call-row select { max-width: 52%; padding: 7px 10px; font-size: 13px; border-radius: 10px; }
         .call-panel.zoom .call-cap-set, .call-panel.zoom .call-tts-opt, .call-panel.zoom .call-tts-note, .call-panel.zoom .call-sub { color: #a5bfb3; }
-        .call-panel.zoom select { background: #2b2c33; color: #e0eae5; border-color: #3a3c46; }
+        .call-panel.zoom select { background: #202c26; color: #e0eae5; border-color: #2f4038; }
         .call-panel.zoom .call-err { color: #ff8b8f; }
         @media (max-width: 640px) {
             .call-panel.zoom { padding: 10px 8px 8px; border-radius: 14px; }
@@ -774,7 +774,7 @@
         @media (max-width: 640px) { #chat-section.callmode .chat-layout { height: calc(100vh - 124px); height: calc(100dvh - 124px); } }
         #chat-section.callmode .chat-main { min-height: 0; }
         #chat-section.callmode #call-panel { display: flex; flex-direction: column; min-height: 0; margin: 0; }
-        #chat-section.callmode #call-panel .call-stage { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #555a6a transparent; }
+        #chat-section.callmode #call-panel .call-stage { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #4a6055 transparent; }
         #chat-section.callmode #call-panel .call-react, #chat-section.callmode #call-panel .call-ctl { flex: none; }
         #chat-section.callmode .call-tile.is-share { max-height: none; aspect-ratio: 16 / 9; }
         #chat-section.callmode .call-stage.shares-1 .call-tile.is-share { max-height: 100%; }
@@ -784,7 +784,7 @@
         .call-tile.sharing-self::after { box-shadow: inset 0 0 0 3px #2fd27a; }
         .call-tile.sharing-self { background: #1f3a2a; }
         .call-tile .call-nm svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-        @media (min-width: 900px) and (min-aspect-ratio: 1 / 1) {
+        @media (min-width: 900px) and (min-aspect-ratio: 1 / 1), (min-width: 600px) and (max-height: 520px) and (orientation: landscape) {
             #chat-section.cm-wide .chat-main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto auto auto; column-gap: 12px; }
             body.mode-chat:has(#chat-section.cm-wide) .container { max-width: min(1760px, 98vw); }          /* 通話中は、横に広く使う */
             body.mode-chat:has(#chat-section.cm-wide) .header-inner, body.mode-chat:has(#chat-section.cm-wide) .header-mode-tabs { max-width: min(1760px, 98vw); }
@@ -839,6 +839,51 @@
         #call-bar button.on { background: #6a8a7a; }
         #call-bar button.leave { background: #e5484d; }
         @keyframes callPulse { 0% { box-shadow: 0 0 0 0 rgba(47,179,109,.6); } 70% { box-shadow: 0 0 0 8px rgba(47,179,109,0); } 100% { box-shadow: 0 0 0 0 rgba(47,179,109,0); } }
+        /* ===== 通話の見た目の仕上げ: 参加者の枠は callFit() が決めた列数で、空いている所いっぱいに並べる ===== */
+        #chat-section.callmode .call-panel.zoom:not(.mini) .call-stage:not(.has-share) { display: flex; flex-direction: column; overflow: hidden auto; }
+        #chat-section.callmode .call-panel.zoom:not(.mini) .call-stage:not(.has-share) .call-top { flex: none; }
+        #chat-section.callmode .call-panel.zoom:not(.mini) .call-stage:not(.has-share) .call-who.fit { flex: 1 1 auto; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 8px; }
+        #chat-section.callmode .call-panel.zoom:not(.mini) .call-who.fit > .call-cell { flex: 0 0 var(--tw); height: var(--th); }
+        #chat-section.callmode .call-panel.zoom:not(.mini) .call-who.fit .call-tile { flex: 1 1 auto; width: 100%; height: 100%; aspect-ratio: auto; min-height: 0; max-height: none !important; }
+        #chat-section.callmode .call-panel.zoom:not(.mini) .call-who.fit .call-av { width: var(--av); max-width: none; min-width: 0; }
+        .call-panel.zoom { border: 1px solid #22302a; box-shadow: none; }
+        .call-panel.zoom .call-ctl .call-btn { color: #cfddd6; }
+        .call-panel.zoom .call-ctl .call-btn svg { color: #eef5f1; }
+        .call-panel.zoom .call-ctl .call-btn.mute.on { color: #cfddd6; }
+        .call-panel.zoom .call-ctl .call-btn.mute.on svg, .call-panel.zoom .call-ctl .call-btn.cam:not(.on) svg, .call-panel.zoom .call-ctl .call-btn.share.on svg { color: #ff8f93; }
+        .call-panel.zoom .call-ctl .call-btn.share, .call-panel.zoom .call-ctl .call-btn.share.on { color: #cfddd6; }
+        .call-panel.zoom .call-ctl .call-btn.on-y { background: #28382f; color: #cfddd6; }
+        .call-panel.zoom .call-ctl .call-btn.on-y svg { color: #6fe0a4; fill: none; }
+        .call-panel.zoom .call-ctl .call-btn.hand-btn.on-y svg { color: #f5b73d; }
+        .call-panel.zoom .call-ctl .call-btn:disabled { opacity: 1; color: #71857a; }
+        .call-panel.zoom .call-ctl .call-btn:disabled svg { color: #71857a; }
+        .call-panel.zoom .call-ctl .call-btn.leave, .call-panel.zoom .call-ctl .call-btn.leave svg { color: #fff; }
+        .call-panel.zoom .call-ctl .call-btn:focus-visible { outline: 2px solid #6fe0a4; outline-offset: -2px; }
+        @container (max-width: 470px) { .call-panel.zoom .call-ctl .call-btn { overflow: visible; } .call-panel.zoom .call-ctl .call-btn span { font-size: 9px; letter-spacing: -.05em; word-break: keep-all; overflow-wrap: normal; max-width: none; } }
+        .call-set { border: 1px solid #2f4038; }
+        .call-set > .call-err, .call-set .call-set-err { margin: 10px 0 4px; padding: 9px 12px; border-radius: 10px; background: rgba(229,72,77,.14); color: #ffb0b3; line-height: 1.5; }
+        .seg button.on { background: #1f9d62; }
+        .call-set-top button { display: grid; place-items: center; width: 34px; height: 34px; }
+        /* スマホ: 外側の余白と二重の枠をなくして、通話を広く見せる */
+        body.mode-chat:has(#chat-section.cm-narrow) .container { padding: 6px !important; margin-top: 0 !important; margin-bottom: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
+        #chat-section.cm-narrow .call-panel.zoom { padding: 8px; }
+        /* スマホの横向き: 高さがないので、部屋の一覧と見出しを隠し、下のボタンも低くする */
+        @media (orientation: landscape) and (max-height: 520px) {
+            body.mode-chat:has(#chat-section.callmode) .header-mode-tabs { display: none; }
+            body.mode-chat:has(#chat-section.callmode) { padding-top: 53px !important; }
+            #chat-section.callmode .call-panel.zoom:not(.mini) .call-top, #chat-section.callmode .call-panel.zoom:not(.mini) .call-capbar { display: none; }
+            #chat-section.callmode .call-panel.zoom .call-ctl { margin-top: 6px; padding: 3px 6px; }
+            #chat-section.callmode .call-panel.zoom .call-ctl .call-btn { padding: 5px 2px 4px; gap: 2px; font-size: 10px; border-radius: 9px; }
+            #chat-section.callmode .call-panel.zoom .call-ctl .call-btn svg { width: 20px; height: 20px; }
+            #chat-section.callmode .call-panel.zoom .call-ctl .call-btn.leave { padding: 5px 16px 4px; }
+            .call-set-wrap { align-items: flex-end; }
+            .call-set { max-height: calc(100dvh - 62px); border-radius: 16px 16px 0 0; }
+            body.mode-chat:has(#chat-section.callmode) .container { padding: 6px !important; margin: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
+            #chat-section.callmode .call-panel.zoom { padding: 8px; }
+            #chat-section.cm-wide:not(.cm-nochat) .chat-main { grid-template-columns: minmax(0, 1fr) min(270px, 38vw); column-gap: 8px; }
+            #chat-section.cm-wide:not(.cm-nochat) .call-panel.zoom .call-ctl .call-btn span { display: none; }
+            #chat-section.cm-wide:not(.cm-nochat) .call-panel.zoom .call-ctl .call-btn { padding: 9px 2px; }
+        }
         /* ホーム */
         .home-hero { text-align: center; padding: 26px 8px 10px; }
         .home-title { font-size: 24px; font-weight: 800; letter-spacing: -0.3px; color: var(--ink); }
@@ -3143,10 +3188,10 @@ function callCellInner(uid, name, o) { return '<div class="call-cell' + (o.share
 // ----- 通話中のレイアウト -----
 //   広い横長の画面: 左に通話（共有画面など）、右にチャットの2画面。狭い・縦長の画面: Discordのスマホのように、通話を全面に出し、チャットは切り替えて出す。
 //   どちらも「チャット」ボタンで、チャットの表示・非表示を切り替えられる（画面の種類ごとに覚える）。
-var CALL_WIDE_MQ = window.matchMedia ? window.matchMedia('(min-width: 900px) and (min-aspect-ratio: 1/1)') : null;
+var CALL_WIDE_MQ = window.matchMedia ? window.matchMedia('(min-width: 900px) and (min-aspect-ratio: 1/1), (min-width: 600px) and (max-height: 520px) and (orientation: landscape)') : null;   // スマホの横向きも、横に並べる
 function callWide() { return !!(CALL_WIDE_MQ && CALL_WIDE_MQ.matches); }
 function callChatKey() { return 'twc_call_chat_' + (callWide() ? 'w' : 'n'); }
-function callChatShown() { try { var v = localStorage.getItem(callChatKey()); if (v !== null) return v === '1'; } catch (e) {} return callWide(); }
+function callChatShown() { try { var v = localStorage.getItem(callChatKey()); if (v !== null) return v === '1'; } catch (e) {} return callWide() && window.innerHeight > 520; }
 function callChatToggle() {
     var show = !callChatShown();
     try { localStorage.setItem(callChatKey(), show ? '1' : '0'); } catch (e) {}
@@ -3214,8 +3259,33 @@ function renderCallPanel() {
     var nin = document.getElementById('call-tts-in');
     if (nin && kv) nin.value = kv;
     if (nin && kf) nin.focus();
+    Array.prototype.forEach.call(el.querySelectorAll('.call-ctl .call-btn span'), function(x) { x.innerHTML = x.innerHTML.replace(/([ァ-ヶー]|を|・)(?=[一-龠])/g, '$1<wbr>'); });   // 狭いときは、言葉の切れ目で折り返す
+    callFit();
     capPaint();
 }
+/* 通話の枠の並べ方: 使える高さを測り、いちばん大きく見える列数を選ぶ */
+var _callFitRO = null, _callFitRaf = 0;
+function callFit() {
+    var sec = document.getElementById('chat-section'), lay = sec && sec.querySelector('.chat-layout');
+    if (!lay) return;
+    if (!sec.classList.contains('callmode')) { lay.style.height = ''; return; }
+    var top = Math.round(lay.getBoundingClientRect().top + window.scrollY), want = 'calc(100dvh - ' + (top + (callWide() && window.innerHeight > 520 ? 24 : 6)) + 'px - env(safe-area-inset-bottom, 0px))';
+    if (lay.style.height !== want) lay.style.height = want;
+    var stage = document.querySelector('#call-panel .call-stage'), who = stage && stage.querySelector('.call-who');
+    if (!who) return;
+    if (window.ResizeObserver) { if (!_callFitRO) _callFitRO = new ResizeObserver(function() { cancelAnimationFrame(_callFitRaf); _callFitRaf = requestAnimationFrame(callFit); }); if (_callFitRO._el !== stage) { _callFitRO.disconnect(); _callFitRO._el = stage; _callFitRO.observe(stage); } }
+    if (stage.classList.contains('has-share') || document.getElementById('call-panel').classList.contains('mini')) { who.classList.remove('fit'); return; }
+    var head = stage.querySelector('.call-top'), n = who.children.length, g = 8, W = stage.clientWidth, H = stage.clientHeight - (head && head.offsetHeight ? head.offsetHeight + 8 : 0), best = null;
+    if (!n || W < 60 || H < 60) return;
+    for (var c = 1; c <= n; c++) {
+        var r = Math.ceil(n / c), w = (W - g * (c - 1)) / c, h = (H - g * (r - 1)) / r, sc = Math.min(w / 1.45, h);
+        if (!best || sc > best.sc + 0.5) best = { sc: sc, w: w, h: h };
+    }
+    var tw = Math.floor(best.w), th = Math.max(76, Math.floor(Math.min(best.h, best.w * 1.15)));   // 縦に細長くなりすぎないように
+    who.style.setProperty('--tw', tw + 'px'); who.style.setProperty('--th', th + 'px'); who.style.setProperty('--av', Math.round(Math.max(40, Math.min(132, Math.min(tw, th) * 0.44))) + 'px');
+    who.classList.add('fit');
+}
+window.addEventListener('resize', function() { if (call) callFit(); });
 function callBarSync() {
     var bar = document.getElementById('call-bar');
     if (!bar) return;

@@ -43,7 +43,7 @@ html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-sc
   document.addEventListener('DOMContentLoaded', function () {
     document.title = 'BoostFrog - ' + id;
     var f = el('iframe');
-    f.src = '/boostfrog/?v=89' + location.search.replace(/^\?/, '&') + '#' + id;
+    f.src = '/boostfrog/?v=90' + location.search.replace(/^\?/, '&') + '#' + id;
     f.title = 'BoostFrog';
     f.allow = 'fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope';
     f.allowFullscreen = true;
@@ -55,9 +55,21 @@ html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-sc
         try { history.replaceState(null, '', '/project/' + e.data.twcProjectLink + location.search); } catch (_) {}
         if (e.data.title) document.title = String(e.data.title) + ' - scratch TWC';
       }
+      if (e.data.twc === 'back') goBack();
       if (e.data.twc === 'home') location.href = '/';
       if (e.data.twc === 'menu') side(!document.body.classList.contains('sb-on'));
     });
+    // 戻る: サイトの中から来たときは、もとの画面（一覧の見ていた場所）へ。直接開いたときは「見る・探す」へ
+    var from = '';
+    try { var ru = new URL(document.referrer); if (ru.origin === location.origin && !/^\/project\//.test(ru.pathname)) from = ru.href; } catch (_) {}
+    function goBack() {
+      if (!from) { location.href = '/?m=b'; return; }
+      var left = false;
+      window.addEventListener('pagehide', function () { left = true; }, { once: true });
+      try { sessionStorage.setItem('twc_ret_go', '1'); } catch (_) {}
+      history.back();
+      setTimeout(function () { if (!left) location.href = from; }, 600);   // 履歴で戻れなかったとき
+    }
     // サイドバー
     var back = el('div'), sb = el('nav');
     back.id = 'sb-back'; sb.id = 'sb'; sb.setAttribute('aria-label', 'メニュー');

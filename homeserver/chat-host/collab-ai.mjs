@@ -224,13 +224,15 @@ function head(s) {
   return BIN_OF[s.op] || s.op === 'operator_not' ? expr(s) : /^(data_itemoflist|data_lengthoflist|data_itemnumoflist|data_listcontainsitem|operator_mathop)$/.test(s.op) ? expr(s) : call(s);
 }
 const cmt = (s) => s.c != null && s.c !== '' ? ' // ' + s.c.replace(/\\/g, '\\\\').replace(/\n/g, '\\n') : '';
-function lines(chain, d = 0, out = [], ops = null) {   // ops: 使うブロックの名前も付ける（dry_run の確認用）
+function lines(chain, d = 0, out = [], ops = null, map = null) {   // map: ブロックのID → 行番号
+  const mark = (e, n) => { if (!e || typeof e !== 'object') return; if (e.id) map.set(e.id, n); for (const x of Object.values(e.in || {})) mark(x, n); for (const x of e.args || []) mark(x, n); };   // ops: 使うブロックの名前も付ける（dry_run の確認用）
   const pad = '  '.repeat(d), tag = (s) => ops ? '   ← ' + blockNames(s) : '';
   for (const s of chain) {
+    if (map) mark(s, out.length + 1);
     if (!s.sub) { out.push(pad + head(s) + cmt(s) + tag(s)); continue; }
     out.push(pad + head(s) + ' {' + cmt(s) + tag(s));
-    lines(s.sub[0], d + 1, out, ops);
-    for (const x of s.sub.slice(1)) { out.push(pad + '} else {'); lines(x, d + 1, out, ops); }
+    lines(s.sub[0], d + 1, out, ops, map);
+    for (const x of s.sub.slice(1)) { out.push(pad + '} else {'); lines(x, d + 1, out, ops, map); }
     out.push(pad + '}');
   }
   return out;
@@ -252,6 +254,12 @@ function diffText(a, b, max = 60) {
   }
   return o.slice(0, max).map(l => l.slice(0, 300)).join('\n') + (o.length > max ? `\n…ほか${o.length - max}行` : '');
 }
+function diffStat(a, b) {   // 「+2行 -1行、3〜8行目」
+  if (a == null) return `${b.split('\n').length}行`; if (b == null) return `${a.split('\n').length}行`;
+  const l = diffText(a, b, 1e9).split('\n'), p = l.filter(x => x[0] === '+'), m = l.filter(x => x[0] === '-'), n = (p.length ? p : m).map(x => parseInt(x.slice(1), 10));
+  return `+${p.length}行 -${m.length}行、${n[0]}${n.length > 1 ? '〜' + n[n.length - 1] : ''}行目`;
+}
+const xsText = (xs) => xs.map(x => `${x.after == null ? '削除' : x.before == null ? '追加' : '変更'} ${(x.after || x.before).split('\n')[0].replace(/ \{.*$/, '').slice(0, 60)} #${x.root}（${diffStat(x.before, x.after)}）`);
 const one = (s) => lines([s]).join('\n');
 // define は、下につながるブロックを { } の中に入れて見せる
 const viewOf = (chain) => chain.length && chain[0].op === 'procedures_definition' ? [{ ...chain[0], sub: [chain.slice(1)] }] : chain;
@@ -760,7 +768,7 @@ const AI_TOOLS = [
   tool('delete_data', '変数・リストを消す。使っているブロックが残っているものは消さずに、場所を知らせる。', { variables: { type: 'array', items: { type: 'string' } }, lists: { type: 'array', items: { type: 'string' } }, sprite: S('このスプライト専用のものを消すとき。省略すると、すべてのスプライト用') }, [], false, { destructiveHint: true }),
   tool('get_data', '変数・リストの今の値を読む。部屋を開いている人がいれば、その画面の値。names を省略すると、名前と個数の一覧。', { names: { type: 'array', items: { type: 'string' } }, sprite: S('スプライト専用のものを優先して探す'), offset: { type: 'number', description: 'リストの何個目から（0から）' }, limit: { type: 'number', description: 'リストを何個まで（初め100、最大2000）' } }, [], true),
   tool('set_data', '変数・リストに値を入れる（テスト用の入力など）。', { name: S('変数かリストの名前'), value: { description: '変数なら文字か数、リストなら配列' }, sprite: S('スプライト専用のもののとき') }, ['name', 'value'], false),
-  tool('run', '部屋を開いている人の画面で、作品を実際に動かして結果を返す。終わったか、時間、変わった変数、エラー、せりふ、スプライトの状態、read で指定した値。コードを直したら、これで確かめる。', { seconds: { type: 'number', description: '最大で何秒動かすか（初め3、最大30）。先に終われば、すぐ返る' }, script: S('このIDのスクリプトだけを動かす。省略すると旗を押す'), broadcast: S('旗の代わりに、このメッセージを送る'), read: { type: 'array', items: { type: 'string' }, description: '終わったときに値を読む変数・リスト' }, sprite: S('read で優先するスプライト'), limit: { type: 'number', description: 'リストを何個まで読むか' }, keys: { type: 'array', items: { type: 'string' }, description: '動かしている間、押し続けるキー（例 right arrow, space, w）' }, screenshot: { type: 'boolean', description: 'true なら、最後の画面の画像も返す' }, fast: { type: 'boolean', description: '速さを測るとき true。終わらない定義があると画面が固まるので、正しく動くと分かっているときだけ使う' }, keep_running: { type: 'boolean', description: 'true なら、終わったあとも止めない' } }, [], false),
+  tool('run', '部屋を開いている人の画面で、作品を実際に動かして結果を返す。終わったか、時間、変わった変数、エラー、せりふ、スプライトの状態、read で指定した値。コードを直したら、これで確かめる。', { seconds: { type: 'number', description: '最大で何秒動かすか（初め3、最大30）。先に終われば、すぐ返る' }, script: S('このIDのスクリプトだけを動かす。省略すると旗を押す'), broadcast: S('旗の代わりに、このメッセージを送る'), read: { type: 'array', items: { type: 'string' }, description: '終わったときに値を読む変数・リスト' }, expect: { type: 'object', description: '期待する値。合っているかと、違う所を返す。例 {"out[4]": "15", "L.length": 3, "L": [1, 2, 3]}' }, watch: { type: 'array', items: { type: 'string' }, description: '変わるたびに値を記録する変数・リスト（10個まで）' }, profile: { type: 'boolean', description: 'true なら、定義ごとの呼び出し回数と時間を返す（fast: true と一緒に使うと、本当の速さに近い）' }, report: { type: 'boolean', description: 'true なら、すべての変数・リストの値と、gpu_check の結果も一緒に返す' }, sprite: S('read で優先するスプライト'), limit: { type: 'number', description: 'リストを何個まで読むか' }, keys: { type: 'array', items: { type: 'string' }, description: '動かしている間、押し続けるキー（例 right arrow, space, w）' }, screenshot: { type: 'boolean', description: 'true なら、最後の画面の画像も返す' }, fast: { type: 'boolean', description: '速さを測るとき true。終わらない定義があると画面が固まるので、正しく動くと分かっているときだけ使う' }, keep_running: { type: 'boolean', description: 'true なら、終わったあとも止めない' } }, [], false),
   tool('gpu_check', '「gpu」コメント付きの繰り返しが、GPUで動く形になっているかを調べて、動かない理由を返す。', { sprite: S('省略すると全スプライト') }, [], true),
   tool('edit_assets', 'スプライト・コスチューム・音・拡張機能の操作。undo では戻せない。action: add_sprite(name, svg?) / rename_sprite(sprite, name) / delete_sprite(sprite) / set_sprite(sprite, props) / add_costume(sprite, name, svg) / rename_costume(sprite, target, name) / delete_costume(sprite, target) / rename_sound(sprite, target, name) / delete_sound(sprite, target) / add_extension(name: pen, music などのID か、https://extensions.turbowarp.org/ のURL)', { action: S('操作の名前'), sprite: SP, name: S('新しい名前'), target: S('今のコスチューム・音の名前'), svg: S('コスチュームの絵（SVG）。中心は center_x, center_y で変えられる'), center_x: { type: 'number' }, center_y: { type: 'number' }, props: { type: 'object', description: 'x, y, size, direction, visible, costume, rotationStyle, draggable, volume' } }, ['action'], false, { destructiveHint: true }),
   tool('history', 'いつ・だれが・どこを変えたかの一覧。AIの編集には番号が付き、undo の to に使える。', { number: { type: 'number', description: 'この番号のAIの編集で、変わった行を見る' } }, [], true),
@@ -798,24 +806,35 @@ const page = (s, off) => {
 const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 
 // host: { load() -> {json, note}, push(t, events), ext() , undoList, saveUndo() }
-const VERSION = 'v4';
+const VERSION = 'v5';
 // AI側に古い道具の一覧しか見えていなくても、新しい道具を使えるようにする: code や scripts に「!道具の名前 {引数}」と書く。
 // 消す・壊すおそれのある道具は、同じ注意が付いている delete_scripts からだけ呼べる
 function viaOld(name, a) {
-  const src = name === 'write_code' ? a.code : name === 'delete_scripts' && Array.isArray(a.scripts) && a.scripts.length === 1 ? a.scripts[0] : null, m = /^\s*!([a-z_]+)\s*([\s\S]*)$/.exec(src || ''); if (!m) return null;
-  const t = AI_TOOLS.find(x => x.name === m[1]); if (!t) throw new CodeError('その道具はありません: ' + m[1] + '（あるもの: ' + AI_TOOLS.map(x => x.name).join(', ') + '）');
-  if (t.annotations.destructiveHint && name !== 'delete_scripts') throw new CodeError(`${t.name} は、消す操作を含むので、delete_scripts の scripts に ["!${t.name} {...}"] と書いて呼んでください`);
-  let args = {}; if (m[2].trim()) try { args = JSON.parse(m[2]); } catch { throw new CodeError('引数は JSON で書いてください。例: !run {"seconds": 3}'); }
-  if (!args || typeof args !== 'object' || Array.isArray(args)) throw new CodeError('引数は {...} の形で書いてください');
-  return [t.name, args];
+  const src = name === 'write_code' ? a.code : name === 'delete_scripts' && Array.isArray(a.scripts) && String(a.scripts[0]).trim()[0] === '!' ? a.scripts.join('\n') : null; if (!/^\s*![a-z_]/.test(src || '')) return null;
+  return String(src).trim().split(/\n(?=\s*![a-z_]+)/).map(x => {
+    const m = /^\s*!([a-z_]+)\s*([\s\S]*)$/.exec(x), t = AI_TOOLS.find(y => y.name === m[1]); if (!t) throw new CodeError('その道具はありません: ' + m[1] + '（あるもの: ' + AI_TOOLS.map(y => y.name).join(', ') + '）');
+    if (t.annotations.destructiveHint && name !== 'delete_scripts') throw new CodeError(`${t.name} は、消す操作を含むので、delete_scripts の scripts に ["!${t.name} {...}"] と書いて呼んでください`);
+    let args = {}; if (m[2].trim()) try { args = JSON.parse(m[2]); } catch { throw new CodeError(`!${t.name} の引数は JSON で書いてください。例: !run {"seconds": 3}`); }
+    if (!args || typeof args !== 'object' || Array.isArray(args)) throw new CodeError('引数は {...} の形で書いてください');
+    return [t.name, args];
+  });
 }
 const toolHelp = () => `サーバー: BoostFrog ${VERSION}、道具は${AI_TOOLS.length}個: ${AI_TOOLS.map(t => t.name).join(', ')}
-見えない道具があるとき（一覧が古い）は、write_code の code に「!道具の名前 {引数のJSON}」だけを書くと呼べる（sprite は Stage でよい。例: !run {"seconds": 3, "read": ["x"]}）。${AI_TOOLS.filter(t => t.annotations.destructiveHint && t.name !== 'delete_scripts').map(t => t.name).join(' / ')} は、delete_scripts の scripts に ["!edit_assets {...}"] のように書く。
+見えない道具があるとき（一覧が古い）は、write_code の code に「!道具の名前 {引数のJSON}」だけを書くと呼べる（sprite は Stage でよい。例: !run {"seconds": 3, "read": ["x"]}）。何行か並べると、上から順に実行する。${AI_TOOLS.filter(t => t.annotations.destructiveHint && t.name !== 'delete_scripts').map(t => t.name).join(' / ')} は、delete_scripts の scripts に ["!edit_assets {...}"] のように書く。
 引数（? は省略できる）:
 ${AI_TOOLS.filter(t => /^(run|get_data|set_data|delete_data|gpu_check|history|undo|edit_assets|search)$/.test(t.name)).map(t => `  ${t.name}(${Object.entries(t.inputSchema.properties).filter(([k]) => k !== 'room_key').map(([k, v]) => k + (t.inputSchema.required.includes(k) ? '' : '?') + ': ' + (v.type || '値')).join(', ')})${t.name === 'edit_assets' ? ' …' + t.description : ''}`).join('\n')}`;
 
 export async function runTool(host, name, a) {
-  const via = viaOld(name, a); if (via) [name, a] = via;
+  const via = viaOld(name, a);
+  if (via) {
+    const out = []; let image;
+    for (const [n, x] of via) {
+      const h = `【${n} ${JSON.stringify(x).slice(0, 300)}】`;
+      try { const r = await runTool(host, n, x); out.push(h + '\n' + (typeof r === 'string' ? r : r.text)); if (r.image) image = r.image; }
+      catch (e) { out.push(h + '\nエラー: ' + e.message); throw new CodeError(out.join('\n\n')); }   // 途中で失敗したら、残りは実行しない
+    }
+    return { text: out.join('\n\n'), image };
+  }
   if (name === 'list_extension_blocks') {
     const ext = host.ext(), list = Object.values(ext);
     if (!a.extension) {
@@ -826,38 +845,61 @@ export async function runTool(host, name, a) {
     const used = new Set(e.blocks.flatMap(b => b.args.map(x => x.menu).filter(Boolean)));
     return page([`${e.name}（${e.id}）`, ...e.blocks.map(b => `${b.op}(${b.args.map(x => `${x.n}: ${x.menu ? 'メニュー<' + x.menu + '>' : x.t}${x.d != null && x.d !== '' ? ' = ' + str(String(x.d)) : ''}`).join(', ')})${b.sub ? ' { }' : ''} …${b.bt}「${b.text}」${b.dyn ? '（AIからは作れません）' : ''}`), ...Object.entries(e.menus).filter(([k]) => used.has(k)).map(([k, v]) => `メニュー ${k}: ${v.items ? v.items.map(x => JSON.stringify(x)).join(', ') : '（実行時に決まる）'}`)].join('\n'));
   }
+  // 画面から返ったブロックIDを、「どのスプライトの、どのスクリプトの、何行目」に直す
+  const locate = async () => {
+    const m = new Map(); try { const { json } = await host.load(); for (const t of json.targets) for (const s of scripts(context(json, t, host.ext()))) { const x = new Map(), L = lines(viewOf(s.chain), 0, [], null, x), w = `[${t.isStage ? 'Stage' : t.name}] ${title(s)} #${s.id}`; for (const [id, n] of x) m.set(id, `${w} の ${n}行目「${(L[n - 1] || '').trim().slice(0, 120)}」`); m.set(s.id, w); } } catch {}
+    return (id) => m.get(id) || '#' + id;
+  };
+  const gpuText = (r, at) => `${r.gpu ? 'この部屋の人の画面では、GPUが使えます。' : `この部屋の人の画面では、GPUが使えません（${r.no || '理由は不明'}）。普通の処理で動きます。下は、GPUで動く形かどうかだけの判定です。`}\n` + (r.items.length ? r.items.map(x => `${x.ok ? '○ GPUで動く形です' : '× GPUで動きません。理由: ' + x.why}\n    ${at(x.id)}${x.last ? '\n    前回の実行: ' + x.last : ''}`).join('\n') : '「gpu」コメントの付いた繰り返しはありません。');
   if (name === 'run') {
     const sec = Math.max(0.1, Math.min(30, Number(a.seconds) || 3));
     if (a.broadcast || a.script) a.script = a.script && String(a.script).replace(/^#/, '');
-    const r = await host.ask('run', { seconds: sec, script: a.script, broadcast: a.broadcast, read: Array.isArray(a.read) ? a.read.map(String) : [], sprite: a.sprite, limit: a.limit, keys: Array.isArray(a.keys) ? a.keys : [], screenshot: !!a.screenshot, fast: !!a.fast, keep_running: !!a.keep_running }, sec * 1000 + 40000);
+    const r = await host.ask('run', { seconds: sec, script: a.script, broadcast: a.broadcast, read: Array.isArray(a.read) ? a.read.map(String) : [], sprite: a.sprite, limit: a.limit, keys: Array.isArray(a.keys) ? a.keys : [], screenshot: !!a.screenshot, watch: Array.isArray(a.watch) ? a.watch.map(String) : [], expect: a.expect && typeof a.expect === 'object' ? Object.fromEntries(Object.keys(a.expect).map(k => [k, 1])) : null, profile: !!a.profile, report: !!a.report, fast: !!a.fast, keep_running: !!a.keep_running }, sec * 1000 + 40000);
     const o = [r.done ? `最後まで動いて終わりました（${r.ms}ms）` : `${sec}秒たったので${a.keep_running ? '結果を読みました（動いたままです）' : '止めました'}。まだ動いていたスクリプト: ${r.threads}個`];
     if (r.frames && r.ms > 500) o.push(`画面の更新: 1秒に約${Math.round(r.frames / r.ms * 1000)}回${a.fast ? '' : '（安全のための制限つき。本当の速さは fast: true で測る）'}`);
-    if (r.errors.length) o.push('エラー・注意:', ...r.errors.map(x => '  ' + x)); else o.push('エラーはありません');
+    const at = r.errors.length || r.gpu ? await locate() : null;
+    if (r.expect) {
+      const eq = (x, y) => String(x) === String(y) || (String(x).trim() !== '' && String(y).trim() !== '' && Number.isFinite(Number(x)) && Number.isFinite(Number(y)) && Math.abs(Number(x) - Number(y)) <= 1e-9 * Math.max(1, Math.abs(Number(x)), Math.abs(Number(y)))), j = (v) => JSON.stringify(v) === undefined ? '' : JSON.stringify(v).slice(0, 300);
+      const res = r.expect.map(([k, got, missing]) => {
+        const want = a.expect[k]; if (missing) return `× ${k}: その変数・リストがありません`;
+        if (Array.isArray(want)) { if (!Array.isArray(got)) return `× ${k}: リストではありません（今 ${j(got)}）`; const n = Math.max(want.length, got.length), bad = []; for (let i = 0; i < n; i++) if (i >= want.length || i >= got.length || !eq(want[i], got[i])) bad.push(i); return bad.length ? `× ${k}: ${bad.length}か所違います（個数 期待${want.length}・今${got.length}）。${bad.slice(0, 8).map(i => `[${i + 1}] 期待 ${i < want.length ? j(want[i]) : 'なし'}・今 ${i < got.length ? j(got[i]) : 'なし'}`).join('、')}` : `○ ${k}`; }
+        return !Array.isArray(got) && eq(want, got) ? `○ ${k} = ${j(got)}` : `× ${k}: 期待 ${j(want)}・今 ${j(got)}`;
+      }), ng = res.filter(x => x[0] === '×').length;
+      o.unshift(ng ? `不合格: ${res.length}個のうち${ng}個が違います` : `合格: ${res.length}個すべて期待どおり`, ...res.map(x => '  ' + x));
+    }
+    if (r.errors.length) o.push('エラー・注意:', ...r.errors.map(x => '  ' + x.m + (x.script ? '\n    場所: ' + at(x.script) : ''))); else o.push('エラーはありません');
     if (r.asked) o.push('質問して、答えを待っています: ' + r.asked);
+    for (const w of r.watch || []) o.push(w.missing ? `${w.name} の記録: ありません` : `${w.name} の記録（${w.n}回変わりました。左は開始からのms）:${w.first.length ? '' : ' なし'}`, ...w.first.map(([t, v]) => `  ${t}: ${typeof v === 'string' && /^(\[\d+\] = |空になった|\d+個になった)/.test(v) ? v : JSON.stringify(v)}`), ...(w.n > w.first.length + w.last.length ? [`  …${w.n - w.first.length - w.last.length}回分を省略…`] : []), ...w.last.map(([t, v]) => `  ${t}: ${typeof v === 'string' && /^\[\d+\] = /.test(v) ? v : JSON.stringify(v)}`));
+    if (a.profile) o.push(r.prof.length ? '定義ごとの時間（「自分」は、中で呼んだ定義の分を除いた時間。遅い順）:' : '定義の記録はありません。', ...r.prof.filter(x => x.calls).map(x => `  [${x.sprite}] ${x.proc}: 自分 ${x.self.toFixed(2)}ms、合計 ${x.total.toFixed(2)}ms、${x.calls}回`), '  ここに出ない定義は、呼ばれていません。測っている間は、短い定義の自動の組み込みを止めるので、全体は普段より少し遅くなります。');
     if (r.data.length) o.push('値:', ...r.data.map(x => '  ' + dataItem(x)));
     if (r.changed.length) o.push('変わった変数（L は、リストの個数）:', ...r.changed.map(([n, b, c]) => `  ${n}: ${JSON.stringify(b).slice(0, 120)} → ${JSON.stringify(c).slice(0, 120)}`));
     if (r.says.length) o.push('せりふ:', ...r.says.map(x => '  ' + x));
     o.push('スプライト:', ...r.sprites.map(([n, x, y, d, z, v, c, k]) => `  ${n}: (${x}, ${y}) 向き${d} 大きさ${z} ${v ? '表示' : '非表示'} コスチューム「${c}」${k ? ` クローン${k}個` : ''}`));
+    if (r.all) o.push('すべての変数・リスト（リストは最初の10個）:', ...r.all.map(x => '  ' + dataItem(x)));
+    if (r.gpu) o.push('GPU:', gpuText(r.gpu, at));
     return { text: page(o.join('\n')), image: r.image };
   }
   if (name === 'gpu_check') {
     const r = await host.ask('gpu', { sprite: a.sprite }, 20000);
-    return `${r.gpu ? 'この部屋の人の画面では、GPUが使えます。' : 'この部屋の人の画面では、GPUが使えないので、実際には普通の処理で動きます（形の判定だけします）。'}\n` + (r.items.length ? r.items.map(x => `${x.ok ? '○ GPUで動く形です' : '× GPUで動きません: ' + x.why}  [${x.sprite}] ${x.op} （スクリプト #${x.root} の中）${x.last ? '  前回の実行: ' + x.last : ''}`).join('\n') : '「gpu」コメントの付いた繰り返しはありません。');
+    return gpuText(r, await locate());
   }
   if (name === 'edit_assets') { const { room_key, ...p } = a, r = await host.ask('asset', p, 40000); host.journal({ ai: 1, who: 'AI', sprite: a.sprite || a.name || '', text: a.action }); return r.msg; }
   if (name === 'history') {
     if (a.number != null) { const u = host.undo.find(x => x.n === Number(a.number)); if (!u) throw new CodeError('その番号の編集は、残っていません（元に戻したか、古すぎます）'); return u.xs.map(x => `[${u.t}] #${x.root}\n` + diffText(x.before || '', x.after || '', 200)).join('\n\n'); }
-    const l = host.log(); return l.length ? l.slice(-80).reverse().map(x => x.ai ? `${when(x.at)} AI${x.no ? ' [' + x.no + ']' : ''} ${x.sprite}: ${x.text}` : `${when(x.at)}${x.end ? '〜' + when(x.end).split(' ')[1] : ''} ${x.who} ${x.sprite}: ${x.n}回の操作`).join('\n') + '\n\nundo で戻せるAIの編集: ' + (host.undo.map(x => x.n).filter(Boolean).join(', ') || 'なし') : '記録はまだありません。';
+    const U = '\n\nundo で戻せるAIの編集（undo の to に番号。行の中身は history の number で見られる）:\n' + (host.undo.slice(-30).reverse().map(x => `[${x.n}] ${x.at ? when(x.at) : '（前の版での編集）'} ${x.t}: ${xsText(x.xs).join('\n    ')}`).join('\n') || 'なし');
+    const l = host.log(); return l.length ? l.slice(-80).reverse().map(x => x.ai ? `${when(x.at)} AI${x.no ? ' [' + x.no + ']' : ''} ${x.sprite}: ${x.text}` : `${when(x.at)}${x.end ? '〜' + when(x.end).split(' ')[1] : ''} ${x.who} ${x.sprite}: ${x.n}回の操作${x.k ? '（' + Object.entries(x.k).map(([k, n]) => k + n).join('、') + '）' : ''}`).join('\n') + U : '記録はまだありません。' + U;
   }
   const { json, note, offline } = await host.load(), N = note ? note + '\n\n' : '';
   const J0 = json, cxOf = (t) => context(json, t, host.ext());
   if (name === 'overview') {
-    const o = [];
+    const o = [], used = new Set();
+    for (const t of json.targets) for (const b of Object.values(t.blocks || {})) { if (Array.isArray(b)) { used.add(b[2]); continue; } for (const f of ['VARIABLE', 'LIST', 'VAR']) if (b.fields && b.fields[f]) used.add(b.fields[f][1]); for (const v of Object.values(b.inputs || {})) for (const x of v) if (Array.isArray(x) && x[0] >= 12) used.add(x[2]); }
     for (const t of json.targets) {
       const cx = cxOf(t), v = Object.values(t.variables || {}).map(x => x[0]), l = Object.values(t.lists || {}).map(x => `${x[0]}(${(x[1] || []).length})`), all = scripts(cx);
       o.push(`## ${t.isStage ? 'Stage' : t.name}`);
       if (v.length) o.push((t.isStage ? '共通の変数: ' : 'このスプライトの変数: ') + v.join(', '));
       if (l.length) o.push((t.isStage ? '共通のリスト(個数): ' : 'このスプライトのリスト(個数): ') + l.join(', '));
+      const un = ['variables', 'lists'].flatMap(k => Object.entries(t[k] || {}).filter(([id]) => !used.has(id)).map(([, x]) => x[0])); if (un.length) o.push('そのうち、どのブロックも使っていないもの: ' + un.join(', '));
       o.push('コスチューム: ' + t.costumes.map(c => c.name).slice(0, 30).join(', ') + (t.sounds.length ? ' / 音: ' + t.sounds.map(c => c.name).slice(0, 30).join(', ') : ''));
       for (const s of all) o.push(`${title(s)}  #${s.id} ${lines(s.chain).length}行`);
       for (const c of Object.values(t.comments || {})) if (!c.blockId) o.push('メモ: ' + String(c.text).slice(0, 200).replace(/\n/g, ' '));
@@ -901,11 +943,11 @@ export async function runTool(host, name, a) {
     const ch = r.done.filter(x => !x.same); if (!ch.length) return '変更はありません（今と同じコードです）。';
     if (a.dry_run) return page(`間違いはありません（まだ反映していません）。変わるスクリプト: ${ch.length}個\n` + r.done.filter(x => !x.same).map(x => `\n${x.before == null ? '追加' : '変更'} ${x.after == null ? '' : x.after.split('\n')[0]}${x.before != null && x.after != null ? '\n変わる行:\n' + diffText(x.before, x.after) : ''}${x.chain ? '\nできるブロック:\n' + lines(viewOf(x.chain), 0, [], 1).join('\n') : ''}`).join('\n'));
     host.push(keyOf(t), r.ev);
-    const no = what === 'undo' ? 0 : 1 + Math.max(0, ...host.undo.map(x => x.n || 0), ...host.log().map(x => x.no || 0)), sum = ch.map(x => (x.after == null ? '削除 ' : x.before == null ? '追加 ' : '変更 ') + (x.after || x.before).split('\n')[0].replace(/ \{.*$/, '').slice(0, 60)).join(' / ').slice(0, 300);
+    const no = what === 'undo' ? 0 : 1 + Math.max(0, ...host.undo.map(x => x.n || 0), ...host.log().map(x => x.no || 0)), sum = xsText(ch).join('\n    ').slice(0, 1500);
     host.journal({ ai: 1, who: 'AI', ...(no ? { no } : {}), sprite: t.isStage ? 'Stage' : t.name, text: (no ? '' : '元に戻す: ') + sum });
     if (what !== 'undo') { host.undo.push({ n: no, at: Date.now(), t: t.isStage ? 'Stage' : t.name, xs: ch.map(({ chain, ...x }) => x) }); while (host.undo.length > 30) host.undo.shift(); }
     host.saveUndo();
-    return `${ch.map(x => `${x.after == null ? '削除' : x.before == null ? '追加' : '変更'} ${(x.after || x.before).split('\n')[0].replace(/ \{.*$/, '').slice(0, 80)}  #${x.root}`).join('\n')}${await same(t, ch)()}`;
+    return `${no ? `編集番号 [${no}]\n` : ''}${xsText(ch).join('\n')}${await same(t, ch)()}`;
   };
   if (name === 'write_code') { const t = findSprite(json, a.sprite), cx = cxOf(t), items = String(a.code || '').split(/^\s*separate\s*$/m).flatMap(c => parse(c)); if (!items.length) throw new CodeError('コードが空です');
     const all = scripts(cx);   // AIが読んだあとに、人が直したスクリプトを、知らずに上書きしない

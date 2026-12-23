@@ -344,27 +344,40 @@
   function aiGpu(p) {
     var R = window.__raster; if (!R || !R.check) return { error: 'この画面では、GPUの判定ができません' };
     var o = { gpu: false, items: [] };
-    originals().forEach(function (t) { var nm = t.isStage ? 'Stage' : t.sprite.name; if (p.sprite && p.sprite !== nm) return; var c = R.check(t); o.gpu = c.gpu; c.loops.forEach(function (l) { l.sprite = nm; var b = t.blocks.getBlock(l.id); while (b && b.parent) b = t.blocks.getBlock(b.parent); l.root = b && b.id; o.items.push(l); }); });
+    originals().forEach(function (t) { var nm = t.isStage ? 'Stage' : t.sprite.name; if (p.sprite && p.sprite !== nm) return; var c = R.check(t); o.gpu = c.gpu; o.no = c.no; c.loops.forEach(function (l) { l.sprite = nm; var b = t.blocks.getBlock(l.id); while (b && b.parent) b = t.blocks.getBlock(b.parent); l.root = b && b.id; o.items.push(l); }); });
     return o;
   }
   var AIKEYS = { space: ' ', 'left arrow': 'ArrowLeft', 'right arrow': 'ArrowRight', 'up arrow': 'ArrowUp', 'down arrow': 'ArrowDown', enter: 'Enter' };
   async function aiRun(p) {
     var vm = vmRef(), rt = vm.runtime, T = Math.max(0.1, Math.min(30, Number(p.seconds) || 3)) * 1000, errs = [], says = [], keys = (p.keys || []).slice(0, 10).map(String), old = null, frames = 0;
-    var err = function (m) { m = String(m).slice(0, 400); if (errs.length < 20 && errs.indexOf(m) < 0 && !/^\[collab\]/.test(m)) errs.push(m); };
+    var pushing = null, seenE = {}, cleanup = [];
+    var err = function (m) {   // どのスクリプトの実行中に出たエラーかも、一緒に返す
+      m = String(m).slice(0, 400); if (/^\[collab\]/.test(m)) return; var th = rt.sequencer && rt.sequencer.activeThread, id = pushing || (th && th.topBlock) || null, k = m + '|' + id;
+      if (errs.length < 20 && !seenE[k]) { seenE[k] = 1; errs.push({ m: m, script: id }); }
+    };
     var oe = console.error, ow = console.warn, text = function (a) { return Array.prototype.map.call(a, function (x) { return x && x.message || (typeof x === 'object' ? '' : String(x)); }).join(' '); };
-    var onErr = function (e) { err(e.message || e); }, onCE = function (t, e) { err('コンパイルエラー（' + (t && t.getName ? t.getName() : '?') + '）: ' + (e && e.message || e)); }, onSay = function (t, ty, m) { if (m !== '' && says.length < 40) says.push((t.getName ? t.getName() : '?') + ': ' + String(m).slice(0, 200)); }, onFrame = function () { frames++; };
+    var onErr = function (e) { err(e.message || e); }, onCE = function (t, e) { pushing = window.__twcErrBlock || null; try { err('コンパイルエラー（' + (t && t.getName ? t.getName() : '?') + '）: ' + (e && e.message || e)); } finally { pushing = null; } }, onSay = function (t, ty, m) { if (m !== '' && says.length < 40) says.push((t.getName ? t.getName() : '?') + ': ' + String(m).slice(0, 200)); }, onFrame = function () { frames++; };
     var busy = function () { return rt.threads.some(function (t) { return !t.updateMonitor && t.status !== 4; }); };
     var snap = function () { var o = {}; originals().forEach(function (t) { for (var id in t.variables) { var v = t.variables[id]; if (v.type !== 'broadcast_msg') o[id] = { n: v.name, s: t.isStage ? '' : t.sprite.name, v: v.type === 'list' ? 'L' + v.value.length : aiVal(v.value) }; } }); return o; };
     var key = function (down) { keys.forEach(function (k) { vm.postIOData('keyboard', { key: AIKEYS[k] || k, isDown: down }); }); };
     var before = snap(), t0, done = false, asked = null, out;
     status('AIが作品を動かしています');
+    var watch = (p.watch || []).slice(0, 10).map(String), logs = [], prof = {}, fast = p.fast && !watch.length;   // watch のときは、途中の値が見えるように、まとめて計算する高速化を切る
     try {
       console.error = function () { err(text(arguments)); return oe.apply(this, arguments); }; console.warn = function () { var m = text(arguments); if (/gpu-loop/.test(m)) err(m); return ow.apply(this, arguments); };
       window.addEventListener('error', onErr); rt.on('COMPILE_ERROR', onCE); rt.on('SAY', onSay); rt.on('AFTER_EXECUTE', onFrame);
       if (vm.isPaused && vm.isPaused()) vm.setPaused(false);
       if (rt.frameLoop ? !rt.frameLoop.running : !rt._steppingInterval) vm.start();   // まだ一度も実行していない画面では、処理のループが止まっている
-      if (!p.fast) { old = Object.assign({}, rt.compilerOptions); vm.setCompilerOptions({ warpTimer: true }); }   // 終わらない定義で、画面が固まらないようにする
+      old = Object.assign({}, rt.compilerOptions); window.__twcErrBlock = null;   // 終わらない定義で、画面が固まらないようにする
       await sleep(30);
+      vm.stopAll();
+      if (p.profile) {
+        window.__twcThread = function (fn, k, target) { return aiTimed(fn, k, target, prof); };
+        cleanup.push(function () { window.__twcThread = null; });
+      }
+      vm.setCompilerOptions({ warpTimer: !fast });   // 終わらない定義で画面が固まらないようにする。覚えていた変換結果も、ここで作り直される
+      t0 = performance.now();
+      watch.forEach(function (name) { var f = aiFind(name, p.sprite), l = { name: name, n: 0, first: [], last: [], missing: !f }; logs.push(l); if (f) cleanup.push(aiWatch(f.v, l, function () { return Math.round((performance.now() - t0) * 10) / 10; })); });
       if (p.script) {
         var tg = null; originals().forEach(function (t) { if (t.blocks._blocks[p.script]) tg = t; });
         if (!tg) throw new Error('スクリプト #' + p.script + ' がありません');
@@ -379,10 +392,18 @@
       }
       var ms = performance.now() - t0, after = snap(), ch = [];
       Object.keys(after).forEach(function (id) { var a = after[id], b = before[id]; if (b && a.v !== b.v && ch.length < 80) ch.push([(a.s ? a.s + ' の ' : '') + a.n, b.v, a.v]); });
-      out = { done: done, ms: Math.round(ms), frames: frames, errors: errs, says: says, asked: asked, changed: ch, data: aiData({ names: p.read, sprite: p.sprite, limit: p.limit }).items, threads: rt.threads.filter(function (t) { return !t.updateMonitor; }).length,
+      cleanup.splice(0).forEach(function (f) { f(); });
+      out = { done: done, watch: logs, prof: Object.keys(prof).map(function (k) { return prof[k]; }).sort(function (a, b) { return b.self - a.self; }).slice(0, 60), ms: Math.round(ms), frames: frames, errors: errs, says: says, asked: asked, changed: ch, data: aiData({ names: p.read, sprite: p.sprite, limit: p.limit }).items, threads: rt.threads.filter(function (t) { return !t.updateMonitor; }).length,
         sprites: originals().filter(function (t) { return !t.isStage; }).slice(0, 40).map(function (t) { var c = costumesOf(t)[t.currentCostume]; return [t.sprite.name, Math.round(t.x * 100) / 100, Math.round(t.y * 100) / 100, t.direction, t.size, !!t.visible, c ? c.name : '', t.sprite.clones.length - 1]; }) };
+      if (p.expect) out.expect = Object.keys(p.expect).slice(0, 50).map(function (k) {
+        var m = /^(.*?)(?:\[(\d+)\]|\.(length))?$/.exec(k), f = aiFind(k, p.sprite), i = null; if (!f) { f = aiFind(m[1], p.sprite); i = m[2] ? Number(m[2]) : m[3] ? 0 : null; }
+        if (!f) return [k, null, 1]; var v = f.v.value;
+        return [k, i === 0 ? v.length : i ? (Array.isArray(v) ? aiVal(v[i - 1] === undefined ? '' : v[i - 1]) : '') : Array.isArray(v) ? v.slice(0, 5000).map(aiVal) : aiVal(v), 0];
+      });
+      if (p.report) { out.gpu = aiGpu({}); out.all = []; originals().forEach(function (t) { for (var id in t.variables) { var v = t.variables[id]; if (v.type === 'broadcast_msg' || out.all.length >= 300) continue; var nm = (t.isStage ? '' : t.sprite.name + ' の ') + v.name; out.all.push(v.type === 'list' ? { name: nm, len: v.value.length, from: 0, list: v.value.slice(0, 10).map(aiVal) } : { name: nm, value: aiVal(v.value) }); } }); }
       if (p.screenshot) try { out.image = await aiShot(rt); } catch (_) {}
     } finally {
+      cleanup.splice(0).forEach(function (f) { try { f(); } catch (_) {} });
       key(false); console.error = oe; console.warn = ow; window.removeEventListener('error', onErr);
       [['COMPILE_ERROR', onCE], ['SAY', onSay], ['AFTER_EXECUTE', onFrame]].forEach(function (x) { rt.removeListener(x[0], x[1]); });
       if (!p.keep_running) vm.stopAll();
@@ -390,6 +411,27 @@
       status('');
     }
     return out;
+  }
+  // 変数・リストが変わるたびに記録する。終わったら、もとの形に戻す
+  function aiWatch(v, log, time) {
+    var add = function (x) { log.n++; var e = [time(), x]; if (log.first.length < 150) log.first.push(e); else { log.last.push(e); if (log.last.length > 50) log.last.shift(); } };
+    var wrap = function (arr) {
+      return new Proxy(arr, {
+        set: function (t, k, x) { var len = t.length; if (k === 'length' && x === len) return true; t[k] = x; if (k === 'length') add(x === 0 ? '空になった' : x + '個になった'); else if (/^\d+$/.test(k)) add('[' + (Number(k) + 1) + '] = ' + JSON.stringify(aiVal(x))); return true; }
+      });
+    };
+    var raw = v.value, isL = v.type === 'list', cur = isL ? wrap(raw) : raw;
+    Object.defineProperty(v, 'value', { configurable: true, enumerable: true, get: function () { return cur; }, set: function (x) { raw = x; if (isL) { cur = wrap(x); add(x.length ? x.length + '個になった' : '空になった'); } else { cur = x; add(aiVal(x)); } } });
+    return function () { Object.defineProperty(v, 'value', { configurable: true, enumerable: true, writable: true, value: raw }); };
+  }
+  // 定義ごとの時間。self は、中で呼んだほかの定義の時間を除いたもの
+  var aiStack = [];
+  function aiTimed(fn, key, target, prof) {
+    var name = key.slice(1), k = (target.isStage ? 'Stage' : target.sprite.name) + '|' + name, r = prof[k] || (prof[k] = { sprite: target.isStage ? 'Stage' : target.sprite.name, proc: name, calls: 0, total: 0, self: 0 });
+    var step = function (f) { var s = { c: 0 }, t = performance.now(); aiStack.push(s); try { return f(); } finally { var d = performance.now() - t; aiStack.pop(); if (!aiStack.some(function (x) { return x.r === r; })) r.total += d; r.self += d - s.c; if (aiStack.length) aiStack[aiStack.length - 1].c += d; } };
+    var gen = fn && fn.constructor && fn.constructor.name === 'GeneratorFunction';
+    if (gen) return function* () { r.calls++; var g = fn.apply(this, arguments), x; for (;;) { x = step(function () { aiStack[aiStack.length - 1].r = r; return g.next(); }); if (x.done) return x.value; yield x.value; } };
+    return function () { r.calls++; var a = arguments, me = this; return step(function () { aiStack[aiStack.length - 1].r = r; return fn.apply(me, a); }); };
   }
   function aiShot(rt) {
     return new Promise(function (ok, ng) {

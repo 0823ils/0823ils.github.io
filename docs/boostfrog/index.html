@@ -53100,6 +53100,32 @@ html body .scratchCommentTextarea{background:transparent!important;color:#1f1f1f
 html body #twxMini .twxm-size>button.is-selected{background:var(--tint)!important}
 html body #twxMini .twxm-size>button.is-selected img{filter:hue-rotate(-105deg) saturate(1.1) brightness(.85)!important}
 </style>
+<style id="tw-dark-fix">
+/* コメントの中の body にはページの背景がかかるので、透明に戻して紙の色を見せる */
+html body :is(.scratchCommentBody,.blocklyMinimalBody){background:transparent!important;color:#1f1f1f!important}
+html body .scratchCommentTextarea{background:transparent!important;color:#1f1f1f!important;caret-color:#1f1f1f;color-scheme:light}
+html body .scratchCommentTextarea::placeholder{color:rgba(0,0,0,.5)!important}
+/* ブロックを追加する候補の、絵の後ろの四角 */
+html[data-theme] body .twx-res :is(svg,svg.blocklySvg),html[data-theme] body .sa-mcp-root :is(svg,svg.blocklySvg){background:transparent!important}
+html body .twx-res .blocklyMainBackground{fill:none!important;stroke:none!important}
+/* 一覧の大きさ: 数字と % を1つの枠に入れる */
+html body #inspectorBackdrop .tw-fly-ctl b{box-sizing:border-box;height:24px;align-items:baseline;gap:2px;padding:0 7px 0 2px;border:1px solid var(--line2);border-radius:7px;background:var(--surface);color:var(--ink);line-height:1}
+html body #inspectorBackdrop .tw-fly-ctl b:focus-within{border-color:var(--brand2);box-shadow:0 0 0 1px var(--brand2)}
+html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!important;width:30px!important;min-width:0!important;height:22px!important;line-height:22px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;color:inherit!important;text-align:right!important}
+/* 上のバーの検索は出さない。Ctrl+F(⌘F)を押したときだけ出す */
+html body:not(.tw-find-on) #inspectorBackdrop .inspector-header-actions .sa-find-bar{display:none!important}
+</style>
+<script>
+(function(){
+  /* 検索は Ctrl+F のときだけ出す。Esc か、何も入れずに離れたら隠す */
+  var on=function(v){document.body.classList.toggle('tw-find-on',v)};
+  window.addEventListener('keydown',function(e){
+    if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='f'){on(true)}
+    else if(e.key==='Escape'&&e.target&&e.target.id==='sa-find-input')on(false);
+  },true);
+  document.addEventListener('focusout',function(e){if(e.target&&e.target.id==='sa-find-input')setTimeout(function(){var i=document.getElementById('sa-find-input');if(!i||(!i.value&&document.activeElement!==i))on(false)},200)});
+})();
+</script>
 <script src="info.js?v=1"></script>
 <script src="collab.js?v=49"></script>
 <script id="tw-new">(function(){

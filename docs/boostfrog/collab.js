@@ -295,6 +295,7 @@
       var vm = vmRef(), tg = window.__twxTarget && window.__twxTarget(), ok = vm && tg && window.__inspWS && !wsBusy(tg);
       if (!ok && ++tries < 300) return setTimeout(go, 100);
       setTimeout(function () {
+        try { selfOps = opsDone; selfOk(); } catch (_) {}   // 届いた操作を重ねる前の画面を、もとの状態として覚える
         var b = buffer.slice().sort(function (a, c) { return a.seq - c.seq; }); buffer = [];
         b.forEach(applyRecord);
         (function fin(n) { if ((applyQ.length || draining) && n < 200) return setTimeout(function () { fin(n + 1); }, 100); try { originals().forEach(tidy); } catch (_) {} })(0);
@@ -386,7 +387,7 @@
     setInterval(function () {
       var ws = window.__inspWS;
       if (ws && ws !== watching && ws.addChangeListener) {
-        watching = ws;
+        watching = ws; selfOps = opsDone;
         if (!ws.__twcCo) { ws.__twcCo = true; ws.addChangeListener(onLocalEvent); }
       }
     }, 250);
@@ -407,6 +408,7 @@
     if (rec.t) { var lk = rec.t.s ? '*' : ':' + rec.t.n; (lastTOp[lk] = lastTOp[lk] || {})[rec.cid] = rec.seq; }
     if (rec.cid === CID) { if (rec.ln > echoedLn) echoedLn = rec.ln; ownPending = ownPending.filter(function (o) { return o.ln > echoedLn; }); return; }   // 自分の操作は、すでに画面に出ている
     if (rec.cid === donor && rec.ln <= donorOwn) return;           // もらったプロジェクトに、すでに入っている
+    if (!(rec.e && rec.e.type === 'vm' && rec.e.k === 'chk')) opsDone++;
     applyQ.push(rec);
     drain();
   }
@@ -787,31 +789,48 @@
   function quiet() {
     return ready && !loading && !replaying && !queue.length && !sending && !applyQ.length && !draining && echoedLn >= maxAckedLn && Date.now() - lastAct > 1200;
   }
-  // 画面(ブロックの見た目)と、中身(実行されるデータ)が食い違っていないか。食い違っていたら、中身から画面を作り直す
-  var selfBad = 0;
-  var selfWhy = '', selfTried = {};
+  /* 画面(ブロックの見た目)と、中身(実行されるデータ)の違いを全部挙げる。比べられないときは null。
+     作り直した直後の画面にもある違いは、作り直しても消えない(もとの作品がそうなっている)ので、覚えておいて数えない */
+  var selfBad = 0, selfKnown = {}, selfNew = '', selfView = '', selfOps = 0, opsDone = 0;
+  function selfDiff() {
+    var ws = window.__inspWS, tg = window.__twxTarget && window.__twxTarget(); if (!ws || !tg || wsBusy(tg)) return null;
+    var sel = document.querySelector('#inspectorBackdrop .tw-script-select'); if (sel && sel.value !== 'all') return null;
+    var bl = tg.blocks._blocks, all = ws.getAllBlocks(false), on = {}, out = [];
+    all.forEach(function (b) {
+      var v = bl[b.id]; on[b.id] = 1;
+      if (!v || v.opcode !== b.type) { if (!b.isShadow() || v) out.push('種類 ' + b.type + ' ' + b.id); return; }
+      for (var ik in v.inputs) if (v.inputs[ik].block && bl[v.inputs[ik].block]) { var wi = b.getInput(ik); if (wi && wi.connection && !wi.connection.targetBlock()) out.push('入力 ' + b.type + '.' + ik + ' ' + b.id); }
+      if (!b.isShadow()) { var wc = !!b.comment, cc = v.comment && tg.comments[v.comment]; if (wc !== !!cc || (cc && b.getCommentText && b.getCommentText() !== cc.text)) out.push('コメント ' + b.type + ' ' + b.id); }
+      var pw = b.getParent(); if ((pw ? pw.id : null) !== (v.parent || null)) out.push('親 ' + b.type + ' ' + b.id);
+      for (var k in v.fields) { var f = b.getField(k); if (f && String(f.getValue()) !== String(v.fields[k].id || v.fields[k].value) && String(f.getValue()) !== String(v.fields[k].value)) out.push('項目 ' + b.type + '.' + k + ' ' + b.id); }
+    });
+    // どのスクリプトにもつながっていないブロックは、画面に出ないのが正しいので数えない
+    var seen = {}, todo = tg.blocks._scripts.slice();
+    while (todo.length) { var id = todo.pop(), n = bl[id]; if (!n || seen[id]) continue; seen[id] = 1; if (!n.shadow && !on[id]) out.push('画面にない ' + n.opcode + ' ' + id); if (n.next) todo.push(n.next); for (var q in n.inputs) if (n.inputs[q].block) todo.push(n.inputs[q].block); }
+    var tc = {}; ws.getTopComments().forEach(function (c) { if (!c.blockId) tc[c.id] = c.getText(); });
+    Object.keys(tg.comments).forEach(function (id) { var c = tg.comments[id]; if (!c.blockId) { if (tc[id] !== c.text) out.push('メモ ' + id); delete tc[id]; } });
+    Object.keys(tc).forEach(function (id) { out.push('メモ ' + id); });
+    return out;
+  }
+  function selfBase(d) { selfKnown = {}; (d || []).forEach(function (x) { selfKnown[x] = 1; }); selfOps = opsDone; }
   function selfOk() {
-    selfWhy = '';
-    var ws = window.__inspWS, tg = window.__twxTarget && window.__twxTarget(); if (!ws || !tg || wsBusy(tg)) return true;
-    var sel = document.querySelector('#inspectorBackdrop .tw-script-select'); if (sel && sel.value !== 'all') return true;
-    var bl = tg.blocks._blocks, seen = 0, all = ws.getAllBlocks(false), ok = true;
-    for (var i = 0; i < all.length && ok; i++) {
-      var b = all[i], v = bl[b.id]; if (!b.isShadow()) seen++;
-      if (v) for (var ik in v.inputs) if (v.inputs[ik].block && bl[v.inputs[ik].block]) { var wi = b.getInput(ik); if (wi && wi.connection && !wi.connection.targetBlock()) { ok = false; selfWhy = '入力 ' + v.opcode + '.' + ik; } }
-      if (!v || v.opcode !== b.type) { ok = false; selfWhy = '種類 ' + b.type; break; }
-      if (!b.isShadow()) { var wc = !!b.comment, cc = v.comment && tg.comments[v.comment]; if (wc !== !!cc || (cc && b.getCommentText && b.getCommentText() !== cc.text)) { ok = false; selfWhy = 'コメント ' + b.type; break; } }
-      var pw = b.getParent(); if ((pw ? pw.id : null) !== (v.parent || null)) { ok = false; selfWhy = '親 ' + b.type; break; }
-      for (var k in v.fields) { var f = b.getField(k); if (f && String(f.getValue()) !== String(v.fields[k].id || v.fields[k].value) && String(f.getValue()) !== String(v.fields[k].value)) { ok = false; selfWhy = '項目 ' + b.type + '.' + k; break; } }
-    }
-    if (ok) { var n = 0; for (var id in bl) if (!bl[id].shadow) n++; if (n !== seen) { ok = false; selfWhy = '数 ' + (n - seen); } }
-    if (ok) { var tc = ws.getTopComments().filter(function (c) { return !c.blockId; }), vc = Object.keys(tg.comments).filter(function (id) { return !tg.comments[id].blockId; }); if (tc.length !== vc.length || tc.some(function (c) { return !tg.comments[c.id] || tg.comments[c.id].text !== c.getText(); })) ok = false; }
-    return ok;
+    var d = selfDiff(); if (!d) return true;
+    var ws = window.__inspWS, view = window.__twxTarget().id; ws.__twcView = ws.__twcView || String(Math.random());
+    view += '|' + ws.__twcView;
+    // 画面が新しくなってから、まだ誰の操作も届いていない → いまの違いは、もとからのもの
+    if (view !== selfView) { selfView = view; selfBase(opsDone === selfOps ? d : []); }
+    d = d.filter(function (x) { return !selfKnown[x]; });
+    selfNew = d.slice(0, 3).join(' / ');
+    return !d.length;
   }
   function chkTick() {
     if (quiet() && !busyHands()) {
       var good = true; try { good = selfOk(); } catch (_) {}
-      var wk = selfWhy + '|' + ((window.__twxTarget && window.__twxTarget() || {}).id || '');
-      if (good || selfTried[wk] >= 2) selfBad = 0; else if (++selfBad >= 2) { selfBad = 0; selfTried[wk] = (selfTried[wk] || 0) + 1; console.warn('[collab] 画面と中身の違い:', wk); if (window.__twcDebug) console.log('[collab] 画面を作り直します'); uiRefresh(); return; }
+      if (good) selfBad = 0; else if (++selfBad >= 2) {
+        selfBad = 0; console.warn('[collab] 画面と中身の違い:', selfNew); if (window.__twcDebug) console.log('[collab] 画面を作り直します');
+        // 作り直しても残る違いは、もう数えない(同じ理由で何度も作り直さない)
+        uiRefresh(); selfBase(selfDiff() || []); selfView = ''; selfOps = opsDone; return;
+      }
     }
     if (!quiet() || ROLE === 'view' || peers.length < 2) return;
     try { originals().forEach(tidy); } catch (e) { console.warn('[collab] tidy', e); }

@@ -44892,6 +44892,13 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       scaffolding.height = 360; scaffolding.editableLists = true;
       scaffolding.resizeMode = 'preserve-ratio';
       scaffolding.setup();
+      // 「三角形を塗りつぶす」は、ペンが登録される前に足す(あとから足すと、一覧に出たり出なかったりする)
+      const penManager = scaffolding.vm.extensionManager;
+      const registerInternal = penManager._registerInternalExtension;
+      penManager._registerInternalExtension = function (instance) {
+        try { if (window.__twAddTriBlock) window.__twAddTriBlock(instance); } catch (error) { console.warn('[triFill]', error); }
+        return registerInternal.apply(this, arguments);
+      };
       twSetupExtensions(scaffolding.vm);
 
       // Keep the official TurboWarp VM compiler enabled explicitly.
@@ -60673,6 +60680,21 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
 
     var pen = rt.ext_pen;
     if (pen && !pen.__twTriPatched) {
+      addTriBlock(pen);
+      // 登録より前に足せなかったとき(ふつうは起きない)だけ、登録済みの分類と、開いている一覧を作り直す
+      try {
+        var em = vm.extensionManager;
+        if (em && em.isExtensionLoaded('pen')) {
+          Promise.resolve(em.refreshBlocks('pen')).then(function () { if (window.__twxRefreshToolbox) window.__twxRefreshToolbox(); }).catch(function (e) { console.warn('[triFill] パレット更新に失敗:', e); });
+        }
+      } catch (_) {}
+    }
+    return !!(rt._primitives.pen_fillTriangle && (!pen || pen.__twTriPatched));
+  }
+
+  function addTriBlock(pen) {
+    if (!pen || pen.__twTriPatched || typeof pen.getInfo !== 'function' || typeof pen._getPenLayerID !== 'function') return;
+      var vm = window.__scaf && window.__scaf.vm;
       pen.__twTriPatched = true;
       pen.fillTriangle = function (args) {
         drawFilledTriangle(vm, args.X1, args.Y1, args.X2, args.Y2, args.X3, args.Y3, args.COLOR);
@@ -60701,17 +60723,8 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
         }
         return info;
       };
-      // If pen extension is already registered in _serviceProviders / extensionManager, refresh toolbox info
-      try {
-        // register し直すと Pen カテゴリが二重になるので、登録済みのカテゴリを更新する
-        var em = vm.extensionManager;
-        if (em && em.isExtensionLoaded('pen')) {
-          Promise.resolve(em.refreshBlocks()).catch(function (e) { console.warn('[triFill] パレット更新に失敗:', e); });
-        }
-      } catch (_) {}
-    }
-    return !!(rt._primitives.pen_fillTriangle && (!pen || pen.__twTriPatched));
   }
+  window.__twAddTriBlock = addTriBlock;
 
   window.__twEnsurePenLoaded = async function (vm) {
     try {

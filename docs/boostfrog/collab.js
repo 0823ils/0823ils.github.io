@@ -44,7 +44,11 @@
     '#twc-co-bar{display:flex;align-items:center;gap:4px;height:46px;box-sizing:border-box;padding:0 6px 0 12px;border-radius:999px;background:rgba(22,30,48,.9);color:#fff;font:600 12px/1.2 system-ui,-apple-system,sans-serif;box-shadow:0 8px 28px rgba(10,20,50,.28),0 0 0 1px rgba(255,255,255,.07) inset;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);max-width:calc(100vw - 92px)}' +
     '#twc-co-bar .dot{width:8px;height:8px;border-radius:50%;background:#f5a623;flex:none;margin-right:8px;box-shadow:0 0 0 3px rgba(255,255,255,.08)}' +
     '#twc-co-bar .sep{width:1px;height:20px;background:rgba(255,255,255,.16);margin:0 6px;flex:none}' +
-    '#twc-co-text{display:flex;align-items:center;min-width:0;overflow:hidden}' +
+    '#twc-co-text{display:flex;align-items:center;min-width:0;overflow:hidden;padding:4px;margin:-4px}' +
+    '#twc-co-text .av.ai{background:#7c4dff;font-size:11px;letter-spacing:.02em}#twc-co-text .av.ai.idle{background:#4b4270;color:#bdb2e0}' +
+    '#twc-co-text .av.ai.busy{animation:twcAi 1.4s ease-in-out infinite}@keyframes twcAi{0%,100%{box-shadow:0 0 0 0 rgba(160,130,255,.9)}50%{box-shadow:0 0 0 3px rgba(160,130,255,.35)}}' +
+    '#twc-co-text .ait{margin-left:8px;min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d9ceff}' +
+    '@media (max-width:700px){#twc-co-text .ait{position:absolute;left:12px;bottom:52px;margin:0;max-width:calc(100% - 24px);box-sizing:border-box;padding:6px 12px;border-radius:999px;background:rgba(22,30,48,.94);box-shadow:0 4px 14px rgba(10,20,50,.28)}}@media (prefers-reduced-motion:reduce){#twc-co-text .av.ai.busy{animation:none;box-shadow:0 0 0 2px #a082ff}}' +
     '#twc-co-text .rt{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:10px;color:#dbe4f7}' +
     '#twc-co-text .av{width:28px;height:28px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font:800 12px system-ui;border:2px solid #1b2540;margin-left:-8px;position:relative}' +
     '#twc-co-text .rt+.av{margin-left:0}#twc-co-text .av.me{box-shadow:0 0 0 2px #fff}' +
@@ -87,9 +91,26 @@
       a.title = p.name + (p.user && p.user !== p.name ? '（' + p.user + '）' : '') + (me ? '（あなた）' : '') + (w ? ' ・ ' + w + ' を編集中' : '');
       t.appendChild(a);
     });
+    if (aiInfo) {
+      var ai = document.createElement('span'), aw = (aiInfo.sprite ? aiInfo.sprite + ': ' : '') + aiInfo.what;
+      ai.className = 'av ai ' + (aiInfo.on ? 'busy' : 'idle'); ai.textContent = 'AI'; ai.title = aiInfo.on ? 'AIが' + aw : 'AI（待機中）'; t.appendChild(ai);
+      if (aiInfo.on) { var at = document.createElement('span'); at.className = 'ait'; at.textContent = aw; at.title = 'AI ' + aw; at.setAttribute('role', 'status'); t.appendChild(at); }
+    }
     if (list.length > 6) { var m = document.createElement('span'); m.className = 'more'; m.textContent = '+' + (list.length - 6); t.appendChild(m); }
   }
   function status(s) { statusMsg = s || ''; paint(); }
+  // AI（コネクタ）の様子。使っている間は「何をしているか」、終わったあと3分は、薄いアイコンだけを出す
+  var aiInfo = null, aiT = 0;
+  function onAi(d) {
+    if (!d) return;
+    var t = Date.now(); clearTimeout(aiT);
+    if (d.on) { if (!aiInfo || !aiInfo.on || aiInfo.what !== d.what || aiInfo.sprite !== d.sprite) aiInfo = { on: 1, what: d.what, sprite: d.sprite, since: t }; else aiInfo.since = t; }
+    else {
+      if (aiInfo && aiInfo.on && t - aiInfo.since < 2500) { aiT = setTimeout(function () { onAi(d); }, 2500 - (t - aiInfo.since)); return; }   // 一瞬で終わる操作も、読める間だけ出しておく
+      var left = 180000 - (d.ago || 0); if (left <= 0) aiInfo = null; else { aiInfo = { on: 0, what: d.what, sprite: d.sprite }; aiT = setTimeout(function () { aiInfo = null; paint(); }, left); }
+    }
+    paint();
+  }
   var savedAt = 0, saving = false;
   function hhmm(t) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
   function markSaved(at) {
@@ -171,6 +192,7 @@
     es.addEventListener('meta', function (ev) { var d = JSON.parse(ev.data); if (d.title) ROOMTITLE = d.title; if (d.access) ACCESS = d.access; paint(); });
     es.addEventListener('closed', function () { gone('この部屋は、作った人が削除しました'); });
     es.addEventListener('kicked', function () { gone('この部屋は、入れる人が限られました。作った人に、あなたの名前を許可してもらってください'); });
+    es.addEventListener('ai', function (ev) { onAi(JSON.parse(ev.data)); });
     es.addEventListener('ai_req', function (ev) { aiRequest(JSON.parse(ev.data)); });
     es.addEventListener('snap_req', function (ev) { donate(JSON.parse(ev.data)); });
     es.addEventListener('snap_ready', function (ev) { receiveSnapshot(JSON.parse(ev.data)); });
@@ -212,6 +234,7 @@
     }, true);
   });
   function onHello(d) {
+    if (d.ai) onAi(d.ai);
     if (d.role) setRole(d.role);
     if (d.access) ACCESS = d.access;
     peers = (d.peers || []).slice();
@@ -387,7 +410,7 @@
       return o;
     };
     var before = snap(), t0 = performance.now(), done = false, asked = null, out, stop = '', held = null, runs = 0, runMs = 0;
-    status('AIが作品を動かしています');
+    if (!aiInfo) status('AIが作品を動かしています');   // 古いサーバーのとき
     var watch = (p.watch || []).slice(0, 10).map(String), logs = [], prof = {}, during = Object.keys(p.during || {}).slice(0, 20), until = Object.keys(p.until || {}).slice(0, 10), rep = p.repeat && !p.resume && !until.length && !steps ? Math.max(1, Math.min(1000, Math.floor(p.repeat))) : 1;
     var look = watch.length || during.length || until.length, fast = p.fast && !look, hits = {}, uf = [];   // 途中の値を見るときは、まとめて計算する高速化を切る
     try {

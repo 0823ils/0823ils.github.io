@@ -353,7 +353,7 @@ export function createCollabHub(deps = {}) {
             peer.needsSnap = false; if (peer.wait) { clearTimeout(peer.wait); peer.wait = null; }
             if ((since + 1 < room.logStart && since < room.seq) || since > room.seq) { send(peer, 'resync', {}); }
             else {
-              send(peer, 'hello', { role, access: room.access, seq: room.seq, peers: names(room), title: room.title, first: false, resumed: true, max: maxPeers, pres: presOf(room, cid) });
+              send(peer, 'hello', { role, access: room.access, seq: room.seq, peers: names(room), title: room.title, first: false, resumed: true, max: maxPeers, pres: presOf(room, cid), ai: room.aiNow ? { ...room.aiNow, ago: now() - room.aiNow.at } : null });
               for (const o of room.log) if (o.seq > since) send(peer, 'op', o);
               if (isNew) toAll(room, 'join', { cid, name, user }, cid);
             }
@@ -363,7 +363,7 @@ export function createCollabHub(deps = {}) {
           const needs = others.length > 0;
           // 最初の保存の前に全員が抜けた部屋: 記録(log)が最初から残っていれば、空の状態から全部やり直して復元する
           const replayAll = !needs && !stored && room.log.length > 0 && room.log[0].seq === 1;
-          send(peer, 'hello', { role, access: room.access, seq: replayAll ? 0 : room.seq, peers: names(room), title: room.title, first: !needs && !stored, resumed: false, max: maxPeers, pres: presOf(room, cid) });
+          send(peer, 'hello', { role, access: room.access, seq: replayAll ? 0 : room.seq, peers: names(room), title: room.title, first: !needs && !stored, resumed: false, max: maxPeers, pres: presOf(room, cid), ai: room.aiNow ? { ...room.aiNow, ago: now() - room.aiNow.at } : null });
           if (stored && giveStored(room, peer)) return true;   // 保存されている作品から始める
           if (replayAll) for (const o of room.log) send(peer, 'op', o);
           if (!needs && !room.hasSnap) scheduleSave(room, 15000);   // 最初の人が始めたら、すぐ一度保存する
@@ -588,9 +588,11 @@ export function createCollabHub(deps = {}) {
     const room = aiRoom(a.room_key);
     if (!room.aiUndo) { room.aiUndo = readJson(aiFile(room, 'ai-undo.json'), []); let n = Math.max(0, ...room.aiUndo.map(x => x.n || 0)); if (room.aiUndo.some(x => !x.n)) { n = 0; for (const x of room.aiUndo) x.n = ++n; } }   // 前の版で書いた編集には番号がない
     if (!room.aiExt) room.aiExt = readJson(aiFile(room, 'ai-ext.json'), {});
-    const host = { load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, people: () => live(room).map(x => ({ name: x.user || x.name, edit: x.role !== 'view', ready: !x.needsSnap })), ask: (k, p, ms) => aiAsk(room, k, p, ms), seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
+    // いま何をしているかを、部屋の人のバーに出す
+    const act = (on, what, sprite) => { room.aiNow = { on, what: what || (room.aiNow && room.aiNow.what) || '', sprite: sprite || '', at: now() }; toAll(room, 'ai', { ...room.aiNow, ago: 0 }); };
+    const host = { act: (what, sprite) => act(1, what, sprite), load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, people: () => live(room).map(x => ({ name: x.user || x.name, edit: x.role !== 'view', ready: !x.needsSnap })), ask: (k, p, ms) => aiAsk(room, k, p, ms), seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
     const run = (room.aiQueue || Promise.resolve()).then(() => AI.runTool(host, name, a));
-    room.aiQueue = run.catch(() => {});
+    room.aiQueue = run.catch(() => {}).then(() => { act(0); });
     return run;
   }
   // 拡張機能のブロック一覧（編集できる人のブラウザから届く）。決まった形だけを取り出して保存する

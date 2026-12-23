@@ -806,7 +806,9 @@ const page = (s, off) => {
 const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 
 // host: { load() -> {json, note}, push(t, events), ext() , undoList, saveUndo() }
-const VERSION = 'v7.1';
+const VERSION = 'v7.2';
+// 部屋の人のバーに出す言葉
+const DOING = { overview: '作品を見ています', read_code: 'コードを読んでいます', search: 'コードを探しています', edit_code: 'コードを直しています', write_code: 'コードを書いています', delete_scripts: 'スクリプトを消しています', create_data: '変数を作っています', delete_data: '変数を消しています', get_data: '値を読んでいます', set_data: '値を入れています', run: '作品を動かしています', gpu_check: 'GPUを確認しています', edit_assets: '素材を変えています', history: '履歴を見ています', undo: '編集を戻しています', list_extension_blocks: '拡張機能を調べています' };
 // AI側に古い道具の一覧しか見えていなくても、新しい道具を使えるようにする: code や scripts に「!道具の名前 {引数}」と書く。
 // 消す・壊すおそれのある道具は、同じ注意が付いている delete_scripts からだけ呼べる
 function viaOld(name, a) {
@@ -843,6 +845,7 @@ export async function runTool(host, name, a) {
     }
     return { text: out.join('\n\n'), image };
   }
+  if (host.act && Object.hasOwn(DOING, name)) host.act(a.dry_run ? 'コードを確認しています' : DOING[name], a.sprite ? String(a.sprite).slice(0, 40) : '');
   if (name === 'list_extension_blocks') {
     const ext = host.ext(), list = Object.values(ext);
     if (!a.extension) {

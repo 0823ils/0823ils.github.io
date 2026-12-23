@@ -148,7 +148,10 @@
   }
   window.addEventListener('pagehide', leave);
 
-  var hbT = null;
+  var hbT = null, retryT = 0;
+  // 画面に戻ってきた・電波が戻ったら、待たずにすぐつなぎ直す
+  function retryNow() { if (retryT && !closedByUs && !document.hidden) { clearTimeout(retryT); retryT = 0; connect(); } }
+  window.addEventListener('online', retryNow); document.addEventListener('visibilitychange', retryNow);
   function connect() {
     if (closedByUs) return;
     if (!checked) { checked = true; precheck().then(function (ok) { if (ok) connect(); }); return; }   // 先に、部屋があるか・入れるかを調べる
@@ -171,14 +174,15 @@
     es.addEventListener('snap_ready', function (ev) { receiveSnapshot(JSON.parse(ev.data)); });
     es.addEventListener('snap_none', function (ev) { if (ready || loading) return; var d = {}; try { d = JSON.parse(ev.data); } catch (_) {} appliedSeq = d.seq || 0; startFirst(); });
     es.addEventListener('snap_fail', function () { status('他の人から、プロジェクトを受け取れませんでした。いったん退出して、入り直してください'); });
-    es.addEventListener('resync', function () { status('つなぎ直しに失敗しました。いったん退出して、入り直してください'); });
+    es.addEventListener('resync', function () { if (ready) healReload(); else status('つなぎ直しに失敗しました。いったん退出して、入り直してください'); });
     es.onerror = function () {
       try { es.close(); } catch (_) {}
       if (closedByUs) return;
       failures++;
-      if (failures > 12) { status('サーバーにつなげません。あとでもう一度、入り直してください'); return; }
-      if (ready) status('つなぎ直しています…');
-      setTimeout(connect, Math.min(8000, 1000 * failures));
+      // あきらめずに、間隔をあけて続ける(サーバーが戻れば、そのまま再開できる)
+      if (failures > 12) status('サーバーにつなげません。つながるまで、自動でやり直します');
+      else if (ready) status('つなぎ直しています…');
+      retryT = setTimeout(function () { retryT = 0; connect(); }, failures > 12 ? 15000 : Math.min(8000, 1000 * failures));
     };
   }
 
@@ -215,7 +219,10 @@
     if (!peers.some(function (p) { return p.cid === CID; })) peers.push({ cid: CID, name: NAME });
     paint();
     if (d.resumed) { status(''); flush(); return; }
-    if (ready || loading) return;
+    if (ready) {   // つなぎ直したが、サーバーは自分を覚えていない(サーバーの再起動・長いスリープのあと)。画面の中身はあるので、そのまま続ける
+      status(''); flush(); return;
+    }
+    if (loading) return;
     if (d.first) { appliedSeq = d.seq || 0; startFirst(); }
     else status('他の人から、いまのプロジェクトを受け取っています…');
   }
@@ -249,8 +256,15 @@
     })();
   }
 
+  // 作品をもう持っているのに、サーバーが「作品待ちの人」として扱っているとき: 受け取り済みと伝える(伝えないと、保存や、後から来た人への受け渡しを頼まれない)
+  var lateSnap = null;
+  async function ackSnapshot(d) {
+    if (Number(d.seq) > appliedSeq) { healReload(); return; }   // 切れている間の操作が、もう記録に残っていない。新しい中身をもらい直す
+    try { var r = await fetch(url('snapshot', 'req=' + d.req)); try { if (r.body) await r.body.cancel(); } catch (_) {} } catch (_) {}
+  }
   async function receiveSnapshot(d) {
-    if (ready || loading) return;
+    if (ready) { ackSnapshot(d); return; }
+    if (loading) { lateSnap = d; return; }
     loading = true; status('プロジェクトを読み込んでいます…');
     try {
       var r = await fetch(url('snapshot', 'req=' + d.req));
@@ -286,6 +300,7 @@
         (function fin(n) { if ((applyQ.length || draining) && n < 200) return setTimeout(function () { fin(n + 1); }, 100); try { originals().forEach(tidy); } catch (_) {} })(0);
         replaying = false;
         flush();
+        if (lateSnap) { var ls = lateSnap; lateSnap = null; ackSnapshot(ls); }
       }, 400);
     })();
   }

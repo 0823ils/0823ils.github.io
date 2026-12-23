@@ -147,19 +147,10 @@
     }).catch(function () {});
   }, 2600);
 
-  /* ---------- バックパック: ブロックをしまって、別のスプライトや別の作品で使う ---------- */
-  function packGet() { try { return JSON.parse(localStorage.getItem('bfPack') || '[]'); } catch (_) { return []; } }
-  function packSet(a) { try { localStorage.setItem('bfPack', JSON.stringify(a)); return true; } catch (_) { toast(T('いっぱいで入りません。いらないものを消してください', 'Backpack is full')); return false; } }
   function real(b) { while (b && b.isShadow() && b.getParent()) b = b.getParent(); return b; }
   function toXml(b) { var x = Blockly.Xml.blockToDom(b); [x].concat([].slice.call(x.querySelectorAll('block,shadow,comment'))).forEach(function (e) { e.removeAttribute('id'); }); return x; }
   function text(b) { var s = ''; try { s = b.toString(80); } catch (_) {} return s.replace(/^flag /, '').replace(/\*\s*$/, '').replace(/\s+/g, ' ').trim() || b.type; }
-  function stash(b) {
-    b = real(b); if (!b) return;
-    var names = [], n = b; while (n && names.length < 3) { names.push(text(n)); n = n.getNextBlock(); }
-    var a = packGet(), x = Blockly.Xml.domToText(toXml(b));
-    a.unshift({id: Date.now(), t: names[0], s: names.slice(1).join(' / '), c: b.getColour(), n: b.getDescendants(false).filter(function (q) { return !q.isShadow(); }).length, x: x});
-    if (packSet(a.slice(0, 80))) toast(T('バックパックに入れました', 'Added to backpack'), [[T('見る', 'View'), openPack]]);
-  }
+  function stash(b) { b = real(b); if (b) window.__twBackpack.script(b).then(function (ok) { toast(ok ? T('バックパックに入れました', 'Added to backpack') : T('入れられませんでした', 'Could not add')); }); }
   function paste(xml, at) {
     var w = ws(), B = window.Blockly; if (!w || !w.rendered) { toast(T('スクリプトの画面で使えます', 'Open the Scripts tab first')); return; }
     if (typeof xml === 'string') xml = B.Xml.textToDom('<xml>' + xml + '</xml>').firstElementChild;
@@ -167,31 +158,14 @@
     if (miss) { toast(T('先に拡張機能「' + miss.getAttribute('type').split('_')[0] + '」を入れてください', 'Add the extension "' + miss.getAttribute('type').split('_')[0] + '" first')); return; }
     // 変数やメッセージは、同じ名前のものがあればそれにつなぐ
     [].forEach.call(xml.querySelectorAll('field[variabletype]'), function (f) { var id = f.getAttribute('id'); if (id && w.getVariableById(id)) return; var v = w.getVariable(f.textContent, f.getAttribute('variabletype')); if (v) f.setAttribute('id', v.getId()); });
-    B.Events.setGroup(true);
+    var g0 = B.Events.getGroup(); if (!g0) B.Events.setGroup(true);
     try {
       var b = B.Xml.domToBlock(xml, w), p = b.getRelativeToSurfaceXY(), m = w.getMetrics(), s = w.scale;
       if (!at) { var bar = document.querySelector('#inspectorBackdrop .scratchCategoryMenu'), l = matchMedia('(orientation:portrait) and (max-width:700px)').matches && bar ? bar.getBoundingClientRect().width : 0; at = {x: (m.viewLeft + l + 28) / s, y: (m.viewTop + 40) / s}; while (w.getTopBlocks(false).some(function (q) { var r = q.getRelativeToSurfaceXY(); return q !== b && Math.abs(r.x - at.x) < 14 && Math.abs(r.y - at.y) < 14; })) { at.x += 24; at.y += 24; } }
       b.moveBy(at.x - p.x, at.y - p.y); b.select();
-    } finally { B.Events.setGroup(false); }
+    } finally { if (!g0) B.Events.setGroup(false); }
     return b;
   }
-  function openPack() {
-    var body = openPanel(T('バックパック', 'Backpack')), a = packGet();
-    body.appendChild(el('p', 'bf-note', T('ブロックをしまっておくと、別のスプライトや別の作品でも出せます。', 'Keep blocks here to reuse in other sprites and projects.')));
-    var b0 = window.Blockly && Blockly.selected && real(Blockly.selected);
-    if (b0 && !b0.isInFlyout && ws() && b0.workspace === ws()) { var r0 = row(body, T('選んでいるブロックを入れる', 'Add selected block'), text(b0), b0.getColour()); r0.btn(T('入れる', 'Add'), function () { stash(b0); openPack(); }); }
-    if (!a.length) body.appendChild(el('p', 'bf-note', T('まだ何も入っていません。ブロックを右クリックして「バックパックに入れる」を選びます。スマホでは、ブロックを軽く押すと下に出る「しまう」です。', 'Empty. Right-click a block and choose "Add to backpack".')));
-    a.forEach(function (it) {
-      var r = row(body, it.t, T(it.n + '個　', it.n + ' blocks  ') + it.s, it.c);
-      r.btn(T('消す', 'Delete'), function () { packSet(packGet().filter(function (q) { return q.id !== it.id; })); openPack(); toast(T('消しました', 'Deleted'), [[T('元に戻す', 'Undo'), function () { packSet(a); openPack(); }]], 6000); });
-      r.btn(T('出す', 'Insert'), function () { if (paste(it.x)) closePanel(); }, 'bfgo');
-    });
-  }
-  window.__bfCtxItems = function (items, block) { // 右クリックのメニュー
-    if (!block || block.isInFlyout) return items;
-    items.push({enabled: true, text: T('バックパックに入れる', 'Add to backpack'), callback: function () { stash(block); }}); return items;
-  };
-
   /* ---------- 作品チェック ---------- */
   function check() {
     var v = vm(), out = [], sent = {}, got = {}, dyn = false, used = {}, props = {}, rt = v.runtime;
@@ -231,7 +205,7 @@
   var acts = [
     [T('実行', 'Run'), function () { click('runButton'); }, C + 'Enter'], [T('止める', 'Stop'), function () { click('stopButton'); }, C + '.'],
     [T('ブロックを探して追加', 'Find a block to add'), function () { tab('scripts'); setTimeout(function () { window.__twxMcpOpen && window.__twxMcpOpen(); }, 120); }, C + 'Space'],
-    [T('バックパック', 'Backpack'), openPack, C + 'B'], [T('作品チェック', 'Project check'), openCheck, ''], [T('自動保存から戻す', 'Autosave'), openBackups, ''],
+    [T('バックパックを開く・閉じる', 'Toggle backpack'), function () { window.__twBackpack.toggle(); }, C + 'B'], [T('作品チェック', 'Project check'), openCheck, ''], [T('自動保存から戻す', 'Autosave'), openBackups, ''],
     [T('上書き保存', 'Save'), function () { window.__twSaveSb3 && window.__twSaveSb3('overwrite'); }, C + 'S'],
     [T('全体を見る', 'Zoom to fit'), function () { press(T('全体', 'Fit')); }, ''], [T('スクリプトを整理', 'Clean up'), function () { press('整理'); }, ''],
     [T('ミニとフルを切り替える', 'Toggle stage'), function () { click('twxModeBtn'); }, ''], [T('拡張機能を追加', 'Add extension'), function () { click('twxExtBtn'); }, ''],
@@ -265,7 +239,7 @@
     if (panel && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closePanel(); return; }
     if (e.isComposing || !isOpen()) return;
     var mod = (e.ctrlKey || e.metaKey) && !e.altKey, t = e.target, typing = t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable), f = null;
-    if (mod && !e.shiftKey) f = {KeyK: openQuick, KeyB: openPack, Enter: acts[0][1], Period: acts[1][1]}[e.code];
+    if (mod && !e.shiftKey) f = {KeyK: openQuick, KeyB: function () { window.__twBackpack.toggle(); }, Enter: acts[0][1], Period: acts[1][1]}[e.code];
     else if (e.altKey && !e.ctrlKey && !e.metaKey && !typing) {
       var i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code), d = {ArrowUp: -1, ArrowDown: 1}[e.code];
       if (i >= 0) f = function () { tab(['scripts', 'variables', 'costumes', 'sounds'][i]); };
@@ -275,14 +249,14 @@
   }, true);
 
   /* ---------- ヘッダーの「ツール」 ---------- */
-  window.__bfToolMenu = function () { return [[T('すばやく操作', 'Quick actions'), openQuick], [T('ブロックを探して追加', 'Find a block'), acts[2][1]], [T('バックパック', 'Backpack'), openPack], [T('作品チェック', 'Project check'), openCheck], [T('自動保存から戻す', 'Autosave'), openBackups]].concat(matchMedia('(pointer:coarse)').matches ? [] : [[T('キー操作の一覧', 'Shortcuts'), openKeys]]); };
+  window.__bfToolMenu = function () { return [[T('すばやく操作', 'Quick actions'), openQuick], [T('ブロックを探して追加', 'Find a block'), acts[2][1]], [T('作品チェック', 'Project check'), openCheck], [T('自動保存から戻す', 'Autosave'), openBackups]].concat(matchMedia('(pointer:coarse)').matches ? [] : [[T('キー操作の一覧', 'Shortcuts'), openKeys]]); };
 
   /* ---------- 指で使うとき: 選んだブロックの操作を下に出す ---------- */
   var touch = false, bar = null;
   document.addEventListener('pointerdown', function (e) { touch = e.pointerType === 'touch' || e.pointerType === 'pen'; }, true);
   function picked() { var B = window.Blockly, b = B && B.selected, w = ws(); if (!b || !w || b.workspace !== w || b.isInFlyout || typeof b.getParent !== 'function') return null; return real(b); }
   function actBar() {
-    var w = ws(), b = touch && isOpen() && !panel && picked(), host = document.querySelector('#inspectorBackdrop .inspector-content-workspace');
+    var w = ws(), b = touch && isOpen() && !panel && picked(), host = document.querySelector('#inspectorBackdrop .inspector-workspace-stage');
     var wd = window.Blockly && Blockly.WidgetDiv && Blockly.WidgetDiv.isVisible && Blockly.WidgetDiv.isVisible();
     var on = !!(b && host && host.offsetParent && w && !w.isDragging() && !wd);
     if (!bar) { if (!on) return; bar = el('div'); bar.id = 'bfActs';

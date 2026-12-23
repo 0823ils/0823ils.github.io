@@ -1608,6 +1608,28 @@
     var setAcc = function (a) { rOpen.checked = a !== 'private' && a !== 'view'; rView.checked = a === 'view'; rPriv.checked = a === 'private'; sync(); };
     setAcc(ACCESS);
 
+    // AI（Claudeなどのコネクタ）に、この部屋の作品を読み書きさせる
+    box.appendChild(el('div', 'font-weight:700;margin:14px 0 4px', 'AIとの共同開発'));
+    var aiL = el('label', 'display:block;margin:3px 0'), aiC = document.createElement('input'); aiC.type = 'checkbox'; aiC.disabled = true;
+    aiL.appendChild(aiC); aiL.appendChild(document.createTextNode(' AIがこの部屋を読んだり編集したりできるようにする')); box.appendChild(aiL);
+    var aiBox = el('div', 'display:none;margin-top:4px'); box.appendChild(aiBox);
+    var aiRow = function (label, value) {
+      aiBox.appendChild(el('div', 'font-size:12px;color:var(--ink2);margin-top:6px', label));
+      var r = el('div', 'display:flex;gap:6px'), i = el('input', 'flex:1;min-width:0;padding:6px 8px;border:1px solid var(--line2);border-radius:8px;font:12px ui-monospace,monospace'), c = el('button', BTN + 'background:var(--fill);color:var(--ink)', 'コピー');
+      i.readOnly = true; i.value = value; c.type = 'button';
+      c.addEventListener('click', function () { i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(function () { document.execCommand('copy'); }); c.textContent = 'コピー済み'; setTimeout(function () { c.textContent = 'コピー'; }, 1500); });
+      r.appendChild(i); r.appendChild(c); aiBox.appendChild(r); return i;
+    };
+    var aiUrl = aiRow('コネクタのURL（AIの設定に1回だけ登録）', url('mcp')), aiKey = aiRow('この部屋の合言葉（AIに伝える。知っている人は編集できます）', '');
+    var aiSet = function (on) {
+      aiC.disabled = true;
+      jpost('ai', { room: ROOM, key: OKEY, on: on }).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (d) {
+        aiC.disabled = false; aiC.checked = !!d.on; aiKey.value = d.roomKey || ''; aiBox.style.display = d.on ? '' : 'none';
+      }).catch(function () { aiC.checked = false; aiBox.style.display = 'none'; aiL.lastChild.textContent = ' AI連携を使うには、サーバーの更新が必要です'; });
+    };
+    aiC.addEventListener('change', function () { aiSet(aiC.checked); });
+    aiSet(undefined);
+
     var msg = el('div', 'min-height:20px;margin-top:10px;font-weight:700;color:var(--brand-ink)');
     box.appendChild(msg);
     var row = el('div', 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px');

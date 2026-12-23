@@ -425,9 +425,9 @@ export function createCollabHub(deps = {}) {
             try { fs.appendFileSync(path.join(rdir(room.id), 'log.jsonl'), JSON.stringify(rec) + '\n'); } catch {}
             toAll(room, 'op', rec);
           }
-          const real = {};
-          for (const o of ops) if (o && o.e && !(o.e.type === 'vm' && /^(chk|fix|var_val|props)$/.test(o.e.k))) { const k = o.t ? (o.t.s ? 'Stage' : clean(o.t.n, 80)) : 'スプライトや素材'; real[k] = (real[k] || 0) + 1; }
-          for (const k in real) journal(room, { who: peer.user || peer.name, sprite: k, n: real[k] });
+          const real = {}, KIND = { create: '追加', delete: '削除', move: '移動', change: '値の変更', var_create: '変数の作成', var_delete: '変数の削除', var_rename: '変数の名前変更', comment_create: 'コメント', comment_change: 'コメント', comment_delete: 'コメント', comment_move: 'コメント' };
+          for (const o of ops) if (o && o.e && !(o.e.type === 'vm' && /^(chk|fix|var_val|props)$/.test(o.e.k))) { const k = o.t ? (o.t.s ? 'Stage' : clean(o.t.n, 80)) : 'スプライトや素材', r = real[k] || (real[k] = { n: 0, k: {} }), w = (Object.hasOwn(KIND, o.e.type) && KIND[o.e.type]) || '素材'; r.n++; r.k[w] = (r.k[w] || 0) + 1; }
+          for (const k in real) journal(room, { who: peer.user || peer.name, sprite: k, ...real[k] });
           if (ops.length) { saveMeta(room); scheduleSave(room); }
           if (room.log.length > LOG_MAX) { const cut = room.log.length - LOG_MAX; room.log.splice(0, cut); room.logStart = room.log[0].seq; }
           peer.seen = now(); room.emptyAt = now();
@@ -569,7 +569,7 @@ export function createCollabHub(deps = {}) {
     if (!room.aiLog) room.aiLog = readJson(aiFile(room, 'ai-log.json'), []);
     const l = room.aiLog, t = now();
     const last = x.ai ? null : l.slice(-6).find(q => !q.ai && q.who === x.who && q.sprite === x.sprite && t - q.at < 300000);
-    if (last) { last.end = t; last.n += x.n; } else l.push({ at: t, ...x });
+    if (last) { last.end = t; last.n += x.n; for (const k in x.k || {}) (last.k || (last.k = {}))[k] = (last.k[k] || 0) + x.k[k]; } else l.push({ at: t, ...x });
     if (l.length > 300) l.splice(0, l.length - 300);
     if (!room.logT) { room.logT = setTimeout(() => { room.logT = null; if (!room.deleted) try { writeAtomic(aiFile(room, 'ai-log.json'), JSON.stringify(room.aiLog)); } catch {} }, 5000); if (room.logT.unref) room.logT.unref(); }
   }
@@ -586,7 +586,7 @@ export function createCollabHub(deps = {}) {
   // 1つの部屋への依頼は、順番に1つずつ行う（読んでから書くまでの間に、別の依頼が割り込まないように）
   function aiCall(name, a) {
     const room = aiRoom(a.room_key);
-    if (!room.aiUndo) room.aiUndo = readJson(aiFile(room, 'ai-undo.json'), []);
+    if (!room.aiUndo) { room.aiUndo = readJson(aiFile(room, 'ai-undo.json'), []); let n = Math.max(0, ...room.aiUndo.map(x => x.n || 0)); if (room.aiUndo.some(x => !x.n)) { n = 0; for (const x of room.aiUndo) x.n = ++n; } }   // 前の版で書いた編集には番号がない
     if (!room.aiExt) room.aiExt = readJson(aiFile(room, 'ai-ext.json'), {});
     const host = { load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, ask: (k, p, ms) => aiAsk(room, k, p, ms), seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
     const run = (room.aiQueue || Promise.resolve()).then(() => AI.runTool(host, name, a));
@@ -609,7 +609,7 @@ export function createCollabHub(deps = {}) {
     let m; try { m = JSON.parse((await body(1024 * 1024)).toString()); } catch { return json(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
     if (!m || m.id === undefined) { res.writeHead(202); res.end(); return true; }
     const ok = (result) => json(200, { jsonrpc: '2.0', id: m.id, result });
-    if (m.method === 'initialize') return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'boostfrog', version: '4' }, instructions: 'BoostFrogの共同編集の部屋にあるScratch作品を、短いコードの形で読み書きする。まず overview（目次と書き方）、次に read_code / search で必要な所だけ読み、edit_code / write_code で直し、run で動かして結果を確かめる。' });
+    if (m.method === 'initialize') return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'boostfrog', version: '5' }, instructions: 'BoostFrogの共同編集の部屋にあるScratch作品を、短いコードの形で読み書きする。まず overview（目次と書き方）、次に read_code / search で必要な所だけ読み、edit_code / write_code で直し、run で動かして結果を確かめる。' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: AI.toolList(!!urlKey) });
     if (m.method === 'tools/call') {

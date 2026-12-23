@@ -526,13 +526,6 @@ html[data-theme="dark"]{--twbp-ui-primary:#111;--twbp-ui-white:#111;--twbp-line:
     sprite: (node, id, reorder) => {
       node.draggable = false;
       dragSource(node, () => { const t = vm().runtime.getTargetById(id); return {img: thumb(t.sprite.costumes[t.currentCostume]), dragType: Drag.SPRITE, payload: id, reorder, reorderItem: false}; }, horizontalList('#inspectorTargets'));
-    },
-    /* スマホの操作バーの「しまう」 */
-    script: block => {
-      const v = vm(), all = v.editingTarget.blocks._blocks, out = [];
-      const visit = (id, top) => { const b = all[id]; if (!b) return; const c = JSON.parse(JSON.stringify(b)); if (top) { c.parent = null; c.topLevel = true; c.x = c.x || 0; c.y = c.y || 0; } out.push(c); Object.keys(b.inputs).forEach(k => { visit(b.inputs[k].block); if (b.inputs[k].shadow !== b.inputs[k].block) visit(b.inputs[k].shadow); }); if (b.next) visit(b.next); };
-      visit(block.id, true);
-      return add(codePayload({blockObjects: v.exportStandaloneBlocks(out), topBlockId: block.id}));
     }
   };
 })();

@@ -373,7 +373,7 @@
     };
     var oe = console.error, ow = console.warn, text = function (a) { return Array.prototype.map.call(a, function (x) { return x && x.message || (typeof x === 'object' ? '' : String(x)); }).join(' '); };
     var onErr = function (e) { err(e.message || e); }, onCE = function (t, e) { pushing = window.__twcErrBlock || null; try { err('コンパイルエラー（' + (t && t.getName ? t.getName() : '?') + '）: ' + (e && e.message || e)); } finally { pushing = null; } }, onSay = function (t, ty, m) { if (m !== '' && says.length < 40) says.push((t.getName ? t.getName() : '?') + ': ' + String(m).slice(0, 200)); };
-    var steps = p.steps ? Math.max(1, Math.min(2000, Math.floor(p.steps))) : 0, onFrame = function () { frames++; if (steps && frames >= steps && !stop) { stop = 'steps'; vm.setPaused(true); } };
+    var steps = p.steps ? Math.max(1, Math.min(2000, Math.floor(p.steps))) : 0, onFrame = function () { if (stop || vm.isPaused()) return; frames++; if (steps && frames >= steps && busy()) { stop = 'steps'; vm.setPaused(true); } };   // もう終わっているときは、止めたことにしない
     var busy = function () { return rt.threads.some(function (t) { return !t.updateMonitor && t.status !== 4; }); };
     var hash = function (a) { var h = 5381, step = Math.max(1, Math.floor(a.length / 50000)); for (var i = 0; i < a.length; i += step) { var s = String(a[i]), n = Math.min(s.length, 200); for (var j = 0; j < n; j++) h = (h * 33 ^ s.charCodeAt(j)) | 0; h = (h * 33 ^ 7) | 0; } return h; };
     var snap = function () { var o = {}; originals().forEach(function (t) { for (var id in t.variables) { var v = t.variables[id]; if (v.type !== 'broadcast_msg') o[id] = { n: v.name, s: t.isStage ? '' : t.sprite.name, v: v.type === 'list' ? null : aiVal(v.value), l: v.type === 'list' ? v.value.length : null, h: v.type === 'list' ? hash(v.value) : 0 }; } }); return o; };
@@ -393,7 +393,7 @@
     try {
       console.error = function () { err(text(arguments)); return oe.apply(this, arguments); }; console.warn = function () { var m = text(arguments); if (/gpu-loop/.test(m)) err(m); return ow.apply(this, arguments); };
       window.addEventListener('error', onErr); rt.on('COMPILE_ERROR', onCE); rt.on('SAY', onSay);
-      if (p.resume && !(aiPaused && vm.isPaused() && busy())) throw new Error('一時停止しているものがありません（pause: true で止めたあとに、resume: true で続きを動かせます）');
+      if (p.resume && !(aiPaused && vm.isPaused() && busy())) throw new Error(aiPaused ? '一時停止したあとに、人が止めたか動かし直したので、続きは動かせません' : '一時停止しているものがありません。直前の実行は、止まる前に最後まで終わったか、pause: true が付いていませんでした');
       if (!p.resume) {
         if (vm.isPaused && vm.isPaused()) vm.setPaused(false);
         if (rt.frameLoop ? !rt.frameLoop.running : !rt._steppingInterval) vm.start();   // まだ一度も実行していない画面では、処理のループが止まっている

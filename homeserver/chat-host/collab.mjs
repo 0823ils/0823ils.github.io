@@ -20,6 +20,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateRawSync } from 'node:zlib';
 
 const ID_RE = /^[a-z0-9]{6,16}$/;
 const CID_RE = /^[A-Za-z0-9_-]{6,40}$/;
@@ -41,7 +42,7 @@ export function createCollabHub(deps = {}) {
   const saveDelayMs = Number(deps.saveDelayMs) || 20 * 1000;
   const rdir = (id) => path.join(dir, id);
   const writeAtomic = (file, buf) => { const t = file + '.tmp'; fs.writeFileSync(t, buf); fs.renameSync(t, file); };
-  const metaOf = (r) => ({ id: r.id, title: r.title, created: r.created, seq: r.seq, snapSeq: r.snapSeq, snapDonor: r.snapDonor, snapOwn: r.snapOwn, hasSnap: !!r.hasSnap, ownerKey: r.ownerKey || '', access: r.access || 'open', allow: r.allow || [], viewers: r.viewers || [] });
+  const metaOf = (r) => ({ id: r.id, title: r.title, created: r.created, seq: r.seq, snapSeq: r.snapSeq, snapDonor: r.snapDonor, snapOwn: r.snapOwn, hasSnap: !!r.hasSnap, ownerKey: r.ownerKey || '', access: r.access || 'open', allow: r.allow || [], viewers: r.viewers || [], aiKey: r.aiKey || '' });
   const saveMeta = (r) => { if (r.deleted) return; try { fs.mkdirSync(path.join(rdir(r.id), 'assets'), { recursive: true }); writeAtomic(path.join(rdir(r.id), 'meta.json'), JSON.stringify(metaOf(r))); } catch (e) { console.warn('[collab] 保存できません', e.message); } };
   const idleMs = Number(deps.idleMs) || 30 * 60 * 1000;
   const graceMs = Number(deps.graceMs) || 20 * 1000;
@@ -119,7 +120,7 @@ export function createCollabHub(deps = {}) {
     if (nm && r.viewers.includes(nm)) return 'view';
     return 'none';
   };
-  const mkRoom = (m) => ({ id: m.id, title: m.title, ownerKey: m.ownerKey || '', access: m.access === 'private' || m.access === 'view' ? m.access : 'open', allow: Array.isArray(m.allow) ? m.allow : [], viewers: Array.isArray(m.viewers) ? m.viewers : [], created: m.created, emptyAt: now(), seq: m.seq || 0, logStart: 1, log: [], lastLn: new Map(), peers: new Map(),
+  const mkRoom = (m) => ({ id: m.id, title: m.title, ownerKey: m.ownerKey || '', aiKey: m.aiKey || '', access: m.access === 'private' || m.access === 'view' ? m.access : 'open', allow: Array.isArray(m.allow) ? m.allow : [], viewers: Array.isArray(m.viewers) ? m.viewers : [], created: m.created, emptyAt: now(), seq: m.seq || 0, logStart: 1, log: [], lastLn: new Map(), peers: new Map(),
     assets: new Map(), assetBytes: 0, snapSeq: m.snapSeq || 0, snapDonor: m.snapDonor || '', snapOwn: m.snapOwn || 0, hasSnap: !!m.hasSnap, dirty: false, saveReq: null, saveAt: 0, saveTimer: null, tries: 0 });
 
   // ---- 保存 ----
@@ -234,6 +235,19 @@ export function createCollabHub(deps = {}) {
         return Buffer.concat(chunks);
       };
       try {
+        if (sub === 'mcp') return await mcp(req, res, body, json);
+
+        if (sub === 'ai' && req.method === 'POST') {
+          let b = {}; try { b = JSON.parse((await body(2048)).toString() || '{}'); } catch {}
+          const room = roomOf(b.room);
+          if (!room) return json(404, { error: 'no_room' });
+          if (!room.ownerKey || b.key !== room.ownerKey) return json(403, { error: 'not_owner' });
+          if (b.on === true && !room.aiKey) room.aiKey = randomBytes(12).toString('hex');
+          if (b.on === false) room.aiKey = '';
+          saveMeta(room);
+          return json(200, { on: !!room.aiKey, roomKey: room.aiKey ? room.id + '-' + room.aiKey : '' });
+        }
+
         if (sub === 'rooms' && req.method === 'GET') {
           const keys = {};
           for (const kv of String(url.searchParams.get('ok') || '').split(',').slice(0, 200)) { const m = /^([a-z0-9]{6,16}):([a-f0-9]{6,64})$/.exec(kv); if (m) keys[m[1]] = m[2]; }
@@ -474,7 +488,219 @@ export function createCollabHub(deps = {}) {
       }
     },
   };
+
+  // ---- AI（MCPコネクタ）。部屋の作った人が「AIの編集を許可」した部屋だけ、合言葉（部屋ID-鍵）で読み書きできる ----
+  function aiRoom(k) {
+    const m = /^([a-z0-9]{6,16})-([a-f0-9]{24})$/.exec(String(k || '').trim());
+    const r = m && rooms.get(m[1]);
+    if (!r || !r.aiKey || r.aiKey !== m[2]) throw new Error('合言葉が違うか、この部屋ではAIの編集が許可されていません。');
+    return r;
+  }
+  // いまの作品を読む。部屋に人がいれば、最新の状態を受け取ってから読む
+  async function aiProject(room) {
+    let note = '';
+    const unsaved = () => room.log.some(o => o.seq > room.snapSeq);
+    if (unsaved() && live(room).some(p => p.role !== 'view' && !p.needsSnap)) {
+      room.dirty = true;
+      if (room.saveTimer) { clearTimeout(room.saveTimer); room.saveTimer = null; }
+      room.saveReq = null;
+      await new Promise((resolve) => { (room.saveWaiters = room.saveWaiters || []).push(resolve); const t = setTimeout(resolve, 20000); if (t.unref) t.unref(); requestSave(room); });
+    }
+    if (unsaved()) note = '注意: まだ保存されていない変更があります（部屋に編集できる人がいないため）。下の内容は少し古い可能性があります。';
+    if (!room.hasSnap) throw new Error('この部屋の作品は、まだ保存されていません。部屋をブラウザで開いてから、もう一度ためしてください。');
+    return { json: JSON.parse(zipEntry(fs.readFileSync(path.join(rdir(room.id), 'snap.sb3')), 'project.json').toString()), note };
+  }
+  function aiPush(room, t, events) {
+    for (const e of events) {
+      const ln = (room.lastLn.get('ai-claude') || 0) + 1; room.lastLn.set('ai-claude', ln);
+      const rec = { seq: ++room.seq, cid: 'ai-claude', ln, t, e };
+      room.log.push(rec);
+      try { fs.appendFileSync(path.join(rdir(room.id), 'log.jsonl'), JSON.stringify(rec) + '\n'); } catch {}
+      toAll(room, 'op', rec);
+    }
+    saveMeta(room); scheduleSave(room); room.emptyAt = now();
+  }
+  async function aiCall(name, a) {
+    const room = aiRoom(a.room_key);
+    const { json, note } = await aiProject(room);
+    if (name === 'read_project') return (note ? note + '\n\n' : '') + describeProject(json, a.sprite);
+    const tg = findSprite(json, a.sprite);
+    const key = tg.isStage ? { s: 1, n: '' } : { s: 0, n: tg.name };
+    const need = (id) => { if (!tg.blocks[id]) throw new Error('そのブロックIDはありません: ' + id + '（read_project で確認してください）'); return tg.blocks[id]; };
+    if (name === 'add_blocks') {
+      const b = buildBlocks(json, tg, a.blocks);
+      if (a.after) need(a.after);
+      const x = Number.isFinite(Number(a.x)) ? Math.round(Number(a.x)) : 40, y = Number.isFinite(Number(a.y)) ? Math.round(Number(a.y)) : 40 + Object.values(tg.blocks).filter(v => v && v.topLevel).length * 160;
+      const ev = [{ type: 'create', blockId: b.id, xml: b.xml.replace('<block ', `<block x="${x}" y="${y}" `), ids: b.ids }];
+      if (a.after) {
+        const old = tg.blocks[a.after].next;
+        ev.push({ type: 'move', blockId: b.id, newParentId: a.after });
+        if (old) ev.push({ type: 'move', blockId: old, newParentId: b.last });
+      }
+      aiPush(room, key, ev);
+      return `追加しました。先頭のブロックID: ${b.id}`;
+    }
+    if (name === 'delete_blocks') {
+      need(a.block_id);
+      const ids = []; const walk = (id) => { const bl = tg.blocks[id]; if (!bl) return; ids.push(id); for (const v of Object.values(bl.inputs || {})) for (const c of v.slice(1)) if (typeof c === 'string') walk(c); if (bl.next) walk(bl.next); };
+      walk(a.block_id);
+      aiPush(room, key, [{ type: 'delete', blockId: a.block_id, ids }]);
+      return `${ids.length}個のブロックを削除しました。`;
+    }
+    if (name === 'set_value') {
+      const bl = need(a.block_id), nm = String(a.name || '');
+      if (bl.fields && bl.fields[nm]) {
+        const value = /^(VARIABLE|LIST)$/.test(nm) ? varId(json, tg, nm, a.value) : String(a.value);
+        aiPush(room, key, [{ type: 'change', blockId: a.block_id, element: 'field', name: nm, newValue: value }]);
+        return '変更しました。';
+      }
+      const inp = bl.inputs && bl.inputs[nm];
+      if (!inp) throw new Error('そのブロックに ' + nm + ' という入力欄はありません。');
+      const sid = typeof inp[1] === 'string' && tg.blocks[inp[1]] && tg.blocks[inp[1]].shadow ? inp[1] : null;
+      const lit = Array.isArray(inp[1]) && inp[1][0] <= 10;
+      if (!sid && !lit) throw new Error('その入力欄にはブロックが入っています。delete_blocks と add_blocks を使ってください。');
+      const fname = sid ? Object.keys(tg.blocks[sid].fields)[0] : (inp[1][0] <= 8 ? 'NUM' : inp[1][0] === 9 ? 'COLOUR' : 'TEXT');
+      aiPush(room, key, [{ type: 'change', blockId: sid || a.block_id, element: 'field', name: fname, newValue: String(a.value), sh: { p: a.block_id, i: nm } }]);
+      return '変更しました。';
+    }
+    throw new Error('unknown tool');
+  }
+  async function mcp(req, res, body, json) {
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return true; }
+    let m; try { m = JSON.parse((await body(256 * 1024)).toString()); } catch { return json(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
+    if (!m || m.id === undefined) { res.writeHead(202); res.end(); return true; }
+    const ok = (result) => json(200, { jsonrpc: '2.0', id: m.id, result });
+    if (m.method === 'initialize') return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'boostfrog', version: '1' } });
+    if (m.method === 'ping') return ok({});
+    if (m.method === 'tools/list') return ok({ tools: AI_TOOLS });
+    if (m.method === 'tools/call') {
+      const p = m.params || {};
+      try { return ok({ content: [{ type: 'text', text: await aiCall(p.name, p.arguments || {}) }] }); }
+      catch (e) { return ok({ isError: true, content: [{ type: 'text', text: String((e && e.message) || e) }] }); }
+    }
+    return json(200, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'method not found' } });
+  }
+
   const timer = setInterval(() => hub.sweep(), 10000);
   if (timer.unref) timer.unref();
   return hub;
 }
+
+// ---------- AI用: sb3 を読む・ブロックを組み立てる ----------
+function zipEntry(buf, want) {
+  let e = buf.length - 22; while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('sb3を読めません');
+  let p = buf.readUInt32LE(e + 16);
+  for (let i = buf.readUInt16LE(e + 10); i > 0; i--) {
+    const method = buf.readUInt16LE(p + 10), size = buf.readUInt32LE(p + 20), n = buf.readUInt16LE(p + 28), x = buf.readUInt16LE(p + 30), c = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
+    if (buf.toString('utf8', p + 46, p + 46 + n) === want) {
+      const start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28), data = buf.subarray(start, start + size);
+      return method === 8 ? inflateRawSync(data, { maxOutputLength: 64 * 1024 * 1024 }) : data;
+    }
+    p += 46 + n + x + c;
+  }
+  throw new Error('project.json がありません');
+}
+function findSprite(json, name) {
+  const t = json.targets.find(x => x.name === name) || (/^(stage|ステージ)$/i.test(String(name)) ? json.targets.find(x => x.isStage) : null);
+  if (!t) throw new Error('スプライトがありません: ' + name + '（あるもの: ' + json.targets.map(x => x.name).join(', ') + '）');
+  return t;
+}
+function describeProject(json, only) {
+  const out = [];
+  for (const t of only ? [findSprite(json, only)] : json.targets) {
+    out.push(`## ${t.isStage ? 'Stage（ステージ）' : t.name}`);
+    const vs = Object.values(t.variables || {}).map(v => v[0]), ls = Object.values(t.lists || {}).map(v => v[0]);
+    if (vs.length) out.push('変数: ' + vs.join(', '));
+    if (ls.length) out.push('リスト: ' + ls.join(', '));
+    const lit = (v) => JSON.stringify(v[1]);
+    const inline = (id) => {
+      const b = t.blocks[id]; if (!b) return '?'; if (Array.isArray(b)) return lit(b);
+      const parts = Object.entries(b.fields || {}).map(([k, v]) => `${k}=${JSON.stringify(v[0])}`);
+      for (const [k, v] of Object.entries(b.inputs || {})) if (!/^SUBSTACK/.test(k)) parts.push(`${k}=` + (Array.isArray(v[1]) ? lit(v[1]) : v[1] ? inline(v[1]) : 'なし'));
+      if (b.mutation && b.mutation.proccode) parts.push('proccode=' + JSON.stringify(b.mutation.proccode));
+      return b.shadow ? `${b.opcode}(${parts.join(', ')})` : `${b.opcode}[${id}](${parts.join(', ')})`;
+    };
+    const chain = (id, d) => {
+      for (; id && t.blocks[id] && d < 30; id = t.blocks[id].next) {
+        const b = t.blocks[id]; out.push('  '.repeat(d) + inline(id));
+        for (const [k, v] of Object.entries(b.inputs || {})) if (/^SUBSTACK/.test(k) && typeof v[1] === 'string') { out.push('  '.repeat(d) + ' ' + k + ':'); chain(v[1], d + 1); }
+      }
+    };
+    for (const [id, b] of Object.entries(t.blocks || {})) if (!Array.isArray(b) && b.topLevel && !b.shadow) { out.push('--'); chain(id, 0); }
+    for (const c of Object.values(t.comments || {})) out.push('コメント: ' + String(c.text).slice(0, 300));
+  }
+  const s = out.join('\n');
+  return s.length > 60000 ? s.slice(0, 60000) + '\n…（長いので省略。sprite を指定して読み直してください）' : s;
+}
+function varId(json, tg, kind, name) {
+  const k = kind === 'LIST' ? 'lists' : 'variables', stage = json.targets.find(x => x.isStage);
+  for (const t of [tg, stage]) for (const [id, v] of Object.entries(t[k] || {})) if (v[0] === name) return id;
+  throw new Error((kind === 'LIST' ? 'リスト' : '変数') + 'がありません: ' + name);
+}
+const STD_OPS = new Set(('motion_movesteps motion_turnright motion_turnleft motion_goto motion_gotoxy motion_glideto motion_glidesecstoxy motion_pointindirection motion_pointtowards motion_changexby motion_setx motion_changeyby motion_sety motion_ifonedgebounce motion_setrotationstyle motion_xposition motion_yposition motion_direction ' +
+  'looks_sayforsecs looks_say looks_thinkforsecs looks_think looks_switchcostumeto looks_nextcostume looks_switchbackdropto looks_nextbackdrop looks_changesizeby looks_setsizeto looks_changeeffectby looks_seteffectto looks_cleargraphiceffects looks_show looks_hide looks_gotofrontback looks_goforwardbackwardlayers looks_costumenumbername looks_backdropnumbername looks_size ' +
+  'sound_playuntildone sound_play sound_stopallsounds sound_changeeffectby sound_seteffectto sound_cleareffects sound_changevolumeby sound_setvolumeto sound_volume ' +
+  'event_whenflagclicked event_whenkeypressed event_whenthisspriteclicked event_whenstageclicked event_whenbackdropswitchesto event_whengreaterthan event_whenbroadcastreceived event_broadcast event_broadcastandwait ' +
+  'control_wait control_repeat control_forever control_if control_if_else control_wait_until control_repeat_until control_stop control_start_as_clone control_create_clone_of control_delete_this_clone ' +
+  'sensing_touchingobject sensing_touchingcolor sensing_coloristouchingcolor sensing_distanceto sensing_askandwait sensing_answer sensing_keypressed sensing_mousedown sensing_mousex sensing_mousey sensing_setdragmode sensing_loudness sensing_timer sensing_resettimer sensing_of sensing_current sensing_dayssince2000 sensing_username ' +
+  'operator_add operator_subtract operator_multiply operator_divide operator_random operator_gt operator_lt operator_equals operator_and operator_or operator_not operator_join operator_letter_of operator_length operator_contains operator_mod operator_round operator_mathop ' +
+  'data_setvariableto data_changevariableby data_showvariable data_hidevariable data_addtolist data_deleteoflist data_deletealloflist data_insertatlist data_replaceitemoflist data_itemoflist data_itemnumoflist data_lengthoflist data_listcontainsitem data_showlist data_hidelist ' +
+  'pen_clear pen_stamp pen_penDown pen_penUp pen_setPenColorToColor pen_changePenColorParamBy pen_setPenColorParamTo pen_changePenSizeBy pen_setPenSizeTo').split(' '));
+const MENU_OPS = /^(motion_goto_menu|motion_glideto_menu|motion_pointtowards_menu|looks_costume|looks_backdrops|sound_sounds_menu|control_create_clone_of_menu|sensing_touchingobjectmenu|sensing_distancetomenu|sensing_keyoptions|sensing_of_object_menu|event_broadcast_menu|pen_menu_colorParam)$/;
+const xmlEsc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const NAME_OK = /^[A-Za-z0-9_]{1,60}$/;
+function buildBlocks(json, tg, blocks) {
+  if (!Array.isArray(blocks) || !blocks.length) throw new Error('blocks に、ブロックの配列を入れてください。');
+  const used = new Set(); for (const t of json.targets) for (const b of Object.values(t.blocks || {})) if (b && b.opcode) used.add(b.opcode);
+  const ids = []; let n = 0;
+  const newId = () => { const id = 'ai' + randomBytes(8).toString('hex'); ids.push(id); return id; };
+  const field = (name, value) => {
+    if (!NAME_OK.test(name)) throw new Error('欄の名前が正しくありません: ' + name);
+    if (name === 'VARIABLE' || name === 'LIST') return `<field name="${name}" id="${xmlEsc(varId(json, tg, name, value))}" variabletype="${name === 'LIST' ? 'list' : ''}">${xmlEsc(value)}</field>`;
+    if (name === 'BROADCAST_OPTION') {
+      const hit = Object.entries(json.targets.find(x => x.isStage).broadcasts || {}).find(v => v[1] === value);
+      if (!hit) throw new Error('メッセージがありません: ' + value);
+      return `<field name="${name}" id="${xmlEsc(hit[0])}" variabletype="broadcast_msg">${xmlEsc(value)}</field>`;
+    }
+    return `<field name="${name}">${xmlEsc(value)}</field>`;
+  };
+  const chain = (list, depth) => {
+    if (!Array.isArray(list) || !list.length || depth > 20) throw new Error('ブロックの並びが正しくありません。');
+    let xml = '', first = null, last = null;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const one = one_(list[i], depth, xml);
+      xml = one.xml; first = one.id; if (i === list.length - 1) last = one.id;
+    }
+    return { xml, id: first, last };
+  };
+  function one_(b, depth, nextXml) {
+    if (++n > 300) throw new Error('一度に作れるのは300個までです。');
+    const op = String((b && b.opcode) || '');
+    if (!NAME_OK.test(op) || !(STD_OPS.has(op) || MENU_OPS.test(op) || used.has(op)) || /^procedures_/.test(op)) throw new Error('使えないopcodeです: ' + op + '（定義ブロックの作成は、まだできません）');
+    const id = newId(); let inner = '';
+    for (const [k, v] of Object.entries(b.fields || {})) inner += field(k, v);
+    for (const [k, v] of Object.entries(b.inputs || {})) {
+      if (!NAME_OK.test(k)) throw new Error('入力欄の名前が正しくありません: ' + k);
+      if (/^SUBSTACK/.test(k)) { inner += `<statement name="${k}">${chain(v, depth + 1).xml}</statement>`; continue; }
+      let c;
+      if (typeof v === 'number') c = `<shadow type="math_number" id="${newId()}"><field name="NUM">${v}</field></shadow>`;
+      else if (typeof v === 'string') c = /^#[0-9a-f]{6}$/i.test(v) ? `<shadow type="colour_picker" id="${newId()}"><field name="COLOUR">${v}</field></shadow>` : `<shadow type="text" id="${newId()}"><field name="TEXT">${xmlEsc(v)}</field></shadow>`;
+      else if (v && v.menu) { if (!MENU_OPS.test(v.menu)) throw new Error('使えないメニューです: ' + v.menu); c = `<shadow type="${v.menu}" id="${newId()}">${field(String(v.field || k), v.value)}</shadow>`; }
+      else { if (depth > 20) throw new Error('入れ子が深すぎます。'); c = one_(v, depth + 1, '').xml; }
+      inner += `<value name="${k}">${c}</value>`;
+    }
+    if (nextXml) inner += `<next>${nextXml}</next>`;
+    return { id, xml: `<block type="${op}" id="${id}">${inner}</block>` };
+  }
+  const r = chain(blocks, 0);
+  return { ...r, ids };
+}
+const P = (props, required) => ({ type: 'object', properties: { room_key: { type: 'string', description: '部屋の合言葉（部屋の作った人が、部屋の設定で出せる）' }, ...props }, required: ['room_key', ...required] });
+const S = (description) => ({ type: 'string', description });
+const AI_TOOLS = [
+  { name: 'read_project', description: 'BoostFrogの共同編集の部屋にあるScratch作品を読む。[ ] の中がブロックID。編集する前に必ず読む。', inputSchema: P({ sprite: S('省略すると全部') }, []), annotations: { readOnlyHint: true } },
+  { name: 'add_blocks', description: 'スクリプトを追加する。blocks は上から順の配列で、要素は {opcode, inputs?, fields?}。inputs の値は、数・文字列・別のブロック({opcode,...})・メニュー({menu:"motion_goto_menu",field:"TO",value:"_random_"})。SUBSTACK / SUBSTACK2 はブロックの配列。fields の VARIABLE / LIST / BROADCAST_OPTION は、今ある名前を書く。', inputSchema: P({ sprite: S('スプライト名か Stage'), blocks: { type: 'array', items: { type: 'object' } }, after: S('このブロックIDの下につなぐ（省略すると新しいスクリプト）'), x: { type: 'number' }, y: { type: 'number' } }, ['sprite', 'blocks']) },
+  { name: 'delete_blocks', description: '指定したブロックと、その中・下につながるブロックを削除する。', inputSchema: P({ sprite: S('スプライト名か Stage'), block_id: S('ブロックID') }, ['sprite', 'block_id']), annotations: { destructiveHint: true } },
+  { name: 'set_value', description: 'ブロックの入力欄の値や、選択欄を書き換える。', inputSchema: P({ sprite: S('スプライト名か Stage'), block_id: S('ブロックID'), name: S('欄の名前（例 STEPS, VARIABLE）'), value: S('新しい値') }, ['sprite', 'block_id', 'name', 'value']) },
+];

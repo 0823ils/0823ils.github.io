@@ -237,7 +237,15 @@ export function createCollabHub(deps = {}) {
         return Buffer.concat(chunks);
       };
       try {
-        if (sub === 'mcp') return AI ? await mcp(req, res, body, json) : json(503, { error: 'no_ai' });
+        if (sub === 'ai_res' && req.method === 'POST') {
+          let b; try { b = JSON.parse((await body(8 * 1024 * 1024)).toString()); } catch (e) { if (e.status) throw e; return json(400, { error: 'bad_json' }); }
+          const w = aiWaits.get(String(b && b.req));
+          if (!w || w.cid !== b.cid || w.room !== b.room) return json(410, { error: 'gone' });
+          w.got(b.res && typeof b.res === 'object' ? b.res : { error: 'bad_response' });
+          return json(200, { ok: true });
+        }
+        const mk = /^mcp(?:\/([a-z0-9]{6,16}-[a-f0-9]{24}))?$/.exec(sub);
+        if (mk) return AI ? await mcp(req, res, body, json, mk[1]) : json(503, { error: 'no_ai' });
 
         if (sub === 'ext' && req.method === 'POST') {
           let b; try { b = JSON.parse((await body(2 * 1024 * 1024)).toString()); } catch (e) { if (e.status) throw e; return json(400, { error: 'bad_json' }); }
@@ -417,6 +425,9 @@ export function createCollabHub(deps = {}) {
             try { fs.appendFileSync(path.join(rdir(room.id), 'log.jsonl'), JSON.stringify(rec) + '\n'); } catch {}
             toAll(room, 'op', rec);
           }
+          const real = {};
+          for (const o of ops) if (o && o.e && !(o.e.type === 'vm' && /^(chk|fix|var_val|props)$/.test(o.e.k))) { const k = o.t ? (o.t.s ? 'Stage' : clean(o.t.n, 80)) : 'スプライトや素材'; real[k] = (real[k] || 0) + 1; }
+          for (const k in real) journal(room, { who: peer.user || peer.name, sprite: k, n: real[k] });
           if (ops.length) { saveMeta(room); scheduleSave(room); }
           if (room.log.length > LOG_MAX) { const cut = room.log.length - LOG_MAX; room.log.splice(0, cut); room.logStart = room.log[0].seq; }
           peer.seen = now(); room.emptyAt = now();
@@ -523,9 +534,44 @@ export function createCollabHub(deps = {}) {
       await new Promise((resolve) => { let t = null; const f = () => { clearTimeout(t); resolve(); }; (room.saveWaiters = room.saveWaiters || []).push(f); t = setTimeout(resolve, 20000); if (t.unref) t.unref(); requestSave(room); });
     }
     if (!room.hasSnap) throw new Error('この部屋の作品は、まだ保存されていません。部屋をブラウザで開いてから、もう一度ためしてください。');
-    const note = !unsaved() ? '' : editors() ? 'ほかの人の編集が続いていて、最新の状態を受け取れませんでした。少し待って、もう一度ためしてください。' : 'まだ保存されていない変更がありますが、部屋に編集できる人がいません。だれかが部屋を開くと、最新の状態になります。';
+    const rest = room.log.filter(o => o.seq > room.snapSeq && !(o.e && o.e.type === 'vm' && o.e.k === 'chk'));
+    // だれもいない間にAIが書いた分は、保存済みの作品に、ここで重ねて読む（部屋を開いた人には、同じ操作が順番に届く）
+    const mine = !editors() && rest.length && rest.every(o => o.cid === 'ai-claude');
+    const note = !rest.length || mine ? '' : editors() ? 'ほかの人の編集が続いていて、最新の状態を受け取れませんでした。少し待って、もう一度ためしてください。' : 'まだ保存されていない人の変更がありますが、部屋に編集できる人がいません。だれかが部屋を開くと、最新の状態になり、書き込めます。';
     if (!room.aiCache || room.aiCache.seq !== room.snapSeq || room.aiCache.at !== room.savedAt) room.aiCache = { seq: room.snapSeq, at: room.savedAt, text: AI.zipEntry(fs.readFileSync(aiFile(room, 'snap.sb3')), 'project.json').toString() };
-    return { json: JSON.parse(room.aiCache.text), note };
+    const json = JSON.parse(room.aiCache.text);
+    if (mine) for (const o of rest) AI.applyEvent(json, o.t, o.e);
+    return { json, note, offline: !editors() };
+  }
+  // 部屋を開いている人のブラウザに頼む（動かす・いまの値を読む・素材の追加など）
+  const aiWaits = new Map();
+  async function aiAsk(room, kind, p, ms) {
+    const peers = () => live(room).filter(x => x.role !== 'view' && !x.needsSnap).sort((a, b) => a.joined - b.joined);
+    if (!peers().length) throw new Error('この操作には、部屋を編集できる人のブラウザが必要です。だれかが部屋を開いてから、もう一度ためしてください。');
+    let old = false;
+    for (const force of [false, true]) for (const peer of peers()) {
+      const req = randomBytes(8).toString('hex');
+      const r = await new Promise((resolve) => {
+        const w = { cid: peer.cid, room: room.id, t: setTimeout(() => resolve({ old: 1 }), 7000), got(x) { clearTimeout(w.t); if (x.ack) { w.t = setTimeout(() => resolve({ error: '時間内に返事がありませんでした。画面が固まっているか、通信が切れた可能性があります。' }), ms); return; } resolve(x); } };
+        aiWaits.set(req, w);
+        if (!send(peer, 'ai_req', { req, kind, seq: room.seq, force, p })) { clearTimeout(w.t); resolve({ skip: 1 }); }
+      });
+      aiWaits.delete(req);
+      if (r.old) { old = true; continue; }
+      if (r.skip) continue;
+      if (r.error) throw new Error(r.error);
+      return r;
+    }
+    throw new Error(old ? '部屋を開いている人のページが、返事をしません。ページを再読み込みしてもらってください。' : 'いま頼める人がいません（部屋を開いている人の準備ができていません）。少し待って、もう一度ためしてください。');
+  }
+  // だれが・いつ・どこを変えたか。人の分は、同じ人・同じスプライトを5分ごとにまとめる
+  function journal(room, x) {
+    if (!room.aiLog) room.aiLog = readJson(aiFile(room, 'ai-log.json'), []);
+    const l = room.aiLog, t = now();
+    const last = x.ai ? null : l.slice(-6).find(q => !q.ai && q.who === x.who && q.sprite === x.sprite && t - q.at < 300000);
+    if (last) { last.end = t; last.n += x.n; } else l.push({ at: t, ...x });
+    if (l.length > 300) l.splice(0, l.length - 300);
+    if (!room.logT) { room.logT = setTimeout(() => { room.logT = null; if (!room.deleted) try { writeAtomic(aiFile(room, 'ai-log.json'), JSON.stringify(room.aiLog)); } catch {} }, 5000); if (room.logT.unref) room.logT.unref(); }
   }
   function aiPush(room, t, events) {
     for (const e of events) {
@@ -542,7 +588,7 @@ export function createCollabHub(deps = {}) {
     const room = aiRoom(a.room_key);
     if (!room.aiUndo) room.aiUndo = readJson(aiFile(room, 'ai-undo.json'), []);
     if (!room.aiExt) room.aiExt = readJson(aiFile(room, 'ai-ext.json'), {});
-    const host = { load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
+    const host = { load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, ask: (k, p, ms) => aiAsk(room, k, p, ms), seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
     const run = (room.aiQueue || Promise.resolve()).then(() => AI.runTool(host, name, a));
     room.aiQueue = run.catch(() => {});
     return run;
@@ -558,17 +604,20 @@ export function createCollabHub(deps = {}) {
     }
     return o;
   }
-  async function mcp(req, res, body, json) {
+  async function mcp(req, res, body, json, urlKey) {
     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return true; }
     let m; try { m = JSON.parse((await body(1024 * 1024)).toString()); } catch { return json(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
     if (!m || m.id === undefined) { res.writeHead(202); res.end(); return true; }
     const ok = (result) => json(200, { jsonrpc: '2.0', id: m.id, result });
-    if (m.method === 'initialize') return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'boostfrog', version: '2' }, instructions: 'BoostFrogの共同編集の部屋にあるScratch作品を、短いコードの形で読み書きする。まず overview（目次と書き方）、次に read_code / search で必要な所だけ読み、edit_code / write_code で直す。' });
+    if (m.method === 'initialize') return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'boostfrog', version: '3' }, instructions: 'BoostFrogの共同編集の部屋にあるScratch作品を、短いコードの形で読み書きする。まず overview（目次と書き方）、次に read_code / search で必要な所だけ読み、edit_code / write_code で直し、run で動かして結果を確かめる。' });
     if (m.method === 'ping') return ok({});
-    if (m.method === 'tools/list') return ok({ tools: AI.AI_TOOLS });
+    if (m.method === 'tools/list') return ok({ tools: AI.toolList(!!urlKey) });
     if (m.method === 'tools/call') {
       const p = m.params || {};
-      try { return ok({ content: [{ type: 'text', text: await aiCall(p.name, p.arguments || {}) }] }); }
+      try {
+        const r = await aiCall(p.name, { ...(p.arguments || {}), ...(urlKey ? { room_key: urlKey } : {}) }), o = typeof r === 'string' ? { text: r } : r;
+        return ok({ content: [{ type: 'text', text: o.text }, ...(o.image ? [{ type: 'image', data: o.image, mimeType: 'image/jpeg' }] : [])] });
+      }
       catch (e) { return ok({ isError: true, content: [{ type: 'text', text: String((e && e.message) || e) }] }); }
     }
     return json(200, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'method not found' } });

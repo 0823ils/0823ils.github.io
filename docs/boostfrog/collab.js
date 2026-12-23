@@ -171,6 +171,7 @@
     es.addEventListener('meta', function (ev) { var d = JSON.parse(ev.data); if (d.title) ROOMTITLE = d.title; if (d.access) ACCESS = d.access; paint(); });
     es.addEventListener('closed', function () { gone('この部屋は、作った人が削除しました'); });
     es.addEventListener('kicked', function () { gone('この部屋は、入れる人が限られました。作った人に、あなたの名前を許可してもらってください'); });
+    es.addEventListener('ai_req', function (ev) { aiRequest(JSON.parse(ev.data)); });
     es.addEventListener('snap_req', function (ev) { donate(JSON.parse(ev.data)); });
     es.addEventListener('snap_ready', function (ev) { receiveSnapshot(JSON.parse(ev.data)); });
     es.addEventListener('snap_none', function (ev) { if (ready || loading) return; var d = {}; try { d = JSON.parse(ev.data); } catch (_) {} appliedSeq = d.seq || 0; startFirst(); });
@@ -308,6 +309,133 @@
       extBusy = true;
       jpost('ext', { room: ROOM, cid: CID, ext: l }).then(function (r) { extBusy = false; if (r.ok) extSig = sig; else if (r.status === 404) extSig = null; }).catch(function () { extBusy = false; });   // 404: 古いサーバー
     } catch (_) { extBusy = false; }
+  }
+
+  // ===================== AIからの依頼（動かす・値を読む・GPUの判定・素材の追加） =====================
+  var aiChain = Promise.resolve();
+  function aiPost(req, res) { return jpost('ai_res', { room: ROOM, cid: CID, req: req, res: res }).catch(function () {}); }
+  async function aiRequest(d) {
+    if (!ready || replaying || ROLE === 'view') return aiPost(d.req, { skip: 1 });
+    if (document.hidden && !d.force && d.kind === 'run') return aiPost(d.req, { skip: 1 });   // 裏にある画面は遅いので、ほかの人に頼む
+    aiPost(d.req, { ack: 1 });
+    aiChain = aiChain.then(async function () {   // 頼まれた順に、1つずつ
+      var out;
+      try {
+        for (var i = 0; i < 150 && (appliedSeq < d.seq || applyQ.length || draining); i++) await sleep(100);   // 直前の書き込みが、画面に反映されるまで待つ
+        var f = { run: aiRun, data: aiData, gpu: aiGpu, asset: aiAsset }[d.kind];
+        out = f ? await f(d.p || {}) : { error: 'ページが古いので、再読み込みしてください' };
+      } catch (e) { out = { error: String(e && e.message || e) }; }
+      await aiPost(d.req, out);
+    });
+  }
+  function aiVal(v) { return typeof v === 'number' || typeof v === 'boolean' ? v : String(v).slice(0, 2000); }
+  function aiFind(name, sprite) {
+    var all = originals(), st = vmRef().runtime.getTargetForStage(), order = sprite ? [findByKey(/^(stage|ステージ)$/i.test(sprite) ? '*' : ':' + sprite), st] : [st].concat(all.filter(function (t) { return !t.isStage; }));
+    for (var i = 0; i < order.length; i++) { var t = order[i]; if (!t) continue; for (var id in t.variables) { var v = t.variables[id]; if (v.name === name && v.type !== 'broadcast_msg') return { t: t, v: v }; } }
+    return null;
+  }
+  function aiData(p) {
+    var from = Math.max(0, p.offset | 0), n = Math.max(1, Math.min(2000, p.limit || 100));
+    return { items: (p.names || []).slice(0, 100).map(function (name) {
+      var f = aiFind(String(name), p.sprite); if (!f) return { name: name, missing: 1 };
+      return f.v.type === 'list' ? { name: name, len: f.v.value.length, from: from, list: f.v.value.slice(from, from + n).map(aiVal) } : { name: name, value: aiVal(f.v.value) };
+    }) };
+  }
+  function aiGpu(p) {
+    var R = window.__raster; if (!R || !R.check) return { error: 'この画面では、GPUの判定ができません' };
+    var o = { gpu: false, items: [] };
+    originals().forEach(function (t) { var nm = t.isStage ? 'Stage' : t.sprite.name; if (p.sprite && p.sprite !== nm) return; var c = R.check(t); o.gpu = c.gpu; c.loops.forEach(function (l) { l.sprite = nm; var b = t.blocks.getBlock(l.id); while (b && b.parent) b = t.blocks.getBlock(b.parent); l.root = b && b.id; o.items.push(l); }); });
+    return o;
+  }
+  var AIKEYS = { space: ' ', 'left arrow': 'ArrowLeft', 'right arrow': 'ArrowRight', 'up arrow': 'ArrowUp', 'down arrow': 'ArrowDown', enter: 'Enter' };
+  async function aiRun(p) {
+    var vm = vmRef(), rt = vm.runtime, T = Math.max(0.1, Math.min(30, Number(p.seconds) || 3)) * 1000, errs = [], says = [], keys = (p.keys || []).slice(0, 10).map(String), old = null, frames = 0;
+    var err = function (m) { m = String(m).slice(0, 400); if (errs.length < 20 && errs.indexOf(m) < 0 && !/^\[collab\]/.test(m)) errs.push(m); };
+    var oe = console.error, ow = console.warn, text = function (a) { return Array.prototype.map.call(a, function (x) { return x && x.message || (typeof x === 'object' ? '' : String(x)); }).join(' '); };
+    var onErr = function (e) { err(e.message || e); }, onCE = function (t, e) { err('コンパイルエラー（' + (t && t.getName ? t.getName() : '?') + '）: ' + (e && e.message || e)); }, onSay = function (t, ty, m) { if (m !== '' && says.length < 40) says.push((t.getName ? t.getName() : '?') + ': ' + String(m).slice(0, 200)); }, onFrame = function () { frames++; };
+    var busy = function () { return rt.threads.some(function (t) { return !t.updateMonitor && t.status !== 4; }); };
+    var snap = function () { var o = {}; originals().forEach(function (t) { for (var id in t.variables) { var v = t.variables[id]; if (v.type !== 'broadcast_msg') o[id] = { n: v.name, s: t.isStage ? '' : t.sprite.name, v: v.type === 'list' ? 'L' + v.value.length : aiVal(v.value) }; } }); return o; };
+    var key = function (down) { keys.forEach(function (k) { vm.postIOData('keyboard', { key: AIKEYS[k] || k, isDown: down }); }); };
+    var before = snap(), t0, done = false, asked = null, out;
+    status('AIが作品を動かしています');
+    try {
+      console.error = function () { err(text(arguments)); return oe.apply(this, arguments); }; console.warn = function () { var m = text(arguments); if (/gpu-loop/.test(m)) err(m); return ow.apply(this, arguments); };
+      window.addEventListener('error', onErr); rt.on('COMPILE_ERROR', onCE); rt.on('SAY', onSay); rt.on('AFTER_EXECUTE', onFrame);
+      if (vm.isPaused && vm.isPaused()) vm.setPaused(false);
+      if (rt.frameLoop ? !rt.frameLoop.running : !rt._steppingInterval) vm.start();   // まだ一度も実行していない画面では、処理のループが止まっている
+      if (!p.fast) { old = Object.assign({}, rt.compilerOptions); vm.setCompilerOptions({ warpTimer: true }); }   // 終わらない定義で、画面が固まらないようにする
+      await sleep(30);
+      if (p.script) {
+        var tg = null; originals().forEach(function (t) { if (t.blocks._blocks[p.script]) tg = t; });
+        if (!tg) throw new Error('スクリプト #' + p.script + ' がありません');
+        if (tg.blocks._blocks[p.script].opcode === 'procedures_definition') throw new Error('定義は直接動かせません。呼び出すスクリプトを動かしてください');
+        vm.stopAll(); key(true); t0 = performance.now(); rt._pushThread(p.script, tg, { stackClick: true });
+      } else if (p.broadcast) { vm.stopAll(); key(true); t0 = performance.now(); rt.startHats('event_whenbroadcastreceived', { BROADCAST_OPTION: String(p.broadcast) }); }
+      else { key(true); t0 = performance.now(); vm.greenFlag(); key(true); }
+      while (performance.now() - t0 < T) {
+        await sleep(20);
+        if (!busy()) { await sleep(40); if (!busy()) { done = true; break; } }
+        var q = document.querySelector('.sc-question-text'); if (q && q.offsetParent && asked === null) asked = q.textContent;
+      }
+      var ms = performance.now() - t0, after = snap(), ch = [];
+      Object.keys(after).forEach(function (id) { var a = after[id], b = before[id]; if (b && a.v !== b.v && ch.length < 80) ch.push([(a.s ? a.s + ' の ' : '') + a.n, b.v, a.v]); });
+      out = { done: done, ms: Math.round(ms), frames: frames, errors: errs, says: says, asked: asked, changed: ch, data: aiData({ names: p.read, sprite: p.sprite, limit: p.limit }).items, threads: rt.threads.filter(function (t) { return !t.updateMonitor; }).length,
+        sprites: originals().filter(function (t) { return !t.isStage; }).slice(0, 40).map(function (t) { var c = costumesOf(t)[t.currentCostume]; return [t.sprite.name, Math.round(t.x * 100) / 100, Math.round(t.y * 100) / 100, t.direction, t.size, !!t.visible, c ? c.name : '', t.sprite.clones.length - 1]; }) };
+      if (p.screenshot) try { out.image = await aiShot(rt); } catch (_) {}
+    } finally {
+      key(false); console.error = oe; console.warn = ow; window.removeEventListener('error', onErr);
+      [['COMPILE_ERROR', onCE], ['SAY', onSay], ['AFTER_EXECUTE', onFrame]].forEach(function (x) { rt.removeListener(x[0], x[1]); });
+      if (!p.keep_running) vm.stopAll();
+      if (old) vm.setCompilerOptions({ warpTimer: !!old.warpTimer });
+      status('');
+    }
+    return out;
+  }
+  function aiShot(rt) {
+    return new Promise(function (ok, ng) {
+      setTimeout(ng, 3000);
+      rt.renderer.requestSnapshot(function (u) { var im = new Image(); im.onload = function () { var k = Math.min(1, 480 / im.width), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.85).split(',')[1]); }; im.onerror = ng; im.src = u; });
+      rt.renderer.draw();
+    });
+  }
+  async function aiAsset(p) {
+    var vm = vmRef(), rt = vm.runtime, stage = /^(stage|ステージ)$/i.test(p.sprite || ''), tg = p.sprite ? findByKey(stage ? '*' : ':' + p.sprite) : null, prev = vm.editingTarget, a = p.action, msg = '';
+    var need = function () { if (!tg) throw new Error('スプライト「' + p.sprite + '」がありません'); return tg; };
+    var idx = function (l, n) { var i = l.findIndex(function (c) { return c.name === n; }); if (i < 0) throw new Error('「' + n + '」がありません（' + l.map(function (c) { return c.name; }).join(', ') + '）'); return i; };
+    var svg = function (s) {
+      var d = new DOMParser().parseFromString(String(s), 'image/svg+xml'), e = d.documentElement;
+      if (!e || e.nodeName !== 'svg' || d.getElementsByTagName('parsererror').length) throw new Error('SVGの書き方が正しくありません');
+      Array.from(d.querySelectorAll('*')).forEach(function (n) { if (/^(script|foreignObject|iframe|style)$/i.test(n.nodeName)) throw new Error('SVGに <' + n.nodeName + '> は使えません'); Array.from(n.attributes).forEach(function (t) { if (/^on/i.test(t.name) || (/href$/i.test(t.name) && !/^(#|data:image\/(png|jpeg);)/.test(t.value)) || /url\(\s*['"]?(?!#)/i.test(t.value)) throw new Error('SVGに ' + t.name + ' は使えません'); }); });
+      var vb = (e.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number), w = parseFloat(e.getAttribute('width')) || vb[2] || 100, h = parseFloat(e.getAttribute('height')) || vb[3] || 100;
+      e.setAttribute('width', w); e.setAttribute('height', h);
+      return { as: makeAsset(false, 'svg', new TextEncoder().encode(new XMLSerializer().serializeToString(e))), w: w, h: h };
+    };
+    var cos = function (n) { var s = svg(p.svg); return { name: n, dataFormat: 'svg', asset: s.as, md5: s.as.assetId + '.svg', assetId: s.as.assetId, rotationCenterX: p.center_x != null ? Number(p.center_x) : s.w / 2, rotationCenterY: p.center_y != null ? Number(p.center_y) : s.h / 2, bitmapResolution: 1 }; };
+    if (a === 'add_sprite') {
+      if (!p.name || /^_.*_$/.test(p.name) || findByKey(':' + p.name)) throw new Error(p.name ? '「' + p.name + '」という名前は使えないか、すでにあります' : 'name が必要です');
+      if (!p.svg) p.svg = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2" viewBox="0 0 2 2"></svg>';
+      var c = cos(p.costume || 'コスチューム1');
+      await vm.addSprite(JSON.stringify({ name: String(p.name).slice(0, 60), isStage: false, x: 0, y: 0, visible: true, size: 100, rotationStyle: 'all around', direction: 90, draggable: false, currentCostume: 0, blocks: {}, variables: {}, lists: {}, broadcasts: {}, comments: {}, costumes: [{ assetId: c.assetId, name: c.name, md5ext: c.md5, dataFormat: 'svg', rotationCenterX: c.rotationCenterX, rotationCenterY: c.rotationCenterY, bitmapResolution: 1 }], sounds: [], volume: 100, layerOrder: 1 }));
+      if (prev && rt.targets.indexOf(prev) >= 0 && vm.editingTarget !== prev) vm.setEditingTarget(prev.id);
+      msg = 'スプライト「' + p.name + '」を追加しました';
+    } else if (a === 'rename_sprite') { need(); if (stage || !p.name || findByKey(':' + p.name)) throw new Error('その名前には変えられません'); vm.renameSprite(tg.id, String(p.name).slice(0, 60)); msg = '「' + tg.sprite.name + '」に変えました'; }
+    else if (a === 'delete_sprite') { need(); if (stage) throw new Error('ステージは削除できません'); vm.deleteSprite(tg.id); msg = '削除しました'; }
+    else if (a === 'add_costume') { need(); var o = cos(p.name || 'コスチューム'); await vm.addCostume(o.md5, o, tg.id); msg = 'コスチューム「' + costumesOf(tg)[costumesOf(tg).length - 1].name + '」を追加しました'; }
+    else if (a === 'rename_costume' || a === 'rename_sound') { need(); var sn = a === 'rename_sound', l = sn ? soundsOf(tg) : costumesOf(tg), i = idx(l, p.target); if (!p.name) throw new Error('name が必要です'); withEditing(tg, function () { vm[sn ? 'renameSound' : 'renameCostume'](i, String(p.name)); }); msg = '「' + l[i].name + '」に変えました'; }
+    else if (a === 'delete_costume' || a === 'delete_sound') { need(); var s2 = a === 'delete_sound', j = idx(s2 ? soundsOf(tg) : costumesOf(tg), p.target); if (!s2 && costumesOf(tg).length < 2) throw new Error('最後の1つは削除できません'); withEditing(tg, function () { vm[s2 ? 'deleteSound' : 'deleteCostume'](j); }); msg = '削除しました'; }
+    else if (a === 'set_sprite') {
+      need(); var P2 = propsOf(tg), v = p.props || {}; ['x', 'y', 'size', 'direction', 'volume'].forEach(function (k) { if (v[k] != null && isFinite(v[k])) P2[k] = Number(v[k]); }); if (v.visible != null) P2.visible = !!v.visible; if (v.draggable != null) P2.draggable = !!v.draggable;
+      if (/^(all around|left-right|don't rotate)$/.test(v.rotationStyle || '')) P2.rotationStyle = v.rotationStyle; if (v.costume != null) P2.cc = idx(costumesOf(tg), v.costume);
+      depth++; try { applyProps(tg, P2); } finally { depth--; } sendProps(tg); await sleep(300); msg = '変えました';
+    } else if (a === 'add_extension') {
+      var em = vm.extensionManager, x = String(p.name || '');
+      if (em.isExtensionLoaded(x)) msg = 'すでに入っています';
+      else if (/^(pen|music|text2speech|translate|videoSensing|makeymakey|tw)$/.test(x) || /^https:\/\/extensions\.turbowarp\.org\/[A-Za-z0-9_\-\/.]+\.js$/.test(x)) { await em.loadExtensionURL(x); setTimeout(sendExt, 0); await sleep(600); msg = '追加しました'; }
+      else throw new Error('追加できるのは、pen / music / text2speech / translate などの標準の拡張か、https://extensions.turbowarp.org/ の拡張だけです');
+    } else throw new Error('その操作はありません: ' + a);
+    try { vm.emitTargetsUpdate(false); uiRefresh(); } catch (_) {}
+    for (var w = 0; w < 100 && (queue.length || sending); w++) await sleep(100);
+    return { ok: 1, msg: msg };
   }
 
   function becomeReady() {
@@ -1654,11 +1782,11 @@
       c.addEventListener('click', function () { i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(function () { document.execCommand('copy'); }); c.textContent = 'コピー済み'; setTimeout(function () { c.textContent = 'コピー'; }, 1500); });
       r.appendChild(i); r.appendChild(c); aiBox.appendChild(r); return i;
     };
-    var aiUrl = aiRow('コネクタのURL（AIの設定に1回だけ登録）', url('mcp')), aiKey = aiRow('この部屋の合言葉（AIに伝える。知っている人は編集できます）', '');
+    var aiUrl = aiRow('コネクタのURL（AIの設定に1回だけ登録）', url('mcp')), aiKey = aiRow('この部屋の合言葉（AIに伝える。知っている人は編集できます）', ''), aiUrl2 = aiRow('この部屋専用のURL（これを登録すると、合言葉をAIに伝えなくて済む。人に見せない）', '');
     var aiSet = function (on) {
       aiC.disabled = true;
       jpost('ai', { room: ROOM, key: OKEY, on: on }).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (d) {
-        aiC.disabled = false; aiC.checked = !!d.on; aiKey.value = d.roomKey || ''; aiBox.style.display = d.on ? '' : 'none';
+        aiC.disabled = false; aiC.checked = !!d.on; aiKey.value = d.roomKey || ''; aiUrl2.value = d.roomKey ? url('mcp/' + d.roomKey) : ''; aiBox.style.display = d.on ? '' : 'none';
       }).catch(function () { aiC.checked = false; aiBox.style.display = 'none'; aiL.lastChild.textContent = ' AI連携を使うには、サーバーの更新が必要です'; });
     };
     aiC.addEventListener('change', function () { aiSet(aiC.checked); });

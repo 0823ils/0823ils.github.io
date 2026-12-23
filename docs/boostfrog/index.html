@@ -51301,6 +51301,11 @@ R.isGpuLoop=function(target,b){var id=b&&b.comment;if(!id)return false;var c=tar
   if(!c){try{var o=target.sprite&&target.sprite.clones&&target.sprite.clones[0];c=o&&o.comments&&o.comments[id];}catch(_){}}
   return !!c&&/^\s*gpu\s*(\n|$)/i.test(String(c.text));};
 R.off=/[?&]nogpu/.test(location.search);
+/* 「gpu」コメント付きの繰り返しが、GPUで動く形かを調べる(AIの gpu_check 用)。実行はしない */
+R.check=function(target){var o=[],bs=target.blocks._blocks;for(var id in bs){var b=bs[id];if(!b||!R.isGpuLoop(target,b))continue;var r={id:id,op:b.opcode,ok:true,why:''};
+  if(b.opcode!=='control_repeat'&&b.opcode!=='control_repeat_until'){r.ok=false;r.why='GPUで動かせるのは repeat と until だけです';}
+  else try{translate(target,'@'+id);}catch(e){r.ok=false;r.why=String(e&&e.message||e);}
+  r.last=(R.stt||{})[lab(target,'@'+id)]||'';o.push(r);}return {loops:o,gpu:!R.off&&!!navigator.gpu&&!!dev};};
 function kernel(target,name,silent){var c=target.blocks._cache;if(c.__rasterS!==c.scripts){c.__rasterS=c.scripts;c.__raster={};R.w={};R.wb={};if(R.d){R.d.remove();R.d=null;}}var m=c.__raster||(c.__raster={}),k0=m[name];if(k0&&k0.gen!==(R.gen||0)){if(k0.lists.some(function(l,i){return R.atomL.has(l.id||l.value)!==k0.place[i];}))delete m[name];else k0.gen=R.gen||0;}if(name in m)return m[name];
   var LB=lab(target,name);
   try{var k=translate(target,name);k.id=LB;dev.pushErrorScope('validation');var mod=dev.createShaderModule({code:k.code});
@@ -53119,7 +53124,7 @@ html body #inspectorBackdrop .tw-fly-ctl b:focus-within{border-color:var(--brand
 html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!important;width:30px!important;min-width:0!important;height:22px!important;line-height:22px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;color:inherit!important;text-align:right!important}
 </style>
 <script src="info.js?v=1"></script>
-<script src="collab.js?v=52"></script>
+<script src="collab.js?v=53"></script>
 <script id="tw-new">(function(){
  var B='UEsDBBQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAcHJvamVjdC5qc29uxZPNjtMwFIVfxfK6VEmbNCHbkUZCQmLRWYAQixv7NkTjn8q+CS1VN9MNb8ALsOEReJ6+CLKTdjIIiZkVq+gc51wf+0sOnMA1SJ5X7OOBt35N0CCvGLkOZ4wb0EHxwZ4x3oNroVYYAofjjHHVerqK2lmQAqaOsuL+qoTVGs3jquicQ0M31lMXN0riS1GNlcB7pDcylNiIusyzlcgTTFOZLRZ1UW5knuMykwUWsd+lcA3iXjq7TYOpZY47es6Iue+bkJBAcGudhpgaTWcJqLXmBg2hez/Wfep+CO7x04xxbzsj4yGC6q0aTpgmIaRgj+6dk+jGKYR6a3nFVkH0rUR758D4LTg0Ys8rll8X1gQUz2gNj8kd3dn1FlF8fgum6QaAplPqOGNTphtQfgr1/PDrfPp+Pv08P/w4n76l/5vvApKslKnAYrWp6yVsClGIpMRVWpSFwHrKdxzyB95/TXgh3qz8K9+sfCHgNKLzba0mv9ZuvI79+PTt18e4bB2KsCuv2OtoOGgaGAZcOF6arWkffQ5KMXChFo8NtTUtWXftiDtC41trro5GggCLe9R97MqX82SexE9BB5nMF4OEBk28LvoiXgmrFNT8ePwNUEsDBBQAAAAIAKaFkV3PFW0magAAAJAAAAAkAAAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnbYsxDsMgDAC/YnkPxnQiChn6liKwmkIVEOb5VaOO3U66u62NBCOeTWoJyIYRVB49B3QIOUrK/cIhUe91BlwYFgYHDmG+jtIC5t7fK5GqGr2ZeiZy1lpqI/2SdR5Snv9C9t7TZXHfvsf+AVBLAwQUAAAACACmhZFdV/Hea9UAAABvAQAAJAAAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z32Qy27DIBBFf2U0WdcQQ7FdhSyy76KfEGGwUShYQI3z95XrJH0suhp0dTlzNIc0DzDrmGzwEvfVHqHYPo8SO4EwajuMeXvPVpdTWCRSoNAJWLPl3fkkccx5eiGklFIVVoU4kJpSStI84PGgbFROg1ok8hZBXbcZJXKOYKxzEndcdY0xCCnHcNESd4w1TKl78HRz4kh+ARm/AekXUDx4xpg/VVH/X53OeYRe4iujIGp44y00LQgB68et6oPXPxTNt/Dd7/kROOu1Ok8SY/jw/bpgPcfxE1BLAQIUAxQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAAAAAAAAAAACAAQAAAABwcm9qZWN0Lmpzb25QSwECFAMUAAAACACmhZFdzxVtJmoAAACQAAAAJAAAAAAAAAAAAAAAgAH1AQAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnUEsBAhQDFAAAAAgApoWRXVfx3mvVAAAAbwEAACQAAAAAAAAAAAAAAIABoQIAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z1BLBQYAAAAAAwADAN4AAAC4AwAAAAA=';
  function bytes(){var bin=atob(B),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer}

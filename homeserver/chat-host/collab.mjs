@@ -609,7 +609,7 @@ export function createCollabHub(deps = {}) {
     let m; try { m = JSON.parse((await body(1024 * 1024)).toString()); } catch { return json(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
     if (!m || m.id === undefined) { res.writeHead(202); res.end(); return true; }
     const ok = (result) => json(200, { jsonrpc: '2.0', id: m.id, result });
-    if (m.method === 'initialize') return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'boostfrog', version: '3' }, instructions: 'BoostFrogの共同編集の部屋にあるScratch作品を、短いコードの形で読み書きする。まず overview（目次と書き方）、次に read_code / search で必要な所だけ読み、edit_code / write_code で直し、run で動かして結果を確かめる。' });
+    if (m.method === 'initialize') return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'boostfrog', version: '4' }, instructions: 'BoostFrogの共同編集の部屋にあるScratch作品を、短いコードの形で読み書きする。まず overview（目次と書き方）、次に read_code / search で必要な所だけ読み、edit_code / write_code で直し、run で動かして結果を確かめる。' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: AI.toolList(!!urlKey) });
     if (m.method === 'tools/call') {

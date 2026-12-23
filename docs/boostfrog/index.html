@@ -45476,6 +45476,7 @@ add();document.addEventListener('DOMContentLoaded',add)})();</script>
 <script>(function(){
   function defScale(){ let h=innerHeight-110, w=innerWidth;
     try{ const sv=document.querySelector('.inspector-dialog .blocklySvg'); if(sv&&sv.clientHeight>60){h=sv.clientHeight; w=sv.clientWidth;} }catch(_){}
+    if(w<700&&innerHeight>innerWidth&&document.querySelector('#inspectorBackdrop.twx-port'))return Math.round(Math.max(.4,Math.min(.62,(0.62*w-26)/364))*50)/50;   // 縦のミニ: 一覧は使うときだけ出すので、読みやすい大きさにする
     if(w<700&&h>w*1.1)return Math.round(Math.max(.36,Math.min(.6,(0.5*w-26)/364))*50)/50; return Math.round(Math.max(0.2,Math.min(0.75,h/700,w/1400,(0.5*w-26)/430))*50)/50; }
   function hasSaved(){ try{const v=parseFloat(localStorage.getItem('tw_flyout_scale')); return v>0.15&&v<1.6;}catch(_){return false} }
   window.__twFlyoutSaved = hasSaved;
@@ -50437,8 +50438,19 @@ var BD=function(){return document.getElementById('inspectorBackdrop')};
 var sph=null,mode='full',size=1,ph=null,mini=null;
 try{mode=localStorage.getItem('twxMode')||'full';size=(function(){var v=localStorage.getItem('twxMiniSize');return v===null?1:Math.min(1,Math.max(0,+v||0))})()}catch(_){}
 var HS=[.26,.4];
+// 縦画面: 実行画面をヘッダーのすぐ下に置き、操作ボタンはその右に並べる
+var HP=[.21,.31],sizeP=0;try{sizeP=+localStorage.getItem('twxMiniSizeP')?1:0}catch(_){}
+function port(){return matchMedia('(orientation:portrait) and (max-width:900px)').matches}
+function layoutPort(){
+  var sh=document.getElementById('stageShell');if(!mini||!sh)return;
+  var h=Math.round(Math.min(window.innerHeight*HP[sizeP],(window.innerWidth-(window.innerWidth<=700?64:110))*3/4));
+  sh.style.setProperty('height',h+'px','important');sh.style.setProperty('width',Math.round(h*4/3)+'px','important');sh.style.setProperty('aspect-ratio','auto','important');
+  mini.querySelectorAll('[data-a=smaller],[data-a=bigger]').forEach(function(b){b.classList.toggle('is-selected',(b.dataset.a==='bigger')===(sizeP===1))});
+  var key='p'+[h,window.innerWidth,window.innerHeight,mini.offsetHeight>0].join();if(key!==layoutKey){layoutKey=key;window.dispatchEvent(new Event('resize'))}
+}
 var layoutKey='';
 function layout(){
+  if(mini&&BD()&&BD().classList.contains('twx-port'))return layoutPort();
   if(!mini)return;var bdl=BD();if(!bdl||bdl.classList.contains('hidden')||!bdl.classList.contains('twx-minion'))return;var h=$('.inspector-main'),hh=$('.inspector-header');
   var top=Math.max(h?h.getBoundingClientRect().top:0,hh?hh.getBoundingClientRect().bottom:0)||40;
   var sz=Math.min(window.innerHeight*HS[size],window.innerHeight-top-34);var w=Math.round(sz*4/3);
@@ -50457,34 +50469,40 @@ function enter(){
     mini.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var a=b.dataset.a;
       var m={run:'runButton',pause:'pauseToggle',stop:'stopButton'}[a];
       if(m){var x=document.getElementById(m);x&&x.click();return}
+      if(port()&&(a==='bigger'||a==='smaller')){sizeP=a==='bigger'?1:0;try{localStorage.setItem('twxMiniSizeP',sizeP)}catch(_){}return layout()}
       if(a==='bigger')size=1;if(a==='smaller')size=0;
       try{localStorage.setItem('twxMiniSize',size)}catch(_){}layout()});
     bd.appendChild(mini);
   }
   if(!ph){ph=document.createComment('twx-stage');sh.parentNode.insertBefore(ph,sh)}
+  if(port()){mini.appendChild(sh);mini.style.cssText='';var hd=$('.inspector-dialog .inspector-header');hd.parentNode.insertBefore(mini,hd.nextSibling);bd.classList.add('twx-port');layout();return}
+  if(mini.parentNode!==bd)bd.appendChild(mini);
   mini.appendChild(sh);var sb=$('.inspector-sidebar');if(sb&&!sph){sph=document.createComment('twx-side');sb.parentNode.insertBefore(sph,sb);mini.appendChild(sb)}
   bd.classList.add('twx-minion');layout();
 }
 function leave(){
   var bd=BD(),sh=document.getElementById('stageShell');
-  if(sh){sh.style.removeProperty('height');sh.style.removeProperty('aspect-ratio')}
+  if(sh){sh.style.removeProperty('height');sh.style.removeProperty('width');sh.style.removeProperty('aspect-ratio')}
   if(ph&&sh&&ph.parentNode){ph.parentNode.insertBefore(sh,ph);ph.remove();ph=null}
   var sb=$('.inspector-sidebar');if(sph&&sb&&sph.parentNode){sph.parentNode.insertBefore(sb,sph);sph.remove();sph=null}
   layoutKey='';
+  if(bd){bd.classList.remove('twx-port');if(mini&&mini.parentNode!==bd)bd.appendChild(mini)}
   bd&&bd.classList.remove('twx-minion');if(bd)bd.style.removeProperty('--twxw');
   window.dispatchEvent(new Event('resize'));
   // 念のため: 閉じた後に残ったインラインのサイズ指定を消して、ステージを再計算させる
   [60,250].forEach(function(ms){setTimeout(function(){var b2=BD(),s2=document.getElementById('stageShell');
-    if(!s2||(b2&&b2.classList.contains('twx-minion')))return;
+    if(!s2||(b2&&(b2.classList.contains('twx-minion')||b2.classList.contains('twx-port'))))return;
     s2.style.removeProperty('height');s2.style.removeProperty('aspect-ratio');window.dispatchEvent(new Event('resize'))},ms)});
 }
-function emode(){return matchMedia('(orientation:portrait) and (max-width:900px)').matches?'full':mode}
+function emode(){return mode}
 function apply(){
   var bd=BD();if(!bd)return;var open=!bd.classList.contains('hidden');
   var btn=document.getElementById('twxModeBtn');
   if(btn)btn.textContent=mode==='mini'?'ミニ':'フル';
-  if(open&&emode()==='mini'&&!bd.classList.contains('twx-minion'))enter();
-  else if((!open||emode()!=='mini')&&bd.classList.contains('twx-minion'))leave();
+  var on=bd.classList.contains('twx-minion')||bd.classList.contains('twx-port');
+  if(on&&bd.classList.contains('twx-port')!==port()){leave();on=false}   // 縦と横を切り替えたとき
+  if(open&&emode()==='mini'&&!on)enter();
+  else if((!open||emode()!=='mini')&&on)leave();
   else if(open&&emode()==='mini')layout();
 }
 function setup(){
@@ -50612,14 +50630,19 @@ html body .inspector-dialog *{scrollbar-width:thin;scrollbar-color:#c4cfdd trans
  .inspector-dialog:has(.tw-ed) .tw-ed-actions .tw-btn{min-height:30px;min-width:44px;font-size:11px!important}
  .inspector-dialog:has(.tw-ed) .tw-ed-item{min-height:36px}
 }
-@media not all and (orientation:landscape) and (max-height:520px){#twMoreBtn,#twPal{display:none!important}#twMore{display:contents}}
+@media not all and (orientation:landscape) and (max-height:520px){#twPal{display:none!important}}
+@media not all and (max-width:700px),(orientation:landscape) and (min-height:521px){#twMoreBtn,#twMore{display:none!important}}
+@media (orientation:landscape) and (max-height:520px){#inspectorBackdrop #twMoreBtn{display:grid!important}#inspectorBackdrop #twMore.open{display:flex!important}}
 </style>
 <script id="tw-phone-ux-js">(function(){
- var mq=matchMedia('(orientation:landscape) and (max-height:520px)'),busy=false;
+ var mq=matchMedia('(orientation:landscape) and (max-height:520px),(orientation:portrait) and (max-width:700px)'),busy=false,pm=matchMedia('(orientation:portrait)');
  function el(t,id){var e=document.createElement(t);if(id)e.id=id;if(t==='button')e.type='button';return e}
  function sync(){
   busy=false;
-  if(!mq.matches)return;
+  if(!mq.matches){   // タブレットの大きさになったときなど: メニューに入れたボタンを、もとのヘッダーに戻す
+   var m0=document.getElementById('twMore'),a0=document.querySelector('#inspectorBackdrop .inspector-header-actions'),b0=document.getElementById('twMoreBtn');
+   if(m0&&a0&&m0.firstElementChild){m0.classList.remove('open');while(m0.firstElementChild)a0.insertBefore(m0.firstElementChild,b0)}
+   return}
   var bd=document.getElementById('inspectorBackdrop');if(!bd||bd.classList.contains('hidden'))return;
   var a=bd.querySelector('.inspector-header-actions');if(!a)return;
   var btn=document.getElementById('twMoreBtn'),menu=document.getElementById('twMore');
@@ -50629,13 +50652,16 @@ html body .inspector-dialog *{scrollbar-width:thin;scrollbar-color:#c4cfdd trans
    document.addEventListener('pointerdown',function(e){if(e.target!==btn&&!menu.contains(e.target))menu.classList.remove('open')},true);
    a.appendChild(btn);bd.querySelector('.inspector-dialog').appendChild(menu)}
   [].slice.call(a.children).forEach(function(c){
+   if(c.id==='twxModeBtn'&&pm.matches)return;
    if(c===btn||c.id==='inspectorSearch'||c.id==='closeInspectorButton'||(c.classList&&c.classList.contains('sa-find-bar'))||/実行|Run/.test(c.textContent)&&c.id!=='twEdZoom')return;
    menu.appendChild(c);if(c.id==='twxExtBtn'&&/^＋|^\+/.test(c.textContent))c.textContent=c.textContent.replace(/^[＋+]\s*/,'')});
+  var mb0=document.getElementById('twxModeBtn');if(mb0&&pm.matches&&mb0.parentNode===menu)a.insertBefore(mb0,btn);
   var close=document.getElementById('closeInspectorButton');
   if(close&&close.parentNode===a&&a.lastElementChild!==close){a.appendChild(btn);a.appendChild(close)}
   var mini=document.getElementById('twxMini'),mb=mini&&mini.querySelector('.twxm-bar');
   if(mb&&!mb.querySelector('#twInfo')){var q=el('button','twInfo');q.textContent='ⓘ';q.title='スプライトの詳細（名前・位置・大きさ）';
    q.onclick=function(e){e.stopPropagation();q.classList.toggle('on',mini.classList.toggle('tw-info'))};mb.insertBefore(q,mb.querySelector('.twxm-size'))}
+  if(pm.matches)return;   // 縦画面のブロック一覧のボタンは、下の tw-editor2-js が作る
   var bar=bd.querySelector('.inspector-workspace-toolbar'),host=bar&&bar.parentNode;
   if(bar&&!bar.querySelector('#twPal')){var p=el('button','twPal');p.className='tw-btn';
    var label=function(){p.textContent=host.classList.contains('tw-pal-off')?'ブロック':'隠す'};
@@ -52627,8 +52653,7 @@ html body .stage-controlbar{gap:4px}
  .inspector-backdrop:not(.hidden)::after{content:none!important;display:none!important}
 }
 @media (orientation:portrait) and (max-width:900px){
- #twxModeBtn{display:none!important}
- html body .inspector-header{flex-wrap:nowrap!important;min-height:0!important;padding:4px 6px!important;gap:6px!important;align-items:center!important}
+  html body .inspector-header{flex-wrap:nowrap!important;min-height:0!important;padding:4px 6px!important;gap:6px!important;align-items:center!important}
  html body .inspector-heading{display:none!important}
  html body .inspector-header-actions{flex:1 1 0!important;min-width:0!important;overflow-x:auto!important;flex-wrap:nowrap!important;gap:4px!important;justify-content:flex-start!important;scrollbar-width:none}
  html body .inspector-header-actions::-webkit-scrollbar{display:none}
@@ -52974,6 +52999,8 @@ html body #twxMini .twxm-size>button.is-selected{background:var(--tint)!importan
   if(!p){p=document.createElement('button');p.id='twPal';p.type='button';p.className='tw-btn';p.title=T('ブロック一覧を出す・隠す','Show/hide palette');
    p.onclick=function(){host.classList.toggle('tw-pal-off');lab()};bar.insertBefore(p,bar.firstChild)}
   lab();
+  var pt=!!document.querySelector('#inspectorBackdrop.twx-port');if(!!host.__twPort!==pt){host.__twPort=pt;   // ミニは場所が狭いので、最初は一覧をたたむ
+   if(pt!==host.classList.contains('tw-pal-off')){host.classList.toggle('tw-pal-off',pt);lab()}}
   var cat=document.querySelector('#inspectorBackdrop .scratchCategoryMenu');
   if(cat&&!cat.__twPal2){cat.__twPal2=1;cat.addEventListener('pointerdown',function(){host.classList.remove('tw-pal-off');lab()},true)}
  }
@@ -52985,15 +53012,35 @@ html body #twxMini .twxm-size>button.is-selected{background:var(--tint)!importan
   var h=document.getElementById('inspectorTargets'),r=b.getBoundingClientRect(),q=h.getBoundingClientRect();
   if(r.right>q.right-46)h.scrollLeft+=r.right-q.right+60;else if(r.left<q.left)h.scrollLeft-=q.left-r.left+20;
  }
+ /* 一覧からブロックを引き出したら、置く場所が見えるように一覧を隠す。隠れた所に置いても、ごみ箱扱いにしない */
+ var autoOff=false;
+ document.addEventListener('pointermove',function(){
+  if(!mq.matches)return;var ws=window.__inspWS,g=ws&&ws.currentGesture_,h=document.querySelector('#inspectorBackdrop .inspector-content-workspace');
+  if(!g||!g.flyout_||!g.isDraggingBlock_||!h||h.classList.contains('tw-pal-off'))return;
+  autoOff=true;h.classList.add('tw-pal-off');
+  try{var m=document.querySelector('#inspectorBackdrop .scratchCategoryMenu').getBoundingClientRect();ws.deleteAreaToolbox_=new goog.math.Rect(-1e7,-1e7,1e7+m.right,2e7)}catch(_){}
+ },true);
  /* 一覧を隠した分だけスクリプトを左へ寄せ、出した時は戻す */
- var off=null,offWS=null;
+ var off=null,offWS=null,offBar=null,moved=null;
  function shift(){
   var ws=window.__inspWS,h=document.querySelector('#inspectorBackdrop .inspector-content-workspace');if(!ws||!h)return;
-  var o=h.classList.contains('tw-pal-off');if(offWS!==ws){offWS=ws;off=false}
+  var o=h.classList.contains('tw-pal-off');var bar=document.querySelector('#inspectorBackdrop .inspector-workspace-toolbar');if(offWS!==ws||offBar!==bar){offWS=ws;offBar=bar;off=false;moved=null}   // スプライトやタブを切り替えると、画面が作り直される
   if(o===off)return;
-  try{var f=ws.getFlyout(),m=ws.getMetrics(),d=f?f.getWidth():0;if(!m||!ws.scrollbar||!d)return;off=o;ws.scrollbar.set(m.viewLeft-m.contentLeft+(o?d:-d),m.viewTop-m.contentTop)}catch(_){}
+  if(ws.isDragging&&ws.isDragging())return;
+  var auto=autoOff&&o;off=o;if(!o)autoOff=false;
+  if(auto){moved=0;return}   // 自動で隠したときは、置いた場所が動かないように、ずらさない
+  try{var f=ws.getFlyout(),m=ws.getMetrics(),d=f?f.getWidth():0;if(!m||!ws.scrollbar||!d)return;
+   if(o){d=moved===null?d:moved;moved=null}   // 出したときに動いた分だけ戻す（少しずつずれていかないように）
+   var x0=ws.scrollX;ws.scrollbar.set(m.viewLeft-m.contentLeft+(o?d:-d),m.viewTop-m.contentTop);if(!o)moved=Math.max(0,ws.scrollX-x0)}catch(_){}
  }
- function tick(){var bd=document.getElementById('inspectorBackdrop');if(!bd||bd.classList.contains('hidden'))return;placeZoom();palette();shift();fixFrames();reveal()}
+ /* 横から縦に回したとき、スクリプトの左端がカテゴリの下に隠れていたら、見える所まで動かす */
+ mq.addEventListener('change',function(){setTimeout(function(){
+  var ws=window.__inspWS,m=document.querySelector('#inspectorBackdrop .scratchCategoryMenu');if(!mq.matches||!ws||!m||!m.offsetParent)return;
+  try{var l=Infinity;ws.getTopBlocks(false).forEach(function(b){var r=b.getSvgRoot().getBoundingClientRect();if(r.width)l=Math.min(l,r.left)});
+   var want=m.getBoundingClientRect().right+12,q=ws.getMetrics();if(l<want-8&&isFinite(l)&&ws.scrollbar)ws.scrollbar.set(q.viewLeft-q.contentLeft-(want-l),q.viewTop-q.contentTop)}catch(_){}
+ },1100)});
+ function find(){var i=document.getElementById('sa-find-input');if(i&&mq.matches&&/ \(Ctrl/.test(i.placeholder))i.placeholder=i.placeholder.replace(/ \(Ctrl.*/,'')}
+ function tick(){try{find()}catch(_){}var bd=document.getElementById('inspectorBackdrop');if(!bd||bd.classList.contains('hidden'))return;placeZoom();palette();shift();fixFrames();reveal()}
  applyZoom();setInterval(tick,350);
  /* 中でスクロールやドラッグを始めて外で離した時に、背景のクリック(=閉じる)と間違えない */
  var down=null;
@@ -53104,6 +53151,63 @@ html[data-theme="dark"] body .blocklyZoom{filter:invert(.88) hue-rotate(180deg)}
  html body #inspectorBackdrop .inspector-workspace-toolbar :is(button,select){height:26px!important;min-height:0!important;box-sizing:border-box!important}
  html body #inspectorBackdrop .inspector-workspace-toolbar :is(.grp,.tw-fly-ctl){height:28px!important;min-height:0!important;box-sizing:border-box!important}
  html body #inspectorBackdrop .tw-ed-item{padding:5px 8px!important}
+}
+@media (orientation:portrait) and (max-width:700px){
+ /* 「⋯」のメニュー: 1列の一覧。アイコン＋名前、右に印 */
+ html body #inspectorBackdrop #twMore{top:46px!important;right:8px!important;width:236px!important;padding:6px!important;gap:0!important;border:1px solid var(--line)!important;border-radius:14px!important;background:var(--surface)!important;box-shadow:0 12px 32px rgba(10,40,25,.22),0 2px 6px rgba(10,40,25,.1)!important;max-height:calc(100dvh - 48px)!important;box-sizing:border-box;overscroll-behavior:contain;scrollbar-width:none}
+ html body #inspectorBackdrop #twMore.open{display:flex!important;flex-direction:column!important}
+ html body #inspectorBackdrop #twMore #tw10Bar{order:0!important;display:flex!important;flex-direction:column!important;flex:none!important;width:100%!important;height:auto!important;min-height:0!important;margin:0 0 5px!important;padding:0 0 5px!important;gap:0!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:none!important}
+ html body #inspectorBackdrop #twMore #twxExtBtn{order:1!important}
+ html body #inspectorBackdrop #twMore #twxMcpBtn{order:2!important}
+ html body #inspectorBackdrop #twMore #twxModeBtn{order:3!important}
+ html body #inspectorBackdrop #twMore>:not(#tw10Bar,#twxExtBtn,#twxMcpBtn,#twxModeBtn){order:4}
+ html body #inspectorBackdrop #twMore button:not([style*="display: none"],[style*="display:none"],.tw-find-btn){display:flex!important;align-items:center!important;justify-content:flex-start!important;flex:none!important;width:100%!important;height:44px!important;min-height:44px!important;max-width:none!important;margin:0!important;padding:0 12px 0 42px!important;border:0!important;border-radius:9px!important;box-shadow:none!important;transform:none!important;background:transparent 12px center/20px 20px no-repeat!important;color:var(--ink)!important;font:600 14px/1 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif!important;text-align:left!important;white-space:nowrap}
+ html body #inspectorBackdrop #twMore button:active{background-color:var(--tint)!important}
+ html body #inspectorBackdrop #twMore #tw10Bar button::after{content:"";width:16px;height:16px;margin-left:auto;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23687b71' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E") center/contain no-repeat;opacity:.8}
+ html body #inspectorBackdrop #twMore #tw10Bar button:nth-of-type(1){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23687b71' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6a2 2 0 0 1 2-2h4l2 2.5h6a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z'/%3E%3C/svg%3E")!important}
+ html body #inspectorBackdrop #twMore #tw10Bar button:nth-of-type(2){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23687b71' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z'/%3E%3Cpath d='M14 7l3 3'/%3E%3C/svg%3E")!important}
+ html body #inspectorBackdrop #twMore #tw10Bar button:nth-of-type(3){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23687b71' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h9M19 7h1M4 17h1M11 17h9'/%3E%3Ccircle cx='16' cy='7' r='2.6'/%3E%3Ccircle cx='8' cy='17' r='2.6'/%3E%3C/svg%3E")!important}
+ html body #inspectorBackdrop #twMore #twxExtBtn{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23687b71' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 4a2 2 0 0 1 4 0v2h4a1 1 0 0 1 1 1v4h-2a2 2 0 0 0 0 4h2v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-4h1a2 2 0 0 0 0-4H5V7a1 1 0 0 1 1-1h4z'/%3E%3C/svg%3E")!important}
+ html body #inspectorBackdrop #twMore #twxMcpBtn{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23687b71' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='6'/%3E%3Cpath d='M20 20l-4.5-4.5'/%3E%3C/svg%3E")!important}
+ html body #inspectorBackdrop #twMore #twxModeBtn{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23687b71' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='14' rx='2'/%3E%3Cpath d='M13 5v7h7.5'/%3E%3C/svg%3E")!important;color:var(--mute)!important;font-weight:500!important}
+ html body #inspectorBackdrop #twMore #twxModeBtn::before{content:"Stage view";position:static!important;inset:auto!important;width:auto!important;height:auto!important;margin:0 auto 0 0!important;background:none!important;transform:none!important;writing-mode:horizontal-tb;font:inherit;color:var(--ink);font-weight:600}
+ html[lang^="ja"] body #inspectorBackdrop #twMore #twxModeBtn::before{content:"ステージの表示"}
+ html body #inspectorBackdrop #twMore{position:fixed!important;left:auto!important;bottom:auto!important;z-index:999!important;overflow:auto}
+ html body #inspectorBackdrop #twMore:not(.open){display:none!important}
+ html body #inspectorBackdrop #twMore #twxMcpBtn{display:flex!important}
+ /* ヘッダー: 検索 | ミニ・フル | ⋯ | × */
+ html body #inspectorBackdrop .inspector-header-actions .sa-find-bar{order:1!important;flex:1 1 0!important}
+ html body #inspectorBackdrop .inspector-header-actions>#twxModeBtn{display:inline-flex!important;align-items:center;gap:6px;order:2!important;flex:none!important;height:34px!important;min-width:0!important;margin:0!important;padding:0 11px!important;border:1px solid var(--line)!important;border-radius:9px!important;background:var(--surface)!important;color:var(--ink)!important;font-size:13px!important}
+ html body #inspectorBackdrop .inspector-header-actions>#twxModeBtn::before{content:""!important;position:static!important;inset:auto!important;width:15px!important;height:12px!important;box-sizing:border-box;border:1.8px solid currentColor;border-radius:3px;background:linear-gradient(currentColor,currentColor) 0 0/100% 0 no-repeat!important}
+ html body #inspectorBackdrop.twx-port .inspector-header-actions>#twxModeBtn{border-color:var(--brand)!important;background:var(--tint)!important;color:var(--brand-ink)!important}
+ html body #inspectorBackdrop.twx-port .inspector-header-actions>#twxModeBtn::before{background-size:100% 50%!important}
+ html body #inspectorBackdrop .inspector-header-actions>:is(#twMoreBtn,#closeInspectorButton){display:grid!important;place-items:center!important;box-sizing:border-box!important;flex:none!important;width:38px!important;min-width:38px!important;height:34px!important;min-height:0!important;margin:0!important;padding:0!important;border:1px solid var(--line)!important;border-radius:9px!important;background:var(--surface)!important;color:var(--ink)!important;line-height:1!important}
+ html body #inspectorBackdrop .inspector-header-actions>#twMoreBtn{order:3!important}
+ /* ツールバー: 一覧 | 戻す・やり直す | 拡大・整理 | 検索 | 移動 */
+ html body #inspectorBackdrop .inspector-workspace-toolbar :is(.inspector-editor-controls>.grp:first-child,.inspector-editor-controls>.grp:first-of-type){order:-2!important}
+ html body #inspectorBackdrop .inspector-workspace-toolbar .inspector-editor-controls>.grp:not(:first-child){order:-1!important}
+ html body #inspectorBackdrop .inspector-workspace-toolbar .tb-find{order:0!important}
+ html body #inspectorBackdrop .inspector-workspace-toolbar .tb-nav{order:1!important}
+ html body #inspectorBackdrop .inspector-workspace-toolbar .inspector-editor-controls>.grp button{min-width:34px!important;padding:0 7px!important}
+ /* 拡大縮小は指2本と上のボタンでできるので、ブロックの上に重なる丸いボタンは出さない */
+ html body #inspectorBackdrop .blocklyZoom{display:none!important}
+}
+/* ===== 縦画面のミニ: 実行画面を上、エディタを下に ===== */
+@media (orientation:portrait) and (max-width:900px){
+ html body #inspectorBackdrop.twx-port #twxMini{position:static!important;inset:auto!important;display:flex!important;flex-direction:row!important;flex:none!important;gap:6px!important;width:auto!important;height:auto!important;padding:6px 8px!important;box-sizing:border-box;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;background:var(--surface2)!important;overflow:visible!important;align-items:stretch!important}
+ html body #inspectorBackdrop.twx-port #twxMini #stageShell{order:0;flex:none!important;max-width:none!important;margin:0 auto!important;border-radius:8px!important;overflow:hidden!important}
+ html body #inspectorBackdrop.twx-port #twxMini .twxm-bar{order:1;flex:none!important;flex-direction:column!important;justify-content:flex-start!important;gap:5px!important;padding:0!important;background:none!important;border:0!important}
+ html body #inspectorBackdrop.twx-port #twxMini .twxm-bar>.sp{flex:1 1 0!important}
+ html body #inspectorBackdrop.twx-port #twxMini .twxm-size{display:flex!important;flex-direction:column!important;gap:5px!important;margin:0!important;padding:0!important;border:0!important;background:none!important}
+ html body #inspectorBackdrop.twx-port #twxMini :is(.twxm-bar>button,.twxm-size>button){display:grid!important;place-items:center!important;width:42px!important;height:auto!important;min-height:24px!important;max-height:40px;flex:1 1 34px!important;padding:0!important;border:1px solid var(--line)!important;border-radius:9px!important;background:var(--surface)!important}
+ html body #inspectorBackdrop.twx-port #twxMini .twxm-size>button>*{display:block;width:22px!important;height:22px!important;max-width:22px!important;max-height:22px!important;margin:0!important;object-fit:contain}
+ /* 絵・音を編集するときは、描く場所を広く取るため、実行画面をたたむ */
+ html body #inspectorBackdrop.twx-port .inspector-dialog:has(.tw-ed) #twxMini{display:none!important}
+ html body #inspectorBackdrop.twx-port #twxMini #twInfo{display:none!important}
+ html body #inspectorBackdrop.twx-port #twxMini .twxm-size>button.is-selected{display:none!important}
+ html body #inspectorBackdrop.twx-port .inspector-sidebar{padding:4px 8px!important}
+ html body #inspectorBackdrop.twx-port .inspector-tabs{min-height:0!important}
+ html body #inspectorBackdrop.twx-port .inspector-tab{min-height:34px!important;height:34px!important}
 }
 /* 小さいステージの切り替えの印は、紫ではなくサイトの緑に */
 html body #twxMini .stage-shell{background:var(--surface)!important;border:1px solid var(--line2)!important}

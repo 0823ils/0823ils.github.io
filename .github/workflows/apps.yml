@@ -19,8 +19,7 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, args: --win, exe: 'dist/win-unpacked/BoostFrog.exe', out: 'BoostFrog-Windows.exe' }
-          - { os: macos-15, args: --mac, exe: 'dist/mac-universal/BoostFrog.app/Contents/MacOS/BoostFrog', out: 'BoostFrog-Mac.dmg' }
-          - { os: macos-15-intel, args: --mac, exe: 'dist/mac-universal/BoostFrog.app/Contents/MacOS/BoostFrog', out: 'BoostFrog-Mac-Intel-check.dmg' }
+          - { os: macos-15-intel, args: --mac, exe: 'dist/mac-universal/BoostFrog.app/Contents/MacOS/BoostFrog', out: 'BoostFrog-Mac.dmg' }
     runs-on: ${{ matrix.os }}
     defaults: { run: { working-directory: apps/desktop, shell: bash } }
     steps:
@@ -35,7 +34,7 @@ jobs:
         run: npm install --no-save --no-audit --no-fund playwright && node smoke.mjs "$PWD/${{ matrix.exe }}" 2>&1 | tee smoke.txt
         timeout-minutes: 12
       - uses: actions/upload-artifact@v4
-        with: { name: "${{ matrix.out }}", path: "apps/desktop/dist/${{ matrix.out }}", if-no-files-found: ignore, compression-level: 0 }
+        with: { name: "${{ matrix.out }}", path: "apps/desktop/dist/${{ matrix.out }}", if-no-files-found: error, compression-level: 0 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "smoke-${{ matrix.os }}", path: "apps/desktop/smoke.[pt]*" }

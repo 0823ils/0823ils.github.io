@@ -61413,7 +61413,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       else if (/^_so_setlist_.* %s$/.test(code)) { if ((l = listOf(d))) body = setListBody(l); }
       else if (/^_so_join_.* %s$/.test(code)) { if ((l = listOf(d))) body = joinBody(l); }
       else if (code === '_xm_base %s %s %s') body = baseBody();
-      else if (code === '_cp_six %s') { var o = defs['_cp_ord %s']; if (o && (l = listOf(o))) body = [['set', '__cp_six', ['-', ['idx', l, '%c'], 49]], ['if', ['>', '$__cp_six', 9], [['chg', '__cp_six', -7]]]]; }
+      else if (code === '_cp_six %s') { var o = defs['_cp_ord %s']; if (o && (l = listOf(o))) body = [['set', '__cp_six', ['-', ['idx', l, '%c'], 49]], ['if', ['>', '$__cp_six', 9], [['chg', '__cp_six', -7]]], ['if', ['<', '$__cp_six', 0], [['set', '__cp_six', 0]]]]; }
       if (body) { c.setBody(d, body); done++; }
     });
     for (var dc in defs) { var todo = [defs[dc]]; while (todo.length) { var q = todo.pop(); if (!B[q] || inDef[q]) continue; inDef[q] = 1; if (B[q].next) todo.push(B[q].next); todo = todo.concat(c.kids(B[q])); } }
@@ -62405,9 +62405,9 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
             B.repeat(B.sub(V('i'), n(1)), [B.ifs(same(item(V('k')), V('val')), [k.inc('c')]), k.inc('k')]),
             B.ifs(B.gt(V('c'), V('best')), [S('best', V('c')), S('def', V('val'))]), k.inc('i')]),
           S('ser', B.lit('')), S('pc', n(0)), S('i', n(1)),
-          B.repeat(L(), [S('val', item(V('i'))), B.ifs(B.not(same(V('val'), V('def'))), [
+          B.repeat(L(), [S('val', item(V('i')))].concat(k.cased(V('val')), [B.ifs(B.rep('operator_or', { OPERAND1: B.eq(V('cs'), n(1)), OPERAND2: B.not(same(V('val'), V('def'))) }), [   // 大文字・小文字が違うだけの値を、同じ値にまとめない
             B.call(b36, [B.sub(V('i'), n(1))]),
-            S('ser', k.J(V('ser'), B.len(B.varIn('__cp_bs')), B.lit(':'), B.varIn('__cp_bs'), B.len(V('val')), B.lit(':'), V('val'))), k.inc('pc')]), k.inc('i')]),
+            S('ser', k.J(V('ser'), B.len(B.varIn('__cp_bs')), B.lit(':'), B.varIn('__cp_bs'), B.len(V('val')), B.lit(':'), V('val'))), k.inc('pc')]), k.inc('i')])),
           B.call(b36, [L()]), S('res', k.J(B.lit('SP1|'), B.varIn('__cp_bs'), B.lit('|'))),
           B.call(b36, [B.len(V('def'))]), S('res', k.J(V('res'), B.varIn('__cp_bs'), B.lit('|'))),
           B.call(b36, [V('pc')]), S('res', k.J(V('res'), B.varIn('__cp_bs'), B.lit('|'), V('def'), V('ser')))];
@@ -62480,7 +62480,9 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       var k = cpKit(B), n = k.n, V = k.V, S = k.S, T = cpTable(B);
       return B.define('_cp_ord %s', ['c'], [
         S('code', B.sub(B.rep('data_itemnumoflist', { ITEM: B.arg('c') }, { LIST: T }), n(1))),
-        B.ifs(cpHasCase(B, B.arg('c')), [B.ifs(B.eq(V('code'), n(1025)), [k.inc('code', n(80))], [k.inc('code', n(32))])])
+        B.ifs(cpHasCase(B, B.arg('c')), [B.ifs(B.eq(V('code'), n(1025)), [k.inc('code', n(80))], [k.inc('code', n(32))])]),
+        /* Scratch はタブと 0 を同じ値とみなすので、表では先にあるタブが見つかる。0 だけは文字として調べて直す */
+        B.ifs(B.rep('operator_contains', { STRING1: B.lit('0'), STRING2: B.arg('c') }), [S('code', n(48))])
       ], 7000);
     });
   }

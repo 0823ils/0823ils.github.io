@@ -50859,7 +50859,7 @@ function say(m){console.warn('[raster]',m);var d=R.d||(R.d=document.body.appendC
 if(navigator.gpu)navigator.gpu.requestAdapter({powerPreference:'high-performance'}).then(function(a){if(!a)throw new Error('__nogpu');var rq={requiredLimits:{maxStorageBufferBindingSize:a.limits.maxStorageBufferBindingSize,maxBufferSize:a.limits.maxBufferSize}};if(/[?&]gputime/.test(location.search)&&a.features&&a.features.has('timestamp-query')){rq.requiredFeatures=['timestamp-query'];R.ts=true;}return a.requestDevice(rq);}).then(function(d){
   dev=d;d.addEventListener('uncapturederror',function(e){say(e.error.message);});d.lost.then(function(i){say('GPUが停止しました: '+i.message);});}).catch(function(e){if(e&&e.message==='__nogpu')return;say(e.message);});
 function translate(target,proc){
-  var bl=target.blocks,lists=[],vars=[],temps=[],loop=null,loopExpr='idx',usesPen=false,n=0,calling={},tinit={},writes={},rcp={},splitUsed=false,wl={},pat=false;calling[proc]=true;
+  var bl=target.blocks,lists=[],vars=[],temps=[],loop=null,loopExpr='idx',usesPen=false,n=0,calling={},tinit={},writes={},rcp={},splitUsed=false,wl={},atm={},pat=false;calling[proc]=true;
   function visit(b,fn,seen,stop){for(;b;b=b.next?B(b.next):null){if(stop&&b.id===stop)break;fn(b);var ks=Object.keys(b.inputs);for(var q=0;q<ks.length;q++){var i=b.inputs[ks[q]];if(!i||!i.block)continue;var c=B(i.block);if(ks[q]==='SUBSTACK'||ks[q]==='SUBSTACK2')visit(c,fn,seen);else vexp(c,fn);}
     if(b.opcode==='procedures_call'&&!seen[b.mutation.proccode]){seen[b.mutation.proccode]=true;var d0=bl.getProcedureDefinition(b.mutation.proccode);if(d0){var db0=B(d0);if(db0.next)visit(B(db0.next),fn,seen);}}}}
   function vexp(b,fn){if(!b)return;fn(b);var ks=Object.keys(b.inputs);for(var q=0;q<ks.length;q++){var i=b.inputs[ks[q]];if(i&&i.block)vexp(B(i.block),fn);}}
@@ -50921,7 +50921,7 @@ function translate(target,proc){
       case 'operator_atan2':return 'degrees(atan2('+A('NUM1')+','+A('NUM2')+'))';
       case 'operator_power':return 'powf('+A('NUM1')+','+A('NUM2')+')';
       case 'operator_round':return 'floor('+A('NUM')+'+0.5)';
-      case 'operator_mathop':var x=A('NUM'),m={abs:'abs(#)',floor:'floor(#)',ceiling:'ceil(#)',sqrt:'sqrt(#)',sin:'sin(radians(#))',cos:'cos(radians(#))',tan:'tan(radians(#))',asin:'degrees(asin(#))',acos:'degrees(acos(#))',atan:'degrees(atan(#))',ln:'log(#)',log:'(log(#)/2.302585)','e ^':'exp(#)','10 ^':'exp((#)*2.302585)'}[b.fields.OPERATOR.value];return m.replace('#',x);
+      case 'operator_mathop':var fd=I(b,'NUM');if(b.fields.OPERATOR.value==='floor'&&fd&&fd.opcode==='operator_divide')return 'fdiv('+num(I(fd,'NUM1'),s)+','+num(I(fd,'NUM2'),s)+')';var x=A('NUM'),m={abs:'abs(#)',floor:'floor(#)',ceiling:'ceil(#)',sqrt:'sqrt(#)',sin:'sin(rdeg(#))',cos:'cos(rdeg(#))',tan:'tan(rdeg(#))',asin:'degrees(asin(#))',acos:'degrees(acos(#))',atan:'degrees(atan(#))',ln:'log(#)',log:'(log(#)/2.302585)','e ^':'exp(#)','10 ^':'exp((#)*2.302585)'}[b.fields.OPERATOR.value];return m.replace('#',x);
     }
     if(/^operator_(gt|lt|equals|and|or|not)$/.test(o)||o==='data_listcontainsitem')return 'select(0.0,1.0,'+cond(b,s)+')';
     throw Error('未対応: '+o);}
@@ -50939,7 +50939,7 @@ function translate(target,proc){
     else if(o==='motion_sety'){usesPen=true;out+='peny='+num(I(b,'Y'),s)+';\n';}
     else if(o==='motion_changexby'){usesPen=true;out+='penx+='+num(I(b,'DX'),s)+';\n';}
     else if(o==='motion_changeyby'){usesPen=true;out+='peny+='+num(I(b,'DY'),s)+';\n';}
-    else if(o==='pen_penDown'){usesPen=true;out+='dotp(penx,peny,pcol());\n';}
+    else if(o==='pen_penDown'){usesPen=true;out+='if(pass2||ONCE){dotp(penx,peny,pcol());}\n';}
     else if(o==='pen_setPenSizeTo'){usesPen=true;out+='psz=clamp('+num(I(b,'SIZE'),s)+',1.0,255.0);\n';}
     else if(o==='pen_changePenSizeBy'){usesPen=true;out+='psz=clamp(psz+'+num(I(b,'SIZE'),s)+',1.0,255.0);\n';}
     else if(o==='pen_penUp'||o==='pen_clear'){usesPen=true;}
@@ -50950,7 +50950,7 @@ function translate(target,proc){
     else if(o==='data_deleteoflist'){out+='pd'+priv[key(b.fields.LIST)]+'('+num(I(b,'INDEX'),s)+');\n';}
     else if(o==='data_deletealloflist'){out+='pn'+priv[key(b.fields.LIST)]+'=0;\n';}
     else if(o==='data_replaceitemoflist'&&priv[key(b.fields.LIST)]!==undefined){out+='pw'+priv[key(b.fields.LIST)]+'('+num(I(b,'INDEX'),s)+','+num(I(b,'ITEM'),s)+');\n';}
-    else if(o==='data_replaceitemoflist'){var li2=list(b);wl[li2]=true;var ad=addPat(b);
+    else if(o==='data_replaceitemoflist'){var li2=list(b);wl[li2]=true;var ad=addPat(b);if(ad)atm[li2]=true;
       out+=ad?'if(!pass2){lad'+li2+'('+num(ad.x,s)+','+num(ad.v,s)+');}\n':'if(!pass2){lw'+li2+'('+num(I(b,'INDEX'),s)+','+num(I(b,'ITEM'),s)+');}\n';}
     else if(o==='data_setvariableto'||o==='data_changevariableby'){if(key(f)===loop)throw Error('ループ変数「'+f.value+'」は繰り返しの先頭の「1ずつ変える」以外では書き換えられません');
       out+=temp(f)+(o==='data_setvariableto'?'=':'+=')+num(I(b,'VALUE'),s)+';\n';}
@@ -50998,7 +50998,7 @@ function translate(target,proc){
     var lk=key(it.fields.LIST),xs=sig(I(it,'INDEX')),main=null,rest=[];
     for(var q=ss;q;q=q.next?B(q.next):null){if(!isRep(q)||sig(I(q,'INDEX'))!==xs)return null;if(!main&&key(q.fields.LIST)===lk&&sig(I(q,'ITEM'))===sig(vv))main=q;else rest.push(q);}
     if(!main)return null;
-    var li=list(it),x=num(I(it,'INDEX'),s),v=num(vv,s);wl[li]=true;pat=true;
+    var li=list(it),x=num(I(it,'INDEX'),s),v=num(vv,s);wl[li]=true;atm[li]=true;pat=true;
     var dep=rest.map(function(q){var lj=list(q);wl[lj]=true;return 'lw'+lj+'(xi,'+num(I(q,'ITEM'),s)+');';}).join('');
     return 'if(!pass2){let xi='+x+';let vv='+v+';lm'+li+'(xi,vv,'+(mx?'true':'false')+');}else{let xi='+x+';let vv='+v+';if(ldb'+li+'(xi)==bitcast<u32>(vv)){'+dep+'}}\n';}
   function scan(b,seen){for(;b;b=b.next?B(b.next):null){var o=b.opcode;
@@ -51073,25 +51073,32 @@ function translate(target,proc){
       count=function(t){var v0=t.lookupVariableById(fvid),a0=+(v0&&v0.value)||0;return cntRel(a0,evalCPU(t,t.blocks.getBlock(fEid)),stv,fcont);};
     }
   }else throw Error('GPUにできるのは「回繰り返す」「まで繰り返す」「の間繰り返す」「forブロック」です');
-  var code='@group(0)@binding(0) var<storage,read_write> G:array<atomic<u32>>;\n@group(0)@binding(1) var<storage,read> P:array<f32>;\n@group(0)@binding(2) var<storage,read_write> Z:array<atomic<u32>>;\n@group(0)@binding(3) var<storage,read_write> C:array<u32>;\nvar<private> pass2:bool;\n';
+  /* リストの置き場は2つ。足し込み・最大値更新(排他が要る)に使うリストだけ H、ほかは G。
+     G はふつうの配列として読み書きするので、GPUのキャッシュが効く(全部を排他アクセスにすると、読むだけでも遅い) */
+  var AL=R.atomL||(R.atomL=new Set()),hasAt=false;lists.forEach(function(l,i){if(atm[i]){hasAt=true;if(!AL.has(key(l))){AL.add(key(l));R.gen=(R.gen||0)+1;}}});
+  var place=lists.map(function(l){return AL.has(key(l));}),useG=place.indexOf(false)>=0,useH=place.indexOf(true)>=0,PN=Math.ceil(Math.max(4,3+vars.length+2*lists.length)/4);
+  var code='@group(0)@binding(1) var<uniform> P:array<vec4f,'+PN+'>;\n'+(useG?'@group(0)@binding(0) var<storage,read_write> G:array<f32>;\n':'')+(useH?'@group(0)@binding(2) var<storage,read_write> H:array<'+(hasAt?'atomic<u32>':'f32')+'>;\n':'')+(usesPen?'@group(0)@binding(3) var<storage,read_write> C:array<u32>;\n':'')+'var<private> pass2:bool;\n';
   temps.forEach(function(t,i){code+='var<private> t'+i+':f32;\n';});
   privN.forEach(function(k,i){code+='var<private> pl'+i+':array<f32,64>;var<private> pn'+i+':i32;\nfn pi'+i+'(x:f32)->f32{let i=i32(floor(x));if(i<1||i>pn'+i+'){return 0.0;}return pl'+i+'[i-1];}\nfn pa'+i+'(v:f32){if(pn'+i+'<64){pl'+i+'[pn'+i+']=v;pn'+i+'+=1;}}\nfn pd'+i+'(x:f32){let i=i32(floor(x));if(i<1||i>pn'+i+'){return;}for(var j=i;j<pn'+i+';j++){pl'+i+'[j-1]=pl'+i+'[j];}pn'+i+'-=1;}\nfn pw'+i+'(x:f32,v:f32){let i=i32(floor(x));if(i<1||i>pn'+i+'){return;}pl'+i+'[i-1]=v;}\n';});
   var base=1+vars.length;
   lists.forEach(function(l,i){var o=base+2*i,A='u32(P['+o+'])+u32(x)-1u',OK='(x<1.0||x>=P['+(o+1)+']+1.0)';
-    code+='fn len'+i+'()->f32{return P['+(o+1)+'];}\nfn item'+i+'(x:f32)->f32{if'+OK+'{return 0.0;}return bitcast<f32>(atomicLoad(&G['+A+']));}\n';
-    code+='fn ix'+i+'(v:f32)->f32{let n=i32(P['+(o+1)+']);for(var k=1;k<=n;k=k+1){if(bitcast<f32>(atomicLoad(&G[u32(P['+o+'])+u32(k)-1u]))==v){return f32(k);}}return 0.0;}\nfn ldb'+i+'(x:f32)->u32{if'+OK+'{return 0u;}return atomicLoad(&G['+A+']);}\nfn lw'+i+'(x:f32,v:f32){if'+OK+'{return;}atomicStore(&G['+A+'],bitcast<u32>(v));}\n';
-    code+='fn lad'+i+'(x:f32,v:f32){if'+OK+'{return;}loop{let old=atomicLoad(&G['+A+']);let r=atomicCompareExchangeWeak(&G['+A+'],old,bitcast<u32>(bitcast<f32>(old)+v));if(r.exchanged){break;}}}\n';
-    code+='fn lm'+i+'(x:f32,v:f32,mx:bool){if'+OK+'{return;}loop{let old=atomicLoad(&G['+A+']);let cur=bitcast<f32>(old);if(mx){if(!(v>cur)){break;}}else{if(!(v<cur)){break;}}let r=atomicCompareExchangeWeak(&G['+A+'],old,bitcast<u32>(v));if(r.exchanged){break;}}}\n';});
-  code+='var<private> penx:f32;var<private> peny:f32;var<private> ph:f32;var<private> ps:f32;var<private> pv:f32;var<private> pc:f32;var<private> pmode:bool;var<private> psz:f32;\nfn pcol()->f32{if(pmode){return pc;}let h6=ph*6.0;let i=floor(h6);let f=h6-i;let p=pv*(1.0-ps);let q=pv*(1.0-ps*f);let t=pv*(1.0-ps*(1.0-f));var r=pv;var g=t;var b=p;let k=i32(i)%6;if(k==1){r=q;g=pv;b=p;}else if(k==2){r=p;g=pv;b=t;}else if(k==3){r=p;g=q;b=pv;}else if(k==4){r=t;g=p;b=pv;}else if(k==5){r=pv;g=p;b=q;}return floor(r*255.0+0.5)*65536.0+floor(g*255.0+0.5)*256.0+floor(b*255.0+0.5);}\nfn smod(a:f32,b:f32)->f32{return a-b*floor(a/b);}\nfn powf(x:f32,y:f32)->f32{if(y==0.0){return 1.0;}if(x>0.0){return pow(x,y);}if(x==0.0){return select(0.0,1.0e30,y<0.0);}let yi=floor(y);if(yi!=y){return 0.0;}let r=pow(-x,y);if(abs(yi-2.0*floor(yi*0.5))==1.0){return -r;}return r;}\nvar<private> rs:u32;fn rf()->f32{rs=rs*747796405u+2891336453u;var w=((rs>>((rs>>28u)+4u))^rs)*277803737u;w=(w>>22u)^w;return f32(w)/4294967296.0;}\nfn rnd(a:f32,b:f32)->f32{let lo=min(a,b);let hi=max(a,b);if(floor(a)==a&&floor(b)==b){return lo+floor(rf()*(hi-lo+1.0));}return lo+rf()*(hi-lo);}\nfn plot(x:f32,y:f32,d:f32,c:f32){let px=i32(floor(x))+240;let py=179-i32(floor(y));if(px<0||px>=480||py<0||py>=360||!(d>0.0)){return;}\nlet at=py*480+px;let z=bitcast<u32>(d);if(!pass2){if(z<atomicLoad(&Z[at])){atomicMin(&Z[at],z);}}else if(abs(bitcast<f32>(atomicLoad(&Z[at]))-d)<=d*0.00002){C[at]=u32(clamp(c,0.0,16777215.0));}}\nfn dotp(x:f32,y:f32,c:f32){if(psz<=1.0){plot(x,y,1.0,c);return;}let r=psz*0.5;let R=min(i32(ceil(r))+1,64);let fx=floor(x);let fy=floor(y);for(var iy=-R;iy<=R;iy++){for(var ix=-R;ix<=R;ix++){let cx=fx+f32(ix)+0.5;let cy=fy+f32(iy)+0.5;let dx=cx-x;let dy=cy-y;if(dx*dx+dy*dy<=r*r){plot(cx,cy,1.0,c);}}}}\n';
-  var main=function(name,p2){return '@compute @workgroup_size(64) fn '+name+'(@builtin(global_invocation_id) g:vec3u){let CH=max(1u,u32(P['+(2+vars.length+2*lists.length)+']));let it=g.x/CH;let cc=g.x%CH;let idx=f32(it+1u);if(idx>P[0]){return;}rs=it*2654435761u+u32(P['+(1+vars.length+2*lists.length)+'])*40503u+1013904223u;rs=rs^(rs>>16u);rs=rs*2246822519u;rs=rs^(rs>>13u);penx=0.0;peny=0.0;ph=0.6666;ps=1.0;pv=1.0;pc=0.0;pmode=false;psz=1.0;pass2='+p2+';\n'+privN.map(function(k,i){return 'pn'+i+'=0;';}).join('')+temps.map(function(t,i){return 't'+i+'='+(tinit[i]!==undefined?'P['+(1+tinit[i])+']':'0.0')+';';}).join('')+'\n'+body+'}\n';};
-  /* ペン描画だけでリストの最大値更新が無いときは、奥行きがいつも一定なので1回のパスで色まで書く(同じ計算を2回しない) */
-  if(usesPen&&!pat){var o1="if(!pass2){if(z<atomicLoad(&Z[at])){atomicMin(&Z[at],z);}}else if(abs(bitcast<f32>(atomicLoad(&Z[at]))-d)<=d*0.00002){C[at]=u32(clamp(c,0.0,16777215.0));}}",n1="if(z<=atomicLoad(&Z[at])){atomicMin(&Z[at],z);C[at]=u32(clamp(c,0.0,16777215.0));}}";if(code.indexOf(o1)>=0)code=code.replace(o1,n1);else pat=true;}
-  code+='fn touch(){_=&G;_=&P;_=&Z;_=&C;}\n';code+=main('depth','false').replace('pass2=false;','pass2=false;touch();')+main('color','true').replace('pass2=true;','pass2=true;touch();');
+    var AT=place[i]&&hasAt,V=place[i]?'H':'G',LD=function(a){return AT?'bitcast<f32>(atomicLoad(&H['+a+']))':V+'['+a+']';},ST=function(a,v){return AT?'atomicStore(&H['+a+'],bitcast<u32>('+v+'));':V+'['+a+']='+v+';';};
+    code+='fn len'+i+'()->f32{return P['+(o+1)+'];}\nfn item'+i+'(x:f32)->f32{if'+OK+'{return 0.0;}return '+LD(A)+';}\n';
+    code+='fn ix'+i+'(v:f32)->f32{let n=i32(P['+(o+1)+']);let q=u32(P['+o+'])-1u;for(var k=1;k<=n;k=k+1){if('+LD('q+u32(k)')+'==v){return f32(k);}}return 0.0;}\nfn lw'+i+'(x:f32,v:f32){if'+OK+'{return;}'+ST(A,'v')+'}\n';
+    if(!atm[i])return;
+    code+='fn ldb'+i+'(x:f32)->u32{if'+OK+'{return 0u;}return atomicLoad(&H['+A+']);}\n';
+    code+='fn lad'+i+'(x:f32,v:f32){if'+OK+'{return;}let q='+A+';var old=atomicLoad(&H[q]);loop{let r=atomicCompareExchangeWeak(&H[q],old,bitcast<u32>(bitcast<f32>(old)+v));if(r.exchanged){break;}old=r.old_value;}}\n';
+    code+='fn lm'+i+'(x:f32,v:f32,mx:bool){if'+OK+'{return;}let q='+A+';var old=atomicLoad(&H[q]);loop{let cur=bitcast<f32>(old);if(mx){if(!(v>cur)){break;}}else{if(!(v<cur)){break;}}let r=atomicCompareExchangeWeak(&H[q],old,bitcast<u32>(v));if(r.exchanged){break;}old=r.old_value;}}\n';});
+  code+='const ONCE='+(pat?'false':'true')+';\nvar<private> penx:f32;var<private> peny:f32;var<private> ph:f32;var<private> ps:f32;var<private> pv:f32;var<private> pc:f32;var<private> pmode:bool;var<private> psz:f32;\nfn pcol()->f32{if(pmode){return pc;}let h6=ph*6.0;let i=floor(h6);let f=h6-i;let p=pv*(1.0-ps);let q=pv*(1.0-ps*f);let t=pv*(1.0-ps*(1.0-f));var r=pv;var g=t;var b=p;let k=i32(i)%6;if(k==1){r=q;g=pv;b=p;}else if(k==2){r=p;g=pv;b=t;}else if(k==3){r=p;g=q;b=pv;}else if(k==4){r=t;g=p;b=pv;}else if(k==5){r=pv;g=p;b=q;}return floor(r*255.0+0.5)*65536.0+floor(g*255.0+0.5)*256.0+floor(b*255.0+0.5);}\nfn smod(a:f32,b:f32)->f32{let r=a-b*floor(a/b);if(b>0.0){if(r>=b){return r-b;}if(r<0.0){return r+b;}}else{if(r<=b){return r-b;}if(r>0.0){return r+b;}}return r;}\nfn fdiv(a:f32,b:f32)->f32{let q=floor(a/b);let r=a-q*b;if(b>0.0){if(r>=b){return q+1.0;}if(r<0.0){return q-1.0;}}else if(b<0.0){if(r<=b){return q+1.0;}if(r>0.0){return q-1.0;}}return q;}\nfn rdeg(x:f32)->f32{return radians(x-360.0*floor(x/360.0+0.5));}\nfn powf(x:f32,y:f32)->f32{if(y==0.0){return 1.0;}if(x>0.0){return pow(x,y);}if(x==0.0){return select(0.0,1.0e30,y<0.0);}let yi=floor(y);if(yi!=y){return 0.0;}let r=pow(-x,y);if(abs(yi-2.0*floor(yi*0.5))==1.0){return -r;}return r;}\nvar<private> rs:u32;fn rf()->f32{rs=rs*747796405u+2891336453u;var w=((rs>>((rs>>28u)+4u))^rs)*277803737u;w=(w>>22u)^w;return f32(w)/4294967296.0;}\nfn rnd(a:f32,b:f32)->f32{let lo=min(a,b);let hi=max(a,b);if(floor(a)==a&&floor(b)==b){return lo+floor(rf()*(hi-lo+1.0));}return lo+rf()*(hi-lo);}\n'+(usesPen?'fn plot(x:f32,y:f32,d:f32,c:f32){let px=i32(floor(x))+240;let py=179-i32(floor(y));if(px<0||px>=480||py<0||py>=360||!(d>0.0)){return;}\nC[py*480+px]=0xff000000u|u32(clamp(c,0.0,16777215.0));}\nfn dotp(x:f32,y:f32,c:f32){if(psz<=1.0){plot(x,y,1.0,c);return;}let r=psz*0.5;let R=min(i32(ceil(r))+1,64);let fx=floor(x);let fy=floor(y);for(var iy=-R;iy<=R;iy++){for(var ix=-R;ix<=R;ix++){let cx=fx+f32(ix)+0.5;let cy=fy+f32(iy)+0.5;let dx=cx-x;let dy=cy-y;if(dx*dx+dy*dy<=r*r){plot(cx,cy,1.0,c);}}}}\n':'')+'';
+  var main=function(name,p2){return '@compute @workgroup_size(64) fn '+name+'(@builtin(global_invocation_id) g3:vec3u){let g=vec2u(g3.x+g3.y*4194240u,0u);let CH=max(1u,u32(P['+(2+vars.length+2*lists.length)+']));let it=g.x/CH;let cc=g.x%CH;let idx=f32(it+1u);if(idx>P[0]){return;}rs=it*2654435761u+u32(P['+(1+vars.length+2*lists.length)+'])*40503u+1013904223u;rs=rs^(rs>>16u);rs=rs*2246822519u;rs=rs^(rs>>13u);penx=0.0;peny=0.0;ph=0.6666;ps=1.0;pv=1.0;pc=0.0;pmode=false;psz=1.0;pass2='+p2+';\n'+privN.map(function(k,i){return 'pn'+i+'=0;';}).join('')+temps.map(function(t,i){return 't'+i+'='+(tinit[i]!==undefined?'P['+(1+tinit[i])+']':'0.0')+';';}).join('')+'\n'+body+'}\n';};
+  code+='fn touch(){_=&P;'+(useG?'_=&G;':'')+(useH?'_=&H;':'')+(usesPen?'_=&C;':'')+'}\n';code+=main('depth','false').replace('pass2=false;','pass2=false;touch();')+(pat?main('color','true').replace('pass2=true;','pass2=true;touch();'):'');
+  /* 数字の引数は uniform(定数用の速いメモリ)に置く。4つずつ詰めるので添字を直す */
+  code=code.replace(/\bP\[(\d+)\]/g,function(_,q){return 'P['+(q>>2)+']['+(q&3)+']';});
   /* 繰り返し回数は CPU 側で評価 */
-  return {code:code,lists:lists,vars:vars,count:count,ind:ind,pen:usesPen,split:splitUsed,wl:wl,pat:pat,two:pat};
+  return {code:code,lists:lists,vars:vars,count:count,ind:ind,pen:usesPen,split:splitUsed,wl:wl,pat:pat,two:pat,place:place,useG:useG,useH:useH,gen:R.gen||0};
 }
 R.translate=translate;R.run=run;R.kernel=kernel;
-function packPipe(){if(R.packP)return R.packP;var m=dev.createShaderModule({code:'@group(0) @binding(0) var<storage,read> Z:array<u32>;@group(0) @binding(1) var<storage,read> C:array<u32>;@group(0) @binding(2) var<storage,read_write> O:array<u32>;\n@compute @workgroup_size(64) fn pack(@builtin(global_invocation_id) g:vec3u){let i=g.x;if(i>=172800u){return;}let z=Z[i];if(z==0xffffffffu){O[i]=0u;return;}let c=C[i];O[i]=((c>>16u)&255u)|(c&0xff00u)|((c&255u)<<16u)|0xff000000u;}'});R.packP=dev.createComputePipeline({layout:'auto',compute:{module:m,entryPoint:'pack'}});return R.packP;}
+function packPipe(){if(R.packP)return R.packP;var m=dev.createShaderModule({code:'@group(0) @binding(0) var<storage,read> C:array<u32>;@group(0) @binding(1) var<storage,read_write> O:array<u32>;\n@compute @workgroup_size(64) fn pack(@builtin(global_invocation_id) g:vec3u){let i=g.x;if(i>=172800u){return;}let c=C[i];if(c==0u){O[i]=0u;return;}O[i]=((c>>16u)&255u)|(c&0xff00u)|((c&255u)<<16u)|0xff000000u;}'});R.packP=dev.createComputePipeline({layout:'auto',compute:{module:m,entryPoint:'pack'}});return R.packP;}
 function buffer(name,size,usage){var b=bufs[name];if(!b||b.size<size){if(b)b.destroy();b=bufs[name]=dev.createBuffer({size:Math.ceil(size/16)*16,usage:usage});}return b;}
 function evalCPU(target,b){if(!b)return 0;var f=function(k){var i=b.inputs[k];return evalCPU(target,i&&i.block&&target.blocks.getBlock(i.block));};
   if(b.fields.NUM)return +b.fields.NUM.value||0;if(b.fields.TEXT)return +b.fields.TEXT.value||0;
@@ -51128,7 +51135,19 @@ function cntRel(a,E,st,op){var r;
   return r;}
 var NPIX=172800;
 var skin=null,draw=null,cv2=null,c2=null;
+/* WebGPUの画面を、CPUを通さずWebGLのテクスチャへ写す。
+   以前は毎回、画像を丸ごとCPUへ読み戻してから送り直していた。最初の1回だけ中身を比べ、うまく写せない環境では以前の方法に戻す */
+function upFast(r){var sk=r._allSkins[skin],gl=r._gl||r.gl;
+  try{if(R.fastUp===undefined){c2.clearRect(0,0,480,360);c2.drawImage(cvG,0,0);}
+    cvG.reusable=false;sk.setBitmap(cvG,1);
+    if(R.fastUp===undefined){var fb=gl.createFramebuffer(),px=new Uint8Array(691200),od=gl.getParameter(gl.FRAMEBUFFER_BINDING),ok=true,any=false,d2=c2.getImageData(0,0,480,360).data;gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,sk._texture,0);
+      if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)ok=false;else{gl.readPixels(0,0,480,360,gl.RGBA,gl.UNSIGNED_BYTE,px);for(var i=0;i<691200;i+=4){if(d2[i+3])any=true;if(Math.abs(px[i]-d2[i])>3||Math.abs(px[i+1]-d2[i+1])>3||Math.abs(px[i+2]-d2[i+2])>3||Math.abs(px[i+3]-d2[i+3])>3){ok=false;R.fastWhy=[i,px.slice(i,i+4).join(),Array.from(d2.slice(i,i+4)).join()];break;}}}
+      gl.bindFramebuffer(gl.FRAMEBUFFER,od);gl.deleteFramebuffer(fb);while(gl.getError()){}
+      if(!ok)R.fastUp=false;else if(any)R.fastUp=true;if(!ok)r.updateBitmapSkin(skin,cv2,1);}
+  }catch(e){R.fastUp=false;console.warn('[raster] 直接の転送を使えません:',e.message);r.updateBitmapSkin(skin,cv2,1);}}
+if(/[?&]slowup/.test(location.search))R.fastUp=false;
 function show(rt,viaG){var r=rt.renderer;if(viaG&&skin!==null&&R.shT===R.tick&&performance.now()-R.shW<30){return;}R.shT=R.tick;R.shW=performance.now();if(!cv2){cv2=document.createElement('canvas');cv2.width=480;cv2.height=360;c2=cv2.getContext('2d');}
+  if(viaG&&skin!==null&&(R.fastUp||(R.fastUp===undefined&&(R.fuN=(R.fuN||0)+1)%10===1))){upFast(r);r.updateDrawableVisible(draw,true);rt.requestRedraw();return;}
   if(viaG){c2.clearRect(0,0,480,360);c2.drawImage(cvG,0,0);}else if(R.img&&(R.nopack||skin===null))c2.putImageData(R.img,0,0);
   if(skin===null){skin=r.createBitmapSkin(cv2,1);try{var sk=r._allSkins&&r._allSkins[skin];if(sk&&sk._silhouette)sk._silhouette.update=function(){};}catch(_){}draw=r.createDrawable('pen');r.updateDrawableSkinId(draw,skin);
     rt.on('PROJECT_STOP_ALL',function(){r.updateDrawableVisible(draw,false);});}
@@ -51136,12 +51155,12 @@ function show(rt,viaG){var r=rt.renderer;if(viaG&&skin!==null&&R.shT===R.tick&&p
 /* 直接表示(既定): ペン描画の結果を、CPUへ読み戻さずGPUのまま画面へ出す。読み戻し(mapAsync)を待たないので、表示が遅れない。?readback で従来の読み戻し方式 */
 R.dir=!/[?&](readback|nodirect)/.test(location.search);
 var cvG=null,ctxG=null;
-var SHOWW='@group(0)@binding(0) var<storage,read> Z:array<u32>;@group(0)@binding(1) var<storage,read> C:array<u32>;\n@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{return vec4f(f32((i<<1u)&2u)*2.0-1.0,f32(i&2u)*2.0-1.0,0.0,1.0);}\n@fragment fn f(@builtin(position) p:vec4f)->@location(0) vec4f{let at=u32(p.y)*480u+u32(p.x);if(Z[at]==0xffffffffu){return vec4f(0.0);}let c=C[at];return vec4f(f32(c>>16u)/255.0,f32((c>>8u)&255u)/255.0,f32(c&255u)/255.0,1.0);}';
+var SHOWW='@group(0)@binding(0) var<storage,read> C:array<u32>;\n@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{return vec4f(f32((i<<1u)&2u)*2.0-1.0,f32(i&2u)*2.0-1.0,0.0,1.0);}\n@fragment fn f(@builtin(position) p:vec4f)->@location(0) vec4f{let at=u32(p.y)*480u+u32(p.x);let c=C[at];if(c==0u){return vec4f(0.0);}return vec4f(f32((c>>16u)&255u)/255.0,f32((c>>8u)&255u)/255.0,f32(c&255u)/255.0,1.0);}';
 function directInit(){if(cvG)return true;try{cvG=document.createElement('canvas');cvG.width=480;cvG.height=360;ctxG=cvG.getContext('webgpu');var f=navigator.gpu.getPreferredCanvasFormat();ctxG.configure({device:dev,format:f,alphaMode:'premultiplied'});
   var m=dev.createShaderModule({code:SHOWW});R.showP=dev.createRenderPipeline({layout:'auto',vertex:{module:m,entryPoint:'v'},fragment:{module:m,entryPoint:'f',targets:[{format:f}]}});return true;}
   catch(e){cvG=null;R.dir=false;say('直接表示を使えないため読み戻し方式にします: '+e.message);return false;}}
 /* 分担数(CH)の自動調整: 1つの三角形(繰り返し1回)を CH 本のスレッドで分けて実行。実測の速い値を選ぶ */
-R.nopack=/[?&]nopack/.test(location.search);R.nosplit=/[?&]nosplit/.test(location.search);R.norcp=/[?&]norcp/.test(location.search);
+R.nopack=false;R.nosplit=/[?&]nosplit/.test(location.search);R.norcp=/[?&]norcp/.test(location.search);
 var FORCE=(/[?&]ch=(\d+)/.exec(location.search)||[])[1];
 function capCH(c,n){var cap=Math.max(1,Math.floor(4194240/Math.max(1,n)));while(c>cap)c>>=1;return Math.max(1,c);}
 function chooseCH(k,n){if(R.nosplit)return 1;if(FORCE)return capCH(+FORCE,n);
@@ -51164,20 +51183,39 @@ R.lim=function(){return Math.min(48,Math.max(3,(R.per||4)*R.depth-1));};
 function syncHook(rt){if(R.hooked===rt||!rt||!rt.sequencer)return;R.hooked=rt;var sq=rt.sequencer,orig=sq.stepThreads;
   /* GPU(三角形/描画)が終わるまで Scratch 側を進めない: ループの速さ=実際に画面へ届く速さ になり、fps も GPU 分を含む */
   sq.stepThreads=function(){if(!R.nosync&&(R.busyl||R.busyp||R.pend>R.lim())){var t=performance.now();if(!R.holdT)R.holdT=t;if(t-R.holdT<1500)return [];}R.holdT=0;
-    try{return orig.apply(this,arguments);}finally{if(R.tmOff){R.tmOff=false;rt.turboMode=true;}}};}
+    try{return orig.apply(this,arguments);}finally{try{flush();}catch(e){say(e.message);}if(R.tmOff){R.tmOff=false;rt.turboMode=true;}}};}
 /* GPUへ仕事を投げたフレームは、そこで終わらせる。
    ターボモードの stepThreads は1回の呼び出しの中で全スレッドを何周もするため、そのままだと
    「同じ画面を何十回も計算し直してGPUへ投げる」(実際に表示されるのは1回だけ)ことになる。
    GPUで描画した=画面を更新した(redrawRequested)ので、通常のScratchと同じくそのフレームはここまでにする。 */
 R.nofrm=/[?&]nofrm/.test(location.search);
 function endFrame(rt){if(R.nofrm||!rt||R.tmOff||!rt.turboMode)return;R.tmOff=true;rt.turboMode=false;}
-var S=R.S||(R.S={buf:null,cap:0,top:0,map:new Map()});
-function storeEnsure(need){if(S.buf&&need<=S.cap)return;var nc=Math.max(need,S.cap*2,1048576),U=GPUBufferUsage,nb=dev.createBuffer({size:nc*4,usage:U.STORAGE|U.COPY_DST|U.COPY_SRC});
-  if(S.buf){var e=dev.createCommandEncoder();e.copyBufferToBuffer(S.buf,0,nb,0,S.cap*4);dev.queue.submit([e.finish()]);S.buf.destroy();}S.buf=nb;S.cap=nc;}
-function alloc(lo,len){var e=S.map.get(lo.id);
-  if(!e){e={off:S.top,cap:Math.max(len,64),len:-1,clean:false,rb:false,gw:false};S.top+=e.cap;S.map.set(lo.id,e);}
-  else if(len>e.cap){e.off=S.top;e.cap=Math.max(len,e.cap*2);S.top+=e.cap;e.clean=false;e.len=-1;}
-  if(S.top>16000000)throw Error('GPUに置くリストの合計が大きすぎます');storeEnsure(S.top);return e;}
+var S=R.S||(R.S={G:{buf:null,cap:0,top:0},H:{buf:null,cap:0,top:0},map:new Map()});
+function storeEnsure(ar,need){if(ar.buf&&need<=ar.cap)return;flush();var nc=Math.max(need,ar.cap*2,ar===S.G?1048576:65536),U=GPUBufferUsage,nb=dev.createBuffer({size:nc*4,usage:U.STORAGE|U.COPY_DST|U.COPY_SRC});
+  if(ar.buf){var e=dev.createCommandEncoder();e.copyBufferToBuffer(ar.buf,0,nb,0,ar.cap*4);dev.queue.submit([e.finish()]);ar.buf.destroy();}ar.buf=nb;ar.cap=nc;}
+function alloc(lo,len,inH){var e=S.map.get(lo.id),ar=inH?S.H:S.G;if(e&&(len>e.cap||e.ar!==ar))flush();
+  if(!e){e={ar:ar,off:ar.top,cap:Math.max(len,64),len:-1,clean:false,rb:false,gw:false,last:null};ar.top+=e.cap;S.map.set(lo.id,e);}
+  else if(len>e.cap){e.ar=ar;e.off=ar.top;e.cap=Math.max(len,e.cap*2);ar.top+=e.cap;e.clean=false;e.len=-1;e.last=null;}
+  else if(e.ar!==ar){var o=e.ar,oo=e.off;e.ar=ar;e.off=ar.top;ar.top+=e.cap;storeEnsure(ar,ar.top);var c=dev.createCommandEncoder();c.copyBufferToBuffer(o.buf,oo*4,ar.buf,e.off*4,e.cap*4);dev.queue.submit([c.finish()]);}
+  if(S.G.top+S.H.top>16000000)throw Error('GPUに置くリストの合計が大きすぎます');storeEnsure(ar,ar.top);return e;}
+/* CPUで書き換えたリストを送る。GPUが書かないリストは、前に送った内容と比べて変わった範囲だけを送る */
+function upload(e,l){var n=l.length,f=e.last&&e.last.length===n&&!e.gw&&e.clean?e.last:null,j,v,a=n,b=-1;
+  if(f){for(j=0;j<n;j++){v=Math.fround(+l[j]||0);if(f[j]!==v){f[j]=v;if(a>j)a=j;b=j;}}if(b<0)return;}
+  else{f=(e.last&&e.last.length===n)?e.last:new Float32Array(n);for(j=0;j<n;j++)f[j]=+l[j]||0;e.last=f;a=0;b=n-1;if(!n)return;}
+  flush();dev.queue.writeBuffer(e.ar.buf,(e.off+a)*4,f,a,b-a+1);}
+/* まとめて投入: 描画も読み戻しも無い計算は、1回ずつ投入せずにためておき、描画・読み戻し・リストの送信・フレームの終わりでまとめて送る */
+var Q={enc:null,cp:null,n:0,cb:[],ks:[],rb:[]};
+function qEnc(){if(!Q.enc)Q.enc=dev.createCommandEncoder();return Q.enc;}
+function qPass(){if(!Q.cp)Q.cp=qEnc().beginComputePass();return Q.cp;}
+function qEnd(){if(Q.cp){Q.cp.end();Q.cp=null;}}
+function flush(){if(!Q.enc)return;qEnd();var e=Q.enc,cb=Q.cb,rl=[],rb=Q.rb;Q.rb=[];rb.forEach(function(x){if(x.rb){x.again=true;return;}var z=x.len*4,b=rbGet(z);e.copyBufferToBuffer(x.ar.buf,x.off*4,b,0,z);x.rb=true;rl.push([x,b,z]);});Q.enc=null;Q.n=0;Q.cb=[];Q.ks.forEach(function(k){k._sl=0;});Q.ks=[];dev.queue.submit([e.finish()]);cb.forEach(function(f){f();});rl.forEach(function(r){rbMap(r[0],r[0].lo,r[1],r[2]);});}
+R.flush=flush;R.nobatch=/[?&](nobatch|gputime)/.test(location.search);
+var rbPool=[];function rbGet(sz){for(var i=0;i<rbPool.length;i++)if(rbPool[i].size>=sz&&rbPool[i].size<=sz*2+256)return rbPool.splice(i,1)[0];return dev.createBuffer({size:sz,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});}
+/* GPUの結果をCPUのリストへ写す。写している間に次の計算が来ていたら、最後の結果が必ず届くように、もう1回読む */
+function rbMap(e,lobj,sb,sz){sb.mapAsync(GPUMapMode.READ,0,sz).then(function(){var f=new Float32Array(sb.getMappedRange(0,sz)),l=lobj.value;for(var j=0,m=Math.min(l.length,f.length);j<m;j++)l[j]=f[j];sb.unmap();rbPut(sb);lobj._monitorUpToDate=!e.vis;e.rb=false;
+    if(e.again){e.again=false;if(!e.clean||e.len!==l.length)return;var z2=e.len*4,b2=rbGet(z2);qEnd();qEnc().copyBufferToBuffer(e.ar.buf,e.off*4,b2,0,z2);e.rb=true;flush();rbMap(e,lobj,b2,z2);}
+  }).catch(function(er){e.rb=false;say(er.message);});}
+function rbPut(b){if(rbPool.length<16)rbPool.push(b);else b.destroy();}
 /* CPU側のブロックが読むリスト(読み戻しが必要)。「gpu:」の定義と、そこから呼ばれる定義の中だけで使うリストは読み戻さない */
 function cpuReadSet(rt){var tg=rt.targets,sg=tg.map(function(t){return t.blocks._cache.scripts;});
   if(R.cr&&R.crS&&R.crS.length===sg.length&&sg.every(function(x,i){return R.crS[i]===x;}))return R.cr;
@@ -51205,41 +51243,44 @@ function run(k,target){syncHook(target.runtime);
   var get=function(f){return target.lookupVariableById(f.id);};
   var kc=k._c;if(!kc||kc.t!==target||kc.lo.indexOf(undefined)>=0||kc.lo.indexOf(null)>=0||kc.vo.indexOf(undefined)>=0||kc.vo.indexOf(null)>=0)kc=k._c={t:target,lo:k.lists.map(get),vo:k.vars.map(get)};
   var lo=kc.lo,tn=performance.now();if(!R._mt||tn-R._mt>200||R._mr!==target.runtime){R._ms=target.runtime.getMonitorState();R._mt=tn;R._mr=target.runtime;}var ms=R._ms,ent=[],cr=cpuReadSet(target.runtime);
-  lo.forEach(function(lobj,i){var l=lobj.value,e=alloc(lobj,l.length),mo=ms.get(lobj.id),vis=!!(mo&&mo.get&&mo.get('visible'));if(k.wl[i])e.gw=true;
-    if(!e.clean||e.len!==l.length||(lobj._monitorUpToDate!==true&&!vis)||(vis&&!e.gw)){var f=new Float32Array(l.length);for(var j=0;j<l.length;j++)f[j]=+l[j]||0;dev.queue.writeBuffer(S.buf,e.off*4,f);if(!vis)lobj._monitorUpToDate=true;e.clean=true;e.len=l.length;}
+  lo.forEach(function(lobj,i){var l=lobj.value,e=alloc(lobj,l.length,k.place[i]),mo=ms.get(lobj.id),vis=!!(mo&&mo.get&&mo.get('visible'));if(k.wl[i]&&!e.gw)e.gw=true;
+    if(!e.clean||e.len!==l.length||(lobj._monitorUpToDate!==true&&!vis)||(vis&&!e.gw)){upload(e,l);if(!vis)lobj._monitorUpToDate=true;e.clean=true;e.len=l.length;}
     e.vis=vis;ent.push(e);});
-  var nv=k.vars.length,nl=lo.length,PL=Math.max(4,3+nv+2*nl),P=(k._P&&k._P.length===PL)?k._P:(k._P=new Float32Array(PL));P[0]=n;R.fr=((R.fr||0)+1)%16000000;P[1+nv+2*nl]=R.fr;var CH=k.split?chooseCH(k,n):1;P[2+nv+2*nl]=CH;
+  var nv=k.vars.length,nl=lo.length,PL=Math.ceil(Math.max(4,3+nv+2*nl)/4)*4,P=(k._P&&k._P.length===PL)?k._P:(k._P=new Float32Array(PL));P[0]=n;R.fr=((R.fr||0)+1)%16000000;P[1+nv+2*nl]=R.fr;var CH=k.split?chooseCH(k,n):1;P[2+nv+2*nl]=CH;
   kc.vo.forEach(function(f,i){P[1+i]=+f.value||0;});ent.forEach(function(e,i){P[1+nv+2*i]=e.off;P[2+nv+2*i]=e.len;});
-  var U=GPUBufferUsage,S2=U.STORAGE|U.COPY_DST,pb=buffer('P'+k.id,P.byteLength,S2),zb=buffer('Zp',691200,S2|U.COPY_SRC),cb=buffer('Cp',691200,S2|U.COPY_SRC);
-  dev.queue.writeBuffer(pb,0,P);if(k.pen)dev.queue.writeBuffer(zb,0,R.clear||(R.clear=new Uint32Array(172800).fill(0xffffffff)));
-  var bind=function(pipe,list){var bc=pipe.__bg||(pipe.__bg=[]);for(var q=0;q<bc.length;q++){var e0=bc[q].l;if(e0.length===list.length&&e0.every(function(x,j){return x===list[j];}))return bc[q].g;}var g=dev.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:list.map(function(b,i){return {binding:i,resource:{buffer:b}};})});if(bc.length>8)bc.shift();bc.push({l:list.slice(),g:g});return g;};
-  var direct=k.pen&&R.dir&&directInit(),usePack=!R.nopack&&k.pen&&!direct,ib=null,slot=null;
-  var enc=dev.createCommandEncoder(),tsI=-1;if(R.ts){try{if(!R.tq){R.tq={qs:dev.createQuerySet({type:'timestamp',count:128}),rb:dev.createBuffer({size:1024,usage:GPUBufferUsage.QUERY_RESOLVE|GPUBufferUsage.COPY_SRC}),n:0,m:{}};}if(k.tsi==null){k.tsi=R.tq.n<64?R.tq.n++:-1;}tsI=k.tsi;}catch(_){R.ts=false;}}
-  var cp=tsI>=0?enc.beginComputePass({timestampWrites:{querySet:R.tq.qs,beginningOfPassWriteIndex:tsI*2,endOfPassWriteIndex:tsI*2+1}}):enc.beginComputePass();
-  (k.two?[k.depth,k.color]:[k.depth]).forEach(function(p){cp.setPipeline(p);cp.setBindGroup(0,bind(p,[S.buf,pb,zb,cb]));cp.dispatchWorkgroups(Math.ceil(n*CH/64));});
-  if(usePack){ib=buffer('Ip',691200,S2|U.COPY_SRC);var pp=packPipe();cp.setPipeline(pp);cp.setBindGroup(0,bind(pp,[zb,cb,ib]));cp.dispatchWorkgroups(2700);}
-  cp.end();
-  var tsMb=null;if(tsI>=0){var q=R.tq;if(!q.m[tsI])q.m[tsI]={b:dev.createBuffer({size:16,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ}),busy:false};if(!q.m[tsI].busy){tsMb=q.m[tsI];tsMb.busy=true;enc.resolveQuerySet(q.qs,tsI*2,2,q.rb,tsI*16);enc.copyBufferToBuffer(q.rb,tsI*16,tsMb.b,0,16);}}
-  if(direct){var rp=enc.beginRenderPass({colorAttachments:[{view:ctxG.getCurrentTexture().createView(),loadOp:'clear',clearValue:{r:0,g:0,b:0,a:0},storeOp:'store'}]});rp.setPipeline(R.showP);if(!R._sbg||R._sbz!==zb||R._sbc!==cb){R._sbg=dev.createBindGroup({layout:R.showP.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:zb}},{binding:1,resource:{buffer:cb}}]});R._sbz=zb;R._sbc=cb;}rp.setBindGroup(0,R._sbg);rp.draw(3);rp.end();}
-  if(k.pen&&!direct){if(usePack){slot=acq();enc.copyBufferToBuffer(ib,0,slot.b,0,691200);}
-    else{if(!R.rbZp){R.rbZp=dev.createBuffer({size:691200,usage:U.COPY_DST|U.MAP_READ});R.rbCp=dev.createBuffer({size:691200,usage:U.COPY_DST|U.MAP_READ});}enc.copyBufferToBuffer(zb,0,R.rbZp,0,691200);enc.copyBufferToBuffer(cb,0,R.rbCp,0,691200);}}
-  var rbl=[];ent.forEach(function(e,i){if(!k.wl[i]||e.rb||!(e.vis||cr.has(lo[i].id))||e.len<1)return;var sz=e.len*4,sb=dev.createBuffer({size:sz,usage:U.COPY_DST|U.MAP_READ});enc.copyBufferToBuffer(S.buf,e.off*4,sb,0,sz);e.rb=true;rbl.push([i,sb]);});
-  var startRB=function(){rbl.forEach(function(r){var i=r[0],sb=r[1];sb.mapAsync(GPUMapMode.READ).then(function(){var f=new Float32Array(sb.getMappedRange().slice(0));sb.unmap();sb.destroy();var l=lo[i].value;for(var j=0;j<l.length&&j<f.length;j++)l[j]=f[j];lo[i]._monitorUpToDate=ent[i].vis?false:true;ent[i].rb=false;}).catch(function(e){ent[i].rb=false;say(e.message);});});};
-  var T0=performance.now(),tg=0;R.sub=(R.sub||0)+1;dev.queue.submit([enc.finish()]);startRB();if(tsMb){tsMb.b.mapAsync(GPUMapMode.READ).then(function(){var u=new BigUint64Array(tsMb.b.getMappedRange().slice(0));tsMb.b.unmap();tsMb.busy=false;var ms=Number(u[1]-u[0])/1e6;if(ms>=0&&ms<1e4)(R.gt||(R.gt={}))[k.id]=ms;}).catch(function(){tsMb.busy=false;});}if(k.ind){var iv=target.lookupVariableById(k.ind.f.id);if(iv)iv.value=a0+n*k.ind.st;}
-  if(!k.pen){R.pend=(R.pend||0)+1;if(!R.multi&&R.pend>=3)endFrame(target.runtime);(k.split?function(f){dev.queue.onSubmittedWorkDone().then(function(){f(0);},function(){f(1);});}:qDone)(function(er){R.pend--;if(er)return;var d=performance.now()-T0;R.stat={ch:CH,ms:d,n:n,split:!!k.split,gpu:d,ap:0};(R.sk||(R.sk={}))[k.id]=R.stat;(R.done||(R.done={}))[k.id]=((R.done||{})[k.id]||0)+1;if(k.split)tuneRec(k,CH,d);});return true;}
-  if(direct){R.pend=(R.pend||0)+1;var pp0=(R.sub||0)-(R.subP||0);if(pp0>0&&pp0<64)R.per=pp0;R.subP=R.sub||0;show(target.runtime,true);if(!R.multi||R.pend>=R.lim())endFrame(target.runtime);
-    (k.split?function(f){dev.queue.onSubmittedWorkDone().then(function(){f(0);},function(){f(1);});}:qDone)(function(er){R.pend--;if(er)return;var d=performance.now()-T0;R.stat={ch:CH,ms:d,n:n,split:!!k.split,gpu:d,ap:0};(R.sk||(R.sk={}))[k.id]=R.stat;(R.done||(R.done={}))[k.id]=((R.done||{})[k.id]||0)+1;if(k.split)tuneRec(k,CH,d);});return true;}
+  var U=GPUBufferUsage,S2=U.STORAGE|U.COPY_DST;
+  /* 分担数を測っている間は、ほかの計算と混ぜずに1つだけで投入する */
+  if(R.nobatch||k.split)flush();
+  if((k._sl||0)>=8)flush();if(!k._sl){k._sl=0;Q.ks.push(k);}
+  var pb=buffer('P'+k.uid+'/'+(k._sl++),P.byteLength,U.UNIFORM|U.COPY_DST),cb=k.pen?buffer('Cp',691200,S2|U.COPY_SRC):null;dev.queue.writeBuffer(pb,0,P);
+  var bind=function(pipe,list){var bc=pipe.__bg||(pipe.__bg=[]);for(var q=0;q<bc.length;q++){var e0=bc[q].l;if(e0.length===list.length&&e0.every(function(x,j){return x===list[j];}))return bc[q].g;}var en=[];for(var i=0;i<list.length;i++)if(list[i])en.push({binding:i,resource:{buffer:list[i]}});var g=dev.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:en});if(bc.length>16)bc.shift();bc.push({l:list.slice(),g:g});return g;};
+  var direct=k.pen&&R.dir&&directInit(),usePack=k.pen&&!direct,ib=null,slot=null,enc=qEnc(),tsI=-1,cp;
+  if(k.pen){qEnd();enc.clearBuffer(cb,0,691200);}
+  if(R.ts){try{if(!R.tq){R.tq={qs:dev.createQuerySet({type:'timestamp',count:128}),rb:dev.createBuffer({size:1024,usage:U.QUERY_RESOLVE|U.COPY_SRC}),n:0,m:{}};}if(k.tsi==null){k.tsi=R.tq.n<64?R.tq.n++:-1;}tsI=k.tsi;}catch(_){R.ts=false;}}
+  if(tsI>=0){qEnd();cp=Q.cp=enc.beginComputePass({timestampWrites:{querySet:R.tq.qs,beginningOfPassWriteIndex:tsI*2,endOfPassWriteIndex:tsI*2+1}});}else cp=qPass();
+  var wg=Math.ceil(n*CH/64),wy=Math.max(1,Math.ceil(wg/65535)),wx=wy>1?65535:wg;
+  (k.two?[k.depth,k.color]:[k.depth]).forEach(function(p){cp.setPipeline(p);cp.setBindGroup(0,bind(p,[k.useG?S.G.buf:null,pb,k.useH?S.H.buf:null,cb]));cp.dispatchWorkgroups(wx,wy);});Q.n++;
+  if(usePack){ib=buffer('Ip',691200,S2|U.COPY_SRC);var pp=packPipe();cp.setPipeline(pp);cp.setBindGroup(0,bind(pp,[cb,ib]));cp.dispatchWorkgroups(2700);}
+  var tsMb=null;if(tsI>=0){qEnd();var q=R.tq;if(!q.m[tsI])q.m[tsI]={b:dev.createBuffer({size:16,usage:U.COPY_DST|U.MAP_READ}),busy:false};if(!q.m[tsI].busy){tsMb=q.m[tsI];tsMb.busy=true;enc.resolveQuerySet(q.qs,tsI*2,2,q.rb,tsI*16);enc.copyBufferToBuffer(q.rb,tsI*16,tsMb.b,0,16);}}
+  if(direct){qEnd();var rp=enc.beginRenderPass({colorAttachments:[{view:ctxG.getCurrentTexture().createView(),loadOp:'clear',clearValue:{r:0,g:0,b:0,a:0},storeOp:'store'}]});rp.setPipeline(R.showP);if(!R._sbg||R._sbc!==cb){R._sbg=dev.createBindGroup({layout:R.showP.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:cb}}]});R._sbc=cb;}rp.setBindGroup(0,R._sbg);rp.draw(3);rp.end();}
+  if(usePack){qEnd();slot=acq();enc.copyBufferToBuffer(ib,0,slot.b,0,691200);}
+  /* 読み戻しは投入のときに1リスト1回だけ(同じフレームで何度書いても、最後の結果だけを読む) */
+  ent.forEach(function(e,i){if(k.wl[i]&&(e.vis||cr.has(lo[i].id))&&e.len>0){e.lo=lo[i];if(Q.rb.indexOf(e)<0)Q.rb.push(e);}});
+  var T0=performance.now(),tg=0;R.sub=(R.sub||0)+1;if(k.ind){var iv=target.lookupVariableById(k.ind.f.id);if(iv)iv.value=a0+n*k.ind.st;}
+  var fini=function(f){if(k.split)dev.queue.onSubmittedWorkDone().then(function(){f(0);},function(){f(1);});else qDone(f);};
+  var rec=function(er){R.pend--;if(er)return;var d=performance.now()-T0;R.stat={ch:CH,ms:d,n:n,split:!!k.split,gpu:d,ap:0};(R.sk||(R.sk={}))[k.id]=R.stat;(R.done||(R.done={}))[k.id]=((R.done||{})[k.id]||0)+1;if(k.split)tuneRec(k,CH,d);};
+  if(!k.pen||direct){R.pend=(R.pend||0)+1;Q.cb.push(function(){fini(rec);});}
+  if(k.pen||tsMb||R.nobatch||k.split||Q.n>=32||R.hooked!==target.runtime)flush();
+  else if(!Q.mt){Q.mt=1;queueMicrotask(function(){Q.mt=0;try{flush();}catch(e){say(e.message);}});}
+  if(tsMb){tsMb.b.mapAsync(GPUMapMode.READ).then(function(){var u=new BigUint64Array(tsMb.b.getMappedRange().slice(0));tsMb.b.unmap();tsMb.busy=false;var ms=Number(u[1]-u[0])/1e6;if(ms>=0&&ms<1e4)(R.gt||(R.gt={}))[k.id]=ms;}).catch(function(){tsMb.busy=false;});}
+  if(!k.pen){if(!R.multi&&R.pend>=3)endFrame(target.runtime);return true;}
+  if(direct){var pp0=(R.sub||0)-(R.subP||0);if(pp0>0&&pp0<64)R.per=pp0;R.subP=R.sub||0;show(target.runtime,true);if(!R.multi||R.pend>=R.lim())endFrame(target.runtime);return true;}
   dev.queue.onSubmittedWorkDone().then(function(){tg=performance.now()-T0;});
   var fin=function(){var dtm=performance.now()-T0;R.stat={ch:CH,ms:dtm,n:n,split:!!k.split,gpu:tg,ap:0};(R.sk||(R.sk={}))[k.id]=R.stat;if(k.split)tuneRec(k,CH,dtm);};
-  if(!usePack)R.busyp=true;
   endFrame(target.runtime);
-  if(usePack){var sq0=++R.seq;slot.b.mapAsync(GPUMapMode.READ).then(function(){fin();
+  var sq0=++R.seq;slot.b.mapAsync(GPUMapMode.READ).then(function(){fin();
       var tL=performance.now(),im=R.img||(R.img=new ImageData(480,360));im.data.set(new Uint8ClampedArray(slot.b.getMappedRange()));slot.b.unmap();slot.busy=false;upd();
-      if(sq0>R.shown){R.shown=sq0;show(target.runtime);}R.stat.ap=performance.now()-tL;(R.done||(R.done={}))[k.id]=((R.done||{})[k.id]||0)+1;}).catch(function(e){slot.busy=false;upd();say(e.message);});}
-  else{Promise.all([R.rbZp.mapAsync(GPUMapMode.READ),R.rbCp.mapAsync(GPUMapMode.READ)]).then(function(){fin();
-      var za=R.rbZp.getMappedRange().slice(0),ca=R.rbCp.getMappedRange().slice(0);R.rbZp.unmap();R.rbCp.unmap();R.busyp=false;var tL=performance.now();
-      var zu=new Uint32Array(za),cu=new Uint32Array(ca),im=R.img||(R.img=new ImageData(480,360)),da=im.data,i4;for(var q=0;q<172800;q++){i4=q*4;if(zu[q]===0xffffffff){da[i4+3]=0;}else{var c=cu[q];da[i4]=(c>>16)&255;da[i4+1]=(c>>8)&255;da[i4+2]=c&255;da[i4+3]=255;}}
-      show(target.runtime);R.stat.ap=performance.now()-tL;(R.done||(R.done={}))[k.id]=((R.done||{})[k.id]||0)+1;}).catch(function(e){R.busyp=false;say(e.message);});}
+      if(sq0>R.shown){R.shown=sq0;show(target.runtime);}R.stat.ap=performance.now()-tL;(R.done||(R.done={}))[k.id]=((R.done||{})[k.id]||0)+1;}).catch(function(e){slot.busy=false;upd();say(e.message);});
 }
 var ids=0;
 function lab(target,key){var id=key.slice(1),b=target.blocks.getBlock(id);return (target.getName?target.getName():'?')+' ▸ '+(b?b.opcode.replace('control_',''):'?')+' #'+id.slice(-4);}
@@ -51251,10 +51292,10 @@ R.isGpuLoop=function(target,b){var id=b&&b.comment;if(!id)return false;var c=tar
   if(!c){try{var o=target.sprite&&target.sprite.clones&&target.sprite.clones[0];c=o&&o.comments&&o.comments[id];}catch(_){}}
   return !!c&&/^\s*gpu\s*(\n|$)/i.test(String(c.text));};
 R.off=/[?&]nogpu/.test(location.search);
-function kernel(target,name,silent){var c=target.blocks._cache;if(c.__rasterS!==c.scripts){c.__rasterS=c.scripts;c.__raster={};R.w={};R.wb={};if(R.d){R.d.remove();R.d=null;}}var m=c.__raster||(c.__raster={});if(name in m)return m[name];
+function kernel(target,name,silent){var c=target.blocks._cache;if(c.__rasterS!==c.scripts){c.__rasterS=c.scripts;c.__raster={};R.w={};R.wb={};if(R.d){R.d.remove();R.d=null;}}var m=c.__raster||(c.__raster={}),k0=m[name];if(k0&&k0.gen!==(R.gen||0)){if(k0.lists.some(function(l,i){return R.atomL.has(l.id||l.value)!==k0.place[i];}))delete m[name];else k0.gen=R.gen||0;}if(name in m)return m[name];
   var LB=lab(target,name);
   try{var k=translate(target,name);k.id=LB;dev.pushErrorScope('validation');var mod=dev.createShaderModule({code:k.code});
-    (k.two?['depth','color']:['depth']).forEach(function(e){k[e]=dev.createComputePipeline({layout:'auto',compute:{module:mod,entryPoint:e}});});
+    k._P=null;k.uid=++ids;(k.two?['depth','color']:['depth']).forEach(function(e){k[e]=dev.createComputePipeline({layout:'auto',compute:{module:mod,entryPoint:e}});});
     /* auto layout は使わない束縛を省くので、両パスで全束縛を参照させる */
     dev.popErrorScope().then(function(err){if(err){k.bad=true;(R.stt||(R.stt={}))[LB]='通常実行(シェーダーエラー)';warn(target,name,'シェーダーエラー: '+err.message);}});m[name]=k;(R.stt||(R.stt={}))[LB]='GPU'+(k.pen?'(ペン描画)':k.pat?'(リスト書き込み・最大値更新)':'(リスト書き込み)');}
   catch(e){warn(target,name,e.message);(R.stt||(R.stt={}))[LB]='通常実行: '+e.message;m[name]=null;}return m[name];}
@@ -57002,6 +57043,7 @@ window.__twLocalVarsExtSource = "(function (Scratch) {\n  'use strict';\n  if (!
       }
       var modified = false;
       var curPj = pj;
+      if (window.__twUnfast) { try { var un = JSON.parse(raw); if (window.__twUnfast(un) > 0) { curPj = pj = un; modified = true; } } catch (e) { console.warn('[fast] 復元をとばしました:', e); } }
       if (hasLvProcs) {
         var res = window.detranspileLocalVars(curPj);
         if (res && res.stats && res.stats.found) {
@@ -60363,6 +60405,23 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     );
   }
 
+  /* 引数はブロックの実行前(変数を書き換える前)に計算済みなので、条件だけ今の値で計算し直す */
+  function evalNow(util, name, old) {
+    var th = util.thread, bl = th.blockContainer || util.target.blocks, rt = util.runtime || util.target.runtime;
+    var get = function (id) { return bl.getBlock(id) || (rt.flyoutBlocks && rt.flyoutBlocks.getBlock(id)); };
+    function ev(id) {
+      var b = get(id), fn = b && rt.getOpcodeFunction(b.opcode), a = {}, k;
+      if (!b) return '';
+      for (k in b.fields) a[k] = k === 'VARIABLE' || k === 'LIST' ? { id: b.fields[k].id, name: b.fields[k].value } : b.fields[k].value;
+      if (!fn) return a[Object.keys(a)[0]];
+      for (k in b.inputs) if (b.inputs[k].block) a[k] = ev(b.inputs[k].block);
+      if (b.mutation) a.mutation = b.mutation;
+      return fn(a, util);
+    }
+    try { var me = get(th.peekStack()), i = me && me.inputs[name]; if (i && i.block) return ev(i.block); } catch (e) { console.warn('[controlFor] 条件', e); }
+    return old;
+  }
+
   function registerVmPrimitive() {
     var vm = window.__scaf && window.__scaf.vm;
     if (!vm || !vm.runtime || !vm.runtime._primitives) return false;
@@ -60377,7 +60436,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
           var step = Number(args.STEP);
           variable.value = (Number(variable.value) || 0) + (isNaN(step) ? 1 : step);
         }
-        if (toBool(args.COND)) {
+        if (toBool(evalNow(util, 'COND', args.COND))) {
           util.startBranch(1, true);
         } else {
           delete sf.twForInit;
@@ -60781,6 +60840,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
   var PURE = { operator_add: 1, operator_subtract: 1, operator_multiply: 1, operator_divide: 1, operator_mod: 1, operator_round: 1, operator_mathop: 1,
     operator_length: 1, operator_letter_of: 1, operator_join: 1, argument_reporter_string_number: 1, argument_reporter_boolean: 1,
     motion_xposition: 1, motion_yposition: 1, motion_direction: 1, data_itemoflist: 1, data_lengthoflist: 1 };
+  function treeSize(inp, blocks) { var b = inp && typeof inp[1] === 'string' && blocks[inp[1]], n = 1; if (!b) return 0; for (var k in b.inputs) n += treeSize(b.inputs[k], blocks); return n; }
   function isPureInput(inp, blocks, depth) {
     if (!Array.isArray(inp)) return true;
     if (depth > 30) return false;
@@ -60843,13 +60903,13 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
         if (par && par.inputs) for (var k in par.inputs) if (Array.isArray(par.inputs[k]) && par.inputs[k][1] === tid) parInputKey = k;
         var args = { y: (tb.inputs && tb.inputs.NUM1) || [1, [4, '0']], x: (tb.inputs && tb.inputs.NUM2) || [1, [4, '0']] };
         /* 純粋でない引数 (乱数など) は先に一時変数へ代入して1回だけ評価する */
-        var stmtId = null;
+        var stmtId = null, loopB = blocks[findEnclosingStatement(tid, blocks)], inLoopCond = !loopB || /^(control_(repeat_until|wait_until|while)|event_when)/.test(loopB.opcode) || !(loopB.parent && blocks[loopB.parent]);
         ['y', 'x'].forEach(function (w) {
-          if (isPureInput(args[w], blocks, 0)) return;
+          if (isPureInput(args[w], blocks, 0) && (inLoopCond || treeSize(args[w], blocks) < 3)) return;
           if (!stmtId) stmtId = findEnclosingStatement(tid, blocks);
           var stmt = blocks[stmtId];
           var name = '__op_atan2_t' + (++tmpN), vid = ensureVar(target, name, nextId);
-          var setId = nextId('at2s');
+          var setId = nextId('twfats');
           blocks[setId] = { opcode: 'data_setvariableto', next: stmtId, parent: stmt.parent || null, inputs: { VALUE: args[w] }, fields: { VARIABLE: [name, vid] }, shadow: false, topLevel: false };
           if (typeof args[w][1] === 'string' && blocks[args[w][1]]) blocks[args[w][1]].parent = setId;
           var sp = stmt.parent && blocks[stmt.parent];
@@ -60883,39 +60943,43 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
         function ref(id) { return [3, id, [4, '']]; }
         function boolRef(id) { return [2, id]; }
         function withTerm(parent, w) { return term(w, parent); }
+        /* 0+ を付けるのは、数字と決まっていない値だけ(空文字などを0として比べるため) */
+        var isNum = function (inp) {
+          var v = inp && inp[1];
+          if (Array.isArray(v)) return v[0] < 11 && String(v[1]).trim() !== '' && !isNaN(v[1]);
+          var b = typeof v === 'string' && blocks[v]; if (!b) return false;
+          if (b.opcode === 'operator_mathop') return /^(abs|floor|ceiling|sin|cos|atan)$/.test(b.fields.OPERATOR[0]);
+          return /^(operator_(add|subtract|multiply|round|length|random)|data_lengthoflist|motion_[xy]position)$/.test(b.opcode);
+        };
+        function val(w, parent) { if (isNum(args[w])) return withTerm(parent, w); var a = mk('operator_add', { NUM2: num(0) }); blocks[a].inputs.NUM1 = withTerm(a, w); blocks[a].parent = parent; return ref(a); }
         if (tb.opcode === 'operator_minmax') {
-          var isMin = tb.fields.OP && tb.fields.OP[0] === 'min';
-          var cmpId = function () {
-            var c = mk(isMin ? 'operator_lt' : 'operator_gt', {});
-            ['y', 'x'].forEach(function (w, n) {
-              var a = mk('operator_add', { NUM2: num(0) }); blocks[a].inputs.NUM1 = withTerm(a, w); own(c, [a]);
-              blocks[c].inputs['OPERAND' + (n + 1)] = ref(a);
-            });
-            return c;
-          };
+          var kind = tb.fields.OP && tb.fields.OP[0] === 'min' ? 'min' : 'max';
+          var cmpId = function () { var c = mk(kind === 'min' ? 'operator_lt' : 'operator_gt', {}); blocks[c].inputs.OPERAND1 = val('y', c); blocks[c].inputs.OPERAND2 = val('x', c); return c; };
+          /* 片方が 0 のとき(0 より小さくしない、など)は、かけ算1つで足りる */
+          var zero = isNum(args.x) && Array.isArray(args.x[1]) && +args.x[1][1] === 0 ? 'x' : isNum(args.y) && Array.isArray(args.y[1]) && +args.y[1][1] === 0 ? 'y' : '';
+          if (zero) {
+            var oth = zero === 'x' ? 'y' : 'x', mz = nextId('twfmz_' + kind + '_' + zero); blocks[mz] = { opcode: 'operator_multiply', next: null, parent: null, inputs: { NUM1: withTerm(mz, oth) }, fields: {}, shadow: false, topLevel: false };
+            var cz = mk(kind === 'min' ? 'operator_lt' : 'operator_gt', {}); blocks[cz].inputs.OPERAND1 = val(oth, cz); blocks[cz].inputs.OPERAND2 = num(0); blocks[mz].inputs.NUM2 = ref(cz); own(mz, [cz]);
+            finish(mz); return;
+          }
+          var left = mk('operator_multiply', {}); blocks[left].inputs.NUM1 = withTerm(left, 'y');
           var c1 = cmpId(), c2 = cmpId();
-          var left = mk('operator_multiply', { NUM2: ref(c1) }); blocks[left].inputs.NUM1 = withTerm(left, 'y'); own(left, [c1]);
+          blocks[left].inputs.NUM2 = ref(c1); own(left, [c1]);
           var inv = mk('operator_subtract', { NUM1: num(1), NUM2: ref(c2) }); own(inv, [c2]);
           var right = mk('operator_multiply', { NUM2: ref(inv) }); blocks[right].inputs.NUM1 = withTerm(right, 'x'); own(right, [inv]);
-          var out = mk('operator_add', { NUM1: ref(left), NUM2: ref(right) }); own(out, [left, right]);
+          var out = nextId('twfmm_' + kind); blocks[out] = { opcode: 'operator_add', next: null, parent: null, inputs: { NUM1: ref(left), NUM2: ref(right) }, fields: {}, shadow: false, topLevel: false }; own(out, [left, right]);
           finish(out); return;
         }
-        var absX = mk('operator_mathop', {}, { OPERATOR: ['abs', null] }); blocks[absX].inputs.NUM = withTerm(absX, 'x');
-        var absY = mk('operator_mathop', {}, { OPERATOR: ['abs', null] }); blocks[absY].inputs.NUM = withTerm(absY, 'y');
-        var sum = mk('operator_add', { NUM1: ref(absX), NUM2: ref(absY) }); own(sum, [absX, absY]);
-        var eq0 = mk('operator_equals', { OPERAND1: ref(sum), OPERAND2: num(0) }); own(eq0, [sum]);
-        var den = mk('operator_add', { NUM2: ref(eq0) }); blocks[den].inputs.NUM1 = withTerm(den, 'x'); own(den, [eq0]);
+        /* atan(y/x) + (x<0)*(180-360*(y<0))。x が 0 でも割れるように、結果に影響しない小さい数を足す */
+        var den = mk('operator_add', { NUM2: num('1e-300') }); blocks[den].inputs.NUM1 = withTerm(den, 'x');
         var div = mk('operator_divide', { NUM2: ref(den) }); blocks[div].inputs.NUM1 = withTerm(div, 'y'); own(div, [den]);
         var at = mk('operator_mathop', { NUM: ref(div) }, { OPERATOR: ['atan', null] }); own(at, [div]);
-        var xs = mk('operator_add', { NUM2: num(0) }); blocks[xs].inputs.NUM1 = withTerm(xs, 'x');
-        var ltx = mk('operator_lt', { OPERAND1: ref(xs), OPERAND2: num(0) }); own(ltx, [xs]);
-        var ys = mk('operator_add', { NUM2: num(0) }); blocks[ys].inputs.NUM1 = withTerm(ys, 'y');
-        var lty = mk('operator_lt', { OPERAND1: ref(ys), OPERAND2: num(0) }); own(lty, [ys]);
-        var m2 = mk('operator_multiply', { NUM1: num(2), NUM2: ref(lty) }); own(m2, [lty]);
-        var s1 = mk('operator_subtract', { NUM1: num(1), NUM2: ref(m2) }); own(s1, [m2]);
-        var m180 = mk('operator_multiply', { NUM1: num(180), NUM2: ref(ltx) }); own(m180, [ltx]);
-        var corr = mk('operator_multiply', { NUM1: ref(m180), NUM2: ref(s1) }); own(corr, [m180, s1]);
-        var res = mk('operator_add', { NUM1: ref(at), NUM2: ref(corr) }); own(res, [at, corr]);
+        var ltx = mk('operator_lt', { OPERAND2: num(0) }); blocks[ltx].inputs.OPERAND1 = val('x', ltx);
+        var lty = mk('operator_lt', { OPERAND2: num(0) }); blocks[lty].inputs.OPERAND1 = val('y', lty);
+        var m360 = mk('operator_multiply', { NUM1: num(360), NUM2: ref(lty) }); own(m360, [lty]);
+        var s180 = mk('operator_subtract', { NUM1: num(180), NUM2: ref(m360) }); own(s180, [m360]);
+        var corr = mk('operator_multiply', { NUM1: ref(ltx), NUM2: ref(s180) }); own(corr, [ltx, s180]);
+        var res = nextId('twfat'); blocks[res] = { opcode: 'operator_add', next: null, parent: null, inputs: { NUM1: ref(at), NUM2: ref(corr) }, fields: {}, shadow: false, topLevel: false }; own(res, [at, corr]);
         finish(res);
         return;
         function finish(res) {
@@ -60962,6 +61026,354 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
 })();
 </script>
 
+<script id="tw-fast-scratch">
+/* tw-fast-scratch: Scratch用に変換したブロックを、Scratch / TurboWarp で速く動く形に書き換える(保存の最後に1回)。
+   ・決まった指数の累乗、四捨五入は、定義を呼ばずその場の式にする
+   ・計算結果を一時変数へ写すだけの文を省く
+   ・変換用の定義(_op_pow / _so_* / _xm_base / _cp_six)の中身を、実行する文が少ない形に差し替える
+   読み込み時は __twUnfast が元の形に戻してから、これまでの復元処理に渡す。印はブロックのID(twf…) */
+(function (root) {
+  'use strict';
+  var LIT = function (v) { return [1, [10, String(v)]]; }, NUM = function (v) { return [1, [4, String(v)]]; };
+  var PURE = { operator_add: 1, operator_subtract: 1, operator_multiply: 1, operator_divide: 1, operator_mod: 1, operator_round: 1, operator_mathop: 1, operator_length: 1, operator_letter_of: 1, operator_join: 1,
+    operator_lt: 1, operator_gt: 1, operator_equals: 1, operator_and: 1, operator_or: 1, operator_not: 1,
+    argument_reporter_string_number: 1, argument_reporter_boolean: 1, motion_xposition: 1, motion_yposition: 1, motion_direction: 1, data_itemoflist: 1, data_lengthoflist: 1 };
+  function Ctx(t) {
+    this.t = t; this.B = t.blocks || {}; this.n = 0; this.refs = null;
+  }
+  var C = Ctx.prototype;
+  C.id = function (p) { var i; do { i = p + '_' + (++this.n).toString(36); } while (this.B[i]); return i; };
+  C.varId = function (name) { var V = this.t.variables || (this.t.variables = {}); for (var i in V) if (V[i][0] === name) return i; var id = this.id('twfv'); while (V[id]) id += '_'; V[id] = [name, 0]; return id; };
+  C.v = function (name) { return [3, [12, name, this.varId(name)], [10, '']]; };
+  C.kids = function (b) { var o = []; for (var k in b.inputs || {}) { var x = b.inputs[k]; if (x) for (var j = 1; j < x.length; j++) if (typeof x[j] === 'string' && this.B[x[j]]) o.push(x[j]); } return o; };
+  C.adopt = function (inp, p) { if (inp) for (var j = 1; j < inp.length; j++) if (typeof inp[j] === 'string' && this.B[inp[j]]) this.B[inp[j]].parent = p; };
+  C.mk = function (op, inputs, fields, id, extra) {
+    id = id || this.id('twf'); var b = { opcode: op, next: null, parent: null, inputs: inputs || {}, fields: fields || {}, shadow: false, topLevel: false };
+    for (var e in extra || {}) b[e] = extra[e];
+    this.B[id] = b; for (var k in b.inputs) this.adopt(b.inputs[k], id); return id;
+  };
+  C.rep = function (op, inputs, fields, id) { return [3, this.mk(op, inputs, fields, id), [10, '']]; };
+  C.size = function (inp) { var x = inp && inp[1]; if (typeof x !== 'string') return 0; var b = this.B[x], n = 1; if (!b) return 0; for (var k in b.inputs) n += this.size(b.inputs[k]); return n; };
+  C.pure = function (inp) { var x = inp && inp[1]; if (typeof x !== 'string') return true; var b = this.B[x]; if (!b || !(PURE[b.opcode] || b.shadow)) return false; for (var k in b.inputs) if (!this.pure(b.inputs[k])) return false; return true; };
+  C.clone = function (inp) {
+    var o = JSON.parse(JSON.stringify(inp)), s = this;
+    for (var j = 1; j < o.length; j++) {
+      if (typeof o[j] === 'string' && s.B[o[j]]) { var src = s.B[o[j]], ni = {}; for (var k in src.inputs) ni[k] = s.clone(src.inputs[k]); o[j] = s.mk(src.opcode, ni, JSON.parse(JSON.stringify(src.fields)), null, src.shadow ? { shadow: true } : null); if (src.mutation) s.B[o[j]].mutation = JSON.parse(JSON.stringify(src.mutation)); }
+    }
+    return o;
+  };
+  C.drop = function (inp) { var x = inp && inp[1]; if (typeof x === 'string') this.dropTree(x); if (inp && typeof inp[2] === 'string') this.dropTree(inp[2]); };
+  C.dropTree = function (id) { var todo = [id]; while (todo.length) { var i = todo.pop(), b = this.B[i]; if (!b) continue; if (b.next) todo.push(b.next); todo = todo.concat(this.kids(b)); delete this.B[i]; } };
+  /* 文 id を取り除き、次の文をつなぐ */
+  C.unlink = function (id) {
+    var b = this.B[id], p = b.parent && this.B[b.parent], nx = b.next, nb = nx && this.B[nx];
+    if (nb) { nb.parent = b.parent; if (b.topLevel) { nb.topLevel = true; nb.x = b.x; nb.y = b.y; } }
+    if (p) { if (p.next === id) p.next = nx || null; else for (var k in p.inputs) if (p.inputs[k] && p.inputs[k][1] === id) { if (nx) p.inputs[k][1] = nx; else delete p.inputs[k]; } }
+    delete this.B[id];
+  };
+  C.insertAfter = function (id, nid) { var b = this.B[id], n = this.B[nid]; n.next = b.next || null; n.parent = id; if (b.next && this.B[b.next]) this.B[b.next].parent = nid; b.next = nid; };
+  C.calls = function (rx) { var o = [], B = this.B; for (var i in B) if (B[i] && B[i].opcode === 'procedures_call' && B[i].mutation && rx.test(B[i].mutation.proccode)) o.push(i); return o; };
+  C.args = function (b) { var s = this; return JSON.parse(b.mutation.argumentids || '[]').map(function (a) { return b.inputs[a] || LIT(''); }); };
+  /* 変数名 → それを読んでいる入力 [ブロックid, 入力名] の一覧 */
+  C.index = function (rx) { var R = {}, B = this.B; for (var i in B) { var b = B[i]; if (!b || !b.inputs) continue; for (var k in b.inputs) { var x = b.inputs[k] && b.inputs[k][1]; if (Array.isArray(x) && x[0] === 12 && rx.test(x[1])) (R[x[1]] || (R[x[1]] = [])).push([i, k]); } } return R; };
+  C.def = function (code) { for (var i in this.B) { var b = this.B[i]; if (b && b.opcode === 'procedures_definition') { var p = this.B[b.inputs.custom_block && b.inputs.custom_block[1]]; if (p && p.mutation && p.mutation.proccode === code) return i; } } return null; };
+  C.fixUse = function (use, inp) { var u = this.B[use[0]].inputs[use[1]]; this.B[use[0]].inputs[use[1]] = [3, inp[1], Array.isArray(u[2]) || typeof u[2] === 'string' ? u[2] : [10, '']]; if (typeof inp[1] === 'string' && this.B[inp[1]]) this.B[inp[1]].parent = use[0]; else if (inp[0] === 1) this.B[use[0]].inputs[use[1]] = inp; };
+  function litNum(inp) { var x = inp && inp[1]; if (!Array.isArray(x) || x[0] >= 11 || x[0] < 4) return null; var s = String(x[1]).trim(); return s === '' || isNaN(s) ? null : +s; }
+
+  /* ---------- 定義の中身を短い書き方で作る ---------- */
+  C.expr = function (e) {
+    var s = this;
+    if (!Array.isArray(e)) { if (typeof e === 'string') { if (e[0] === '$') return s.v(e.slice(1)); if (e[0] === '%') return s.rep('argument_reporter_string_number', {}, { VALUE: [e.slice(1), null] }); } return typeof e === 'number' ? NUM(e) : LIT(e); }
+    var o = e[0], a = e[1], b = e[2], two = { '+': 'add', '-': 'subtract', '*': 'multiply', '/': 'divide', mod: 'mod' }, cm = { '<': 'lt', '>': 'gt', '=': 'equals' };
+    if (two[o]) return s.rep('operator_' + two[o], { NUM1: s.expr(a), NUM2: s.expr(b) });
+    if (cm[o]) return s.rep('operator_' + cm[o], { OPERAND1: s.expr(a), OPERAND2: s.expr(b) });
+    if (o === 'and' || o === 'or') return s.rep('operator_' + o, { OPERAND1: s.cond(a), OPERAND2: s.cond(b) });
+    if (o === 'not') return s.rep('operator_not', { OPERAND: s.cond(a) });
+    if (o === 'join') return s.rep('operator_join', { STRING1: s.expr(a), STRING2: s.expr(b) });
+    if (o === 'letter') return s.rep('operator_letter_of', { LETTER: s.expr(a), STRING: s.expr(b) });
+    if (o === 'len') return s.rep('operator_length', { STRING: s.expr(a) });
+    if (o === 'round') return s.rep('operator_round', { NUM: s.expr(a) });
+    if (o === 'item') return s.rep('data_itemoflist', { INDEX: s.expr(b) }, { LIST: a.slice() });
+    if (o === 'idx') return s.rep('data_itemnumoflist', { ITEM: s.expr(b) }, { LIST: a.slice() });
+    if (o === 'llen') return s.rep('data_lengthoflist', {}, { LIST: a.slice() });
+    return s.rep('operator_mathop', { NUM: s.expr(a) }, { OPERATOR: [o, null] });
+  };
+  C.cond = function (e) { return [2, this.expr(e)[1]]; };
+  C.body = function (list) {
+    var s = this, ids = list.map(function (e) {
+      var o = e[0], a = e[1], b = e[2], c = e[3], sub = function (x) { return [2, s.body(x)]; };
+      if (o === 'set') return s.mk('data_setvariableto', { VALUE: s.expr(b) }, { VARIABLE: [a, s.varId(a)] });
+      if (o === 'chg') return s.mk('data_changevariableby', { VALUE: s.expr(b) }, { VARIABLE: [a, s.varId(a)] });
+      if (o === 'rep') return s.mk('control_repeat', { TIMES: s.expr(a), SUBSTACK: sub(b) });
+      if (o === 'until') return s.mk('control_repeat_until', { CONDITION: s.cond(a), SUBSTACK: sub(b) });
+      if (o === 'if') { var i = { CONDITION: s.cond(a), SUBSTACK: sub(b) }; if (c) i.SUBSTACK2 = sub(c); return s.mk(c ? 'control_if_else' : 'control_if', i); }
+      if (o === 'add') return s.mk('data_addtolist', { ITEM: s.expr(b) }, { LIST: a.slice() });
+      if (o === 'clear') return s.mk('data_deletealloflist', {}, { LIST: a.slice() });
+      if (o === 'stop') return s.mk('control_stop', {}, { STOP_OPTION: ['this script', null] }, null, { mutation: { tagName: 'mutation', children: [], hasnext: 'false' } });
+      if (o === 'call') { var P = s.B[s.B[s.def(a)].inputs.custom_block[1]].mutation, ids2 = JSON.parse(P.argumentids), inp = {}; ids2.forEach(function (x, j) { inp[x] = s.expr(b[j]); }); return s.mk('procedures_call', inp, {}, null, { mutation: { tagName: 'mutation', children: [], proccode: a, argumentids: P.argumentids, warp: 'true' } }); }
+      throw Error('body ' + o);
+    });
+    for (var i = 1; i < ids.length; i++) { s.B[ids[i - 1]].next = ids[i]; s.B[ids[i]].parent = ids[i - 1]; }
+    return ids[0];
+  };
+  C.setBody = function (defId, list) { var d = this.B[defId]; if (d.next) this.dropTree(d.next); d.next = null; var f = this.body(list); d.next = f; this.B[f].parent = defId; };
+
+  var DIG = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  function powBody() {
+    var R = '__op_pow_res', P = '__op_pow_sq', n = ['abs', '%b'];
+    return [['if', ['and', ['=', ['round', '%b'], '%b'], ['<', n, 100]], [
+      ['set', R, 1],
+      ['if', ['>', n, 15], [
+        ['set', P, ['*', '%a', '%a']], ['set', P, ['*', '$' + P, '$' + P]], ['set', P, ['*', '$' + P, '$' + P]],
+        ['rep', ['floor', ['/', n, 8]], [['set', R, ['*', '$' + R, '$' + P]]]],
+        ['rep', ['mod', n, 8], [['set', R, ['*', '$' + R, '%a']]]]
+      ], [['rep', n, [['set', R, ['*', '$' + R, '%a']]]]]],
+      ['if', ['<', '%b', 0], [['set', R, ['/', 1, '$' + R]]]]
+    ], [['if', ['>', '%a', 0], [['set', R, ['e ^', ['*', '%b', ['ln', '%a']]]]], [
+      ['if', ['=', '%a', 0], [['if', ['<', '%b', 0], [['set', R, ['/', 1, 0]]], [['set', R, 0]]]], [
+        ['if', ['=', ['round', '%b'], '%b'], [['set', R, ['*', ['e ^', ['*', '%b', ['ln', ['abs', '%a']]]], ['-', 1, ['*', 2, ['mod', ['round', '%b'], 2]]]]]], [['set', R, ['sqrt', -1]]]]
+      ]]]]]]];
+  }
+  function substrBody() {
+    var R = '__so_res', I = '__so_si', N = '__so_sn', L = function (k) { return ['letter', k ? ['+', '$' + I, k] : '$' + I, '%s']; };
+    return [['set', R, ''], ['set', I, '%a'], ['set', N, ['round', ['+', ['-', '%b', '%a'], 1]]],
+      ['if', ['>', '$' + N, 7], [
+        ['rep', ['floor', ['/', '$' + N, 8]], [['set', R, ['join', '$' + R, ['join', ['join', ['join', L(0), L(1)], ['join', L(2), L(3)]], ['join', ['join', L(4), L(5)], ['join', L(6), L(7)]]]]], ['chg', I, 8]]],
+        ['set', N, ['mod', '$' + N, 8]]]],
+      ['rep', '$' + N, [['set', R, ['join', '$' + R, L(0)]], ['chg', I, 1]]]];
+  }
+  /* 区切りが2文字以上のとき、1文字目が合う所だけ切り出して比べる(数字の区切りは "1.0" と "1" のような比較があるので必ず比べる) */
+  var SI = '$__so_i', SL = '$__so_L', END = ['>', SI, SL], CH = ['letter', SI, '%s'];
+  var maybe = ['or', ['=', '$__so_f', ''], ['=', CH, '$__so_f']];
+  var prep = [['set', '__so_dl', ['len', '%d']], ['set', '__so_f', ['letter', 1, '%d']], ['if', ['=', ['+', '%d', 0], '%d'], [['set', '__so_f', '']]]];
+  var cut = ['call', '_so_substr %s %s %s', ['%s', SI, ['+', SI, ['-', '$__so_dl', 1]]]], put = ['set', '__so_cur', ['join', '$__so_cur', CH]], step = ['chg', '__so_i', 1];
+  function splitAtBody() {
+    var hit = ['=', '$__so_cnt', '%n'], R = '__so_sres';
+    var take = ['set', R, ['join', '$' + R, CH]];
+    return [['set', R, ''], ['set', '__so_L', ['len', '%s']],
+      ['if', ['=', '%d', ''], [['set', R, ['letter', '%n', '%s']], ['stop']]],
+      ['set', '__so_i', 1], ['set', '__so_cnt', 1],
+      ['if', ['=', ['len', '%d'], 1], [
+        ['until', ['or', hit, END], [['if', ['=', CH, '%d'], [['chg', '__so_cnt', 1]]], step]],
+        ['if', hit, [['until', ['or', END, ['=', CH, '%d']], [take, step]]]]
+      ], prep.concat([
+        ['until', ['or', hit, END], [['if', maybe, [cut, ['if', ['=', '$__so_res', '%d'], [['chg', '__so_cnt', 1], ['chg', '__so_i', '$__so_dl']], [step]]], [step]]]],
+        ['if', hit, [['until', END, [['if', maybe, [cut, ['if', ['=', '$__so_res', '%d'], [['stop']]]]], take, step]]]]
+      ])]];
+  }
+  function splitListBody(l) {
+    var addCur = ['add', l, '$__so_cur'], cl = ['set', '__so_cur', ''];
+    return [['clear', l], ['set', '__so_L', ['len', '%s']], ['set', '__so_i', 1],
+      ['if', ['=', '%d', ''], [['rep', SL, [['add', l, CH], step]], ['stop']]],
+      ['if', ['=', ['len', '%d'], 1], [
+        ['until', ['>', SI, ['+', SL, 1]], [cl, ['until', ['or', END, ['=', CH, '%d']], [put, step]], addCur, step]]
+      ], prep.concat([cl,
+        ['until', END, [['if', maybe, [cut, ['if', ['=', '$__so_res', '%d'], [addCur, cl, ['chg', '__so_i', '$__so_dl']], [put, step]]], [put, step]]]],
+        addCur])]];
+  }
+  function setListBody(l) {
+    return [['clear', l], ['set', '__so_L', ['len', '%s']], ['set', '__so_i', 1],
+      ['until', END, [['if', ['=', CH, ' '], [step], [['set', '__so_cur', ''], ['until', ['or', END, ['=', CH, ' ']], [put, step]], ['add', l, '$__so_cur']]]]]];
+  }
+  function joinBody(l) {
+    var R = '__so_jres', I = '__so_ji';
+    return [['set', R, ['join', ['item', l, 1], '']], ['set', I, 2], ['rep', ['-', ['llen', l], 1], [['set', R, ['join', '$' + R, ['join', '%d', ['item', l, '$' + I]]]], ['chg', I, 1]]]];
+  }
+  function baseBody() {
+    var A = '__xm_acc', I = '__xm_idx', G = '__xm_neg', D = '__xm_di', F = '__xm_from', T = '__xm_to', X = '__xm_bad', O = '__xm_out', R = '__xm_base_res', ch = ['letter', '$' + I, '%val'], q = function (x) { return '$' + x; };
+    return [['set', F, ['floor', '%from']], ['set', T, ['floor', '%to']],
+      ['if', ['or', ['or', ['<', q(F), 2], ['>', q(F), 36]], ['or', ['<', q(T), 2], ['>', q(T), 36]]], [['set', R, ''], ['stop']]],
+      ['set', G, 0], ['if', ['=', ['letter', 1, '%val'], '-'], [['set', G, 1]]],
+      /* 10進の普通の整数は、1文字ずつ読まずにそのまま使う */
+      ['if', ['and', ['and', ['=', q(F), 10], ['=', ['*', '%val', 1], '%val']], ['and', ['<', ['abs', '%val'], 1e15], ['=', ['len', ['round', ['abs', '%val']]], ['-', ['len', '%val'], q(G)]]]], [['set', A, ['round', ['abs', '%val']]]], [
+        ['set', A, 0], ['set', X, 0], ['set', I, ['+', q(G), 1]],
+        ['rep', ['-', ['len', '%val'], q(G)], [
+          ['if', ['=', ['+', ch, 0], ch], [['set', D, ch]], [
+            ['set', D, ['+', ['join', '0x', ch], 0]],
+            ['if', ['<', q(D), 10], [['set', D, 16], ['until', ['or', ['>', q(D), 35], ['=', ['letter', ['+', q(D), 1], DIG], ch]], [['chg', D, 1]]]]]]],
+          ['if', ['>', ['+', q(D), 1], q(F)], [['set', X, 1]]],
+          ['set', A, ['+', ['*', q(A), q(F)], q(D)]], ['chg', I, 1]]],
+        ['if', ['=', q(X), 1], [['set', R, ''], ['stop']]]]],
+      ['if', ['=', q(T), 10], [['set', O, ['join', q(A), '']]], []],
+      ['set', O, ['letter', ['+', ['mod', q(A), q(T)], 1], DIG]], ['set', A, ['floor', ['/', q(A), q(T)]]],
+      ['until', ['=', q(A), 0], [['set', O, ['join', ['letter', ['+', ['mod', q(A), q(T)], 1], DIG], q(O)]], ['set', A, ['floor', ['/', q(A), q(T)]]]]],
+      ['if', ['and', ['=', q(G), 1], ['not', ['=', q(O), 0]]], [['set', R, ['join', '-', q(O)]]], [['set', R, q(O)]]]].filter(function (x) { return !(x[0] === 'if' && x[3] && !x[3].length); });
+  }
+
+  var RES = [[/^_op_pow %s %s$/, '__op_pow_res', '__op_pow_t'], [/^_xm_round %s %s$/, '__xm_round_res', '__xm_round_t'], [/^_xm_base %s %s %s$/, '__xm_base_res', '__xm_base_t'],
+    [/^_so_substr %s %s %s$/, '__so_res', '__so_t'], [/^_so_splitat %s %s %s$/, '__so_sres', '__so_t'], [/^_so_join_.* %s$/, '__so_jres', '__so_t']];
+  var INNER = /^_(op_pow|xm_round|xm_base|so_substr|so_splitat|so_split_|so_setlist_|so_join_|cp_)/;
+  function powExpr(c, x, tag, a) {
+    var M = function (p, q, id) { return c.rep('operator_multiply', { NUM1: p, NUM2: q }, {}, id); }, id = c.id('twfpow_' + tag), k = function () { return c.clone(a); };
+    if (x === 2) return M(a, k(), id);
+    if (x === 3) return M(M(a, k()), k(), id);
+    if (x === 4) return M(M(a, k()), M(k(), k()), id);
+    if (x === -1) return c.rep('operator_divide', { NUM1: NUM(1), NUM2: a }, {}, id);
+    if (x === -2) return c.rep('operator_divide', { NUM1: NUM(1), NUM2: M(a, k()) }, {}, id);
+    return c.rep('operator_mathop', { NUM: a }, { OPERATOR: ['sqrt', null] }, id);
+  }
+  var COPIES = { '2': 1, '3': 2, '4': 3, '-1': 0, '-2': 1, '0.5': 0 }, TAG = { '2': '2', '3': '3', '4': '4', '-1': 'm1', '-2': 'm2', '0.5': 'h' };
+
+  function fastTarget(t) {
+    var c = new Ctx(t), B = c.B, done = 0, defs = {}, inDef = {};
+    for (var i in B) if (B[i] && B[i].opcode === 'procedures_definition') { var p = B[B[i].inputs.custom_block && B[i].inputs.custom_block[1]]; if (p && p.mutation && INNER.test(p.mutation.proccode)) defs[p.mutation.proccode] = i; }
+    var ter = c.index(/^__op_ter_t\d+$/), any = Object.keys(defs).length || Object.keys(ter).length;
+    if (!any) return 0;
+    /* 先に定義の中身を差し替える(中の呼び出しは、下の書き換えの対象にしない) */
+    var listOf = function (d) { var todo = [B[d].next], g = 0; while (todo.length && g++ < 9999) { var b = B[todo.shift()]; if (!b) continue; if (b.fields.LIST) return b.fields.LIST.slice(0, 2); if (b.next) todo.push(b.next); todo = todo.concat(c.kids(b)); } return null; };
+    Object.keys(defs).sort(function (a, b) { return /^_so_substr/.test(b) - /^_so_substr/.test(a); }).forEach(function (code) {
+      var d = defs[code], body = null, l;
+      if (code === '_op_pow %s %s') body = powBody();
+      else if (code === '_so_substr %s %s %s') body = substrBody();
+      else if (code === '_so_splitat %s %s %s') body = splitAtBody();
+      else if (/^_so_split_.* %s %s$/.test(code)) { if ((l = listOf(d))) body = splitListBody(l); }
+      else if (/^_so_setlist_.* %s$/.test(code)) { if ((l = listOf(d))) body = setListBody(l); }
+      else if (/^_so_join_.* %s$/.test(code)) { if ((l = listOf(d))) body = joinBody(l); }
+      else if (code === '_xm_base %s %s %s') body = baseBody();
+      else if (code === '_cp_six %s') { var o = defs['_cp_ord %s']; if (o && (l = listOf(o))) body = [['set', '__cp_six', ['-', ['idx', l, '%c'], 49]], ['if', ['>', '$__cp_six', 9], [['chg', '__cp_six', -7]]]]; }
+      if (body) { c.setBody(d, body); done++; }
+    });
+    for (var dc in defs) { var todo = [defs[dc]]; while (todo.length) { var q = todo.pop(); if (!B[q] || inDef[q]) continue; inDef[q] = 1; if (B[q].next) todo.push(B[q].next); todo = todo.concat(c.kids(B[q])); } }
+
+    var R = c.index(/^__(op_pow|op_ter|xm_round|xm_base|so)_t\d+$/);
+    var useOf = function (name) { var r = (R[name] || []).filter(function (u) { var b = B[u[0]], x = b && b.inputs[u[1]] && b.inputs[u[1]][1]; return Array.isArray(x) && x[1] === name; }); return r.length === 1 ? r[0] : null; };
+    var tmpSet = function (callId, res) { var s = B[callId].next, b = s && B[s], x = b && b.opcode === 'data_setvariableto' && b.inputs.VALUE && b.inputs.VALUE[1]; return Array.isArray(x) && x[0] === 12 && x[1] === res ? s : null; };
+    var note = function (inp) { var x = inp && inp[1]; if (typeof x !== 'string' || !B[x]) return; for (var k in B[x].inputs) { var y = B[x].inputs[k][1]; if (Array.isArray(y) && y[0] === 12 && R[y[1]]) R[y[1]].push([x, k]); note(B[x].inputs[k]); } };
+
+    /* 指数が決まっている累乗 → 掛け算など */
+    c.calls(/^_op_pow %s %s$/).forEach(function (id) {
+      if (inDef[id]) return; var a = c.args(B[id]), x = litNum(a[1]), s = tmpSet(id, '__op_pow_res'); if (x === null || COPIES[x] === undefined || !s) return;
+      var name = B[s].fields.VARIABLE[0], use = useOf(name); if (!use) return;
+      var tag = TAG[x];
+      if (COPIES[x] === 0 || (c.pure(a[0]) && COPIES[x] * c.size(a[0]) <= 3)) {
+        c.unlink(s); c.unlink(id); var e = powExpr(c, x, tag, a[0]); c.fixUse(use, e); note([3, e[1]]); 
+      } else {
+        var ns = c.id('twfpowa'); B[ns] = B[s]; delete B[s]; B[id].next = ns; if (B[ns].next) B[B[ns].next].parent = ns;
+        B[ns].inputs.VALUE = [a[0][0], a[0][1], [10, '']]; c.adopt(B[ns].inputs.VALUE, ns); c.unlink(id);
+        c.fixUse(use, powExpr(c, x, tag, [3, [12, name, B[ns].fields.VARIABLE[1]], [10, '']]));
+      }
+      done++;
+    });
+    /* 四捨五入(小数第n位) → その場の式 */
+    c.calls(/^_xm_round %s %s$/).forEach(function (id) {
+      if (inDef[id]) return; var a = c.args(B[id]), n = litNum(a[1]), s = tmpSet(id, '__xm_round_res'); if (!s) return;
+      var use = useOf(B[s].fields.VARIABLE[0]); if (!use) return;
+      var lit = n !== null && Number.isInteger(n) && Math.abs(n) <= 15; if (!lit && !(c.pure(a[1]) && c.size(a[1]) <= 3)) return;
+      var K = lit ? function () { return NUM(Math.pow(10, n)); } : function (y) { return c.rep('operator_mathop', { NUM: y ? a[1] : c.clone(a[1]) }, { OPERATOR: ['10 ^', null] }); };
+      c.unlink(s); c.unlink(id);
+      var k1 = K(1), k2 = K(0), e = c.rep('operator_divide', { NUM1: c.rep('operator_round', { NUM: c.rep('operator_multiply', { NUM1: a[0], NUM2: k1 }) }), NUM2: k2 }, {}, c.id(lit ? 'twfrnd_' + (n < 0 ? 'm' + -n : n) : 'twfrnd_x'));
+      c.fixUse(use, e); note([3, e[1]]); done++;
+    });
+    /* 「x を (条件 ? A : B) にする」→ もし〜でなければ の中で直接 x に入れる */
+    Object.keys(B).forEach(function (id) {
+      var b = B[id]; if (!b || b.opcode !== 'control_if_else' || inDef[id] || !b.next || /^twfter_/.test(id)) return;
+      var nx = B[b.next], x = nx && nx.opcode === 'data_setvariableto' && nx.inputs.VALUE && nx.inputs.VALUE[1]; if (!Array.isArray(x) || x[0] !== 12 || !/^__op_ter_t\d+$/.test(x[1]) || !useOf(x[1])) return;
+      var e = [b.inputs.SUBSTACK, b.inputs.SUBSTACK2].map(function (y) { var z = y && y[1], g = 0; while (B[z] && B[z].next && g++ < 1e5) z = B[z].next; return z; });
+      if (!e.every(function (z) { return B[z] && B[z].opcode === 'data_setvariableto' && B[z].fields.VARIABLE[0] === x[1]; })) return;
+      e.forEach(function (z) { B[z].fields.VARIABLE = nx.fields.VARIABLE.slice(); });
+      c.unlink(b.next);
+      var ni = c.id('twfter'); B[ni] = b; delete B[id]; if (b.next) B[b.next].parent = ni; c.adopt(b.inputs.CONDITION, ni); c.adopt(b.inputs.SUBSTACK, ni); c.adopt(b.inputs.SUBSTACK2, ni);
+      var p = b.parent && B[b.parent]; if (p) { if (p.next === id) p.next = ni; else for (var k in p.inputs) if (p.inputs[k][1] === id) p.inputs[k][1] = ni; }
+      done++;
+    });
+    /* 直後の文で1回だけ使う結果は、一時変数へ写さず直接読む */
+    var NOFW = /^(control_(repeat_until|wait_until|while|for_each|forever|start_as_clone))/;
+    RES.forEach(function (r) {
+      c.calls(r[0]).forEach(function (id) {
+        if (inDef[id]) return; var s = tmpSet(id, r[1]); if (!s) return; var name = B[s].fields.VARIABLE[0], use = useOf(name), st = B[s].next; if (!use || !st || NOFW.test(B[st].opcode) || name.indexOf(r[2]) !== 0) return;
+        var cur = use[0], key = use[1], g = 0; while (cur !== st && B[cur] && g++ < 1e4) { var pp = B[cur].parent, pb = B[pp]; if (!pb) return; key = null; for (var k in pb.inputs) if (pb.inputs[k][1] === cur) key = k; if (!key) return; cur = pp; }
+        if (cur !== st || /^SUBSTACK/.test(key)) return;
+        var u = B[use[0]].inputs[use[1]]; u[1] = B[s].inputs.VALUE[1]; c.unlink(s); done++;
+      });
+    });
+    /* 繰り返しの条件: 前の書き換えで文が要らなくなったものは、条件をその場に戻す */
+    var LC = c.index(/^__lc_/), hoisted = function (id) { var b = B[id]; if (!b) return false; for (var k in b.inputs) { var x = b.inputs[k][1]; if (Array.isArray(x) ? (x[0] === 12 && /^__(op_(pow|ter|atan2)|xm_|so_|cp_|ll_)/.test(x[1])) : hoisted(x)) return true; } return false; };
+    Object.keys(LC).forEach(function (nm) {
+      if (LC[nm].length !== 1) return; var eq = LC[nm][0][0], lp = B[eq] && B[eq].parent, L = B[lp]; if (!L || L.opcode !== 'control_repeat_until' && L.opcode !== 'control_while') return;
+      var isSet = function (x) { return x && B[x] && B[x].opcode === 'data_setvariableto' && B[x].fields.VARIABLE[0] === nm && typeof B[x].inputs.VALUE[1] === 'string'; };
+      var s1 = L.parent, last = L.inputs.SUBSTACK && L.inputs.SUBSTACK[1]; while (last && B[last].next) last = B[last].next;
+      if (!isSet(s1) || !isSet(last)) return; var e1 = B[s1].inputs.VALUE[1]; if (hoisted(e1) || hoisted(B[last].inputs.VALUE[1])) return;
+      if (!/^operator_(lt|gt|equals|and|or|not|contains)$|^data_listcontainsitem$/.test(B[e1].opcode)) return;
+      delete B[eq]; L.inputs.CONDITION = [2, e1]; c.drop(B[last].inputs.VALUE); c.unlink(last); c.unlink(s1); B[e1].parent = lp; done++;
+    });
+    /* 使わなくなった定義と一時変数を消す */
+    var again = true;
+    while (again) { again = false; var used = {}; c.calls(/^_(op_pow|xm_round|so_substr|cp_ord)/).forEach(function (i2) { used[B[i2].mutation.proccode] = 1; }); ['_op_pow %s %s', '_xm_round %s %s', '_so_substr %s %s %s', '_cp_ord %s'].forEach(function (code) { if (defs[code] && B[defs[code]] && !used[code]) { c.dropTree(defs[code]); again = true; } }); }
+    var live = {}; for (var bi in B) { var bb = B[bi]; if (Array.isArray(bb)) { live[bb[1]] = 1; continue; } if (bb.fields && bb.fields.VARIABLE) live[bb.fields.VARIABLE[0]] = 1; for (var kk in bb.inputs || {}) { var y = bb.inputs[kk]; for (var j = 1; j < y.length; j++) if (Array.isArray(y[j]) && y[j][0] === 12) live[y[j][1]] = 1; } }
+    for (var vi in t.variables) { var vn = t.variables[vi][0]; if (/^__(op_(pow|ter|atan2)|xm|so|cp|lc)_/.test(vn) && !live[vn]) delete t.variables[vi]; }
+    return done;
+  }
+  root.__twFast = function (pj) { var n = 0; (pj.targets || []).forEach(function (t) { n += fastTarget(t); }); return n; };
+
+  /* ---------- 読み込み時: 元の形へ ---------- */
+  function unfastTarget(t, pj) {
+    var c = new Ctx(t), B = c.B, n = 0, ids = Object.keys(B);
+    var at = function (id, path) { var x = B[id]; for (var i = 0; i < path.length - 1; i++) { x = x && x.inputs[path[i]]; x = x && B[x[1]]; } return x && x.inputs && x.inputs[path[path.length - 1]]; };
+    var sets = {}; ids.forEach(function (i) { if (/^twf(powa|ats)_/.test(i) && B[i].fields && B[i].fields.VARIABLE) sets[B[i].fields.VARIABLE[0]] = i; });
+    var take = function (inp) { if (!inp) return null; var x = inp[1]; if (Array.isArray(x) && x[0] === 12 && sets[x[1]] && B[sets[x[1]]]) { var v = B[sets[x[1]]].inputs.VALUE; c.unlink(sets[x[1]]); return v; } return inp; };
+    var swap = function (id, op, inputs, fields) {
+      var old = B[id], keep = {}; Object.keys(inputs).forEach(function (k) { var x = inputs[k] && inputs[k][1]; if (typeof x === 'string') keep[x] = 1; });
+      var kill = c.kids(old); while (kill.length) { var k = kill.pop(); if (keep[k] || !B[k]) continue; kill = kill.concat(c.kids(B[k])); delete B[k]; }
+      old.opcode = op; old.inputs = inputs; old.fields = fields || {}; for (var q in inputs) c.adopt(inputs[q], id);
+      var nid = c.id('twu'); B[nid] = old; delete B[id]; c.kids(old).forEach(function (y) { B[y].parent = nid; });
+      var p = old.parent && B[old.parent]; if (p) for (var pk in p.inputs) for (var j = 1; j < p.inputs[pk].length; j++) if (p.inputs[pk][j] === id) p.inputs[pk][j] = nid; n++;
+    };
+    var XP = { '2': ['NUM1'], '3': ['NUM1', 'NUM1'], '4': ['NUM1', 'NUM1'], m1: ['NUM2'], m2: ['NUM2', 'NUM1'], h: ['NUM'] }, XV = { m1: '-1', m2: '-2', h: '0.5' };
+    ids.forEach(function (id) {
+      var m, a, b; if (!B[id]) return;
+      if ((m = /^twfpow_([^_]+)_/.exec(id)) && XP[m[1]]) { a = take(at(id, XP[m[1]])); if (a) swap(id, 'operator_power', { NUM1: a, NUM2: NUM(XV[m[1]] || m[1]) }); }
+      else if ((m = /^twfrnd_([^_]+)_/.exec(id))) { a = at(id, ['NUM1', 'NUM', 'NUM1']); b = m[1] === 'x' ? at(id, ['NUM1', 'NUM', 'NUM2', 'NUM']) : NUM(m[1].replace('m', '-')); if (a && b) { swap(id, 'extraMath_roundN', { X: a, N: b }); if ((pj.extensions || (pj.extensions = [])).indexOf('extraMath') < 0) pj.extensions.push('extraMath'); } }
+      else if ((m = /^twfmm_(min|max)_/.exec(id))) { a = at(id, ['NUM1', 'NUM1']); b = at(id, ['NUM2', 'NUM1']); if (a && b) swap(id, 'operator_minmax', { NUM1: take(a), NUM2: take(b) }, { OP: [m[1], null] }); }
+      else if ((m = /^twfmz_(min|max)_(x|y)_/.exec(id))) { a = at(id, ['NUM1']); if (a) { a = take(a); swap(id, 'operator_minmax', m[2] === 'x' ? { NUM1: a, NUM2: NUM(0) } : { NUM1: NUM(0), NUM2: a }, { OP: [m[1], null] }); } }
+      else if (/^twfat_/.test(id)) { a = at(id, ['NUM1', 'NUM', 'NUM1']); b = at(id, ['NUM1', 'NUM', 'NUM2', 'NUM1']); if (a && b) swap(id, 'operator_atan2', { NUM1: take(a), NUM2: take(b) }); }
+    });
+    /* 次に、省いた一時変数の文を戻す(この形なら従来の復元処理がそのまま使える) */
+    var num = {}, fresh = function (pre) { var V = t.variables || {}, nm; do { num[pre] = (num[pre] || 0) + 1; nm = pre + num[pre]; } while (Object.keys(V).some(function (k) { return V[k][0] === nm; })); return nm; };
+    Object.keys(B).forEach(function (id) {
+      var b = B[id]; if (!/^twfter_/.test(id) || !b || b.opcode !== 'control_if_else') return;
+      var e = [b.inputs.SUBSTACK, b.inputs.SUBSTACK2].map(function (y) { var z = y && y[1]; while (B[z] && B[z].next) z = B[z].next; return B[z]; });
+      if (!e[0] || !e[1] || e[0].opcode !== 'data_setvariableto' || e[1].opcode !== 'data_setvariableto' || e[0].fields.VARIABLE[1] !== e[1].fields.VARIABLE[1]) return;
+      var dst = e[0].fields.VARIABLE, nm = fresh('__op_ter_t'), vid = c.varId(nm); e[0].fields.VARIABLE = [nm, vid]; e[1].fields.VARIABLE = [nm, vid];
+      c.insertAfter(id, c.mk('data_setvariableto', { VALUE: [3, [12, nm, vid], [10, '']] }, { VARIABLE: dst })); n++;
+    });
+    RES.forEach(function (r) {
+      var R = c.index(new RegExp('^' + r[1] + '$'))[r[1]]; if (!R) return; var skip = {};
+      Object.keys(B).forEach(function (i) { var b = B[i]; if (!b || b.opcode !== 'procedures_definition') return; var p = B[b.inputs.custom_block[1]]; if (!p || !INNER.test(p.mutation.proccode)) return; var todo = [i]; while (todo.length) { var q = todo.pop(); if (skip[q] || !B[q]) continue; skip[q] = 1; if (B[q].next) todo.push(B[q].next); todo = todo.concat(c.kids(B[q])); } });
+      c.calls(r[0]).forEach(function (id) {
+        if (skip[id]) return; var st = B[id].next; if (!st) return; var s = B[st]; if (s.opcode === 'data_setvariableto' && s.inputs.VALUE && Array.isArray(s.inputs.VALUE[1]) && s.inputs.VALUE[1][1] === r[1] && s.fields.VARIABLE[0].indexOf(r[2]) === 0) return;
+        var hit = R.filter(function (u) { if (skip[u[0]] || !B[u[0]]) return false; var x = B[u[0]].inputs[u[1]][1]; if (!Array.isArray(x) || x[1] !== r[1]) return false; var cur = u[0]; for (var g = 0; g < 1e4 && B[cur]; g++) { if (cur === st) return true; var p = B[cur].parent; if (!B[p] || B[p].next === cur) return false; cur = p; } return false; });
+        if (!hit.length) return; var nm = fresh(r[2]), vid = c.varId(nm); hit.forEach(function (u) { B[u[0]].inputs[u[1]][1] = [12, nm, vid]; });
+        c.insertAfter(id, c.mk('data_setvariableto', { VALUE: [3, [12, r[1], c.varId(r[1])], [10, '']] }, { VARIABLE: [nm, vid] })); n++;
+      });
+    });
+    return n;
+  }
+  root.__twUnfast = function (pj) { var n = 0; (pj.targets || []).forEach(function (t) { n += unfastTarget(t, pj); }); return n; };
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+  /* 保存: ほかの変換が全部入ったあと、いちばん外側で1回だけ実行する */
+  function wrap() {
+    var vm = window.__scaf && window.__scaf.vm; if (!vm || vm.__twFastWrapped) return !!vm;
+    var need = ['LocalVars', 'LL', 'So', 'Pow', 'Xm', 'Ternary', 'TriFill', 'ControlFor', 'Atan2', 'Compress'];
+    if (!need.every(function (k) { return vm['__tw' + k + 'SaveWrapped']; })) return false;
+    vm.__twFastWrapped = true; var prev = vm.saveProjectSb3.bind(vm);
+    vm.saveProjectSb3 = async function (type) {
+      var blob = await prev(type);
+      if (vm.__twNoConvert || window.__twNoFast) return blob;
+      try {
+        var Z = vm.exports && vm.exports.JSZip, zip = await Z.loadAsync(blob), f = zip.file('project.json'), text = f && await f.async('string');
+        if (text && /_op_pow |_xm_|_so_|_cp_|__op_ter_t/.test(text)) {
+          var pj = JSON.parse(text);
+          if (window.__twFast(pj)) { zip.file('project.json', JSON.stringify(pj)); return zip.generateAsync({ type: type || 'blob', mimeType: 'application/x.scratch.sb3', compression: 'DEFLATE' }); }
+        }
+      } catch (e) { console.warn('[fast] 高速化をとばして保存します:', e); }
+      return blob;
+    };
+    return true;
+  }
+  if (!wrap()) { var t0 = setInterval(function () { if (wrap()) clearInterval(t0); }, 300); }
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script>
 <script id="tw-local-compat">
 (function (root) {
   'use strict';
@@ -61098,6 +61510,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
         return mk('procedures_call', {}, {}, { mutation: { tagName: 'mutation', children: [], proccode: procs[key], argumentids: '[]', warp: 'true' } });
       }
       function restoreSeq(info) {
+        if (!info.save) return [];
         if (info.list) return [listProc('restore', info.name)];
         var sfx = (info.name.match(/#\d+$/) || [''])[0], s = own(sfx, 'L', L(P + 'lv_save' + sfx)), v = own(sfx, 'V', V(P + 'lv_' + info.name));
         return [set(v, rb(last(s))), pop(s)];
@@ -61105,8 +61518,28 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       var scopes = {};
       ids.forEach(function (i) {
         var op = B[i].opcode;
-        if (/_(withScope|forLoop|forUntil)$/.test(op)) scopes[i] = { name: names[i], list: op.indexOf('localLists') === 0 };
+        if (/_(withScope|forLoop|forUntil)$/.test(op)) scopes[i] = { name: names[i], list: op.indexOf('localLists') === 0, save: true, warp: false };
       });
+      /* 元の値の退避と復元が要るのは、同じ名前のスコープが動いている最中にまた入るとき(入れ子・再帰)か、スコープの外から読むときだけ */
+      (function () {
+        var defOf = {}, callsIn = {}, reach = {};
+        Object.keys(B).forEach(function (i) { var b = B[i]; if (b && b.opcode === 'procedures_definition') { var m = B[b.inputs.custom_block[1]].mutation; defOf[m.proccode] = { id: i, warp: String(m.warp) === 'true' }; } });
+        function sub(start, noNext) { var out = [], todo = [start], first = true; while (todo.length) { var i = todo.pop(), b = B[i]; if (!b) continue; out.push(i); if (b.next && !(first && noNext)) todo.push(b.next); first = false; for (var k in b.inputs) for (var j = 1; j < b.inputs[k].length; j++) if (typeof b.inputs[k][j] === 'string') todo.push(b.inputs[k][j]); } return out; }
+        function codes(list) { var o = {}; list.forEach(function (i) { if (B[i].opcode === 'procedures_call' && defOf[B[i].mutation.proccode]) o[B[i].mutation.proccode] = 1; }); return Object.keys(o); }
+        Object.keys(defOf).forEach(function (c) { callsIn[c] = codes(sub(defOf[c].id)); });
+        function reachFrom(list) { var seen = {}, todo = codes(list); while (todo.length) { var c = todo.pop(); if (seen[c]) continue; seen[c] = 1; todo = todo.concat(callsIn[c] || []); } return seen; }
+        function rootOf(i) { var g = 0; while (B[i].parent && B[B[i].parent] && g++ < 1e5) i = B[i].parent; return i; }
+        var codeOf = {}; Object.keys(defOf).forEach(function (c) { codeOf[defOf[c].id] = c; });
+        var info = {};
+        Object.keys(scopes).forEach(function (i) { var body = sub(i, true), r = rootOf(i); info[i] = { code: codeOf[r], inside: new Set(body), reach: reachFrom(body) }; scopes[i].warp = !!(codeOf[r] && defOf[codeOf[r]].warp); });
+        var by = {}; ids.forEach(function (i) { var k = (B[i].opcode.indexOf('localLists') === 0 ? 'L' : 'V') + names[i]; (by[k] = by[k] || []).push(i); });
+        for (var k in by) {
+          var sc = by[k].filter(function (i) { return scopes[i]; });
+          /* 値の読み書きが、全部どれかのスコープの内側に直接ある */
+          var tidy = by[k].every(function (i) { return scopes[i] || sc.some(function (s) { return info[s].inside.has(i); }); });
+          sc.forEach(function (s) { scopes[s].save = !tidy || sc.some(function (o) { return (o !== s && info[o].inside.has(s)) || (info[s].code && info[o].reach[info[s].code]); }); });
+        }
+      })();
       /* 「このスクリプトを止める」の前に、囲んでいるスコープを内側から順に復元する */
       var stops = Object.keys(B).filter(function (i) { var b = B[i]; return b && b.opcode === 'control_stop' && b.fields.STOP_OPTION[0] === 'this script'; })
         .map(function (i) {
@@ -61144,12 +61577,18 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
 
       var simple = { add: 'data_addtolist', delete: 'data_deleteoflist', deleteAll: 'data_deletealloflist', insert: 'data_insertatlist',
         replace: 'data_replaceitemoflist', item: 'data_itemoflist', indexOf: 'data_itemnumoflist', length: 'data_lengthoflist', contains: 'data_listcontainsitem' };
+      function inline(id, prim) {
+        var p = B[id].parent && B[B[id].parent]; if (!p) return false;
+        for (var k in p.inputs) { var a = p.inputs[k]; if (a[1] === id && a[0] === 3) { a[1] = prim; if (a.length < 3) a.push([10, '']); delete B[id]; return true; } }
+        return false;
+      }
       ids.forEach(function (id) {
         var b = B[id], name = names[id], kind = b.opcode.split('_')[1], isList = b.opcode.indexOf('localLists') === 0;
         count++;
         if (isList && kind === 'all') {
           /* ローカルリスト全体の値(空白区切り)は、標準のリスト参照を join(リスト, '') で包んで返す (入力の形を変えずに済む) */
           var la = own(ctx[id], 'L', L(P + 'll_' + name));
+          if (inline(id, [13, la[0], la[1]])) return;
           b.opcode = 'operator_join'; b.inputs = { STRING1: [3, [13, la[0], la[1]], [10, '']], STRING2: [1, [10, '']] }; b.fields = {}; return;
         }
         if (isList && kind !== 'withScope') {
@@ -61157,7 +61596,8 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
         }
         var v = isList ? null : own(ctx[id], 'V', V(P + 'lv_' + name));
         if (kind === 'get') {
-          /* レポーターは join(変数, '') に置き換える (入力の形を変えずに済む) */
+          /* 入力の中では変数をそのまま読む。join で包むと毎回文字に直すことになり、計算が遅くなる */
+          if (inline(id, [12, v[0], v[1]])) return;
           b.opcode = 'operator_join'; b.inputs = { STRING1: rv(v), STRING2: [1, [10, '']] }; b.fields = {}; return;
         }
         if (kind === 'set') { b.opcode = 'data_setvariableto'; b.inputs = { VALUE: b.inputs.VALUE || [1, [10, '']] }; b.fields = { VARIABLE: v }; return; }
@@ -61175,24 +61615,26 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
           B[t2].next = extra; B[extra].parent = t2; return body;
         }
         if (isList) {
-          seqs = [listProc('save', name)];
+          seqs = [info.save ? listProc('save', name) : clear(own(ctx[id], 'L', L(P + 'll_' + name)))];
           if (body) { var x = body; while (x) { seqs.push(x); x = B[x].next; } }
           /* 拡張機能は非ワープ時にスコープ終了で1回待つので、同じタイミングを再現する */
-          seqs = [repeat([1, [6, '1']], seqs)].concat(restoreSeq(info));
+          seqs = (info.warp ? seqs : [repeat([1, [6, '1']], seqs)]).concat(restoreSeq(info));
         } else {
-          var save = own(ctx[id], 'L', L(P + 'lv_save' + (ctx[id] || ''))), tmp = V(P + 'lv_tmp');
+          /* 初期値は、前の値を退避したあと・書き換える前に計算されるので、一時変数はいらない */
+          var enter = function (val) { return (info.save ? [push(own(ctx[id], 'L', L(P + 'lv_save' + (ctx[id] || ''))), rv(v))] : []).concat(set(v, val)); };
           if (kind === 'withScope') {
-            seqs = [set(tmp, b.inputs.VALUE || [1, [10, '']]), push(save, rv(v)), set(v, rv(tmp))];
+            seqs = enter(b.inputs.VALUE || [1, [10, '']]);
             if (body) { var y = body; while (y) { seqs.push(y); y = B[y].next; } }
           } else {
-            var start = mk('operator_add', { NUM1: b.inputs.START || num(0), NUM2: num(0) });
+            var isLit = function (x) { return !!x && Array.isArray(x[1]) && x[1][0] < 11 && String(x[1][1]).trim() !== '' && !isNaN(x[1][1]); };
+            var start = b.inputs.START || num(0); if (!isLit(start)) start = rb(mk('operator_add', { NUM1: start, NUM2: num(0) }));
             var step = b.inputs.STEP || num(1);
-            seqs = [set(tmp, rb(start))];
-            var times = null;
-            if (kind === 'forLoop') { times = V(P + 'lv_count'); seqs.push(set(times, b.inputs.COUNT || b.inputs.END || num(0))); }
-            seqs.push(push(save, rv(v)), set(v, rv(tmp)));
+            var times = null, cnt = b.inputs.COUNT || b.inputs.END || num(0); seqs = [];
+            /* 回数の式は、変数を書き換える前に計算しておく(数字を直接入れたときは不要) */
+            if (kind === 'forLoop') { if (isLit(cnt)) times = cnt; else { var tv = V(P + 'lv_count'); seqs.push(set(tv, cnt)); times = rv(tv); } }
+            seqs = seqs.concat(enter(start));
             var newBody = appendBody(change(v, step));
-            var loop = mk(kind === 'forLoop' ? 'control_repeat' : 'control_repeat_until', kind === 'forLoop' ? { TIMES: rv(times) } : {});
+            var loop = mk(kind === 'forLoop' ? 'control_repeat' : 'control_repeat_until', kind === 'forLoop' ? { TIMES: times } : {});
             if (kind === 'forUntil' && b.inputs.COND) { B[loop].inputs.CONDITION = b.inputs.COND; adopt(b.inputs.COND, loop); }
             body = newBody; withBody(loop); seqs.push(loop);
           }

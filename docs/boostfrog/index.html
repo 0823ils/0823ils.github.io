@@ -50719,7 +50719,8 @@ html body .inspector-target-name{font-size:13px!important;font-weight:800!import
 html body .inspector-meta-chip{padding:2px 9px;border-radius:999px;background:var(--ed-soft)!important;color:var(--ed-mute)!important;font-size:11px;font-weight:700}
 html body .inspector-meta-detail{font-size:11px!important;color:var(--ed-mute)!important}
 /* workspace toolbar: one tidy row of pill groups */
-html body .inspector-workspace-toolbar{display:flex!important;flex-wrap:wrap;align-items:center;gap:6px 8px!important;min-height:46px;padding:7px 12px!important;background:var(--surface)!important;border-bottom:1px solid var(--ed-line)!important}
+html body .inspector-workspace-toolbar>*{flex-shrink:0}
+html body .inspector-workspace-toolbar{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none;align-items:center;gap:6px 8px!important;min-height:46px;padding:7px 12px!important;background:var(--surface)!important;border-bottom:1px solid var(--ed-line)!important}
 html body .inspector-workspace-toolbar .grp,html body .inspector-workspace-toolbar .tw-fly-ctl{display:flex!important;align-items:center;gap:2px!important;height:var(--ed-h)!important;padding:2px!important;background:var(--ed-soft)!important;border:0!important;border-radius:var(--ed-r)!important;box-sizing:border-box}
 html body .inspector-workspace-toolbar .tw-fly-ctl{padding:0 10px!important;gap:6px!important;font-size:11.5px!important;font-weight:700;color:var(--ed-mute)}
 html body .inspector-workspace-toolbar .tw-fly-ctl input[type=range]{width:70px;height:20px}

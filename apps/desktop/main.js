@@ -8,7 +8,7 @@ const SITE = 'https://0823ils.github.io', ORIGIN = 'boostfrog://app';
 const SHIM = app.isPackaged ? path.join(process.resourcesPath, 'shim.js') : path.join(__dirname, '../shared/shim.js');
 const BUNDLED = app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '../../docs/boostfrog');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' };
-let web = BUNDLED, win = null, ready = false, pending = null;
+let web = BUNDLED, win = null, ready = false, pending = null, quitting = false;
 const files = new Map();   // 合言葉 → パス。利用者が選んだファイルだけを読み書きする
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'boostfrog', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
@@ -75,11 +75,11 @@ function createWindow() {
   win.on('close', (e) => {
     if (sure) return; e.preventDefault(); const w = win;
     Promise.race([w.webContents.executeJavaScript('!!(window.__bfDirty && window.__bfDirty())').catch(() => false), new Promise((r) => setTimeout(() => r(true), 1500))]).then((dirty) => {
-      if (dirty && dialog.showMessageBoxSync(w, { type: 'question', buttons: ['閉じる', 'キャンセル'], defaultId: 1, cancelId: 1, message: '保存していない変更があります。閉じますか？' }) !== 0) return;
+      if (dirty && dialog.showMessageBoxSync(w, { type: 'question', buttons: ['閉じる', 'キャンセル'], defaultId: 1, cancelId: 1, message: '保存していない変更があります。閉じますか？' }) !== 0) { quitting = false; return; }
       sure = true; w.close();
     });
   });
-  win.on('closed', () => { win = null; ready = false; });
+  win.on('closed', () => { win = null; ready = false; if (quitting) app.quit(); });
   win.loadURL(ORIGIN + '/boostfrog/?lang=' + (/^ja/.test(app.getLocale()) ? 'ja' : 'en') + (pending ? '&new=none' : ''));
 }
 
@@ -106,6 +106,7 @@ app.on('second-instance', (_e, argv) => { const p = fileArg(argv); if (p) openFi
 app.on('open-file', (e, p) => { e.preventDefault(); openFile(p); if (app.isReady() && !win) createWindow(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (app.isReady() && !win) { swap(); pickWeb(); createWindow(); } });
+app.on('before-quit', () => { quitting = true; });   // 閉じてよいか確かめる間、終了がいったん止まるので、窓が閉じたらもう一度終了する
 app.on('will-quit', swap);
 
 app.whenReady().then(() => {

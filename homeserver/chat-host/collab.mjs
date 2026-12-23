@@ -523,7 +523,7 @@ export function createCollabHub(deps = {}) {
   async function aiCall(name, a) {
     const room = aiRoom(a.room_key);
     const { json, note } = await aiProject(room);
-    if (name === 'read_project') return (note ? note + '\n\n' : '') + describeProject(json, a.sprite);
+    if (name === 'read_project') return (note ? note + '\n\n' : '') + describeProject(json, a.sprite, a.offset);
     const tg = findSprite(json, a.sprite);
     const key = tg.isStage ? { s: 1, n: '' } : { s: 0, n: tg.name };
     const need = (id) => { if (!tg.blocks[id]) throw new Error('そのブロックIDはありません: ' + id + '（read_project で確認してください）'); return tg.blocks[id]; };
@@ -606,14 +606,14 @@ function findSprite(json, name) {
   if (!t) throw new Error('スプライトがありません: ' + name + '（あるもの: ' + json.targets.map(x => x.name).join(', ') + '）');
   return t;
 }
-function describeProject(json, only) {
+function describeProject(json, only, offset) {
   const out = [];
   for (const t of only ? [findSprite(json, only)] : json.targets) {
     out.push(`## ${t.isStage ? 'Stage（ステージ）' : t.name}`);
     const vs = Object.values(t.variables || {}).map(v => v[0]), ls = Object.values(t.lists || {}).map(v => v[0]);
     if (vs.length) out.push('変数: ' + vs.join(', '));
     if (ls.length) out.push('リスト: ' + ls.join(', '));
-    const lit = (v) => JSON.stringify(v[1]);
+    const lit = (v) => v[0] === 12 ? `変数<${v[1]}>` : v[0] === 13 ? `リスト<${v[1]}>` : JSON.stringify(v[1]);   // 変数の値と、ただの文字を区別する
     const inline = (id) => {
       const b = t.blocks[id]; if (!b) return '?'; if (Array.isArray(b)) return lit(b);
       const parts = Object.entries(b.fields || {}).map(([k, v]) => `${k}=${JSON.stringify(v[0])}`);
@@ -631,7 +631,11 @@ function describeProject(json, only) {
     for (const c of Object.values(t.comments || {})) out.push('コメント: ' + String(c.text).slice(0, 300));
   }
   const s = out.join('\n');
-  return s.length > 60000 ? s.slice(0, 60000) + '\n…（長いので省略。sprite を指定して読み直してください）' : s;
+  const from = Math.max(0, Math.floor(Number(offset)) || 0);
+  if (from >= s.length && from) return '（ここから先はありません）';
+  let end = Math.min(s.length, from + 60000);
+  if (end < s.length) { const nl = s.lastIndexOf('\n', end); if (nl > from) end = nl + 1; }
+  return s.slice(from, end) + (end < s.length ? `\n…（全${s.length}文字のうち${end}文字目まで。続きは offset: ${end} で読む）` : '');
 }
 function varId(json, tg, kind, name) {
   const k = kind === 'LIST' ? 'lists' : 'variables', stage = json.targets.find(x => x.isStage);
@@ -646,10 +650,17 @@ const STD_OPS = new Set(('motion_movesteps motion_turnright motion_turnleft moti
   'sensing_touchingobject sensing_touchingcolor sensing_coloristouchingcolor sensing_distanceto sensing_askandwait sensing_answer sensing_keypressed sensing_mousedown sensing_mousex sensing_mousey sensing_setdragmode sensing_loudness sensing_timer sensing_resettimer sensing_of sensing_current sensing_dayssince2000 sensing_username ' +
   'operator_add operator_subtract operator_multiply operator_divide operator_random operator_gt operator_lt operator_equals operator_and operator_or operator_not operator_join operator_letter_of operator_length operator_contains operator_mod operator_round operator_mathop ' +
   'data_setvariableto data_changevariableby data_showvariable data_hidevariable data_addtolist data_deleteoflist data_deletealloflist data_insertatlist data_replaceitemoflist data_itemoflist data_itemnumoflist data_lengthoflist data_listcontainsitem data_showlist data_hidelist ' +
-  'pen_clear pen_stamp pen_penDown pen_penUp pen_setPenColorToColor pen_changePenColorParamBy pen_setPenColorParamTo pen_changePenSizeBy pen_setPenSizeTo').split(' '));
+  'pen_clear pen_stamp pen_penDown pen_penUp pen_setPenColorToColor pen_changePenColorParamBy pen_setPenColorParamTo pen_changePenSizeBy pen_setPenSizeTo data_variable data_listcontents argument_reporter_string_number argument_reporter_boolean').split(' '));
 const MENU_OPS = /^(motion_goto_menu|motion_glideto_menu|motion_pointtowards_menu|looks_costume|looks_backdrops|sound_sounds_menu|control_create_clone_of_menu|sensing_touchingobjectmenu|sensing_distancetomenu|sensing_keyoptions|sensing_of_object_menu|event_broadcast_menu|pen_menu_colorParam)$/;
 const xmlEsc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const NAME_OK = /^[A-Za-z0-9_]{1,60}$/;
+// ブロックを入れた欄の下に敷く、元の入力欄（ブロックを外したときに、欄が空の穴にならないように）
+const under = (op, k) => {
+  if (/^operator_(and|or|not)$/.test(op)) return '';
+  if (/^(NUM|NUM1|NUM2|STEPS|DEGREES|DIRECTION|X|Y|DX|DY|SECS|TIMES|DURATION|SIZE|CHANGE|INDEX|LETTER|VOLUME)$/.test(k) || (op === 'operator_random' && /^(FROM|TO)$/.test(k))) return 'math_number';
+  if (/^(VALUE|MESSAGE|STRING|STRING1|STRING2|ITEM|OPERAND1|OPERAND2|QUESTION)$/.test(k)) return 'text';
+  return '';
+};
 function buildBlocks(json, tg, blocks) {
   if (!Array.isArray(blocks) || !blocks.length) throw new Error('blocks に、ブロックの配列を入れてください。');
   const used = new Set(); for (const t of json.targets) for (const b of Object.values(t.blocks || {})) if (b && b.opcode) used.add(b.opcode);
@@ -677,18 +688,30 @@ function buildBlocks(json, tg, blocks) {
   function one_(b, depth, nextXml) {
     if (++n > 300) throw new Error('一度に作れるのは300個までです。');
     const op = String((b && b.opcode) || '');
-    if (!NAME_OK.test(op) || !(STD_OPS.has(op) || MENU_OPS.test(op) || used.has(op)) || /^procedures_/.test(op)) throw new Error('使えないopcodeです: ' + op + '（定義ブロックの作成は、まだできません）');
-    const id = newId(); let inner = '';
+    if (!NAME_OK.test(op) || !(STD_OPS.has(op) || MENU_OPS.test(op) || used.has(op)) && op !== 'procedures_call' || /^procedures_(?!call$)/.test(op)) throw new Error('使えないopcodeです: ' + op + '（定義ブロックの作成は、まだできません）');
+    const id = newId(); let inner = '', argIds = null;
+    if (op === 'procedures_call') {   // 定義ブロックの呼び出し。inputs は、引数の名前で書く
+      const pr = Object.values(tg.blocks).find(x => x && x.opcode === 'procedures_prototype' && x.mutation && x.mutation.proccode === b.proccode);
+      if (!pr) throw new Error('この定義ブロックは、このスプライトにありません: ' + b.proccode);
+      const aid = JSON.parse(pr.mutation.argumentids || '[]'), an = JSON.parse(pr.mutation.argumentnames || '[]');
+      argIds = Object.fromEntries(an.map((x, i) => [x, aid[i]]));
+      for (const x of Object.keys(b.inputs || {})) if (!Object.hasOwn(argIds, x)) throw new Error('引数がありません: ' + x + '（あるもの: ' + an.join(', ') + '）');
+      inner += `<mutation proccode="${xmlEsc(b.proccode)}" argumentids="${xmlEsc(JSON.stringify(aid))}" warp="${xmlEsc(pr.mutation.warp || 'false')}"></mutation>`;
+    }
     for (const [k, v] of Object.entries(b.fields || {})) inner += field(k, v);
     for (const [k, v] of Object.entries(b.inputs || {})) {
-      if (!NAME_OK.test(k)) throw new Error('入力欄の名前が正しくありません: ' + k);
-      if (/^SUBSTACK/.test(k)) { inner += `<statement name="${k}">${chain(v, depth + 1).xml}</statement>`; continue; }
+      if (!argIds && !NAME_OK.test(k)) throw new Error('入力欄の名前が正しくありません: ' + k);
+      if (!argIds && /^SUBSTACK/.test(k)) { inner += `<statement name="${k}">${chain(v, depth + 1).xml}</statement>`; continue; }
       let c;
       if (typeof v === 'number') c = `<shadow type="math_number" id="${newId()}"><field name="NUM">${v}</field></shadow>`;
       else if (typeof v === 'string') c = /^#[0-9a-f]{6}$/i.test(v) ? `<shadow type="colour_picker" id="${newId()}"><field name="COLOUR">${v}</field></shadow>` : `<shadow type="text" id="${newId()}"><field name="TEXT">${xmlEsc(v)}</field></shadow>`;
       else if (v && v.menu) { if (!MENU_OPS.test(v.menu)) throw new Error('使えないメニューです: ' + v.menu); c = `<shadow type="${v.menu}" id="${newId()}">${field(String(v.field || k), v.value)}</shadow>`; }
-      else { if (depth > 20) throw new Error('入れ子が深すぎます。'); c = one_(v, depth + 1, '').xml; }
-      inner += `<value name="${k}">${c}</value>`;
+      else {
+        if (depth > 20) throw new Error('入れ子が深すぎます。');
+        const w = v && v.variable != null ? { opcode: 'data_variable', fields: { VARIABLE: v.variable } } : v, u = argIds ? '' : under(op, k);
+        c = (u ? `<shadow type="${u}" id="${newId()}"><field name="${u === 'text' ? 'TEXT' : 'NUM'}"></field></shadow>` : '') + one_(w, depth + 1, '').xml;
+      }
+      inner += `<value name="${xmlEsc(argIds ? argIds[k] : k)}">${c}</value>`;
     }
     if (nextXml) inner += `<next>${nextXml}</next>`;
     return { id, xml: `<block type="${op}" id="${id}">${inner}</block>` };
@@ -699,8 +722,8 @@ function buildBlocks(json, tg, blocks) {
 const P = (props, required) => ({ type: 'object', properties: { room_key: { type: 'string', description: '部屋の合言葉（部屋の作った人が、部屋の設定で出せる）' }, ...props }, required: ['room_key', ...required] });
 const S = (description) => ({ type: 'string', description });
 const AI_TOOLS = [
-  { name: 'read_project', description: 'BoostFrogの共同編集の部屋にあるScratch作品を読む。[ ] の中がブロックID。編集する前に必ず読む。', inputSchema: P({ sprite: S('省略すると全部') }, []), annotations: { readOnlyHint: true } },
-  { name: 'add_blocks', description: 'スクリプトを追加する。blocks は上から順の配列で、要素は {opcode, inputs?, fields?}。inputs の値は、数・文字列・別のブロック({opcode,...})・メニュー({menu:"motion_goto_menu",field:"TO",value:"_random_"})。SUBSTACK / SUBSTACK2 はブロックの配列。fields の VARIABLE / LIST / BROADCAST_OPTION は、今ある名前を書く。', inputSchema: P({ sprite: S('スプライト名か Stage'), blocks: { type: 'array', items: { type: 'object' } }, after: S('このブロックIDの下につなぐ（省略すると新しいスクリプト）'), x: { type: 'number' }, y: { type: 'number' } }, ['sprite', 'blocks']) },
+  { name: 'read_project', description: 'BoostFrogの共同編集の部屋にあるScratch作品を読む。[ ] の中がブロックID。編集する前に必ず読む。', inputSchema: P({ sprite: S('省略すると全部'), offset: { type: 'number', description: '長くて省略されたとき、続きを読む位置' } }, []), annotations: { readOnlyHint: true } },
+  { name: 'add_blocks', description: 'スクリプトを追加する。blocks は上から順の配列で、要素は {opcode, inputs?, fields?}。inputs の値は、数・文字列・別のブロック({opcode,...})・変数の値({variable:"名前"})・メニュー({menu:"motion_goto_menu",field:"TO",value:"_random_"})。定義ブロックの呼び出しは {opcode:"procedures_call", proccode, inputs:{引数の名前: 値}}。SUBSTACK / SUBSTACK2 はブロックの配列。fields の VARIABLE / LIST / BROADCAST_OPTION は、今ある名前を書く。', inputSchema: P({ sprite: S('スプライト名か Stage'), blocks: { type: 'array', items: { type: 'object' } }, after: S('このブロックIDの下につなぐ（省略すると新しいスクリプト）'), x: { type: 'number' }, y: { type: 'number' } }, ['sprite', 'blocks']) },
   { name: 'delete_blocks', description: '指定したブロックと、その中・下につながるブロックを削除する。', inputSchema: P({ sprite: S('スプライト名か Stage'), block_id: S('ブロックID') }, ['sprite', 'block_id']), annotations: { destructiveHint: true } },
   { name: 'set_value', description: 'ブロックの入力欄の値や、選択欄を書き換える。', inputSchema: P({ sprite: S('スプライト名か Stage'), block_id: S('ブロックID'), name: S('欄の名前（例 STEPS, VARIABLE）'), value: S('新しい値') }, ['sprite', 'block_id', 'name', 'value']) },
 ];

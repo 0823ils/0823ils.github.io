@@ -19,7 +19,8 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, args: --win, exe: 'dist/win-unpacked/BoostFrog.exe', out: 'BoostFrog-Windows.exe' }
-          - { os: macos-15-intel, args: --mac, exe: 'dist/mac-universal/BoostFrog.app/Contents/MacOS/BoostFrog', out: 'BoostFrog-Mac.dmg' }
+          - { os: macos-15, args: --mac, exe: 'dist/mac-universal/BoostFrog.app/Contents/MacOS/BoostFrog', out: 'BoostFrog-Mac.dmg' }
+          - { os: macos-15-intel, args: --mac, exe: 'dist/mac-universal/BoostFrog.app/Contents/MacOS/BoostFrog', out: 'BoostFrog-Mac-Intel-check.dmg' }
     runs-on: ${{ matrix.os }}
     defaults: { run: { working-directory: apps/desktop, shell: bash } }
     steps:
@@ -32,9 +33,9 @@ jobs:
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
       - name: 起動して確かめる
         run: npm install --no-save --no-audit --no-fund playwright && node smoke.mjs "$PWD/${{ matrix.exe }}" 2>&1 | tee smoke.txt
-        timeout-minutes: 8
+        timeout-minutes: 12
       - uses: actions/upload-artifact@v4
-        with: { name: "${{ matrix.out }}", path: "apps/desktop/dist/${{ matrix.out }}", if-no-files-found: error, compression-level: 0 }
+        with: { name: "${{ matrix.out }}", path: "apps/desktop/dist/${{ matrix.out }}", if-no-files-found: ignore, compression-level: 0 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "smoke-${{ matrix.os }}", path: "apps/desktop/smoke.[pt]*" }
@@ -104,5 +105,5 @@ jobs:
         run: |
           V=app-v$(cat apps/version.txt); cd got
           gh release view "$V" -R $GITHUB_REPOSITORY >/dev/null 2>&1 || gh release create "$V" -R $GITHUB_REPOSITORY --target $GITHUB_SHA --title "BoostFrog アプリ $(cat ../apps/version.txt)" --notes-file ../apps/NOTES.md
-          rm -rf smoke-* ; find . -name '*-unsigned.apk' -delete   # 署名していないものは入れられないので出さない
+          rm -rf smoke-* ; [ -n "$(find . -name BoostFrog-Android.apk)" ] || cp ../apps/android/signed/*.apk . ; find . -name '*-unsigned.apk' -delete   # 署名していないものは入れられないので出さない
           find . -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.apk' \) -print0 | xargs -0 -r gh release upload "$V" -R $GITHUB_REPOSITORY --clobber

@@ -806,7 +806,7 @@ const page = (s, off) => {
 const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 
 // host: { load() -> {json, note}, push(t, events), ext() , undoList, saveUndo() }
-const VERSION = 'v7';
+const VERSION = 'v7.1';
 // AI側に古い道具の一覧しか見えていなくても、新しい道具を使えるようにする: code や scripts に「!道具の名前 {引数}」と書く。
 // 消す・壊すおそれのある道具は、同じ注意が付いている delete_scripts からだけ呼べる
 function viaOld(name, a) {
@@ -865,7 +865,7 @@ export async function runTool(host, name, a) {
     if (a.broadcast || a.script) a.script = a.script && String(a.script).replace(/^#/, '');
     const obj = (v) => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length ? v : null;
     const r = await host.ask('run', { seconds: sec, script: a.script, broadcast: a.broadcast, read: Array.isArray(a.read) ? a.read.map(String) : [], sprite: a.sprite, limit: a.limit, keys: Array.isArray(a.keys) ? a.keys : [], screenshot: !!a.screenshot, watch: Array.isArray(a.watch) ? a.watch.map(String) : [], expect: obj(a.expect), during: obj(a.during), until: obj(a.until), steps: a.steps, pause: !!a.pause, resume: !!a.resume, repeat: a.repeat, watch_mode: a.watch_mode, only_changed: !!a.only_changed, profile: !!a.profile, report: !!a.report, fast: !!a.fast, keep_running: !!a.keep_running }, sec * 1000 + 40000);
-    const o = [r.stop === 'until' ? `until の条件が成り立ったので、その瞬間（${r.ms}ms）で止めました。値は、その瞬間のものです` : r.stop === 'steps' ? `画面を${r.frames}回更新したので止めました（${r.ms}ms）` : r.done ? `最後まで動いて終わりました（${r.ms}ms${r.rep > 1 ? `。${r.runs}回くり返しました` : ''}）` : r.rep > 1 && r.runs > 1 ? `${sec}秒の間に、${r.runs}回くり返しました（指定は${r.rep}回。増やすなら seconds を長くする）` : `${sec}秒たったので${a.keep_running ? '結果を読みました（動いたままです）' : '止めました'}。まだ動いていたスクリプト: ${r.threads}個`];
+    const o = [r.stop === 'until' ? `until の条件が成り立ったので、その瞬間（${r.ms}ms）で止めました。値は、その瞬間のものです` : r.stop === 'steps' && !r.done ? `画面を${r.frames}回更新したので止めました（${r.ms}ms）` : r.done ? `最後まで動いて終わりました（${r.ms}ms${r.rep > 1 ? `。${r.runs}回くり返しました` : ''}）` : r.rep > 1 && r.runs > 1 ? `${sec}秒の間に、${r.runs}回くり返しました（指定は${r.rep}回。増やすなら seconds を長くする）` : `${sec}秒たったので${a.keep_running ? '結果を読みました（動いたままです）' : '止めました'}。まだ動いていたスクリプト: ${r.threads}個`];
     if (a.steps && r.done) o.push(`画面を${a.steps}回更新する前に、最後まで終わったので、止めていません。途中で止めるには until を使ってください`); else if (a.pause && r.done) o.push('止まる前に最後まで終わったので、resume で続ける分はありません');
     if (r.paused) o.push('一時停止しています。resume: true で続きを動かせます');
     if (r.frames && r.ms > 500) o.push(`画面の更新: 1秒に約${Math.round(r.frames / r.ms * 1000)}回${a.fast ? '' : '（安全のための制限つき。本当の速さは fast: true で測る）'}`);

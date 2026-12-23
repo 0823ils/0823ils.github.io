@@ -8,4 +8,5 @@
         <item name="android:navigationBarColor">@color/green</item>
         <item name="android:windowBackground">@android:color/white</item>
     </style>
+    <color name="icon_bg">#E4F7EA</color>
 </resources>

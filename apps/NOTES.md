@@ -8,3 +8,5 @@ BoostFrog のアプリ版です。ネットがなくても開けます。
 入れ方と、警告が出たときの進め方: https://0823ils.github.io/app/
 
 BoostFrog は TurboWarp / Scratch のプログラムを使っています(バックパックの部分は GPL-3.0)。ソースコード: https://github.com/0823ils/0823ils.github.io
+
+アイコンの文字は、Scratch の素材「Glow-B」(Scratch Foundation, CC BY-SA 2.0) を加工したものです。

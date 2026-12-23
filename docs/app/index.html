@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17955a"><meta name="color-scheme" content="light dark">
+<title>BoostFrog アプリ版</title><meta name="description" content="BoostFrog を Windows・Mac・Android のアプリで使う">
+<link rel="icon" href="icon.svg">
+<style>
+:root{--bg:#eef4f0;--card:#fff;--tx:#16302a;--sub:#53695f;--line:#d6e2db;--ac:#17955a;--on:#fff;--soft:#e4f3ea}
+@media(prefers-color-scheme:dark){:root{--bg:#121a16;--card:#1b2620;--tx:#e6f0ea;--sub:#a3b8ad;--line:#304038;--ac:#4cc38a;--on:#0c1a13;--soft:#20342a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.75 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:680px;margin:0 auto;padding:32px 16px calc(48px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:16px;margin-bottom:24px}header img{width:72px;height:72px}h1{font-size:24px;line-height:1.35;margin:0}header p{margin:4px 0 0;color:var(--sub);font-size:15px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:12px}
+section.me{border-color:var(--ac)}.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h2{font-size:18px;margin:0}.top small{display:block;color:var(--sub);font-size:13px;font-weight:400}
+.dl{flex:none;background:var(--ac);color:var(--on);text-decoration:none;font-weight:700;padding:11px 18px;border-radius:10px;font-size:15px}.dl:focus-visible,summary:focus-visible{outline:3px solid var(--ac);outline-offset:3px}
+details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}summary{cursor:pointer;font-weight:600;font-size:15px}ol,ul{margin:8px 0 0;padding-left:1.4em;font-size:15px}li{margin:3px 0}
+.note h2{font-size:16px;margin-bottom:4px}a{color:var(--ac)}
+</style>
+</head>
+<body><main>
+<header><img src="icon.svg" alt=""><div><h1>BoostFrog アプリ版</h1><p>ネットがなくても開けます。どれも無料です。</p></div></header>
+<section data-os="win"><div class="top"><h2>Windows<small>Windows 10 / 11(64ビット)</small></h2><a class="dl" href="https://github.com/0823ils/0823ils.github.io/releases/latest/download/BoostFrog-Windows.exe">ダウンロード</a></div>
+<details><summary>入れ方</summary><ol><li>ダウンロードしたファイルを開きます。</li><li>「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」を押します。</li></ol></details></section>
+<section data-os="mac"><div class="top"><h2>Mac<small>Apple シリコン / Intel</small></h2><a class="dl" href="https://github.com/0823ils/0823ils.github.io/releases/latest/download/BoostFrog-Mac.dmg">ダウンロード</a></div>
+<details><summary>入れ方</summary><ol><li>開いて、BoostFrog を「アプリケーション」へ動かします。</li><li>BoostFrog を一度開きます。警告が出たら「完了」を押します。</li><li>「システム設定」→「プライバシーとセキュリティ」の下のほうにある「このまま開く」を押します。最初の1回だけです。</li></ol></details></section>
+<section data-os="android"><div class="top"><h2>Android<small>Android 8 以上</small></h2><a class="dl" href="https://github.com/0823ils/0823ils.github.io/releases/latest/download/BoostFrog-Android.apk">ダウンロード</a></div>
+<details><summary>入れ方</summary><ol><li>ダウンロードしたファイルを開きます。</li><li>「この提供元のアプリを許可」と出たら、許可して戻ります。</li><li>「インストール」を押します。</li></ol></details></section>
+<section data-os="ios"><div class="top"><h2>iPhone / iPad<small>ホーム画面に追加して使います</small></h2></div>
+<details><summary>入れ方</summary><ol><li>Safari で <a href="/">scratch-TWC</a> を開きます。</li><li>共有ボタン →「ホーム画面に追加」を押します。</li></ol></details></section>
+<section class="note"><h2>警告が出る理由</h2>Microsoft や Apple に有料の登録をしていないアプリなので、Windows や Mac が「確認できない」と知らせます。中身は<a href="https://github.com/0823ils/0823ils.github.io">すべて公開</a>しています。</section>
+<section class="note"><h2>知っておくこと</h2><ul><li>新しい版は、ネットにつながっているときに自動で取り込み、次に開いたときから使います。</li><li>共同編集は、サイトのほうで使ってください。</li></ul></section>
+</main>
+<script>
+(function(){var u=navigator.userAgent,o=/Android/.test(u)?'android':/iPhone|iPad/.test(u)||/Mac/.test(u)&&navigator.maxTouchPoints>1?'ios':/Windows/.test(u)?'win':/Mac/.test(u)?'mac':'',s=o&&document.querySelector('[data-os='+o+']');if(s){s.className='me';s.querySelector('details').open=true;document.querySelector('header').after(s)}})();
+</script></body></html>

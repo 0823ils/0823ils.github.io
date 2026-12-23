@@ -1,0 +1,27 @@
+{
+  "name": "boostfrog",
+  "productName": "BoostFrog",
+  "version": "1.0.0",
+  "description": "BoostFrog - Scratch project editor and runner",
+  "author": "scratch-TWC <0823ils@users.noreply.github.com>",
+  "homepage": "https://0823ils.github.io/",
+  "private": true,
+  "main": "main.js",
+  "scripts": { "start": "electron .", "dist": "electron-builder --publish never" },
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
+  "build": {
+    "appId": "io.github.twc0823ils.boostfrog",
+    "productName": "BoostFrog",
+    "files": ["main.js", "preload.js", "package.json"],
+    "extraResources": [
+      { "from": "../../docs/boostfrog", "to": "web" },
+      { "from": "../shared/shim.js", "to": "shim.js" }
+    ],
+    "electronLanguages": ["ja", "en", "en-US"],
+    "fileAssociations": [{ "ext": "sb3", "name": "Scratch 3 Project", "mimeType": "application/x.scratch.sb3", "role": "Editor" }],
+    "win": { "icon": "build/icon.png", "target": [{ "target": "nsis", "arch": ["x64"] }], "artifactName": "BoostFrog-Windows.${ext}" },
+    "nsis": { "oneClick": true, "perMachine": false, "deleteAppDataOnUninstall": false },
+    "mac": { "icon": "build/icon.png", "category": "public.app-category.developer-tools", "identity": "-", "hardenedRuntime": false, "gatekeeperAssess": false, "target": [{ "target": "dmg", "arch": ["universal"] }], "artifactName": "BoostFrog-Mac.${ext}",
+      "extendInfo": { "NSMicrophoneUsageDescription": "音を録音したり、音量を調べたりするブロックで使います。", "NSCameraUsageDescription": "カメラを使うブロックで使います。" } }
+  }
+}

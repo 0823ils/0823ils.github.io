@@ -89,8 +89,8 @@
   function drop(ids) { return tx('readwrite', function (m, d) { ids.forEach(function (i) { m.delete(i); d.delete(i); }); }); }
   function hook() {
     var v = vm(); if (!v || hooked === v) return; hooked = v;
-    v.runtime.on('PROJECT_LOADED', function () { dirty = touched = false; sid = Date.now(); quiet = Date.now() + 2500; });
-    v.runtime.on('PROJECT_CHANGED', function () { if (Date.now() > quiet && touched) dirty = true; });
+    v.runtime.on('PROJECT_LOADED', function () { dirty = unsaved = touched = false; sid = Date.now(); quiet = Date.now() + 2500; });
+    v.runtime.on('PROJECT_CHANGED', function () { if (Date.now() > quiet && touched) dirty = unsaved = true; });
   }
   ['pointerdown', 'keydown'].forEach(function (n) { document.addEventListener(n, function (e) { if (isOpen() && bd().contains(e.target)) touched = true; }, true); });
   function projName() { var n = window.__bfName && window.__bfName(); return String(n || T('名前なし', 'Untitled')).trim(); }
@@ -107,7 +107,9 @@
       });
     }).catch(function (e) { dirty = true; lastSave = Date.now(); console.warn('[autosave]', e); }).then(function () { saving = null; });
   }
-  window.__bfSaved = function () { dirty = false; backups().then(function (a) { var mine = a.filter(function (b) { return b.sid === sid; }); return tx('readwrite', function (m) { mine.forEach(function (b) { b.saved = true; m.put(b); }); }); }).catch(function () {}); };
+  var unsaved = false;
+  window.__bfDirty = function () { return dirty || unsaved; };   /* ファイルに保存していない変更があるか */
+  window.__bfSaved = function () { dirty = unsaved = false; backups().then(function (a) { var mine = a.filter(function (b) { return b.sid === sid; }); return tx('readwrite', function (m) { mine.forEach(function (b) { b.saved = true; m.put(b); }); }); }).catch(function () {}); };
   setInterval(function () {
     hook(); if (!dirty || Date.now() - lastSave < 45000) return;
     var w = ws(); if (w && w.isDragging && w.isDragging()) return;
@@ -228,7 +230,7 @@
   }, true);
 
   /* ---------- ヘッダーの「ツール」 ---------- */
-  window.__bfToolMenu = function () { return [[T('すばやく操作', 'Quick actions'), openQuick], [T('ブロックを探して追加', 'Find a block'), acts[2][1]], [T('作品チェック', 'Project check'), openCheck], [T('自動保存から戻す', 'Autosave'), openBackups]].concat(matchMedia('(pointer:coarse)').matches ? [] : [[T('キー操作の一覧', 'Shortcuts'), openKeys]]); };
+  window.__bfToolMenu = function () { return [[T('すばやく操作', 'Quick actions'), openQuick], [T('ブロックを探して追加', 'Find a block'), acts[2][1]], [T('作品チェック', 'Project check'), openCheck], [T('自動保存から戻す', 'Autosave'), openBackups]].concat(window.__bfApp ? [] : [[T('アプリ版', 'Get the app'), function () { window.open('/app/', '_blank'); }]]).concat(matchMedia('(pointer:coarse)').matches ? [] : [[T('キー操作の一覧', 'Shortcuts'), openKeys]]); };
 
   /* ---------- 指で使うとき: ブロックを軽く押すと、いつもの(右クリックと同じ)メニューを出す ---------- */
   var tap = null;

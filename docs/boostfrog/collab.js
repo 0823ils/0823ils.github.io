@@ -1383,6 +1383,8 @@
       });
     })();
     // --- スプライト ---
+    // --- ゲームパッドの配置(ステージのコメント。pad.js) ---
+    if (window.__twPadApply) { vm.__twPadWrite = window.__twPadApply; wrap('__twPadWrite', function (a) { return function () { return { type: 'vm', k: 'pad', id: String(a[0]), text: String(a[1]) }; }; }); }
     wrap('addSprite', function () { return spriteAdded(sprites()); });
     wrap('duplicateSprite', function () { return spriteAdded(sprites()); });
     wrap('renameSprite', function (a) {
@@ -1569,6 +1571,7 @@
       case 'cos_add': { var co = await costumeObj(e.c); await ORIG.addCostume.call(vm, co.md5, co, tg.id); break; }
       case 'cos_del': withEditing(tg, function () { ORIG.deleteCostume.call(vm, e.i); }); break;
       case 'cos_ren': withEditing(tg, function () { ORIG.renameCostume.call(vm, e.i, e.to); }); break;
+      case 'pad': if (window.__twPadApply) { window.__twPadApply.call(vm, e.id, e.text); if (window.__twxTarget && window.__twxTarget() === rt.getTargetForStage()) uiRefresh(); } break;
       case 'cos_order': ORIG.reorderCostume.call(vm, tg.id, e.i, e.j); break;
       case 'cos_dup': await withEditingAsync(tg, function () { return ORIG.duplicateCostume.call(vm, e.i); }); break;
       case 'cos_set': {   // 新しいのを足して、元の位置に動かし、古いのを消す

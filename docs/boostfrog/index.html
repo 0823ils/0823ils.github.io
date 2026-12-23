@@ -43447,14 +43447,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       };
       window.__twSwitchLang = switchLang;   // 言語はTWCサイトに合わせる(ボタンは無し)
       twApplyLang();
-      const findBtn = stepBtn('検索', twT('ブロックを検索して追加', 'Search blocks and add'), () => {
-        try {
-          const ws0 = window.__inspWS; const r = ws0.getParentSvg().getBoundingClientRect();
-          if (window.__twxOpenPopup) window.__twxOpenPopup({ x: r.left + r.width / 2 - 150, y: r.top + 40, px: r.left + r.width / 2, py: r.top + r.height / 2, ph: 'ブロックを検索して追加' });
-        } catch (_) {}
-      });
-      findBtn.classList.add('tb-find');
-      toolbar.append(label, nav, details, findBtn, source);
+      toolbar.append(label, nav, details, source);
 
       const stage = document.createElement('div');
       stage.className = 'inspector-workspace-stage';

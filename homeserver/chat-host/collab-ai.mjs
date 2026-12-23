@@ -798,7 +798,24 @@ const page = (s, off) => {
 const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 
 // host: { load() -> {json, note}, push(t, events), ext() , undoList, saveUndo() }
+const VERSION = 'v4';
+// AI側に古い道具の一覧しか見えていなくても、新しい道具を使えるようにする: code や scripts に「!道具の名前 {引数}」と書く。
+// 消す・壊すおそれのある道具は、同じ注意が付いている delete_scripts からだけ呼べる
+function viaOld(name, a) {
+  const src = name === 'write_code' ? a.code : name === 'delete_scripts' && Array.isArray(a.scripts) && a.scripts.length === 1 ? a.scripts[0] : null, m = /^\s*!([a-z_]+)\s*([\s\S]*)$/.exec(src || ''); if (!m) return null;
+  const t = AI_TOOLS.find(x => x.name === m[1]); if (!t) throw new CodeError('その道具はありません: ' + m[1] + '（あるもの: ' + AI_TOOLS.map(x => x.name).join(', ') + '）');
+  if (t.annotations.destructiveHint && name !== 'delete_scripts') throw new CodeError(`${t.name} は、消す操作を含むので、delete_scripts の scripts に ["!${t.name} {...}"] と書いて呼んでください`);
+  let args = {}; if (m[2].trim()) try { args = JSON.parse(m[2]); } catch { throw new CodeError('引数は JSON で書いてください。例: !run {"seconds": 3}'); }
+  if (!args || typeof args !== 'object' || Array.isArray(args)) throw new CodeError('引数は {...} の形で書いてください');
+  return [t.name, args];
+}
+const toolHelp = () => `サーバー: BoostFrog ${VERSION}、道具は${AI_TOOLS.length}個: ${AI_TOOLS.map(t => t.name).join(', ')}
+見えない道具があるとき（一覧が古い）は、write_code の code に「!道具の名前 {引数のJSON}」だけを書くと呼べる（sprite は Stage でよい。例: !run {"seconds": 3, "read": ["x"]}）。${AI_TOOLS.filter(t => t.annotations.destructiveHint && t.name !== 'delete_scripts').map(t => t.name).join(' / ')} は、delete_scripts の scripts に ["!edit_assets {...}"] のように書く。
+引数（? は省略できる）:
+${AI_TOOLS.filter(t => /^(run|get_data|set_data|delete_data|gpu_check|history|undo|edit_assets|search)$/.test(t.name)).map(t => `  ${t.name}(${Object.entries(t.inputSchema.properties).filter(([k]) => k !== 'room_key').map(([k, v]) => k + (t.inputSchema.required.includes(k) ? '' : '?') + ': ' + (v.type || '値')).join(', ')})${t.name === 'edit_assets' ? ' …' + t.description : ''}`).join('\n')}`;
+
 export async function runTool(host, name, a) {
+  const via = viaOld(name, a); if (via) [name, a] = via;
   if (name === 'list_extension_blocks') {
     const ext = host.ext(), list = Object.values(ext);
     if (!a.extension) {
@@ -848,7 +865,7 @@ export async function runTool(host, name, a) {
     }
     const e = Object.values(host.ext());
     o.push('拡張機能: ' + ([...new Set([...(json.extensions || []), ...e.map(x => x.id)])].join(', ') || 'なし'), '', GUIDE);
-    return N + page(o.join('\n'));
+    return N + page(toolHelp() + '\n\n' + o.join('\n'), a.offset);
   }
   if (name === 'search') {
     const V = a.variable != null ? String(a.variable) : null, q = V != null ? nm(V) : String(a.text || ''), o = []; let n = 0; if (!q) throw new CodeError('text か variable に、探すものを入れてください');

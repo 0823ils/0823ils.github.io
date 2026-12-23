@@ -44298,6 +44298,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       wrap.addEventListener('drop', e => { if (!has(e)) return; e.preventDefault(); e.stopPropagation(); wrap.classList.remove('tw-dropping'); twDropFiles(target, [].slice.call(e.dataTransfer.files)); });
     }
     function twHookReorder(it, i, kind, side, onMove) {
+      if (window.__twBackpack) return window.__twBackpack.asset(it, i, kind, side, onMove);   // 並べ替えとバックパックへのドラッグ
       const MIME = 'text/x-tw-' + kind;
       it.draggable = true;
       it.addEventListener('dragstart', e => { e.dataTransfer.setData(MIME, String(i)); e.dataTransfer.effectAllowed = 'move'; it.classList.add('dragging'); });
@@ -52347,6 +52348,7 @@ new MutationObserver(function(){clearTimeout(decorate.t);decorate.t=setTimeout(d
       if(b.__twDnd)return;b.__twDnd=1;
       var t=null;try{t=spriteById(b.dataset.twId)}catch(_){}
       if(!t||t.isStage)return;
+      if(window.__twBackpack){window.__twBackpack.sprite(b,b.dataset.twId,function(id){var from=spriteById(b.dataset.twId),to=spriteById(id);if(!from||!to||from===to||to.isStage)return;var ts=rt().targets;try{vm().reorderTarget(ts.indexOf(from),ts.indexOf(to));rt().emitProjectChanged()}catch(er){console.warn(er)}refreshSel(from.id)});return}
       b.draggable=true;
       b.addEventListener('dragstart',function(e){e.dataTransfer.setData(MIME,b.dataset.twId);e.dataTransfer.effectAllowed='move'});
       b.addEventListener('dragend',function(){[].forEach.call(h.querySelectorAll('.dropat'),function(x){x.classList.remove('dropat')})});
@@ -53262,7 +53264,8 @@ html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!impor
 </style>
 <script src="info.js?v=1"></script>
 <script src="collab.js?v=58"></script>
-<script src="tools.js?v=1"></script>
+<script src="backpack.js?v=1"></script>
+<script src="tools.js?v=2"></script>
 <script id="tw-new">(function(){
  var B='UEsDBBQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAcHJvamVjdC5qc29uxZPNjtMwFIVfxfK6VEmbNCHbkUZCQmLRWYAQixv7NkTjn8q+CS1VN9MNb8ALsOEReJ6+CLKTdjIIiZkVq+gc51wf+0sOnMA1SJ5X7OOBt35N0CCvGLkOZ4wb0EHxwZ4x3oNroVYYAofjjHHVerqK2lmQAqaOsuL+qoTVGs3jquicQ0M31lMXN0riS1GNlcB7pDcylNiIusyzlcgTTFOZLRZ1UW5knuMykwUWsd+lcA3iXjq7TYOpZY47es6Iue+bkJBAcGudhpgaTWcJqLXmBg2hez/Wfep+CO7x04xxbzsj4yGC6q0aTpgmIaRgj+6dk+jGKYR6a3nFVkH0rUR758D4LTg0Ys8rll8X1gQUz2gNj8kd3dn1FlF8fgum6QaAplPqOGNTphtQfgr1/PDrfPp+Pv08P/w4n76l/5vvApKslKnAYrWp6yVsClGIpMRVWpSFwHrKdxzyB95/TXgh3qz8K9+sfCHgNKLzba0mv9ZuvI79+PTt18e4bB2KsCuv2OtoOGgaGAZcOF6arWkffQ5KMXChFo8NtTUtWXftiDtC41trro5GggCLe9R97MqX82SexE9BB5nMF4OEBk28LvoiXgmrFNT8ePwNUEsDBBQAAAAIAKaFkV3PFW0magAAAJAAAAAkAAAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnbYsxDsMgDAC/YnkPxnQiChn6liKwmkIVEOb5VaOO3U66u62NBCOeTWoJyIYRVB49B3QIOUrK/cIhUe91BlwYFgYHDmG+jtIC5t7fK5GqGr2ZeiZy1lpqI/2SdR5Snv9C9t7TZXHfvsf+AVBLAwQUAAAACACmhZFdV/Hea9UAAABvAQAAJAAAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z32Qy27DIBBFf2U0WdcQQ7FdhSyy76KfEGGwUShYQI3z95XrJH0suhp0dTlzNIc0DzDrmGzwEvfVHqHYPo8SO4EwajuMeXvPVpdTWCRSoNAJWLPl3fkkccx5eiGklFIVVoU4kJpSStI84PGgbFROg1ok8hZBXbcZJXKOYKxzEndcdY0xCCnHcNESd4w1TKl78HRz4kh+ARm/AekXUDx4xpg/VVH/X53OeYRe4iujIGp44y00LQgB68et6oPXPxTNt/Dd7/kROOu1Ok8SY/jw/bpgPcfxE1BLAQIUAxQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAAAAAAAAAAACAAQAAAABwcm9qZWN0Lmpzb25QSwECFAMUAAAACACmhZFdzxVtJmoAAACQAAAAJAAAAAAAAAAAAAAAgAH1AQAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnUEsBAhQDFAAAAAgApoWRXVfx3mvVAAAAbwEAACQAAAAAAAAAAAAAAIABoQIAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z1BLBQYAAAAAAwADAN4AAAC4AwAAAAA=';
  function bytes(){var bin=atob(B),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer}
@@ -53305,7 +53308,6 @@ var addon={self:{disabled:false,id:'twx',addEventListener:function(){}},
     if(gesture)for(var i=0;i<ctxCbs.length;i++){var c=ctxCbs[i];
      var inj=(c.workspace&&!block&&!gesture.flyout_&&!gesture.startBubble_)||(c.blocks&&block&&!gesture.flyout_)||(c.flyout&&gesture.flyout_)||(c.comments&&gesture.startBubble_);
      if(inj){try{items=c.callback(items,block)}catch(e){console.error('context menu callback',e)}}}
-    if(block&&!gesture.flyout_&&window.__bfCtxItems)try{items=window.__bfCtxItems(items,block)}catch(e){}
     oldShow.call(this,event,items,rtl);
     try{var cm=BL.WidgetDiv.DIV.firstChild;items.forEach(function(item,i){if(i!==0&&item.separator){var el=cm.children[i];if(el){el.style.paddingTop='2px';el.classList.add('sa-blockly-menu-item-border');el.style.borderTop='1px solid rgba(0,0,0,.15)'}}})}catch(e){}
    };

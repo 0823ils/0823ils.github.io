@@ -54526,10 +54526,37 @@ async function searchable(){var console=window.console;
 
     // This is really strange, but if you don't reinsert the search bar into the DOM then focus() doesn't work
     blocklyDropdownMenu.insertBefore(searchBar, blocklyDropdownMenu.firstChild);
-    searchBar.focus();
+    // スマホでは、開いただけでキーボードを出さない(出ると画面の高さが変わって、メニューが閉じてしまう)。検索らんを押したときだけ出す
+    typing = false;
+    searchBar.addEventListener("pointerdown", () => { typing = true; });
+    if (!(window.matchMedia && matchMedia("(pointer: coarse)").matches)) searchBar.focus();
 
     return ret;
   };
+
+  // 検索らんを押してキーボードが出たときの大きさの変化では、メニューを閉じない
+  let typing = false;
+  addEventListener("pointerdown", (e) => { if (e.target !== searchBar) typing = false; }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") typing = false; }, true);
+  const oldHideNow = Blockly.DropDownDiv.hideWithoutAnimation;
+  Blockly.DropDownDiv.hideWithoutAnimation = function (...args) {
+    if (typing && searchBar && searchBar.isConnected && document.activeElement === searchBar) return;
+    return oldHideNow.apply(this, args);
+  };
+  // キーボードに隠れるときは、見える所まで上へずらして、高さも合わせる
+  const keepVisible = () => {
+    if (!typing || !searchBar || !searchBar.isConnected) return;
+    const div = searchBar.closest(".blocklyDropDownDiv");
+    const content = blocklyDropDownContent;
+    if (!div || !content) return;
+    const bottom = (window.visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight) - 8;
+    const rect = div.getBoundingClientRect();
+    if (rect.bottom <= bottom) return;
+    const top = Math.max(8, Math.min(rect.top, bottom - Math.min(rect.height, 260)));
+    div.style.top = `${(parseFloat(div.style.top) || 0) + top - rect.top}px`;
+    if (top + rect.height > bottom) content.style.height = `${Math.max(90, content.offsetHeight - (top + rect.height - bottom))}px`;
+  };
+  (window.visualViewport || window).addEventListener("resize", () => setTimeout(keepVisible, 60));
 
   const oldDropDownDivClearContent = Blockly.DropDownDiv.clearContent;
   Blockly.DropDownDiv.clearContent = function () {

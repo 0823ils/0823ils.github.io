@@ -117,10 +117,13 @@ app.whenReady().then(() => {
   protocol.handle('boostfrog', serve);
   const ses = session.defaultSession, API = { urls: ['https://twc-api.twc-scratch.workers.dev/*'] };
   // サイトの API は決まったサイトからしか使えないので、アプリからの通信もサイトからのものとして扱う
-  ses.webRequest.onBeforeSendHeaders(API, (d, cb) => { d.requestHeaders.Origin = SITE; cb({ requestHeaders: d.requestHeaders }); });
-  ses.webRequest.onHeadersReceived(API, (d, cb) => { const h = d.responseHeaders || {}; for (const k in h) if (/^access-control-allow-origin$/i.test(k)) h[k] = [ORIGIN]; cb({ responseHeaders: h }); });
+  // (中で開いたサイトの画面からの通信は、もともと正しいので、そのまま通す)
+  const ours = new Set();
+  ses.webRequest.onBeforeSendHeaders(API, (d, cb) => { const h = d.requestHeaders; if (h.Origin === ORIGIN || (!h.Origin && d.frame && d.frame.url.startsWith(ORIGIN))) { ours.add(d.id); h.Origin = SITE; } cb({ requestHeaders: h }); });
+  ses.webRequest.onHeadersReceived(API, (d, cb) => { const h = d.responseHeaders || {}; if (ours.delete(d.id)) for (const k in h) if (/^access-control-allow-origin$/i.test(k)) h[k] = [ORIGIN]; cb({ responseHeaders: h }); });
+  ses.webRequest.onErrorOccurred(API, (d) => { ours.delete(d.id); });
   const OK = new Set(['media', 'fullscreen', 'pointerLock', 'clipboard-read', 'clipboard-sanitized-write', 'midi', 'keyboardLock']);
-  ses.setPermissionRequestHandler((wc, p, cb, d) => cb(OK.has(p) && String(d.requestingUrl || wc.getURL()).startsWith(ORIGIN)));
+  ses.setPermissionRequestHandler((wc, p, cb, d) => cb(OK.has(p) && String(d.requestingUrl || wc.getURL()).startsWith(ORIGIN) || OK.has(p) && String(d.requestingUrl || '').startsWith(SITE + '/')));
   createWindow();
   if (!process.env.BF_NO_UPDATE) update(info).then((t) => { next = t || null; }).catch(() => {});
 });

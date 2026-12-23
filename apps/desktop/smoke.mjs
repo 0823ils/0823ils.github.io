@@ -17,6 +17,11 @@ await app.evaluate(({ dialog }, p) => { dialog.showSaveDialog = async () => ({ c
 await w.evaluate(() => __twSaveSb3('overwrite')); console.log('保存', fs.statSync(out).size);
 console.log('API', await w.evaluate(async () => { try { return (await fetch('https://twc-api.twc-scratch.workers.dev/')).status; } catch (e) { return String(e); } }));
 }
+// 共同編集: サイトの画面が中で開き、サイトのAPIと通信でき、ログイン情報の置き場が使えるか
+await w.evaluate(() => __bfCoEdit()); let fr = null; for (let i = 0; i < 40 && !fr; i++) { await w.waitForTimeout(1000); fr = w.frames().find((f) => f.url().startsWith('https://0823ils.github.io/')); }
+if (!fr) { console.log('共同編集 開けない'); process.exit(1); }
+await fr.waitForFunction(() => document.getElementById('co-view') && document.getElementById('co-view').innerText.length > 5, null, { timeout: 60000 });
+console.log('共同編集', await fr.evaluate(async () => { const t = async (u) => { try { return (await fetch(u, { cache: 'no-store' })).status; } catch (e) { return String(e); } }; localStorage.setItem('bf_smoke', '1'); return [document.getElementById('co-view').innerText.slice(0, 40).replace(/\n/g, ' '), 'API ' + await t(TWC_API), '部屋 ' + await t(TWC_CHAT_API + '/api/collab/rooms?name=&user=')].join(' | '); }).catch(String));
 await w.waitForTimeout(15000); await w.screenshot({ path: 'smoke.png' });
 await app.evaluate(({ app }) => app.quit()).catch(() => {}); await new Promise((r) => setTimeout(r, 5000));
 const got = fs.existsSync(path.join(dir, 'ud/web/index.html')); console.log('終了と取り込み', got ? fs.readdirSync(path.join(dir, 'ud/web')).join() : 'なし');

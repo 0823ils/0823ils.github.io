@@ -62325,8 +62325,9 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       });
     });
     /* 構造体のためだけに読み込まれた「ローカル変数」は、一覧に出さない */
-    root.__twHideLv = n > 0 && JSON.stringify(pj.targets.map(function (t) { return t.blocks; })).indexOf('"localVars_') < 0;
-    if (root.__twHideLv) pj.extensions = (pj.extensions || []).filter(function (e) { return e !== 'localVars'; });
+    var lv = JSON.stringify((pj.targets || []).map(function (t) { return t.blocks; })).indexOf('"localVars_') >= 0;
+    if (lv) root.__twHideLv = false; else if (n) root.__twHideLv = true;
+    if (n && !lv) pj.extensions = (pj.extensions || []).filter(function (e) { return e !== 'localVars'; });
     return n;
   };
   root.__twUnfast = function (pj) { var n = 0; (pj.targets || []).forEach(function (t) { n += undictTarget(t) + unfastTarget(t, pj); });

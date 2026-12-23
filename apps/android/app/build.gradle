@@ -1,0 +1,26 @@
+plugins { id "com.android.application" }
+def ver = file("../../version.txt").text.trim()
+def n = ver.tokenize(".").collect { it as int }
+android {
+    namespace "io.github.twc0823ils.boostfrog"
+    compileSdk 35
+    defaultConfig {
+        applicationId "io.github.twc0823ils.boostfrog"
+        minSdk 26
+        targetSdk 34
+        versionCode n[0] * 10000 + n[1] * 100 + n[2]
+        versionName ver
+    }
+    buildTypes { release { minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildFeatures { buildConfig true }
+    lint { checkReleaseBuilds false; abortOnError false }
+    sourceSets { main.assets.srcDirs += "$buildDir/webAssets" }
+}
+def copyWeb = tasks.register("copyWeb", Copy) {
+    into "$buildDir/webAssets"
+    from("../../../docs/boostfrog") { into "web" }
+    from("../../shared/shim.js")
+}
+tasks.named("preBuild") { dependsOn copyWeb }
+dependencies { implementation "androidx.webkit:webkit:1.12.1" }

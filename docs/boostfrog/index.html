@@ -45431,6 +45431,7 @@ add();document.addEventListener('DOMContentLoaded',add)})();</script>
     if(B.__twFit2)return true;
     B.__twFit2=1;
     var VF=B.VerticalFlyout.prototype,FP=B.Flyout.prototype,TP=B.Toolbox.prototype;
+    var omq=matchMedia('(orientation:portrait) and (max-width:700px)'),over=function(){return omq.matches};
     function area(f){try{return B.svgSize(f.targetWorkspace_.getParentSvg())}catch(e){return null}}
     var origShow=FP.show;
     FP.show=function(a){
@@ -45462,8 +45463,10 @@ add();document.addEventListener('DOMContentLoaded',add)})();</script>
       try{s=B.svgSize(this.workspace_.getParentSvg())}catch(e){}
       var key=s?s.width+'|'+s.height:'';
       if(this.__twMK!==key||!this.__twMW){var w=d?d.offsetWidth:0;if(w>0){this.__twMW=w;this.__twMK=key}}
+      if(over()&&!this.__twPos)return this.__twMW||60;
       return (this.__twMW||60)+(this.flyout_?this.flyout_.getWidth():250);
     };
+    var vpos=VF.position;VF.position=function(){var t=this.parentToolbox_;if(t)t.__twPos=1;try{return vpos.apply(this,arguments)}finally{if(t)t.__twPos=0}};
     return true;
   }
   function tryPatch(){try{return patch()}catch(e){return false}}
@@ -45476,7 +45479,7 @@ add();document.addEventListener('DOMContentLoaded',add)})();</script>
 <script>(function(){
   function defScale(){ let h=innerHeight-110, w=innerWidth;
     try{ const sv=document.querySelector('.inspector-dialog .blocklySvg'); if(sv&&sv.clientHeight>60){h=sv.clientHeight; w=sv.clientWidth;} }catch(_){}
-    if(w<700&&innerHeight>innerWidth&&document.querySelector('#inspectorBackdrop.twx-port'))return Math.round(Math.max(.4,Math.min(.62,(0.62*w-26)/364))*50)/50;   // 縦のミニ: 一覧は使うときだけ出すので、読みやすい大きさにする
+    if(w<700&&innerHeight>innerWidth)return Math.round(Math.max(.4,Math.min(.62,(0.62*w-26)/364))*50)/50;   // 縦画面: 一覧は使うときだけ出すので、読みやすい大きさにする
     if(w<700&&h>w*1.1)return Math.round(Math.max(.36,Math.min(.6,(0.5*w-26)/364))*50)/50; return Math.round(Math.max(0.2,Math.min(0.75,h/700,w/1400,(0.5*w-26)/430))*50)/50; }
   function hasSaved(){ try{const v=parseFloat(localStorage.getItem('tw_flyout_scale')); return v>0.15&&v<1.6;}catch(_){return false} }
   window.__twFlyoutSaved = hasSaved;
@@ -52920,7 +52923,13 @@ html body #twxMini .twxm-size>button.is-selected{background:var(--tint)!importan
  html body .scratchCategoryMenu{width:52px!important}
  html body .scratchCategoryMenuItem{padding:6px 0!important}
  html body .scratchCategoryMenuItemLabel{font-size:10px!important;line-height:1.2}
- #inspectorBackdrop .tw-pal-off :is(.blocklyFlyout,.blocklyFlyoutScrollbar){display:none!important}
+ html body #inspectorBackdrop .blocklyFlyout{display:block!important;visibility:visible;translate:0 0;transition:translate .2s cubic-bezier(.2,.8,.3,1),visibility 0s}
+ html body #inspectorBackdrop .blocklyFlyoutScrollbar{display:block!important;opacity:1;transition:opacity .15s .1s}
+ html body #inspectorBackdrop .blocklyFlyoutBackground{fill-opacity:1!important;stroke:var(--line2);stroke-width:1.5px}
+ html body #inspectorBackdrop .tw-pal-off .blocklyFlyout{visibility:hidden;translate:-105% 0;pointer-events:none;transition:translate .16s ease-in,visibility 0s .16s}
+ html body #inspectorBackdrop .tw-pal-off .blocklyFlyoutScrollbar{opacity:0;pointer-events:none;transition:none}
+ html body #inspectorBackdrop .blocklyToolboxDiv{z-index:41}
+ html body #inspectorBackdrop .tw-pal-off .scratchCategoryMenuItem.categorySelected{background:transparent!important}
  /* 変数 */
  html body #inspectorBackdrop .inspector-content:not(.inspector-content-workspace){padding:8px!important}
  html body #inspectorBackdrop .inspector-data-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
@@ -52991,18 +53000,28 @@ html body #twxMini .twxm-size>button.is-selected{background:var(--tint)!importan
  }
  /* ---- 縦持ちのスマホでもブロック一覧をたためるように ---- */
  var mq=matchMedia('(orientation:portrait) and (max-width:700px)');
+ function content(){return document.querySelector('#inspectorBackdrop .inspector-content-workspace')}
+ function label(){var p=document.getElementById('twPal'),h=content();if(!p||!h)return;var t=h.classList.contains('tw-pal-off')?T('ブロック','Blocks'):T('閉じる','Close');if(p.textContent!==t)p.textContent=t}
+ function pal(on){var h=content();if(!h)return;h.classList.toggle('tw-pal-off',!on);label()}
+ /* ブロックを置く場所を触ったら、一覧を閉じる */
+ document.addEventListener('pointerdown',function(e){if(!mq.matches||!e.target.closest)return;var v=e.target.closest('.blocklySvg');if(v&&!e.target.closest('.blocklyFlyout,.blocklyFlyoutScrollbar,.blocklyScrollbarHandle')&&content()&&content().contains(v))pal(false)},true);
  function palette(){
   if(!mq.matches)return;
   var bar=document.querySelector('#inspectorBackdrop .inspector-workspace-toolbar'),host=bar&&bar.parentNode;if(!bar)return;
   var p=bar.querySelector('#twPal');
-  var lab=function(){var t=host.classList.contains('tw-pal-off')?T('ブロック','Blocks'):T('隠す','Hide');if(p.textContent!==t)p.textContent=t};
   if(!p){p=document.createElement('button');p.id='twPal';p.type='button';p.className='tw-btn';p.title=T('ブロック一覧を出す・隠す','Show/hide palette');
-   p.onclick=function(){host.classList.toggle('tw-pal-off');lab()};bar.insertBefore(p,bar.firstChild)}
-  lab();
-  var pt=!!document.querySelector('#inspectorBackdrop.twx-port');if(!!host.__twPort!==pt){host.__twPort=pt;   // ミニは場所が狭いので、最初は一覧をたたむ
-   if(pt!==host.classList.contains('tw-pal-off')){host.classList.toggle('tw-pal-off',pt);lab()}}
+   p.onclick=function(){pal(host.classList.contains('tw-pal-off'))};bar.insertBefore(p,bar.firstChild);
+   /* 開いた直後は一覧を閉じておき、スクリプトを見せる。まだ何もないスプライトでは、すぐ組めるように出す */
+   host.classList.add('tw-pal-off');p.__wait=1}
+  if(p.__wait&&!window.__twLoadingWS){p.__wait=0;var w0=window.__inspWS;if(w0&&!w0.getTopBlocks(false).length)host.classList.remove('tw-pal-off')}
+  label();
   var cat=document.querySelector('#inspectorBackdrop .scratchCategoryMenu');
-  if(cat&&!cat.__twPal2){cat.__twPal2=1;cat.addEventListener('pointerdown',function(){host.classList.remove('tw-pal-off');lab()},true)}
+  if(cat&&!cat.__twPal2){cat.__twPal2=1;var was=null,pd=null;
+   var item=function(e){return e.target.closest&&e.target.closest('.scratchCategoryMenuItem')};
+   cat.addEventListener('pointerdown',function(e){var h=content(),m=item(e);pd=m?[m,e.clientX,e.clientY]:null;was=h&&!h.classList.contains('tw-pal-off')&&m&&m.classList.contains('categorySelected')?m:null},true);
+   /* 種類を押すと出す。出ているときに同じ種類を押すと閉じる(縦に送っただけのときは、何もしない) */
+   cat.addEventListener('pointercancel',function(){pd=null},true);
+   cat.addEventListener('pointerup',function(e){var m=item(e);if(mq.matches&&m&&pd&&pd[0]===m&&Math.hypot(e.clientX-pd[1],e.clientY-pd[2])<12)pal(m!==was);pd=was=null},true)}
  }
  /* 選んでいるスプライト・絵・音が一覧の外にある時は見える位置へ */
  var seen='';
@@ -53012,23 +53031,22 @@ html body #twxMini .twxm-size>button.is-selected{background:var(--tint)!importan
   var h=document.getElementById('inspectorTargets'),r=b.getBoundingClientRect(),q=h.getBoundingClientRect();
   if(r.right>q.right-46)h.scrollLeft+=r.right-q.right+60;else if(r.left<q.left)h.scrollLeft-=q.left-r.left+20;
  }
- /* 一覧からブロックを引き出したら、置く場所が見えるように一覧を隠す。隠れた所に置いても、ごみ箱扱いにしない */
- var autoOff=false;
+ /* 一覧からブロックを引き出したら、置く場所が見えるように一覧を閉じる。閉じた所に置いても、ごみ箱扱いにしない */
  document.addEventListener('pointermove',function(){
-  if(!mq.matches)return;var ws=window.__inspWS,g=ws&&ws.currentGesture_,h=document.querySelector('#inspectorBackdrop .inspector-content-workspace');
+  if(!mq.matches)return;var ws=window.__inspWS,g=ws&&ws.currentGesture_,h=content();
   if(!g||!g.flyout_||!g.isDraggingBlock_||!h||h.classList.contains('tw-pal-off'))return;
-  autoOff=true;h.classList.add('tw-pal-off');
+  pal(false);
   try{var m=document.querySelector('#inspectorBackdrop .scratchCategoryMenu').getBoundingClientRect();ws.deleteAreaToolbox_=new goog.math.Rect(-1e7,-1e7,1e7+m.right,2e7)}catch(_){}
  },true);
  /* 一覧を隠した分だけスクリプトを左へ寄せ、出した時は戻す */
  var off=null,offWS=null,offBar=null,moved=null;
  function shift(){
+  if(mq.matches){offBar=null;return}   // 縦画面では一覧が上に重なるだけなので、スクリプトは動かさない
   var ws=window.__inspWS,h=document.querySelector('#inspectorBackdrop .inspector-content-workspace');if(!ws||!h)return;
   var o=h.classList.contains('tw-pal-off');var bar=document.querySelector('#inspectorBackdrop .inspector-workspace-toolbar');if(offWS!==ws||offBar!==bar){offWS=ws;offBar=bar;off=false;moved=null}   // スプライトやタブを切り替えると、画面が作り直される
   if(o===off)return;
   if(ws.isDragging&&ws.isDragging())return;
-  var auto=autoOff&&o;off=o;if(!o)autoOff=false;
-  if(auto){moved=0;return}   // 自動で隠したときは、置いた場所が動かないように、ずらさない
+  off=o;
   try{var f=ws.getFlyout(),m=ws.getMetrics(),d=f?f.getWidth():0;if(!m||!ws.scrollbar||!d)return;
    if(o){d=moved===null?d:moved;moved=null}   // 出したときに動いた分だけ戻す（少しずつずれていかないように）
    var x0=ws.scrollX;ws.scrollbar.set(m.viewLeft-m.contentLeft+(o?d:-d),m.viewTop-m.contentTop);if(!o)moved=Math.max(0,ws.scrollX-x0)}catch(_){}

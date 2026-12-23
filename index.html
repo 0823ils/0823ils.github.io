@@ -7942,13 +7942,16 @@ async function chatCompressVideoFast(file, onProgress) {
         if (!(await mb.canEncodeVideo('avc'))) return null;
         var hasAudio = !!(await input.getPrimaryAudioTrack());
         var audioRate = hasAudio ? 96000 : 0;
-        var videoRate = Math.max(150000, Math.min(5000000, Math.floor(CHAT_VIDEO_OUTPUT_TARGET * 8 / dur - audioRate)));
+        var videoRate = Math.max(150000, Math.min(5000000, Math.floor(Math.min(CHAT_VIDEO_OUTPUT_TARGET, file.size * 0.85) * 8 / dur - audioRate)));
         var w = vt.displayWidth, h = vt.displayHeight, big = Math.max(w, h);
         var video = { codec: 'avc', bitrate: videoRate, hardwareAcceleration: 'prefer-hardware', frameRate: 30 };
-        if (big > 1280) { if (w >= h) video.width = 1280; else video.height = 1280; }
+        // H.264は、幅と高さが偶数でないと映像を作れない（奇数のままだと、映像だけ捨てられて音だけの動画になる）
+        var sc = Math.min(1, 1280 / big), even = function(n) { return Math.max(2, Math.round(n * sc / 2) * 2); };
+        if (even(w) !== w || even(h) !== h) { video.width = even(w); video.height = even(h); video.fit = 'fill'; }
         var output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() });
         var conv = await mb.Conversion.init({ input: input, output: output, video: video, audio: hasAudio ? { codec: 'aac', bitrate: audioRate } : undefined });
-        if (!conv.isValid) return null;
+        // 映像か音のどちらかでも変換できないときは、欠けた動画を送らず、元のまま送る
+        if (!conv.isValid || (conv.discardedTracks && conv.discardedTracks.length)) return null;
         conv.onProgress = function(p) { if (onProgress) onProgress(Math.min(0.99, p)); };
         await conv.execute();
         var blob = new Blob([output.target.buffer], { type: 'video/mp4' });

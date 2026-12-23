@@ -1,0 +1,12 @@
+保存ボタン true
+保存 済 New project.sb3
+読み戻し 1217
+大きいファイルで上書き 3000000 true
+小さく上書き 1217
+ログイン Log in
+
+Co-editing needs a log
+部屋の一覧 cryShieldの部屋
+Empty / View only
+部屋の中の保存 android function
+外の画面 function 404

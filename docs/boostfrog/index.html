@@ -9046,6 +9046,11 @@ var require_irgen = __commonJS({
             const variable = this.structVariable(block);
             return variable ? new IntermediateInput(InputOpcode.VAR_GET, InputType.ANY, { variable }) : this.createConstantInput("", true);
           }
+          case "data_recaget":
+            return new IntermediateInput(InputOpcode.LIST_GET, InputType.ANY, {
+              list: this.descendVariable(block, "LIST", LIST_TYPE),
+              index: this.recordIndex(this.descendInputOfBlock(block, "INDEX"), window.__twRec.sizeOf(this.target, block.fields.LIST), this.descendInputOfBlock(block, "SUB"))
+            });
           case "data_dictget":
             return new IntermediateInput(InputOpcode.LIST_GET, InputType.ANY, {
               list: this.descendDictValues(block),
@@ -10057,21 +10062,42 @@ var require_irgen = __commonJS({
           }) }));
           return out;
         }
-        const rec = all[block.fields.ST.value];
+        const REC = window.__twRec;
+        if (op === "aset" || op === "aby") {
+          const list = this.descendVariable(block, "LIST", LIST_TYPE), size = REC.sizeOf(this.target, block.fields.LIST), row = input("INDEX"), sub = input("SUB"), item = input(op === "aset" ? "ITEM" : "VALUE", true);
+          const place = () => this.recordIndex(row(), size, sub());
+          out.push(new IntermediateStackBlock(StackOpcode.LIST_REPLACE, { list, index: place(), item: op === "aset" ? item() : new IntermediateInput(InputOpcode.OP_ADD, InputType.NUMBER_OR_NAN, {
+            left: new IntermediateInput(InputOpcode.LIST_GET, InputType.ANY, { list, index: place() }).toType(InputType.NUMBER),
+            right: item().toType(InputType.NUMBER)
+          }) }));
+          return out;
+        }
+        const rec = REC.pick(all, block.fields.ST.value);
         if (!rec) return out;
+        const number = (n) => this.createConstantInput(n);
         if (op === "add") {
           const values = rec.fields.map((f) => input(`V${f.n}`, true));
-          rec.fields.forEach((f, i) => out.push(new IntermediateStackBlock(StackOpcode.LIST_ADD, { list: ref(f, LIST_TYPE), item: values[i]() })));
+          rec.fields.forEach((f, i) => { for (let j = 0; j < f.size; j++) out.push(new IntermediateStackBlock(StackOpcode.LIST_ADD, { list: ref(f, LIST_TYPE), item: values[i]() })); });
         } else if (op === "del") {
-          const at = input("INDEX");
-          for (const f of rec.fields) out.push(new IntermediateStackBlock(StackOpcode.LIST_DELETE, { list: ref(f, LIST_TYPE), index: at() }));
+          const at = input("INDEX"), word = this.getBlockById(block.inputs.INDEX && block.inputs.INDEX.block), special = !!word && word.shadow && /^(last|all)$/.test(String((word.fields.TEXT || word.fields.NUM || {}).value));
+          for (const f of rec.fields) for (let j = 0; j < f.size; j++) out.push(new IntermediateStackBlock(StackOpcode.LIST_DELETE, { list: ref(f, LIST_TYPE), index: f.k && !special ? this.recordIndex(at(), f.size, number(1)) : at() }));
         } else if (op === "clear") {
           for (const f of rec.fields) out.push(new IntermediateStackBlock(StackOpcode.LIST_DELETE_ALL, { list: ref(f, LIST_TYPE) }));
         } else {
           const at = op === "copy" ? null : input("INDEX");
-          for (const [a, b] of window.__twRec.pairs(rec, all[block.fields.TO.value])) out.push(op === "store" ? new IntermediateStackBlock(StackOpcode.LIST_REPLACE, { list: ref(b, LIST_TYPE), index: at(), item: get(ref(a, SCALAR_TYPE)) }) : new IntermediateStackBlock(StackOpcode.VAR_SET, { variable: ref(b, SCALAR_TYPE), value: op === "copy" ? get(ref(a, SCALAR_TYPE)) : new IntermediateInput(InputOpcode.LIST_GET, InputType.ANY, { list: ref(a, LIST_TYPE), index: at() }) }));
+          const spot = (f, j) => f.k === "a" ? number(j) : f.k === "b" ? this.recordIndex(at(), f.size, number(j)) : at();
+          for (const [a, b, j] of REC.steps(rec, REC.pick(all, block.fields.TO.value))) {
+            const value = a.type === "list" ? new IntermediateInput(InputOpcode.LIST_GET, InputType.ANY, { list: ref(a, LIST_TYPE), index: spot(a, j) }) : get(ref(a, SCALAR_TYPE));
+            out.push(b.type === "list" ? new IntermediateStackBlock(StackOpcode.LIST_REPLACE, { list: ref(b, LIST_TYPE), index: spot(b, j), item: value }) : new IntermediateStackBlock(StackOpcode.VAR_SET, { variable: ref(b, SCALAR_TYPE), value }));
+          }
         }
         return out;
+      }
+      /** 構造体の配列の中の配列: (番目 - 1) × 個数 + 中の番目 */
+      recordIndex(row, size, sub) {
+        const math = (op, left, right) => new IntermediateInput(op, InputType.NUMBER_OR_NAN, { left: left.toType(InputType.NUMBER), right: right.toType(InputType.NUMBER) });
+        const whole = new IntermediateInput(InputOpcode.OP_FLOOR, InputType.NUMBER_INT | InputType.NUMBER_INF, { value: row.toType(InputType.NUMBER) });
+        return math(InputOpcode.OP_ADD, math(InputOpcode.OP_MULTIPLY, math(InputOpcode.OP_SUBTRACT, whole, this.createConstantInput(1)), this.createConstantInput(size)), sub);
       }
       structValues(block) {
         const values = {};
@@ -42526,7 +42552,7 @@ Blockly.Blocks.operators={};Blockly.Blocks.operator_add={init:function(){this.js
 Blockly.Blocks.operator_subtract={init:function(){this.jsonInit({message0:Blockly.Msg.OPERATORS_SUBTRACT,args0:[{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};
 Blockly.Blocks.operator_multiply={init:function(){this.jsonInit({message0:Blockly.Msg.OPERATORS_MULTIPLY,args0:[{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};
 Blockly.Blocks.operator_divide={init:function(){this.jsonInit({message0:Blockly.Msg.OPERATORS_DIVIDE,args0:[{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.operator_power={init:function(){this.jsonInit({message0:"%1 ^ %2",args0:[{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.operator_minmax={init:function(){this.jsonInit({message0:"%1 %2 %3",args0:[{type:"field_dropdown",name:"OP",options:[["最大値","max"],["最小値","min"]]},{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.operator_atan2={init:function(){this.jsonInit({message0:"atan2 y= %1 x= %2",args0:[{type:"input_value",name:"NUM1"},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.operator_ternary={init:function(){this.jsonInit({message0:"%1 ? %2 : %3",args0:[{type:"input_value",name:"CONDITION",check:"Boolean"},{type:"input_value",name:"TRUE_VAL"},{type:"input_value",name:"FALSE_VAL"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.Blocks.operator_substring={init:function(){this.jsonInit({message0:"%1 の %2 文字目から %3 文字目",args0:[{type:"input_value",name:"S"},{type:"input_value",name:"A"},{type:"input_value",name:"B"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_string"]})}};Blockly.Blocks.operator_splitat={init:function(){this.jsonInit({message0:"%1 を %2 で区切った %3 番目",args0:[{type:"input_value",name:"S"},{type:"input_value",name:"D"},{type:"input_value",name:"N"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_string"]})}};Blockly.Blocks.data_splitinto={init:function(){this.jsonInit({message0:"%1 を %2 で区切って %3 に入れる",args0:[{type:"input_value",name:"S"},{type:"input_value",name:"D"},{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]}],category:Blockly.Categories.dataLists,extensions:["colours_data_lists","shape_statement"]})}};Blockly.Blocks.data_setlisttext={init:function(){this.jsonInit({message0:"%1 を文字列 %2 にする",args0:[{type:"field_variable",name:"LIST",variableTypes:[Blockly.LIST_VARIABLE_TYPE]},{type:"input_value",name:"S"}],category:Blockly.Categories.dataLists,extensions:["colours_data_lists","shape_statement"]})}};Blockly.Blocks.operator_bit={init:function(){this.jsonInit({message0:"%1 %2 %3",args0:[{type:"input_value",name:"NUM1"},{type:"field_dropdown",name:"OP",options:[["ビット AND","and"],["ビット OR","or"],["ビット XOR","xor"],["左シフト","shl"],["右シフト","shr"]]},{type:"input_value",name:"NUM2"}],category:Blockly.Categories.operators,extensions:["colours_operators","output_number"]})}};Blockly.twStruct={
-css:function(){if(document.getElementById("tw-struct-css"))return;var st=document.createElement("style");st.id="tw-struct-css";st.textContent=".tws-back{position:fixed;inset:0;z-index:2147483200;background:rgba(0,0,0,.42);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}.tws{width:min(420px,100%);max-height:100%;overflow:auto;box-sizing:border-box;background:var(--surface,#fff);color:var(--ink,#16302a);border-radius:14px;padding:18px;font:15px/1.5 system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.3)}.tws h2{font-size:18px;margin:0 0 12px}.tws label{display:block;font-size:13px;color:var(--muted,#53695f);margin:12px 0 4px}.tws input[type=text]{width:100%;height:40px;box-sizing:border-box;border:1px solid var(--line,#cddbd3);border-radius:9px;padding:0 10px;font-size:16px;background:var(--surface2,#f5f8f6);color:inherit;min-width:0}.tws input:focus{outline:2px solid var(--brand,#17955a);outline-offset:0}.tws .row{display:grid;grid-template-columns:1fr 1fr 40px;gap:6px;margin-bottom:6px}.tws .row.one{grid-template-columns:1fr 40px}.tws .row button{height:40px;border:1px solid var(--line,#cddbd3);border-radius:9px;background:transparent;color:inherit;font-size:18px;cursor:pointer;padding:0}.tws .add{width:100%;height:40px;border:1px dashed var(--line,#9db5a8);border-radius:9px;background:transparent;color:inherit;font:inherit;cursor:pointer}.tws .err{min-height:20px;margin:8px 0 0;font-size:13px;color:#d1434b}.tws .go{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}.tws .go button{height:42px;padding:0 18px;border-radius:10px;border:1px solid var(--line,#cddbd3);background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}.tws .go .ok{background:#17955a;border-color:#17955a;color:#fff}";document.head.appendChild(st)},
+css:function(){if(document.getElementById("tw-struct-css"))return;var st=document.createElement("style");st.id="tw-struct-css";st.textContent=".tws-back{position:fixed;inset:0;z-index:2147483200;background:rgba(0,0,0,.42);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}.tws{width:min(420px,100%);max-height:100%;overflow:auto;box-sizing:border-box;background:var(--surface,#fff);color:var(--ink,#16302a);border-radius:14px;padding:18px;font:15px/1.5 system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.3)}.tws h2{font-size:18px;margin:0 0 12px}.tws label{display:block;font-size:13px;color:var(--muted,#53695f);margin:12px 0 4px}.tws input[type=text]{width:100%;height:40px;box-sizing:border-box;border:1px solid var(--line,#cddbd3);border-radius:9px;padding:0 10px;font-size:16px;background:var(--surface2,#f5f8f6);color:inherit;min-width:0}.tws input:focus{outline:2px solid var(--brand,#17955a);outline-offset:0}.tws .row{display:grid;grid-template-columns:1fr 1fr 40px;gap:6px;margin-bottom:6px}.tws .row.one{grid-template-columns:1fr 40px}.tws .row.rec{grid-template-columns:minmax(0,1fr) 56px 40px}.tws .row.rec.sh{grid-template-columns:minmax(0,1fr) minmax(0,.8fr) 56px 40px}.tws select{width:100%;height:40px;box-sizing:border-box;border:1px solid var(--line,#cddbd3);border-radius:9px;padding:0 6px;font-size:16px;background:var(--surface2,#f5f8f6);color:inherit;min-width:0}.tws input:disabled,.tws select:disabled{opacity:.5}.tws .row button{height:40px;border:1px solid var(--line,#cddbd3);border-radius:9px;background:transparent;color:inherit;font-size:18px;cursor:pointer;padding:0}.tws .add{width:100%;height:40px;border:1px dashed var(--line,#9db5a8);border-radius:9px;background:transparent;color:inherit;font:inherit;cursor:pointer}.tws .err{min-height:20px;margin:8px 0 0;font-size:13px;color:#d1434b}.tws .go{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}.tws .go button{height:42px;padding:0 18px;border-radius:10px;border:1px solid var(--line,#cddbd3);background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}.tws .go .ok{background:#17955a;border-color:#17955a;color:#fff}";document.head.appendChild(st)},
 names:function(b){var m=b&&b.mutation;try{return JSON.parse(m&&m.names||"[]")}catch(e){return[]}},
 each:function(f){try{var vm=window.__scaf.vm;vm.runtime.targets.forEach(function(t){if(!t.isOriginal)return;var B=t.blocks._blocks;for(var i in B)f(B[i],t,B)})}catch(e){}},
 /* 選べる項目: ローカル構造体は同じ名前のもの、番号のほうは、その変数に入れた構造体のものを出す(分からなければ全部) */
@@ -42594,14 +42620,14 @@ is:function(v){return/^twrc_/.test(v.getId())},
 all:function(ws){ws=ws&&ws.targetWorkspace||ws||window.__inspWS;return ws?window.__twRec.group(ws.getAllVariables().map(function(v){return{id:v.getId(),name:v.name,type:v.type,local:v.isLocal}})):{}},
 kind:function(ws,list){var a=Blockly.twRec.all(ws);return Object.keys(a).map(function(k){return a[k]}).filter(function(r){return r.list===!!list}).sort(function(x,y){return Blockly.VariableModel.compareByName(x,y)})},
 /* 構造体を選ぶ欄。中身は構造体のID、見た目は名前 */
-pick:function(b,k,list){var f=new Blockly.FieldDropdown(function(){var l=Blockly.twRec.kind(b.workspace,list).map(function(r){return[r.name,r.sid]}),v=this.value_;if(v&&!l.some(function(x){return x[1]===v}))l.push([b.twName||"（なし）",v]);return l.length?l:[["（なし）",""]]});
+pick:function(b,k,list,sub){var f=new Blockly.FieldDropdown(function(){var l=[],v=this.value_;Blockly.twRec.kind(b.workspace,list).forEach(function(r){l.push([r.name,r.sid]);if(sub)window.__twRec.subs(r).forEach(function(p){l.push([r.name+"."+p,r.sid+":"+p])})});if(v&&!l.some(function(x){return x[1]===v}))l.push([b.twName||"（なし）",v]);return l.length?l:[["（なし）",""]]});
  f.twText=function(){var o=f.getOptions(),i;for(i=0;i<o.length;i++)if(o[i][1]===f.value_)f.setText(o[i][0])};f.twPick=1;return f},
 /* 「構造体 の 項目」: 本当の中身は LIST / VARIABLE の欄。名前のほうは見た目だけ */
-look:function(b,k){var S=window.__twRec.split,f=b.getField(k),raw=Blockly.Field.prototype.setText,sid=function(){var m=window.__twRec.RID.exec(f.getValue()||"");return m&&m[1]},me=function(){return Blockly.twRec.all(b.workspace)[sid()]};
- var n=new Blockly.FieldDropdown(function(){var r=b.workspace&&me();return(r?Blockly.twRec.kind(b.workspace,r.list):[]).map(function(x){return[x.name,x.sid]}).concat(r?[["編集…","\u0001e"]]:[["",""]])});
- n.EDITABLE=true;n.SERIALIZABLE=false;n.onItemSelected=function(a,c){var v=c.getValue(),r=me(),t=Blockly.twRec.all(b.workspace)[v];if(v==="\u0001e")return setTimeout(function(){Blockly.twRec.form(r.list,r.sid)},0);if(!t||!r)return;var cur=r.fields.filter(function(x){return x.id===f.getValue()})[0],to=t.fields.filter(function(x){return cur&&x.name===cur.name})[0]||t.fields[0];f.setValue(to.id)};
- var os=f.setText;f.setText=function(t){if(t===null)return;var mv=f.getVariable&&f.getVariable(),q=S(mv?mv.name:String(t));os.call(f,q[1]||q[0]);n.value_=sid();n.setText(q[0])};
- f.menuGenerator_=function(){var r=me();return r?r.fields.map(function(x){return[x.name,x.id]}):[["",""]]};f.onItemSelected=function(a,c){f.setValue(c.getValue())};return n},
+look:function(b,k){var S=window.__twRec.split,f=b.getField(k),raw=Blockly.Field.prototype.setText,sid=function(){var m=window.__twRec.RID.exec(f.getValue()||"");return m&&m[1]},me=function(){return Blockly.twRec.all(b.workspace)[sid()]},mk=function(){return window.__twRec.mark(f.getValue())||""},fs=function(r){var k=mk();return r.fields.filter(function(x){return x.k===k})};
+ var n=new Blockly.FieldDropdown(function(){var r=b.workspace&&me();return(r?Blockly.twRec.kind(b.workspace,r.list):[]).filter(function(x){return fs(x).length}).map(function(x){return[x.name,x.sid]}).concat(r?[["編集…","\u0001e"]]:[["",""]])});
+ n.EDITABLE=true;n.SERIALIZABLE=false;n.onItemSelected=function(a,c){var v=c.getValue(),r=me(),t=Blockly.twRec.all(b.workspace)[v];if(v==="\u0001e")return setTimeout(function(){Blockly.twRec.form(r.list,r.sid)},0);if(!t||!r)return;var cur=r.fields.filter(function(x){return x.id===f.getValue()})[0],l=fs(t),to=l.filter(function(x){return cur&&x.name===cur.name})[0]||l[0];to&&f.setValue(to.id)};
+ var os=f.setText;f.setText=function(t){if(t===null)return;var mv=f.getVariable&&f.getVariable(),q=S(mv?mv.name:String(t));os.call(f,(mk()?q[1].replace(/\[\d+\]$/,""):q[1])||q[0]);n.value_=sid();n.setText(q[0])};
+ f.menuGenerator_=function(){var r=me();return r?fs(r).map(function(x){return[x.name,x.id]}):[["",""]]};f.onItemSelected=function(a,c){f.setValue(c.getValue())};return n},
 /* 形が変わったブロックの、ひとつながりだけを描き直す */
 redraw:function(t,ids){var ws=window.__inspWS,tops={};if(!ws)return;ids.forEach(function(i){var b=ws.getBlockById(i);if(b)tops[b.getRootBlock().id]=1});
  Blockly.Events.disable();try{Object.keys(tops).forEach(function(i){var b=ws.getBlockById(i),v=t.blocks._blocks[i];if(!b||!v)return;var d=Blockly.Xml.textToDom('<xml xmlns="http://www.w3.org/1999/xhtml">'+t.blocks.blockToXML(i,t.comments)+"</xml>").firstChild,xy=b.getRelativeToSurfaceXY();b.dispose(false);var n=Blockly.Xml.domToBlock(d,ws),at=n.getRelativeToSurfaceXY();n.moveBy(xy.x-at.x,xy.y-at.y)})}finally{Blockly.Events.enable()}Blockly.twStruct.refresh()},
@@ -42610,53 +42636,69 @@ def:function(type,parts,o){Blockly.Blocks[type]={init:function(){var b=this,c={c
  /* 部品: 文字 / {v:入力} / {f:変数の欄,l:リストか,hide:項目名を出さない} / {p:構造体の欄,l:} */
  var n=0;parts.forEach(function(p){if(typeof p==="string"){c.message0+=" "+p;return}c.message0+=" %"+(++n);c.args0.push(p.v?{type:"input_value",name:p.v}:p.f?{type:"field_variable",name:p.f,variableTypes:[p.l?Blockly.LIST_VARIABLE_TYPE:""]}:{type:"field_label",name:p.p||p.n,text:""})});b.jsonInit(c);
  var swap=function(name,make){b.inputList.forEach(function(i){for(var j=0;j<i.fieldRow.length;j++)if(i.fieldRow[j].name===name){var f=make(i.fieldRow[j]);i.fieldRow[j]=f;f.setSourceBlock(b);return}})};
- parts.forEach(function(p){if(p.p)swap(p.p,function(){var f=Blockly.twRec.pick(b,p.p,p.l);f.name=p.p;return f});if(p.n)swap(p.n,function(){var f=Blockly.twRec.look(b,p.of);f.name="";return f})})}}},
+ parts.forEach(function(p){if(p.p)swap(p.p,function(){var f=Blockly.twRec.pick(b,p.p,p.l,p.s);f.name=p.p;return f});if(p.n)swap(p.n,function(){var f=Blockly.twRec.look(b,p.of);f.name="";return f})})}}},
 esc:function(t){return Blockly.twStruct.esc(t)},
 /* 一覧 */
 palette:function(ws){var R=Blockly.twRec,E=R.esc,o=[],put=function(x){[].slice.call(Blockly.twStruct.dom(x).childNodes).forEach(function(n){o.push(n)})},A=R.kind(ws,false),L=R.kind(ws,true),k=0;
  var btn=function(t,go){var b=document.createElement("button"),cb="TW_REC_"+(k++);b.setAttribute("text",t);b.setAttribute("callbackKey",cb);o.push(b);(ws.targetWorkspace||ws).registerButtonCallback(cb,go);try{ws.registerButtonCallback(cb,go)}catch(e){}};
  var V=function(f,l){return'<field name="'+(l?"LIST":"VARIABLE")+'" id="'+E(f.id)+'" variabletype="'+(l?"list":"")+'">'+E(f.full)+"</field>"},I='<value name="INDEX"><shadow type="math_integer"><field name="NUM">1</field></shadow></value>',N='<value name="VALUE"><shadow type="math_number"><field name="NUM">1</field></shadow></value>',T=Blockly.twStruct.val,P=function(n,r){return'<field name="'+n+'">'+r.sid+"</field>"},B=function(t,x){put('<block type="data_rec'+t+'">'+x+"</block>")},gap=function(){o[o.length-1].setAttribute("gap",28)};
+ var one=function(r,k){return r.fields.filter(function(f){return f.k===k})[0]},any=function(l,k){return l.map(function(r){return one(r,k)}).filter(Boolean)[0]},J='<value name="SUB"><shadow type="math_integer"><field name="NUM">1</field></shadow></value>';
  btn("構造体を作る",function(){R.form(false)});
- A.forEach(function(r){btn(r.name+" を編集",function(){R.form(false,r.sid)});B("var",V(r.fields[0]))});
- if(A.length){var a=A[0];B("set",V(a.fields[0])+T("VALUE","0"));B("change",V(a.fields[0])+N);if(A.length>1)B("copy",P("ST",A[0])+P("TO",A[1]))}gap();
+ A.forEach(function(r){btn(r.name+" を編集",function(){R.form(false,r.sid)});var f=one(r,""),g=one(r,"a");f&&B("var",V(f));g&&B("litem",V(g,1)+I)});
+ if(A.length){var a=any(A,""),q=any(A,"a");if(a){B("set",V(a)+T("VALUE","0"));B("change",V(a)+N)}if(q){B("lput",V(q,1)+I+T("ITEM","0"));B("lby",V(q,1)+I+N);B("lfind",V(q,1)+T("ITEM","0"))}if(A.length>1){var U=window.__twRec,all={},ks=[],c2=[A[0].sid,A[1].sid],got=0;A.forEach(function(r){all[r.sid]=r;ks.push(r.sid)});A.forEach(function(r){U.subs(r).forEach(function(p){ks.push(r.sid+":"+p)})});ks.forEach(function(x){ks.forEach(function(y){if(!got&&x.split(":")[0]!==y.split(":")[0]&&U.pairs(U.pick(all,x),U.pick(all,y)).length){got=1;c2=[x,y]}})});B("copy",P("ST",{sid:c2[0]})+P("TO",{sid:c2[1]}))}}gap();
  btn("構造体の配列を作る",function(){R.form(true)});
- L.forEach(function(r){btn(r.name+" を編集",function(){R.form(true,r.sid)});B("add",'<mutation sid="'+r.sid+'" name="'+E(r.name)+'" fields="'+E(JSON.stringify(r.fields.map(function(f){return[f.n,f.name]})))+'"></mutation>'+P("ST",r)+r.fields.map(function(f){return T("V"+f.n,"0")}).join(""));B("item",V(r.fields[0],1)+I)});
- if(L.length){var l=L[0],f=l.fields[0];B("put",V(f,1)+I+T("ITEM","0"));B("by",V(f,1)+I+N);B("count",V(l.fields[l.fields.length-1],1));B("find",V(f,1)+T("ITEM","0"));B("del",P("ST",l)+I);B("clear",P("ST",l));if(A.length){B("load",P("ST",l)+I+P("TO",A[0]));B("store",P("ST",A[0])+P("TO",l)+I)}}
+ L.forEach(function(r){btn(r.name+" を編集",function(){R.form(true,r.sid)});B("add",'<mutation sid="'+r.sid+'" name="'+E(r.name)+'" fields="'+E(JSON.stringify(r.fields.map(function(f){return[f.n,f.label]})))+'"></mutation>'+P("ST",r)+r.fields.map(function(f){return T("V"+f.n,"0")}).join(""));var g=one(r,"b");B("item",V(one(r,"")||r.fields[0],1)+I);g&&B("aget",V(g,1)+I+J)});
+ if(L.length){var l=L[0],f=any(L,"")||l.fields[0],h=any(L,"b");B("put",V(f,1)+I+T("ITEM","0"));B("by",V(f,1)+I+N);if(h){B("aset",V(h,1)+I+J+T("ITEM","0"));B("aby",V(h,1)+I+J+N)}B("count",V(l.fields.filter(function(f){return!f.k}).pop()||f,1));B("find",V(f,1)+T("ITEM","0"));B("del",P("ST",l)+I);B("clear",P("ST",l));if(A.length){B("load",P("ST",l)+I+P("TO",A[0]));B("store",P("ST",A[0])+P("TO",l)+I)}}
  return o},
 /* 作る・編集の画面 */
 form:function(list,sid){var R=Blockly.twRec,T=Blockly.twStruct,ws=window.__inspWS,rec=sid&&R.all(ws)[sid];if(sid&&!rec)return;Blockly.hideChaff();T.css();
  var el=function(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e},stage=true;try{stage=window.__scaf.vm.editingTarget.isStage}catch(e){}
  var what=(list?"構造体の配列":"構造体")+(rec?"を編集":"を作る"),back=el("div","tws-back"),box=el("div","tws"),rows=el("div"),err=el("p","err"),name=el("input");err.setAttribute("aria-live","polite");box.setAttribute("role","dialog");box.setAttribute("aria-label",what);back.appendChild(box);box.appendChild(el("h2","",what));
  box.appendChild(el("label","","名前"));name.type="text";name.placeholder=list?"voxels":"boxA";name.value=rec?rec.name:"";name.setAttribute("aria-label","名前");box.appendChild(name);
- box.appendChild(el("label","","項目の名前"));box.appendChild(rows);
- var add=function(n,f){var r=el("div","row one"),a=el("input"),x=el("button","","×");a.type="text";a.value=n;a.placeholder="項目名";a.setAttribute("aria-label","項目名");x.type="button";x.setAttribute("aria-label","この項目を消す");x.onclick=function(){r.remove()};r.appendChild(a);r.appendChild(x);r.twGet=function(){return{name:T.clean(a.value),old:f}};rows.appendChild(r);return a};
- if(rec)rec.fields.forEach(function(f){add(f.name,f)});else["x","y","z"].forEach(function(n){add(n)});
+ var R0=window.__twRec,shapes=[],A0=R.all(ws),inp=function(ph){var a=el("input");a.type="text";a.placeholder=ph;a.setAttribute("aria-label",ph);return a};Object.keys(A0).forEach(function(k){shapes.push(A0[k])});shapes.sort(function(x,y){return x.name<y.name?-1:1});
+ var menu=function(first,lab,skip){var q=el("select");q.setAttribute("aria-label",lab);q.appendChild(new Option(first,""));shapes.forEach(function(r){if(r.sid!==skip)q.appendChild(new Option(r.name,r.sid))});return q};
+ if(!rec&&shapes.length){box.appendChild(el("label","","形"));var like=menu("自分で決める","形");like.onchange=function(){var r=A0[like.value];rows.textContent="";(r?r.fields:["x","y","z"].map(function(n){return{name:n,size:1}})).forEach(function(f){add(f.name,null,f.k?f.size:1)})};box.appendChild(like)}
+ box.appendChild(el("label","","項目の名前"+(shapes.length?"・中身":"")+"・個数（2以上で配列）"));box.appendChild(rows);
+ var add=function(n,f,z){var r=el("div","row rec"+(shapes.length?" sh":"")),a=inp("項目名"),c=inp("個数"),q=null,x=el("button","","×");a.value=n;c.value=z||1;c.inputMode="numeric";if(shapes.length){q=menu("値","中身");if(f)q.disabled=true}if(f&&!f.k)c.disabled=true;x.type="button";x.setAttribute("aria-label","この項目を消す");x.onclick=function(){r.remove()};r.appendChild(a);q&&r.appendChild(q);r.appendChild(c);r.appendChild(x);
+  r.twGet=function(){var nm=a.value.split(".").map(function(t){return T.clean(t).replace(/[\[\]]/g,"")}).filter(Boolean).join("."),z=Number(c.value.normalize("NFKC")||1),sh=q&&A0[q.value],bad=Number.isInteger(z)&&z>=1&&z<=100?"":"個数は1〜100の整数にしてください";if(!nm)return[];if(!sh)return[{name:nm,old:f,size:z,arr:f?!!f.k:z>1,bad:bad}];
+   return sh.fields.map(function(g){return{name:nm+"."+g.name,size:g.k?g.size:z,arr:!!g.k||z>1,bad:bad||(g.k&&z>1?"配列が入っている「"+sh.name+"」は、個数を1にしてください":"")}})};rows.appendChild(r);return a};
+ if(rec)rec.fields.forEach(function(f){add(f.name,f,f.size)});else["x","y","z"].forEach(function(n){add(n)});
  var ad=el("button","add","＋ 項目を増やす");ad.type="button";ad.onclick=function(){add("").focus()};box.appendChild(ad);
+ var sig=function(r){return r.fields.map(function(f){return f.label}).join("\n")},twins=rec?shapes.filter(function(r){return r.sid!==sid&&sig(r)===sig(rec)}):[],too=null;
+ if(twins.length){var tl=el("label","scope");too=el("input");too.type="checkbox";too.checked=true;tl.appendChild(too);tl.appendChild(document.createTextNode(" 同じ形の "+twins.map(function(r){return r.name}).join("、")+" の項目も変える"));tl.style.cssText="display:flex;align-items:center;gap:6px;font-size:14px;min-height:32px";box.appendChild(tl)}
  var only=null;if(!rec&&!stage){var lb=el("label","scope");only=el("input");only.type="checkbox";lb.appendChild(only);lb.appendChild(document.createTextNode(" このスプライトだけで使う"));lb.style.cssText="display:flex;align-items:center;gap:6px;font-size:14px;min-height:32px";box.appendChild(lb)}
  box.appendChild(err);var go=el("div","go"),no=el("button","","やめる"),ok=el("button","ok",rec?"変える":"作る");no.type=ok.type="button";
- if(rec){var de=el("button","","削除");de.type="button";de.style.marginRight="auto";de.style.color="#d1434b";de.onclick=function(){if(!de.twSure){de.twSure=1;de.textContent="本当に削除";err.textContent="値と、このスプライトで使っているブロックも消えます";return}close();R.group(function(){ws.getAllBlocks().filter(function(b){return b.getField&&(b.getField("ST")&&b.getFieldValue("ST")===sid||b.getField("TO")&&b.getFieldValue("TO")===sid)}).forEach(function(b){b.workspace&&b.dispose(true,false)});rec.fields.forEach(function(f){R.drop(ws,f.id)})});T.refresh()};go.appendChild(de)}
+ if(rec){var de=el("button","","削除");de.type="button";de.style.marginRight="auto";de.style.color="#d1434b";de.onclick=function(){if(!de.twSure){de.twSure=1;de.textContent="本当に削除";err.textContent="値と、このスプライトで使っているブロックも消えます";return}close();R.group(function(){ws.getAllBlocks().filter(function(b){return b.getField&&(b.getField("ST")&&b.getFieldValue("ST").split(":")[0]===sid||b.getField("TO")&&b.getFieldValue("TO").split(":")[0]===sid)}).forEach(function(b){b.workspace&&b.dispose(true,false)});rec.fields.forEach(function(f){R.drop(ws,f.id)})});T.refresh()};go.appendChild(de)}
  go.appendChild(no);go.appendChild(ok);box.appendChild(go);
  var close=function(){back.remove();document.removeEventListener("keydown",key,true)},key=function(e){if(e.key==="Escape"){e.stopPropagation();e.preventDefault();close()}else if(e.key==="Enter"&&!e.isComposing&&e.target.tagName==="INPUT"){e.stopPropagation();e.preventDefault();ok.click()}else e.stopPropagation()};
  no.onclick=close;back.onpointerdown=function(e){if(e.target===back)close()};document.addEventListener("keydown",key,true);
- ok.onclick=function(){var l=[].map.call(rows.children,function(r){return r.twGet()}).filter(function(r){return r.name}),seen={},dup=null,n=T.clean(name.value)||name.placeholder,ty=list?Blockly.LIST_VARIABLE_TYPE:"",a=R.all(ws),bad=null;l.forEach(function(r){if(seen[r.name])dup=r.name;seen[r.name]=1});
+ ok.onclick=function(){var l=[].concat.apply([],[].map.call(rows.children,function(r){return r.twGet()})),wrong=l.filter(function(r){return r.bad})[0],sets=rec?[rec].concat(too&&too.checked?twins:[]):[],seen={},dup=null,n=T.clean(name.value)||name.placeholder,a=R.all(ws),bad=null;l.forEach(function(r){if(seen[r.name])dup=r.name;seen[r.name]=1});
   if(!l.length){err.textContent="項目を1つ以上入れてください";return}if(dup){err.textContent="「"+dup+"」が2つあります";return}
-  for(var k in a)if(k!==sid&&a[k].name===n)bad=n;l.forEach(function(r){var v=ws.getVariable(n+"."+r.name,ty),m=v&&window.__twRec.RID.exec(v.getId());if(v&&(!m||m[1]!==sid))bad=n+"."+r.name});
+  if(wrong){err.textContent=wrong.bad;return}if(list&&!l.some(function(r){return!r.arr})){err.textContent="個数が1の項目を1つ以上入れてください";return}
+  for(var k in a)if(k!==sid&&a[k].name===n)bad=n;l.forEach(function(r){var v=ws.getVariable(R.full(n,r),R.ty(list,r)),m=v&&window.__twRec.RID.exec(v.getId());if(v&&(!m||m[1]!==sid))bad=R.full(n,r)});
   if(bad){err.textContent="「"+bad+"」はもう使われています";return}
-  if(rec){var gone=rec.fields.filter(function(f){return!l.some(function(r){return r.old&&r.old.id===f.id})&&ws.getVariableUsesById(f.id).some(function(b){return b.type!=="data_reccount"})});if(gone.length&&ok.twSure!==gone.length){ok.twSure=gone.length;err.textContent="「"+gone.map(function(f){return f.name}).join("、")+"」を使っているブロックも消えます。よければ、もう一度「変える」を押してください";return}}
-  close();R.save(ws,list,n,l,rec,only&&only.checked)};
+  if(rec){var gone=[];sets.forEach(function(o){var w=R.map(l,rec,o);o.fields.forEach(function(f){if(!w.some(function(r){return r.old&&r.old.id===f.id})&&ws.getVariableUsesById(f.id).some(function(b){return b.type!=="data_reccount"}))gone.push(o.name+"."+f.name)})});if(gone.length&&ok.twSure!==gone.length){ok.twSure=gone.length;err.textContent="「"+gone.join("、")+"」を使っているブロックも消えます。よければ、もう一度「変える」を押してください";return}}
+  close();if(rec)R.group(function(){sets.forEach(function(o){R.save(ws,o.list,o===rec?n:o.name,R.map(l,rec,o),o)})});else R.save(ws,list,n,l,null,only&&only.checked)};
  document.body.appendChild(back);if(!matchMedia("(pointer: coarse)").matches)name.focus()},
 group:function(f){var g=Blockly.Events.getGroup();if(!g)Blockly.Events.setGroup(true);try{f()}finally{if(!g)Blockly.Events.setGroup(false)}},
 drop:function(ws,id){var v=ws.getVariableById(id);v&&ws.deleteVariableInternal_(v,ws.getVariableUsesById(id))},
-save:function(ws,list,n,l,rec,local){var R=Blockly.twRec,ty=list?Blockly.LIST_VARIABLE_TYPE:"",sid=rec?rec.sid:Math.random().toString(36).slice(2,10)||"a",top=0;if(rec)local=rec.local;
- R.group(function(){if(rec){var stay=l.filter(function(r){return r.old})[0];stay&&ws.getAllBlocks().forEach(function(b){if(b.type==="data_reccount"){var q=window.__twRec.RID.exec(b.getFieldValue("LIST")||"");if(q&&q[1]===sid)b.setFieldValue(stay.old.id,"LIST")}});rec.fields.forEach(function(f){top=Math.max(top,f.n);if(!l.some(function(r){return r.old&&r.old.id===f.id}))R.drop(ws,f.id)});
-   var ch=l.filter(function(r){return r.old&&r.old.full!==n+"."+r.name});ch.forEach(function(r){if(ws.getVariable(n+"."+r.name,ty))ws.renameVariableById(r.old.id,r.old.full+"\u200b")});ch.forEach(function(r){ws.renameVariableById(r.old.id,n+"."+r.name)})}
-  l.forEach(function(r){if(!r.old)ws.createVariable(n+"."+r.name,ty,"twrc_"+sid+"_"+(++top),!!local,false)})});
+full:function(n,r){return n+"."+r.name+(r.arr?"["+r.size+"]":"")},ty:function(list,r){return list||r.arr?Blockly.LIST_VARIABLE_TYPE:""},
+/* 編集の内容を、同じ形のほかの構造体の項目に読みかえる */
+map:function(l,rec,o){return o===rec?l:l.map(function(r){return{name:r.name,size:r.size,arr:r.arr,old:r.old&&o.fields.filter(function(f){return f.label===r.old.label})[0]}})},
+save:function(ws,list,n,l,rec,local){var R=Blockly.twRec,sid=rec?rec.sid:Math.random().toString(36).slice(2,10)||"a",top=0;if(rec)local=rec.local;
+ R.group(function(){if(rec){var stay=l.filter(function(r){return r.old&&!r.arr})[0];stay&&ws.getAllBlocks().forEach(function(b){if(b.type==="data_reccount"){var q=window.__twRec.RID.exec(b.getFieldValue("LIST")||"");if(q&&q[1]===sid)b.setFieldValue(stay.old.id,"LIST")}});rec.fields.forEach(function(f){top=Math.max(top,f.n);if(!l.some(function(r){return r.old&&r.old.id===f.id}))R.drop(ws,f.id)});
+   var ch=l.filter(function(r){return r.old&&r.old.full!==R.full(n,r)});ch.forEach(function(r){if(ws.getVariable(R.full(n,r),R.ty(list,r)))ws.renameVariableById(r.old.id,r.old.full+"\u200b")});ch.forEach(function(r){ws.renameVariableById(r.old.id,R.full(n,r))});
+   /* 中の構造体の名前を変えたら、それを選んでいるブロックも合わせる */
+   window.__twRec.subs(rec).forEach(function(p){var k=l.filter(function(r){return r.old&&r.old.name.indexOf(p+".")===0}),q=k.length&&k[0].name.slice(0,-(k[0].old.name.length-p.length));if(!q||q===p||!k.every(function(r){return r.name===q+r.old.name.slice(p.length)}))return;ws.getAllBlocks().forEach(function(b){["ST","TO"].forEach(function(F){if(b.getField(F)&&b.getFieldValue(F)===sid+":"+p){b.setFieldValue(sid+":"+q,F)}})})})}
+  l.forEach(function(r){if(!r.old)ws.createVariable(R.full(n,r),R.ty(list,r),"twrc_"+sid+"_"+(r.arr?list?"b":"a":"")+(++top),!!local,false)})});
  Blockly.twStruct.refresh();return sid}};
-(function(){var D=Blockly.twRec.def,N=function(of){return{n:"N",of:of}},X={f:"VARIABLE"},Y={f:"LIST",l:1},SA={p:"ST"},SL={p:"ST",l:true},I={v:"INDEX"},W={v:"VALUE"};
+(function(){var D=Blockly.twRec.def,N=function(of){return{n:"N",of:of}},X={f:"VARIABLE"},Y={f:"LIST",l:1},SA={p:"ST"},SL={p:"ST",l:true},SAs={p:"ST",s:1},SLs={p:"ST",l:true,s:1},I={v:"INDEX"},W={v:"VALUE"};
 D("data_recvar",[N("VARIABLE"),"の",X],"r");D("data_recset",[N("VARIABLE"),"の",X,"を",W,"にする"]);D("data_recchange",[N("VARIABLE"),"の",X,"を",W,"ずつ変える"]);
 D("data_recitem",[N("LIST"),"の",I,"番目の",Y],"r");D("data_recput",[N("LIST"),"の",I,"番目の",Y,"を",{v:"ITEM"},"にする"]);D("data_recby",[N("LIST"),"の",I,"番目の",Y,"を",W,"ずつ変える"]);
 D("data_recfind",[N("LIST"),"で",Y,"が",{v:"ITEM"},"の番号"],"r");D("data_reccount",[N("LIST"),"の数",Y],"r");
-D("data_recdel",[SL,"の",I,"番目を削除する"]);D("data_recclear",[SL,"をすべて削除する"]);D("data_reccopy",[SA,"を",{p:"TO"},"にコピーする"]);D("data_recload",[SL,"の",I,"番目を",{p:"TO"},"に取り出す"]);D("data_recstore",[SA,"を",{p:"TO",l:true},"の",I,"番目に入れる"]);D("data_recadd",[SL,"に追加"]);
+D("data_recdel",[SL,"の",I,"番目を削除する"]);D("data_recclear",[SL,"をすべて削除する"]);D("data_reccopy",[SAs,"を",{p:"TO",s:1},"にコピーする"]);D("data_recload",[SLs,"の",I,"番目を",{p:"TO",s:1},"に取り出す"]);D("data_recstore",[SAs,"を",{p:"TO",l:true,s:1},"の",I,"番目に入れる"]);D("data_recadd",[SL,"に追加"]);
+D("data_reclitem",[N("LIST"),"の",Y,"の",I,"番目"],"r");D("data_reclput",[N("LIST"),"の",Y,"の",I,"番目を",{v:"ITEM"},"にする"]);D("data_reclby",[N("LIST"),"の",Y,"の",I,"番目を",W,"ずつ変える"]);D("data_reclfind",[N("LIST"),"の",Y,"で",{v:"ITEM"},"の番号"],"r");
+var K={v:"SUB"};D("data_recaget",[N("LIST"),"の",I,"番目の",Y,"の",K,"番目"],"r");D("data_recaset",[N("LIST"),"の",I,"番目の",Y,"の",K,"番目を",{v:"ITEM"},"にする"]);D("data_recaby",[N("LIST"),"の",I,"番目の",Y,"の",K,"番目を",W,"ずつ変える"]);
 var C=Blockly.Blocks.data_reccount.init;Blockly.Blocks.data_reccount.init=function(){C.call(this);this.getField("LIST").setVisible(false)};
 var A=Blockly.Blocks.data_recadd.init;Blockly.Blocks.data_recadd.init=function(){A.call(this);var b=this;b.twF=[];b.twSid="";b.twName="";
  b.mutationToDom=function(){var m=document.createElement("mutation");m.setAttribute("sid",b.twSid);m.setAttribute("name",b.twName);m.setAttribute("fields",JSON.stringify(b.twF));return m};
@@ -43006,7 +43048,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       operator_random: '乱数', operator_gt: 'より大きい', operator_lt: 'より小さい', operator_equals: 'と等しい', operator_ge: '以上', operator_le: '以下', operator_ne: 'と等しくない',
       operator_and: 'かつ', operator_or: 'または', operator_not: 'ではない', operator_join: 'とを連結する',
       operator_letter_of: '番目の文字', operator_length: 'の長さ', operator_contains: 'を含む',
-      operator_bit: 'ビット演算', data_swapitemsoflist: '番目を入れ替える', data_recadd: '構造体の配列に追加', data_recdel: '構造体の配列から削除', data_recclear: '構造体の配列をすべて削除', data_reccopy: '構造体をコピー', data_recload: '構造体に取り出す', data_recstore: '構造体を配列に入れる', data_recby: '構造体の項目を変える', data_dictset: '連想配列に入れる', data_dictchange: '連想配列の値を変える', data_dictdelete: '連想配列から消す', data_dictclear: '連想配列をすべて消す', data_dictget: '連想配列の値', data_dicthas: '連想配列にある', data_dictcount: '連想配列の個数', data_dictkey: '連想配列のキー', operator_mod: 'の余り', operator_round: 'を四捨五入', operator_mathop: 'の',
+      operator_bit: 'ビット演算', data_swapitemsoflist: '番目を入れ替える', data_recadd: '構造体の配列に追加', data_recdel: '構造体の配列から削除', data_recclear: '構造体の配列をすべて削除', data_reccopy: '構造体をコピー', data_recload: '構造体に取り出す', data_recstore: '構造体を配列に入れる', data_recby: '構造体の項目を変える', data_recaget: '構造体の中の配列の値', data_recaset: '構造体の中の配列に入れる', data_recaby: '構造体の中の配列を変える', data_dictset: '連想配列に入れる', data_dictchange: '連想配列の値を変える', data_dictdelete: '連想配列から消す', data_dictclear: '連想配列をすべて消す', data_dictget: '連想配列の値', data_dicthas: '連想配列にある', data_dictcount: '連想配列の個数', data_dictkey: '連想配列のキー', operator_mod: 'の余り', operator_round: 'を四捨五入', operator_mathop: 'の',
       data_variable: '変数', data_setvariableto: 'を〜にする', data_changevariableby: 'を変える',
       data_showvariable: '変数を表示', data_hidevariable: '変数を隠す', data_listcontents: 'リスト',
       data_addtolist: 'に追加する', data_deleteoflist: '番目を削除する', data_deletealloflist: 'すべて削除する',
@@ -58258,15 +58300,26 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
   } };
   window.__twStructs = ST; window.__twStructSpec = parseSpec;
   /* 新しい構造体: 中身は普通の変数「名前.項目」(配列はリスト「名前.項目」)。IDが twrc_<構造体>_<項目の番号> のものを1つの構造体とみなす */
-  var RID = /^twrc_([a-z0-9]+)_(\d+)$/, LOOK = { data_variable: ['data_recvar', 'VARIABLE'], data_setvariableto: ['data_recset', 'VARIABLE'], data_changevariableby: ['data_recchange', 'VARIABLE'], data_itemoflist: ['data_recitem', 'LIST'], data_replaceitemoflist: ['data_recput', 'LIST'], data_lengthoflist: ['data_reccount', 'LIST'], data_itemnumoflist: ['data_recfind', 'LIST'] }, KOOL = {};
-  for (var lk in LOOK) KOOL[LOOK[lk][0]] = lk;
-  var REC = window.__twRec = { RID: RID, OPS: /^data_rec(add|del|clear|copy|load|store|by)$/,
-    type: function (b) { var l = LOOK[b.opcode], f = l && b.fields[l[1]]; return f && RID.test(f.id || '') ? l[0] : b.opcode; },
+  /* 項目の種類は、IDの番号の前の1文字: なし=値 / a=構造体の中の配列 / b=構造体の配列の中の配列(1行ぶんずつ並べた1本のリスト)。配列の個数は、名前の後ろの [個数]。
+     構造体の中の構造体は、「敵.位置.x」のように、名前を点でつないだ項目として持つ */
+  var RID = /^twrc_([a-z0-9]+)_[ab]?(\d+)$/, LOOK = { data_variable: ['data_recvar', 'VARIABLE'], data_setvariableto: ['data_recset', 'VARIABLE'], data_changevariableby: ['data_recchange', 'VARIABLE'], data_itemoflist: ['data_recitem', 'LIST'], data_replaceitemoflist: ['data_recput', 'LIST'], data_lengthoflist: ['data_reccount', 'LIST'], data_itemnumoflist: ['data_recfind', 'LIST'] }, KOOL = {};
+  var LOOKA = { data_itemoflist: 'data_reclitem', data_replaceitemoflist: 'data_reclput', data_itemnumoflist: 'data_reclfind', data_recby: 'data_reclby' }, SZ = /\[(\d+)\]\u200b?$/;
+  for (var lk in LOOK) KOOL[LOOK[lk][0]] = lk; for (lk in LOOKA) KOOL[LOOKA[lk]] = lk;
+  var recMark = function (id) { var m = /^twrc_[a-z0-9]+_([ab]?)\d+$/.exec(id || ''); return m ? m[1] : null; }, recSize = function (n) { var m = SZ.exec(n || ''); return m ? Math.max(1, +m[1]) : 0; };
+  var REC = window.__twRec = { RID: RID, OPS: /^data_rec(add|del|clear|copy|load|store|by|aset|aby)$/, mark: recMark, size: recSize,
+    type: function (b) { var l = LOOK[b.opcode], f = b.fields && (l ? b.fields[l[1]] : LOOKA[b.opcode] && b.fields.LIST), k = f ? recMark(f.id) : null; return k === null ? b.opcode : k === 'a' ? LOOKA[b.opcode] || b.opcode : k === 'b' || !l ? b.opcode : l[0]; },
     back: function (t) { return KOOL[t] || t; },
-    split: function (n) { var i = n.lastIndexOf('.'); return i < 0 ? [n, ''] : [n.slice(0, i), n.slice(i + 1)]; },
-    group: function (list) { var o = {}; list.forEach(function (v) { var m = RID.exec(v.id); if (!m) return; var q = REC.split(v.name), r = o[m[1]] || (o[m[1]] = { sid: m[1], name: q[0], list: v.type === 'list', local: !!v.local, fields: [] }); r.fields.push({ n: +m[2], id: v.id, name: q[1], full: v.name }); }); for (var k in o) o[k].fields.sort(function (a, b) { return a.n - b.n; }); return o; },
+    split: function (n) { var i = n.indexOf('.'); return i < 0 ? [n, ''] : [n.slice(0, i), n.slice(i + 1)]; },
+    group: function (list) { var o = {}; list.forEach(function (v) { var m = RID.exec(v.id); if (!m) return; var q = REC.split(v.name), k = recMark(v.id), z = k ? recSize(v.name) : 0, r = o[m[1]] || (o[m[1]] = { sid: m[1], name: q[0], list: v.type === 'list' && k !== 'a', local: !!v.local, fields: [] }); r.fields.push({ n: +m[2], id: v.id, name: z ? q[1].replace(SZ, '') : q[1], label: q[1], full: v.name, type: v.type === 'list' ? 'list' : '', k: k, size: z || 1 }); }); for (var k in o) o[k].fields.sort(function (a, b) { return a.n - b.n; }); return o; },
     of: function (t) { var l = [], st = t.runtime.getTargetForStage(); [t, st].forEach(function (x, i) { if (x && !(i && x === t)) for (var k in x.variables) { var v = x.variables[k]; if (RID.test(k)) l.push({ id: k, name: v.name, type: v.type, local: !x.isStage }); } }); return REC.group(l); },
-    pairs: function (a, b) { var o = []; if (a && b) a.fields.forEach(function (f) { b.fields.forEach(function (g) { if (g.name === f.name) o.push([f, g]); }); }); return o; } };
+    sizeOf: function (t, f) { var v = t.lookupVariableById(f.id); return recSize(v ? v.name : f.value) || 1; },
+    /* 中の構造体は「構造体のID:名前」で指す */
+    subs: function (r) { var o = []; r.fields.forEach(function (f) { var p = f.name.split('.'); for (var i = 1; i < p.length; i++) { var q = p.slice(0, i).join('.'); if (o.indexOf(q) < 0) o.push(q); } }); return o; },
+    pick: function (all, key) { key = String(key || ''); var i = key.indexOf(':'), r = all[i < 0 ? key : key.slice(0, i)]; if (!r || i < 0) return r; var p = key.slice(i + 1) + '.'; return Object.assign({}, r, { fields: r.fields.filter(function (f) { return f.name.indexOf(p) === 0; }).map(function (f) { return Object.assign({}, f, { name: f.name.slice(p.length) }); }) }); },
+    pairs: function (a, b) { var o = []; if (a && b) a.fields.forEach(function (f) { b.fields.forEach(function (g) { if (g.name === f.name && !g.k === !f.k) o.push([f, g]); }); }); return o; },
+    steps: function (a, b) { var o = []; REC.pairs(a, b).forEach(function (p) { if (!p[0].k) return o.push([p[0], p[1], 0]); for (var j = 1; j <= Math.min(p[0].size, p[1].size); j++) o.push([p[0], p[1], j]); }); return o; },
+    /* 個数を変えたとき、中身を新しい並びに移す */
+    resize: function (v, k, from, to) { if (!from || !to || from === to) return; var l = v.value, o = [], n = k === 'a' ? 1 : Math.ceil(l.length / from), i, j; for (i = 0; i < n; i++) for (j = 0; j < to; j++) { var x = j < from ? l[i * from + j] : undefined; o.push(x === undefined ? 0 : x); } v.value = o; v._monitorUpToDate = false; v._searchIndex = null; } };
   /* 項目が変わったら、「追加」のブロックの穴と、配列の長さをそろえる(共同編集では、それぞれの画面で同じことをする) */
   var recT = 0;
   REC.touch = function (renamed) { REC.renamed = REC.renamed || renamed; clearTimeout(recT); recT = setTimeout(REC.sync, 60); };
@@ -58274,16 +58327,17 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
     var vm = window.__scaf && window.__scaf.vm, rt = vm && vm.runtime; if (!rt) return; var shown = window.__twxTarget && window.__twxTarget() || vm.editingTarget; var draw = [], any = false;
     rt.targets.forEach(function (t) {
       var all = REC.of(t), B = t.blocks._blocks; any = any || Object.keys(all).length > 0;
-      for (var s in all) if (all[s].list) { var L = all[s].fields.map(function (f) { return t.variables[f.id]; }).filter(Boolean), n = Math.max.apply(null, L.map(function (v) { return v.value.length; }).concat([0])); L.forEach(function (v) { if (v.value.length < n) { while (v.value.length < n) v.value.push(''); v._monitorUpToDate = false; } }); }
+      for (var s in all) if (all[s].list) { var L = all[s].fields.filter(function (f) { return t.variables[f.id]; }), n = Math.max.apply(null, L.map(function (f) { return Math.ceil(t.variables[f.id].value.length / f.size); }).concat([0])); L.forEach(function (f) { var v = t.variables[f.id], w = n * f.size; if (v.value.length < w) { while (v.value.length < w) v.value.push(''); v._monitorUpToDate = false; v._searchIndex = null; } }); }
+        else all[s].fields.forEach(function (f) { var v = f.k === 'a' && recSize(f.full) && t.variables[f.id]; if (v && v.value.length < f.size) { while (v.value.length < f.size) v.value.push(0); v._monitorUpToDate = false; v._searchIndex = null; } });
       if (!t.isOriginal) return;
       Object.keys(B).forEach(function (id) {
         var b = B[id], lm = b && b.opcode === 'data_lengthoflist' && RID.exec(b.fields.LIST.id || ''), lr = lm && all[lm[1]];
-        if (lr && !lr.fields.some(function (f) { return f.id === b.fields.LIST.id; })) { b.fields.LIST.id = lr.fields[0].id; b.fields.LIST.value = lr.fields[0].full; if (t === shown) draw.push(id); }
+        if (lr && !lr.fields.some(function (f) { return f.id === b.fields.LIST.id; })) { var l0 = lr.fields.filter(function (f) { return !f.k; })[0] || lr.fields[0]; b.fields.LIST.id = l0.id; b.fields.LIST.value = l0.full; if (t === shown) draw.push(id); }
         if (!b || b.opcode !== 'data_recadd') return; var r = all[b.fields.ST.value]; if (!r) return;
-        var want = JSON.stringify(r.fields.map(function (f) { return [f.n, f.name]; })), m = b.mutation || (b.mutation = { tagName: 'mutation', children: [] }); if (m.fields === want && m.sid === r.sid && m.name === r.name) return;
+        var want = JSON.stringify(r.fields.map(function (f) { return [f.n, f.label]; })), m = b.mutation || (b.mutation = { tagName: 'mutation', children: [] }); if (m.fields === want && m.sid === r.sid && m.name === r.name) return;
         var old = []; try { old = JSON.parse(m.fields || '[]'); } catch (e) {} var keep = {}, same = m.sid === r.sid;
         r.fields.forEach(function (f) {
-          var o = old.filter(function (q) { return same ? q[0] === f.n : q[1] === f.name; })[0], i = o && b.inputs['V' + o[0]], k = 'V' + f.n;
+          var o = old.filter(function (q) { return same ? q[0] === f.n : q[1] === f.label; })[0], i = o && b.inputs['V' + o[0]], k = 'V' + f.n;
           if (i) { delete b.inputs['V' + o[0]]; i.name = k; keep[k] = i; return; }
           var sh = id + '_v' + f.n; while (B[sh]) sh += '_'; B[sh] = { id: sh, opcode: 'text', inputs: {}, fields: { TEXT: { name: 'TEXT', value: '0' } }, next: null, topLevel: false, parent: id, shadow: true }; keep[k] = { name: k, block: sh, shadow: sh };
         });
@@ -58298,7 +58352,7 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
   (function hookRec() {
     var rt = window.__scaf && window.__scaf.vm && window.__scaf.vm.runtime, t = rt && rt.targets && rt.targets[0]; if (!t) return setTimeout(hookRec, 300);
     var T = t; while (T && !Object.prototype.hasOwnProperty.call(T, 'createVariable')) T = Object.getPrototypeOf(T); if (!T || T.__twRec) return; T.__twRec = true;
-    ['createVariable', 'renameVariable', 'deleteVariable'].forEach(function (k) { var o = T[k]; T[k] = function (id) { var r = o.apply(this, arguments); if (RID.test(id)) REC.touch(k === 'renameVariable'); return r; }; });
+    ['createVariable', 'renameVariable', 'deleteVariable'].forEach(function (k) { var o = T[k]; T[k] = function (id) { var km = k === 'renameVariable' && recMark(id), v0 = km && this.variables[id], z0 = v0 ? recSize(v0.name) : 0, r = o.apply(this, arguments); if (z0) REC.resize(v0, km, z0, recSize(v0.name)); if (RID.test(id)) REC.touch(k === 'renameVariable'); return r; }; });
     var P = Object.getPrototypeOf(t.blocks), oc = P.changeBlock; P.changeBlock = function (a) { var r = oc.apply(this, arguments), b = a && this._blocks[a.id]; if (b && b.opcode === 'data_recadd' && a.name === 'ST') REC.touch(); return r; };
   })();
   /* ローカル構造体(コンパイルできないスクリプトで使う分)。スレッドごとに、囲んでいるブロックの中だけで見える */
@@ -58314,20 +58368,24 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
     return function (a, util) {
       var t = util.target, all = REC.of(t), r = all[a.ST], v = function (f) { return t.lookupVariableById(f.id); }, dirty = function (l) { l._monitorUpToDate = false; l._searchIndex = null; };
       if (kind === 'by') { var l = getList(a, util), i = l ? listIdx(a.INDEX, l.value.length) : -1; if (i >= 0) { l.value[i] = toNum(l.value[i]) + toNum(a.VALUE); dirty(l); } return; }
-      if (!r) return;
-      if (kind === 'add') return r.fields.forEach(function (f) { var x = a['V' + f.n]; v(f).value.push(x === undefined ? '' : x); dirty(v(f)); });
+      var spot = function (f, i, j) { return f.k ? (Math.floor(toNum(i)) - 1) * f.size + j : i; };
+      if (kind === 'aget' || kind === 'aset' || kind === 'aby') {
+        var al = getList(a, util); if (!al) return ''; var ai = listIdx((Math.floor(toNum(a.INDEX)) - 1) * REC.sizeOf(t, a.LIST) + toNum(a.SUB), al.value.length);
+        if (kind === 'aget') return ai < 0 ? '' : al.value[ai]; if (ai < 0) return; al.value[ai] = kind === 'aset' ? a.ITEM : toNum(al.value[ai]) + toNum(a.VALUE); return dirty(al);
+      }
+      r = REC.pick(all, a.ST); if (!r) return;
+      if (kind === 'add') return r.fields.forEach(function (f) { var x = a['V' + f.n]; for (var j = 0; j < f.size; j++) v(f).value.push(x === undefined ? '' : x); dirty(v(f)); });
       if (kind === 'clear') return r.fields.forEach(function (f) { v(f).value = []; dirty(v(f)); });
-      if (kind === 'del') return r.fields.forEach(function (f) { var q = v(f), j = listIdx(a.INDEX, q.value.length); if (j >= 0) { q.value.splice(j, 1); dirty(q); } });
-      REC.pairs(r, all[a.TO]).forEach(function (p) {
-        var x = v(p[0]), y = v(p[1]), j;
-        if (kind === 'copy') y.value = x.value;
-        else if (kind === 'load') { j = listIdx(a.INDEX, x.value.length); y.value = j < 0 ? '' : x.value[j]; }
-        else { j = listIdx(a.INDEX, y.value.length); if (j >= 0) { y.value[j] = x.value; dirty(y); } }
+      if (kind === 'del') return r.fields.forEach(function (f) { var q = v(f); for (var n = 0; n < f.size; n++) { if (a.INDEX === 'all') { q.value = []; break; } var j = listIdx(a.INDEX === 'last' ? 'last' : spot(f, a.INDEX, 1), q.value.length); if (j >= 0) q.value.splice(j, 1); } dirty(q); });
+      REC.steps(r, REC.pick(all, a.TO)).forEach(function (p) {
+        var x = v(p[0]), y = v(p[1]), at = function (f, l) { return listIdx(f.k === 'a' ? p[2] : spot(f, a.INDEX, p[2]), l.value.length); }, w = x.value, i;
+        if (p[0].type === 'list') { i = at(p[0], x); w = i < 0 ? '' : x.value[i]; }
+        if (p[1].type === 'list') { i = at(p[1], y); if (i >= 0) { y.value[i] = w; dirty(y); } } else y.value = w;
       });
     };
   }
   Object.assign(PRIMS, {
-    data_recadd: recDo('add'), data_recdel: recDo('del'), data_recclear: recDo('clear'), data_reccopy: recDo('copy'), data_recload: recDo('load'), data_recstore: recDo('store'), data_recby: recDo('by'),
+    data_recadd: recDo('add'), data_recdel: recDo('del'), data_recclear: recDo('clear'), data_reccopy: recDo('copy'), data_recload: recDo('load'), data_recstore: recDo('store'), data_recby: recDo('by'), data_recaget: recDo('aget'), data_recaset: recDo('aset'), data_recaby: recDo('aby'),
     data_structnew: function (a) { return ST.make(given(a)); },
     data_structget: function (a) { return ST.get(a.ID, a.FIELD); },
     data_structset: function (a) { ST.set(a.ID, a.FIELD, a.VALUE); },
@@ -62236,7 +62294,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
      連想配列「名前」は、キーのリスト「名前」と、値のリスト「名前 →」の2つで持つ(同じ番目どうしが組)。
      保存: 全部の変換の前に、この場で標準ブロックへ直す。読み込み: 印(twfd… / twfb… / twfsw_)を見て元に戻す */
   var DS = ' \u2192', P31 = 2147483648, P32 = 4294967296;
-  var DOPS = /^(operator_bit|data_struct[a-z]+|data_rec(add|del|clear|copy|load|store|by)|data_dict(set|change|delete|clear|get|has|count|key)|data_swapitemsoflist)$/;
+  var DOPS = /^(operator_bit|data_struct[a-z]+|data_rec(add|del|clear|copy|load|store|by|aget|aset|aby)|data_dict(set|change|delete|clear|get|has|count|key)|data_swapitemsoflist)$/;
   function dictTarget(t, stage, SF) {
     var c = new Ctx(t), B = c.B, ids = Object.keys(B).filter(function (i) { return B[i] && DOPS.test(B[i].opcode); }), n = 0;
     if (!ids.length) return 0;
@@ -62373,11 +62431,13 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
         }
       });
     };
+    var recAt = function (i, z, j) { return op2('add', op2('multiply', op2('subtract', fl(i), NUM(1)), NUM(z)), j); }, recZ = function (f) { var l = t.lists && t.lists[f[1]] || stage && stage.lists && stage.lists[f[1]]; return root.__twRec.size(l ? l[0] : f[0]) || 1; };
     /* 先に式(読むだけのもの)を直し、あとで文を直す */
     var stm = [];
     bits(ids.filter(function (i) { return B[i].opcode === 'operator_bit'; })); structs();
     ids.forEach(function (id) {
       var b = B[id]; if (!b) return; var f = b.fields.LIST, o = b.opcode;
+      if (o === 'data_recaget') return place(id, c.rep('data_itemoflist', { INDEX: recAt(inp(b, 'INDEX', NUM(1)), recZ(f), inp(b, 'SUB', NUM(1))) }, L(f), c.id('twfrg'))[1]);
       if (o === 'data_dictget') return place(id, c.rep('data_itemoflist', { INDEX: c.rep('data_itemnumoflist', { ITEM: inp(b, 'KEY', LIT('')) }, L(f)) }, L(valsOf(f)), c.id('twfdg'))[1]);
       if (o === 'data_dicthas') { valsOf(f); return place(id, c.rep('data_listcontainsitem', { ITEM: inp(b, 'KEY', LIT('')) }, L(f), c.id('twfdq'))[1]); }
       if (o === 'data_dictcount') { valsOf(f); return place(id, c.rep('data_lengthoflist', {}, L(f), c.id('twfdn'))[1]); }
@@ -62396,20 +62456,21 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       }
       if (/^data_rec/.test(o)) {   /* 構造体: 項目の数だけ、標準のブロックを並べる */
         var RL = root.__twRec, vs = []; [t, stage].forEach(function (q, i) { if (!q || i && q === t) return; for (var a in q.variables || {}) vs.push({ id: a, name: q.variables[a][0], type: '' }); for (a in q.lists || {}) vs.push({ id: a, name: q.lists[a][0], type: 'list' }); });
-        var all = RL.group(vs), kind = o.slice(8), rec = b.fields.ST && all[b.fields.ST[0]], I = kind === 'add' || kind === 'copy' || kind === 'clear' ? null : inp(b, 'INDEX', NUM(1)), tid = c.id('twfr' + { add: 'a', del: 'd', clear: 'c', copy: 'p', load: 'l', store: 's', by: 'b' }[kind]), row = [], lf = function (g) { return { LIST: [g.full, g.id] }; }, vf = function (g) { return { VARIABLE: [g.full, g.id] }; };
+        var all = RL.group(vs), kind = o.slice(8), rec = b.fields.ST && RL.pick(all, b.fields.ST[0]), I = kind === 'add' || kind === 'copy' || kind === 'clear' ? null : inp(b, 'INDEX', NUM(1)), tid = c.id('twfr' + { add: 'a', del: 'd', clear: 'c', copy: 'p', load: 'l', store: 's', by: 'b', aset: 't', aby: 'v' }[kind]), row = [], lf = function (g) { return { LIST: [g.full, g.id] }; }, vf = function (g) { return { VARIABLE: [g.full, g.id] }; };
         var still = function (q) { var y = q[1]; if (typeof y !== 'string') return true; var z = B[y]; return !!z && c.pure(q) && !/^data_/.test(z.opcode) && Object.keys(z.inputs).every(function (k) { return still(z.inputs[k]); }); };
         var hold = function (q, nm) { if (still(q) && c.size(q) <= (kind === 'add' ? 1e9 : 2)) return q; before(id, c.mk('data_setvariableto', { VALUE: q }, { VARIABLE: [nm, c.varId(nm)] }, c.id('twfpre'))); return c.v(nm); };
         var next = function (op, i, fl) { row.push(c.mk(op, i, fl, row.length ? c.id('twfrz') : tid)); };
         if (kind === 'by') { var by = hold(inp(b, 'VALUE', NUM(0)), '__rc_v'); I = use(hold(I, '__rc_i')); next('data_replaceitemoflist', { INDEX: I(), ITEM: op2('add', c.rep('data_itemoflist', { INDEX: I() }, L(f)), by) }, { LIST: f.slice() }); }
+        else if (kind === 'aset') next('data_replaceitemoflist', { INDEX: recAt(I, recZ(f), inp(b, 'SUB', NUM(1))), ITEM: inp(b, 'ITEM', LIT('')) }, { LIST: f.slice() });
+        else if (kind === 'aby') { var av = hold(inp(b, 'VALUE', NUM(0)), '__rc_v'), aj = use(hold(inp(b, 'SUB', NUM(1)), '__rc_j')), az = recZ(f); I = use(hold(I, '__rc_i')); next('data_replaceitemoflist', { INDEX: recAt(I(), az, aj()), ITEM: op2('add', c.rep('data_itemoflist', { INDEX: recAt(I(), az, aj()) }, L(f)), av) }, { LIST: f.slice() }); }
         else if (rec) {
-          if (I) I = use(hold(I, '__rc_i'));
-          if (kind === 'add') rec.fields.map(function (g, i) { return hold(inp(b, 'V' + g.n, LIT('')), '__rc_' + (i + 1)); }).forEach(function (q, i) { next('data_addtolist', { ITEM: q }, lf(rec.fields[i])); });
-          else if (kind === 'del') rec.fields.forEach(function (g) { next('data_deleteoflist', { INDEX: I() }, lf(g)); });
+          var word = I && Array.isArray(I[1]) && /^(last|all)$/.test(I[1][1]); if (I) I = use(hold(I, '__rc_i'));
+          if (kind === 'add') rec.fields.map(function (g, i) { return hold(inp(b, 'V' + g.n, LIT('')), '__rc_' + (i + 1)); }).forEach(function (q, i) { var qu = use(q); for (var j = 0; j < rec.fields[i].size; j++) next('data_addtolist', { ITEM: qu() }, lf(rec.fields[i])); });
+          else if (kind === 'del') rec.fields.forEach(function (g) { for (var j = 0; j < g.size; j++) next('data_deleteoflist', { INDEX: g.k && !word ? recAt(I(), g.size, NUM(1)) : I() }, lf(g)); });
           else if (kind === 'clear') rec.fields.forEach(function (g) { next('data_deletealloflist', {}, lf(g)); });
-          else RL.pairs(rec, all[b.fields.TO[0]]).forEach(function (q) {
-            if (kind === 'copy') next('data_setvariableto', { VALUE: [3, [12, q[0].full, q[0].id], [10, '']] }, vf(q[1]));
-            else if (kind === 'load') next('data_setvariableto', { VALUE: c.rep('data_itemoflist', { INDEX: I() }, lf(q[0])) }, vf(q[1]));
-            else next('data_replaceitemoflist', { INDEX: I(), ITEM: [3, [12, q[0].full, q[0].id], [10, '']] }, lf(q[1]));
+          else RL.steps(rec, RL.pick(all, b.fields.TO[0])).forEach(function (q) {
+            var spot = function (g) { return g.k === 'a' ? NUM(q[2]) : g.k === 'b' ? recAt(I(), g.size, NUM(q[2])) : I(); }, x = q[0].type === 'list' ? c.rep('data_itemoflist', { INDEX: spot(q[0]) }, lf(q[0])) : [3, [12, q[0].full, q[0].id], [10, '']];
+            if (q[1].type === 'list') next('data_replaceitemoflist', { INDEX: spot(q[1]), ITEM: x }, lf(q[1])); else next('data_setvariableto', { VALUE: x }, vf(q[1]));
           });
         }
         if (!row.length) { Object.keys(b.inputs).forEach(function (k) { c.drop(b.inputs[k]); }); c.unlink(id); for (var cq in t.comments) if (t.comments[cq].blockId === id) t.comments[cq].blockId = null; return n++; }
@@ -62439,9 +62500,9 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     if (multi) { SF.U = mk('構造体 使用中', 'twst_use'); SF.R = mk('構造体 空き', 'twst_free'); SF.names.forEach(function (f, i) { SF.f[f] = mk('構造体.' + f, 'twst_' + i); }); }
     pj.targets.forEach(function (t) { dictTarget.n = 0; n += dictTarget(t, stage, SF); }); return n;
   };
-  function softPure(c, inp) { var x = inp && inp[1], b = typeof x === 'string' && c.B[x]; if (!b) return true; if (!(PURE[b.opcode] || b.shadow || /^(operator_(bit|ge|le|ne)|data_dict(get|has|count|key))$/.test(b.opcode))) return false; for (var k in b.inputs) if (!softPure(c, b.inputs[k])) return false; return true; }
+  function softPure(c, inp) { var x = inp && inp[1], b = typeof x === 'string' && c.B[x]; if (!b) return true; if (!(PURE[b.opcode] || b.shadow || /^(operator_(bit|ge|le|ne)|data_dict(get|has|count|key)|data_recaget)$/.test(b.opcode))) return false; for (var k in b.inputs) if (!softPure(c, b.inputs[k])) return false; return true; }
 
-  function undictTarget(t) {
+  function undictTarget(t, stage) {
     var c = new Ctx(t), B = c.B, n = 0;
     var walk = function (b, path) { for (var i = 0; b && i < path.length; i++) { var x = b.inputs && b.inputs[path[i]]; if (i === path.length - 1) return x; b = x && B[x[1]]; } return b; };
     var blk = function (b, path) { var x = walk(b, path); return x && B[x[1]]; }, nx = function (b) { return b && b.next && B[b.next]; };
@@ -62460,20 +62521,30 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     };
     var pow = function (b, path) { var x = walk(b, path), l = litNum(x); return l !== null ? NUM(Math.round(Math.log2(l))) : walk(B[x && x[1]], ['NUM', 'NUM', 'NUM1', 'NUM1', 'NUM']); };
     Object.keys(B).forEach(function (id) {
-      var b = B[id], m, a, f; if (!b || !(m = /^twf(d[a-z]|b[lr]|bm[12]|bs[12]|bi_[a-z]+|sw|e[gsxncda]|r[adcplsb])_/.exec(id))) return; m = m[1];
+      var b = B[id], m, a, f; if (!b || !(m = /^twf(d[a-z]|b[lr]|bm[12]|bs[12]|bi_[a-z]+|sw|e[gsxncda]|r[adcplsbgtv])_/.exec(id))) return; m = m[1];
       if (/_(call|def)_/.test(id)) return;
       try {
         if (/^r/.test(m)) {
           if (m === 'rb') return put(id, 'data_recby', { INDEX: b.inputs.INDEX, VALUE: walk(b, ['ITEM', 'NUM2']) }, { LIST: fieldOf(b, 1) });
+          var AT = ['INDEX', 'NUM1', 'NUM1', 'NUM1', 'NUM'], SUB = ['INDEX', 'NUM2'];
+          if (m === 'rg') return put(id, 'data_recaget', { INDEX: walk(b, AT), SUB: walk(b, SUB) }, { LIST: fieldOf(b, 1) });
+          if (m === 'rt') return put(id, 'data_recaset', { INDEX: walk(b, AT), SUB: walk(b, SUB), ITEM: b.inputs.ITEM }, { LIST: fieldOf(b, 1) });
+          if (m === 'rv') return put(id, 'data_recaby', { INDEX: walk(b, AT), SUB: walk(b, SUB), VALUE: walk(b, ['ITEM', 'NUM2']) }, { LIST: fieldOf(b, 1) });
           var RX = root.__twRec.RID, zs = [], cur = b, sidOf = function (q) { var g = RX.exec(q && q[1] || ''); if (!g) throw new Error('構造体の印がありません'); return g; };
           while (cur.next && /^twfrz_/.test(cur.next) && B[cur.next]) { zs.push(cur.next); cur = B[cur.next]; }
           var all = [id].concat(zs), fs = {}, is = {}, idx = b.inputs.INDEX;
-          if (m === 'ra') { var rf = all.map(function (i) { var g = sidOf(B[i].fields.LIST); is['V' + g[2]] = B[i].inputs.ITEM; return [+g[2], root.__twRec.split(B[i].fields.LIST[0])[1]]; }); fs.ST = [sidOf(b.fields.LIST)[1], null]; }
-          else if (m === 'rd' || m === 'rc') { fs.ST = [sidOf(b.fields.LIST)[1], null]; if (m === 'rd') is.INDEX = idx; }
+          if (m === 'ra') { var rf = all.map(function (i) { var g = sidOf(B[i].fields.LIST), k = 'V' + g[2]; if (is[k]) return null; is[k] = B[i].inputs.ITEM; return [+g[2], root.__twRec.split(B[i].fields.LIST[0])[1]]; }).filter(Boolean); fs.ST = [sidOf(b.fields.LIST)[1], null]; }
+          else if (m === 'rd' || m === 'rc') { fs.ST = [sidOf(b.fields.LIST)[1], null]; if (m === 'rd') is.INDEX = root.__twRec.mark(b.fields.LIST[1]) === 'b' && walk(b, AT) || idx; }
           else {
-            var src = b.inputs[m === 'rs' ? 'ITEM' : 'VALUE'][1], rb = B[src];
-            if (m === 'rl') { fs.ST = [sidOf(rb.fields.LIST)[1], null]; is.INDEX = rb.inputs.INDEX; } else fs.ST = [sidOf([0, src[2]])[1], null];
-            fs.TO = [sidOf(m === 'rs' ? b.fields.LIST : b.fields.VARIABLE)[1], null]; if (m === 'rs') is.INDEX = idx;
+            /* 1行ごとに、どの項目からどの項目へ写すかを読み取って、同じ写し方になる組(構造体か、その中の構造体)を探す */
+            var ends = all.map(function (i) { var q = B[i], x = (q.inputs.ITEM || q.inputs.VALUE)[1], y = typeof x === 'string' ? B[x].fields.LIST : [x[1], x[2]]; return [y, q.fields.LIST || q.fields.VARIABLE, typeof x === 'string' ? B[x] : null]; });
+            var from = sidOf(ends[0][0])[1], to = sidOf(ends[0][1])[1], who = m === 'rl' ? [ends[0][0], ends[0][2]] : [ends[0][1], b];
+            if (m !== 'rp') { is.INDEX = root.__twRec.mark(who[0][1]) === 'b' ? walk(who[1], AT) : who[1].inputs.INDEX; }
+            var vs = []; [t, stage].forEach(function (q, i) { if (!q || i && q === t) return; for (var a in q.variables || {}) vs.push({ id: a, name: q.variables[a][0], type: '' }); for (a in q.lists || {}) vs.push({ id: a, name: q.lists[a][0], type: 'list' }); });
+            var gs = root.__twRec.group(vs), keys = function (sid) { return gs[sid] ? [sid].concat(root.__twRec.subs(gs[sid]).map(function (p) { return sid + ':' + p; })) : [sid]; }, sig = ends.map(function (e) { return e[0][1] + '>' + e[1][1]; }).join(), hit = null;
+            keys(from).forEach(function (x) { keys(to).forEach(function (y) { if (!hit && root.__twRec.steps(root.__twRec.pick(gs, x), root.__twRec.pick(gs, y)).map(function (e) { return e[0].id + '>' + e[1].id; }).join() === sig) hit = [x, y]; }); });
+            if (!hit) { if (keys(from).length > 1 || keys(to).length > 1) return; hit = [from, to]; }
+            fs.ST = [hit[0], null]; fs.TO = [hit[1], null];
           }
           var stay = {}; for (var q0 in is) for (var q1 = 1; q1 < is[q0].length; q1++) if (typeof is[q0][q1] === 'string') stay[is[q0][q1]] = 1;
           zs.forEach(function (z) { c.kids(B[z]).forEach(function (k) { if (!stay[k]) c.dropTree(k); }); c.unlink(z); });
@@ -62529,7 +62600,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     if (n) {
       ['and', 'or', 'xor'].forEach(function (op) { var code = '_bit_' + op + ' %s %s', d = c.def(code); if (d && !c.calls(new RegExp('^_bit_' + op + ' ')).length) c.dropTree(d); });
       if (!c.calls(/^_st_new( |$)/).length) Object.keys(B).forEach(function (i) { if (B[i] && /^twfed_def_/.test(i)) c.dropTree(i); });
-      var txt = JSON.stringify(B); for (var i in t.variables) if (/^__(bit_(r|t\d+)|dc_[kv]|sw_[abt]|rc_([iv]|\d+)|st_(id|i|t\d+|loose))$/.test(t.variables[i][0]) && txt.indexOf(JSON.stringify(i)) < 0) delete t.variables[i];
+      var txt = JSON.stringify(B); for (var i in t.variables) if (/^__(bit_(r|t\d+)|dc_[kv]|sw_[abt]|rc_([ijv]|\d+)|st_(id|i|t\d+|loose))$/.test(t.variables[i][0]) && txt.indexOf(JSON.stringify(i)) < 0) delete t.variables[i];
       for (i in t.lists) if (/^__bit_(and|or|xor)$/.test(t.lists[i][0]) && txt.indexOf(JSON.stringify(i)) < 0) delete t.lists[i];
     }
     return n;
@@ -62560,7 +62631,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     if (n && !lv) pj.extensions = (pj.extensions || []).filter(function (e) { return e !== 'localVars'; });
     return n;
   };
-  root.__twUnfast = function (pj) { var n = 0; (pj.targets || []).forEach(function (t) { n += undictTarget(t) + unfastTarget(t, pj); });
+  root.__twUnfast = function (pj) { var n = 0; (pj.targets || []).forEach(function (t) { n += undictTarget(t, (pj.targets || []).filter(function (q) { return q.isStage; })[0]) + unfastTarget(t, pj); });
     var st = (pj.targets || []).filter(function (t) { return t.isStage; })[0], ids = Object.keys(st && st.lists || {}).filter(function (i) { return /^twst_/.test(i); });
     if (n && ids.length) { var txt = JSON.stringify(pj.targets.map(function (t) { return t.blocks; })); if (!ids.some(function (i) { return txt.indexOf('"' + i + '"') >= 0; })) { ids.forEach(function (i) { delete st.lists[i]; }); pj.monitors = (pj.monitors || []).filter(function (m) { return !/^twst_/.test(m.id); }); } }
     return n; };

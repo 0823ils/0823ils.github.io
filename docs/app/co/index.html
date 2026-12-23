@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="color-scheme" content="light dark"><title>共同編集 - BoostFrog</title><link rel="icon" href="/app/icon.svg?v=2">
+<script>(function(){var q=new URLSearchParams(location.search),t=q.get('theme');document.documentElement.dataset.theme=t==='dark'||!t&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';if(q.get('lang')==='en')document.documentElement.lang='en'})()</script>
+<style>
+:root{--bg:#eef4f0;--card:#fff;--tx:#16302a;--sub:#53695f;--line:#cfddd5;--ac:#17855a;--on:#fff;--soft:#e2f2e8;--bad:#b3261e;--bar:#17855a}
+[data-theme=dark]{--bg:#121a16;--card:#1b2620;--tx:#e6f0ea;--sub:#a3b8ad;--line:#34463d;--ac:#4cc38a;--on:#0c1a13;--soft:#20342a;--bad:#ff9d94;--bar:#14513a;color-scheme:dark}
+[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box}[hidden]{display:none!important}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.65 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;display:flex;flex-direction:column}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+#bar{flex:none;height:48px;display:flex;align-items:center;gap:10px;padding:0 10px;background:var(--bar);color:#fff}#bar b{flex:1;min-width:0;font-size:16px}
+#bar button{height:36px;border:0;border-radius:9px;background:rgba(255,255,255,.16);color:#fff;padding:0 12px;font-weight:600;font-size:14px;white-space:nowrap}#bar button:focus-visible{outline-color:#fff}
+#me{display:flex;align-items:center;gap:7px;max-width:46vw}#me img{width:22px;height:22px;border-radius:50%;background:#fff}#me span{overflow:hidden;text-overflow:ellipsis}
+main{flex:1;min-height:0;overflow:auto;padding:20px 16px calc(32px + env(safe-area-inset-bottom))}.w{max-width:620px;margin:0 auto}.w.s{max-width:420px}
+h1{font-size:21px;line-height:1.4;margin:0 0 6px}h2{font-size:16px;margin:24px 0 8px}p{margin:0 0 16px;color:var(--sub);font-size:15px}
+label.f{display:block;font-weight:600;font-size:14px;margin:0 0 14px}label.f input,label.f textarea{display:block;width:100%;margin-top:5px;padding:10px 12px;min-height:46px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-weight:400;font-size:16px}label.f small{display:block;font-weight:400;color:var(--sub);font-size:13px;margin-top:3px}
+.b{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 18px;border:1px solid var(--ac);border-radius:10px;background:var(--ac);color:var(--on);font-weight:700;font-size:15px;text-decoration:none;text-align:center}.b.o{background:transparent;color:var(--ac)}.b.q{border-color:transparent;background:transparent;color:var(--sub);font-weight:600}.b:disabled{opacity:.5;cursor:default}.b.full{width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>.g{flex:1}
+.msg{min-height:24px;font-size:14px;margin:8px 0}.msg.bad{color:var(--bad)}
+ol.st{list-style:none;margin:0;padding:0}ol.st li{padding:0 0 18px}ol.st b{display:block;font-size:15px;margin-bottom:6px}
+.code{display:flex;gap:8px}.code output{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);font:600 17px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;user-select:all}
+.room{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:8px}.room div{flex:1;min-width:0}.room strong{display:block;overflow-wrap:anywhere;line-height:1.4}.room small{color:var(--sub);font-size:13px;overflow-wrap:anywhere}
+.empty{padding:22px 14px;border:1px dashed var(--line);border-radius:12px;color:var(--sub);text-align:center;font-size:15px}
+.box{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:16px;margin-top:12px}.box label.f input,.box label.f textarea{background:var(--bg)}
+fieldset{border:0;margin:0 0 14px;padding:0}legend{font-weight:600;font-size:14px;padding:0;margin-bottom:5px}.op{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer;font-size:15px;line-height:1.45}.op:has(:checked){border-color:var(--ac);background:var(--soft)}.op small{display:block;color:var(--sub);font-size:13px}.op input{margin:4px 0 0;accent-color:var(--ac)}
+#frame{position:fixed;inset:0;width:100%;height:100%;border:0;background:var(--bg);z-index:5}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--tx);padding:18px;width:min(400px,calc(100% - 32px))}dialog::backdrop{background:rgba(0,0,0,.45)}dialog h1{font-size:18px;margin-bottom:12px}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:calc(100% - 32px);padding:10px 16px;border-radius:10px;background:#1d2b25;color:#fff;font-size:14px;z-index:9}
+</style>
+</head>
+<body>
+<header id="bar"><button type="button" id="back"></button><b id="title"></b><button type="button" id="me" hidden><img alt=""><span></span></button></header>
+<main id="main"></main>
+<div id="toast" role="status" hidden></div>
+<script>
+/* BoostFrog アプリ版だけの、共同編集の画面(ログイン・部屋の一覧・部屋)。サイトのチャットや通話などは入れない */
+(function () {
+  'use strict';
+  var Q = new URLSearchParams(location.search), EN = Q.get('lang') === 'en', DEV = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+  var API = DEV && Q.get('api') || 'https://twc-api.twc-scratch.workers.dev', HOST = DEV && Q.get('api') || 'https://macbook-pro.tail11d08f.ts.net', TTL = 10 * 60 * 1000;
+  var PROJECT = 'https://scratch.mit.edu/projects/1410118669/#comments';
+  function T(ja, en) { return EN ? en : ja; }
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function set(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }
+  function toast(t) { var e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { e.hidden = true; }, 3200); }
+  var main = $('main'), user = null, pend = null, rooms = null, room = '', view = '', busy = false, userOk = true;
+  $('back').textContent = T('戻る', 'Back'); $('title').textContent = T('共同編集', 'Co-edit');
+
+  /* ---------- 通信 ---------- */
+  async function call(base, path, body) {
+    var h = {}; if (body) h['Content-Type'] = 'application/json'; if (user && base === API) h.Authorization = 'Bearer ' + user.token;
+    var r = await fetch(base + path, { method: body ? 'POST' : 'GET', headers: h, body: body && JSON.stringify(body), cache: 'no-store' }), d = null;
+    try { d = await r.json(); } catch (e) {}
+    if (!r.ok) { var x = new Error(d && d.error || 'HTTP ' + r.status); x.status = r.status; throw x; }
+    return d;
+  }
+
+  /* ---------- ログイン ---------- */
+  function load() {
+    try { var u = JSON.parse(get('twc_user') || 'null'); user = u && u.username && u.token && u.expires_at > Date.now() ? u : null; } catch (e) { user = null; }
+    try { var p = JSON.parse(get('bf_co_pending') || 'null'); pend = p && p.secret && Date.now() - p.at < TTL ? p : null; } catch (e) { pend = null; }
+  }
+  function b64(b) { return btoa(String.fromCharCode.apply(null, b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function msg(t, bad) { var e = $('msg'); if (e) { e.textContent = t || ''; e.className = 'msg' + (bad ? ' bad' : ''); } }
+  function login() {
+    view = 'login'; me();
+    if (!pend) {
+      main.innerHTML = '<div class="w s"><h1>' + T('ログイン', 'Log in') + '</h1><p>' + T('共同編集には、Scratchのアカウントでのログインが必要です。パスワードは使いません。', 'Co-editing needs a login with your Scratch account. No password is used.') + '</p><form id="f"><label class="f">' + T('Scratchのユーザー名', 'Scratch username') + '<input id="un" maxlength="20" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next"></label><div class="msg" id="msg" role="alert"></div><button class="b full" id="go">' + T('次へ', 'Next') + '</button></form></div>';
+      $('f').onsubmit = function (e) { e.preventDefault(); start(); };
+      if (!matchMedia('(pointer: coarse)').matches) $('un').focus();
+      return;
+    }
+    main.innerHTML = '<div class="w s"><h1>' + T('本人の確認', 'Confirm it is you') + '</h1><p>' + esc(pend.username) + T(' さんのアカウントで、下の文字をコメントしてください。10分以内に終わらせてください。', ': post the text below as a comment from this account, within 10 minutes.') + '</p><ol class="st"><li><b>1. ' + T('この文字をコピー', 'Copy this text') + '</b><div class="code"><output>' + esc(pend.code) + '</output><button type="button" class="b o" id="cp">' + T('コピー', 'Copy') + '</button></div></li><li><b>2. ' + T('Scratchでコメントに貼って送る', 'Paste it as a comment on Scratch') + '</b><a class="b o full" href="' + PROJECT + '" target="_blank" rel="noopener">' + T('Scratchのページを開く', 'Open the Scratch page') + '</a></li><li><b>3. ' + T('ここに戻って確認', 'Come back and confirm') + '</b><button type="button" class="b full" id="ok">' + T('確認してログイン', 'Confirm and log in') + '</button><div class="msg" id="msg" role="alert"></div></li></ol><button type="button" class="b q full" id="re">' + T('ユーザー名を直す', 'Change username') + '</button></div>';
+    $('cp').onclick = function () { copy(pend.code); };
+    $('re').onclick = function () { pend = null; set('bf_co_pending', ''); login(); };
+    $('ok').onclick = verify;
+  }
+  function copy(t) {
+    var ok = function () { toast(T('コピーしました', 'Copied')); }, old = function () { var a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); var r = false; try { r = document.execCommand('copy'); } catch (e) {} a.remove(); if (r) ok(); else toast(t); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, old); else old();
+  }
+  async function start() {
+    var n = $('un').value.trim(), g = $('go');
+    if (!/^[A-Za-z0-9_-]{3,20}$/.test(n)) { msg(T('Scratchのユーザー名を確かめてください', 'Check your Scratch username'), 1); return; }
+    g.disabled = true; msg('');
+    try {
+      var s = b64(crypto.getRandomValues(new Uint8Array(32))), v = b64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))));   // 秘密はこの端末だけが持ち、サーバーにはハッシュだけを渡す
+      var d = await call(API, '/api/auth/start', { username: n, verifier: v });
+      pend = { username: n, code: d.code, secret: s, at: Date.now() }; set('bf_co_pending', JSON.stringify(pend)); login();
+    } catch (e) { g.disabled = false; msg(e.status === 429 ? T('回数が多すぎます。少し待ってからやり直してください', 'Too many tries. Please wait a moment') : e.status === 400 ? T('Scratchのユーザー名を確かめてください', 'Check your Scratch username') : T('つながりません。ネットを確かめてください', 'Could not connect. Check your network'), 1); }
+  }
+  async function verify() {
+    var g = $('ok'), again = function () { pend = null; set('bf_co_pending', ''); login(); msg(T('時間が過ぎたので、最初からやり直してください', 'That took too long. Please start again'), 1); };
+    if (Date.now() - pend.at > TTL) return again();
+    g.disabled = true; msg(T('確認しています…', 'Checking…'));
+    try {
+      var d = await call(API, '/api/auth/verify', { code: pend.code, secret: pend.secret });
+      user = { username: d.username, id: d.id, token: d.token, expires_at: d.expires_at }; pend = null; set('twc_user', JSON.stringify(user)); set('bf_co_pending', ''); list();
+    } catch (e) {
+      g.disabled = false;
+      if (/^(no_challenge|expired|bad_secret)$/.test(e.message)) return again();
+      msg(e.message === 'comment_not_found' ? T('コメントがまだ見つかりません。送ってから少し待って、もう一度押してください', 'The comment was not found yet. Wait a little and try again') : T('つながりません。もう一度押してください', 'Could not connect. Try again'), 1);
+    }
+  }
+
+  /* ---------- 自分 ---------- */
+  function clean(s) { return String(s || '').replace(/[<>]/g, '').trim().slice(0, 20); }
+  function name() { return userOk && clean(get('twc_co_disp')) || clean(user && user.username); }
+  function me() {
+    var b = $('me'); b.hidden = !user; if (!user) return;
+    b.querySelector('span').textContent = user.username; var i = b.querySelector('img'), s = 'https://uploads.scratch.mit.edu/get_image/user/' + encodeURIComponent(user.id) + '_32x32.png'; if (i.src !== s) { i.hidden = false; i.onerror = function () { i.hidden = true; }; i.src = s; }
+  }
+  $('me').onclick = function () {
+    var d = document.createElement('dialog');
+    d.innerHTML = '<form method="dialog"><h1>' + esc(user.username) + '</h1><label class="f">' + T('画面に出る名前', 'Display name') + '<input id="dn" maxlength="20" value="' + esc(get('twc_co_disp')) + '" placeholder="' + esc(user.username) + '"' + (userOk ? '' : ' readonly') + '></label><div class="row"><button class="b g" value="ok">' + T('決定', 'OK') + '</button><button class="b o" value="out">' + T('ログアウト', 'Log out') + '</button></div></form>';
+    document.body.append(d); d.onclose = function () { var v = $('dn').value; d.remove(); if (d.returnValue === 'ok') set('twc_co_disp', clean(v)); if (d.returnValue === 'out') { user = null; set('twc_user', ''); login(); } }; d.showModal();
+  };
+
+  /* ---------- 部屋の一覧 ---------- */
+  function key(id) { return get('twc_co_key_' + id).replace(/[^a-z0-9]/g, ''); }
+  function who() { var u = encodeURIComponent(clean(user.username)); return 'name=' + u + '&user=' + u; }
+  async function refresh() {
+    if (view !== 'list' || room || !user) return;
+    try {
+      var ks = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i) || ''; if (k.indexOf('twc_co_key_') === 0 && key(k.slice(11))) ks.push(k.slice(11) + ':' + key(k.slice(11))); }
+      var d = await call(HOST, '/api/collab/rooms?' + who() + (ks.length ? '&ok=' + encodeURIComponent(ks.join(',')) : '')); rooms = d.rooms || []; userOk = !!d.user;
+    } catch (e) { if (!Array.isArray(rooms)) rooms = 'err'; }
+    paint();
+  }
+  function paint() {
+    var el = $('rooms'); if (!el) return; var h;
+    if (rooms === 'err') h = '<div class="empty">' + T('サーバーにつながりません。少し待つと、自動でもう一度つなぎます', 'Cannot reach the server. It will retry automatically') + '</div>';
+    else if (!rooms) h = '<div class="empty">' + T('読み込んでいます…', 'Loading…') + '</div>';
+    else if (!rooms.length) h = '<div class="empty">' + T('部屋はまだありません。上のボタンで作れます', 'No rooms yet. Create one above') + '</div>';
+    else h = rooms.map(function (r) {
+      var tag = [r.access === 'private' ? T('指定した人だけ', 'Private') : '', r.role === 'view' ? T('見るだけ', 'View only') : ''].filter(Boolean).join('・');
+      return '<div class="room"><div><strong>' + esc(r.title) + '</strong><small>' + (r.names && r.names.length ? Number(r.count) + T('人: ', ' in: ') + esc(r.names.join(T('、', ', '))) : T('だれもいません', 'Empty')) + (tag ? ' / ' + tag : '') + '</small></div><button type="button" class="b" data-id="' + esc(r.id) + '" aria-label="' + esc(r.title) + T('に入る', ': join') + '">' + T('入る', 'Join') + '</button></div>';
+    }).join('');
+    if (el.innerHTML !== h && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
+  }
+  function list() {
+    view = 'list'; me();
+    var op = function (v, a, b, c) { return '<label class="op"><input type="radio" name="ac" value="' + v + '"' + (c ? ' checked' : '') + '><span>' + a + '<small>' + b + '</small></span></label>'; };
+    main.innerHTML = '<div class="w"><div class="row"><button type="button" class="b g" id="nw">' + T('新しい部屋を作る', 'New room') + '</button><button type="button" class="b o" id="lk">' + T('リンクで入る', 'Join by link') + '</button></div>' +
+      '<form class="box" id="nf" hidden><label class="f">' + T('部屋の名前', 'Room name') + '<input id="nt" maxlength="40" placeholder="' + esc(user.username) + T('の部屋', "'s room") + '"></label><fieldset><legend>' + T('入れる人', 'Who can join') + '</legend>' + op('open', T('だれでも編集できる', 'Anyone can edit'), T('一覧に出ます', 'Shown in the list'), 1) + op('view', T('だれでも見られる', 'Anyone can view'), T('編集は指定した人だけ', 'Only chosen people edit')) + op('private', T('指定した人だけ', 'Only chosen people'), T('一覧に出ません', 'Hidden from the list')) + '</fieldset><label class="f" id="nl" hidden>' + T('編集できる人', 'Editors') + '<textarea rows="2" id="nlt"></textarea><small>' + T('Scratchのユーザー名を、1行に1人', 'One Scratch username per line') + '</small></label><label class="f" id="nv" hidden>' + T('見るだけの人', 'Viewers') + '<textarea rows="2" id="nvt"></textarea></label><div class="row"><button class="b g" value="blank">' + T('空の作品で作る', 'Start empty') + '</button><button class="b o g" value="pick">' + T('作品を選んで作る', 'Start from a project') + '</button></div></form>' +
+      '<form class="box" id="lf" hidden><label class="f">' + T('部屋のリンク', 'Room link') + '<input id="lt" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…"></label><button class="b full">' + T('入る', 'Join') + '</button></form>' +
+      '<h2>' + T('部屋', 'Rooms') + '</h2><div id="rooms"></div></div>';
+    var sw = function (a, b, i) { $(b).hidden = true; $(a).hidden = !$(a).hidden; if (!$(a).hidden) $(i).focus(); };
+    $('nw').onclick = function () { sw('nf', 'lf', 'nt'); }; $('lk').onclick = function () { sw('lf', 'nf', 'lt'); };
+    $('nf').onchange = function () { var a = $('nf').ac.value; $('nl').hidden = a === 'open'; $('nv').hidden = a !== 'private'; };
+    $('nf').onsubmit = function (e) { e.preventDefault(); create(e.submitter && e.submitter.value || 'blank'); };
+    $('lf').onsubmit = function (e) { e.preventDefault(); var t = $('lt').value.trim(), m = /[?&]join=([a-z0-9]{6,16})(?:&|#|$)/.exec(t) || /^([a-z0-9]{6,16})$/.exec(t); if (m) enter(m[1], 'blank'); else toast(T('部屋のリンクを貼ってください', 'Paste a room link')); };
+    $('rooms').onclick = function (e) { var b = e.target.closest('[data-id]'); if (b) enter(b.dataset.id, 'blank'); };
+    paint(); refresh();
+  }
+  async function create(mode) {
+    if (busy) return; busy = true;
+    var sp = function (id) { return $(id).value.split(/[\s,、]+/).filter(Boolean); }, a = $('nf').ac.value, bs = $('nf').querySelectorAll('button'); bs.forEach(function (b) { b.disabled = true; });
+    try {
+      var d = await call(HOST, '/api/collab/create', { title: $('nt').value.trim() || user.username + T('の部屋', "'s room") });
+      if (a !== 'open') try { await call(HOST, '/api/collab/settings', { room: d.id, key: d.key, access: a, allow: sp('nlt'), viewers: a === 'private' ? sp('nvt') : [] }); }
+      catch (e) { await call(HOST, '/api/collab/delete', { room: d.id, key: d.key }).catch(function () {}); throw e; }   // 人を限れなかったら、だれでも入れる部屋のまま残さない
+      set('twc_co_key_' + d.id, d.key); await enter(d.id, mode);
+    } catch (e) { toast(T('部屋を作れませんでした', 'Could not create the room')); }
+    bs.forEach(function (b) { b.disabled = false; }); busy = false;
+  }
+
+  /* ---------- 部屋の中 ---------- */
+  async function enter(id, mode) {
+    var k = key(id), info = null;
+    try { info = await call(HOST, '/api/collab/room-info?room=' + id + '&' + who() + (k ? '&ok=' + k : '')); }
+    catch (e) { toast(e.status === 404 ? T('この部屋は、もうありません', 'This room no longer exists') : T('サーバーにつながりません', 'Cannot reach the server')); return; }
+    if (!info.allowed) { toast(T('この部屋は、入れる人が決まっています。作った人に頼んでください', 'This room is private. Ask its owner')); return; }
+    room = id; var f = document.createElement('iframe'); f.id = 'frame'; f.title = T('共同編集', 'Co-edit'); f.allow = 'fullscreen; clipboard-read; clipboard-write; microphone; camera; autoplay; gamepad; midi'; f.allowFullscreen = true;
+    f.src = '/boostfrog/?v=111&lang=' + (EN ? 'en' : 'ja') + '&nochat=1&collab=' + id + (k ? '&ok=' + k : '') + '&api=' + encodeURIComponent(HOST) + '&name=' + encodeURIComponent(name()) + '&user=' + encodeURIComponent(clean(user.username)) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    document.body.append(f); f.focus();
+  }
+  function exit() { var f = $('frame'); if (f) f.remove(); room = ''; list(); }
+  window.addEventListener('message', function (e) {
+    var f = $('frame'), d = e.data; if (!f || !d || e.source !== f.contentWindow) return;
+    if (d.twc === 'collab-exit' || d.twc === 'home' || d.twc === 'menu') exit();
+    else if (d.twc === 'collab-link') copy('https://0823ils.github.io/?m=c&room=collab&join=' + room);
+  });
+  $('back').onclick = function () { if (parent !== window) parent.postMessage({ bf: 'co-close' }, '*'); else history.back(); };
+  setInterval(function () { if (!document.hidden) refresh(); }, 5000);
+  load(); if (user) list(); else login();
+})();
+</script>
+</body></html>

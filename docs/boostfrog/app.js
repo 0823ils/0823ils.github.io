@@ -1,5 +1,5 @@
 /* アプリ版(パソコン・Android)だけで動く部品。
-   ・共同編集: サイトの「共同開発」の画面を、アプリの中で開く(ログインはアプリの中に残る)
+   ・共同編集: アプリ専用の画面(サイトの /app/co/)を、アプリの中で開く(ログインはアプリの中に残る)
    ・サイトの画面の中で開いた BoostFrog(共同編集の部屋)でも、アプリのファイル保存を使えるようにする */
 (function () {
   'use strict';
@@ -29,11 +29,11 @@
   /* ---------- アプリの一番外の画面 ---------- */
   if (!window.__bfApp) return;
   var box = null, css = document.createElement('style');
-  css.textContent = '#bf-co{position:fixed;inset:0;z-index:2147483100;display:flex;flex-direction:column;background:var(--bg,#eef4f0)}#bf-co header{flex:none;height:36px;display:flex;align-items:center;gap:8px;padding:0 8px;background:#17955a;color:#fff;font:600 13px/1 system-ui,sans-serif}' +
-    '#bf-co header button{height:28px;padding:0 12px;border:1px solid rgba(255,255,255,.5);border-radius:8px;background:transparent;color:#fff;font:inherit;cursor:pointer}#bf-co header button:focus-visible{outline:2px solid #fff;outline-offset:2px}#bf-co header span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bf-co iframe{flex:1;min-height:0;width:100%;border:0;display:block}' +
+  css.textContent = '#bf-co{position:fixed;inset:0;z-index:2147483100;background:var(--bg,#eef4f0)}#bf-co iframe{width:100%;height:100%;border:0;display:block}' +
     '#bfCoBtn{flex:none;white-space:nowrap}@media(max-width:700px){#bfCoBtn .t{display:none}#bfCoBtn{width:34px;padding:0!important}}#bfCoBtn svg{width:18px;height:18px;vertical-align:-4px}@media(min-width:701px){#bfCoBtn svg{margin-right:5px}}';
   document.head.appendChild(css);
-  function close() { if (box && confirm(T('共同編集を閉じて、BoostFrog に戻りますか？\n（部屋の作品はサーバーに保存されています）', 'Close co-editing and return to BoostFrog?'))) { box.remove(); box = null; } }
+  function close() { if (box) { box.remove(); box = null; } }
+  window.addEventListener('message', function (e) { if (box && e.origin === SITE && e.data && e.data.bf === 'co-close' && e.source === box.firstChild.contentWindow) close(); });
   function open() {
     if (box) return;
     if (!navigator.onLine) { alert(T('共同編集には、インターネットが必要です。', 'Co-editing needs an internet connection.')); return; }
@@ -42,11 +42,10 @@
       return;
     }
     box = document.createElement('div'); box.id = 'bf-co';
-    var h = document.createElement('header'), b = document.createElement('button'), t = document.createElement('span'), f = document.createElement('iframe');
-    b.type = 'button'; b.textContent = T('BoostFrog に戻る', 'Back to BoostFrog'); b.onclick = close; t.textContent = T('共同編集', 'Co-edit');
+    var f = document.createElement('iframe'), dark = document.documentElement.getAttribute('data-theme') === 'dark';
     f.title = T('共同編集', 'Co-edit'); f.allow = 'fullscreen; clipboard-read; clipboard-write; microphone; camera; autoplay; gamepad; midi; display-capture';
-    f.src = SITE + '/?m=c&room=collab' + (JA ? '' : '&lang=en');
-    h.append(b, t); box.append(h, f); document.body.appendChild(box);
+    f.src = SITE + '/app/co/?theme=' + (dark ? 'dark' : 'light') + (JA ? '' : '&lang=en');
+    box.append(f); document.body.appendChild(box);
   }
   window.__bfCoEdit = open;
   function button() {

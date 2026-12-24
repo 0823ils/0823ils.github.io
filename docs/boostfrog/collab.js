@@ -645,6 +645,17 @@
     } else if (a === 'rename_sprite') { need(); if (stage || !p.name || findByKey(':' + p.name)) throw new Error('その名前には変えられません'); vm.renameSprite(tg.id, String(p.name).slice(0, 60)); msg = '「' + tg.sprite.name + '」に変えました'; }
     else if (a === 'delete_sprite') { need(); if (stage) throw new Error('ステージは削除できません'); vm.deleteSprite(tg.id); msg = '削除しました'; }
     else if (a === 'add_costume') { need(); var o = cos(p.name || 'コスチューム'); await vm.addCostume(o.md5, o, tg.id); msg = 'コスチューム「' + costumesOf(tg)[costumesOf(tg).length - 1].name + '」を追加しました'; }
+    else if (a === 'add_sound') {   // 指示から音を作って入れる。target に今の音の名前を書くと、その音と入れ替える
+      need(); var spec = p.sound || (p.props && p.props.sound), old = p.target ? idx(soundsOf(tg), p.target) : -1, nm = String(p.name || p.target || '').slice(0, 60);
+      if (!nm) throw new Error('name が必要です'); if (!spec) throw new Error('sound（音の指示）が必要です');
+      if (!window.__twSynth) await new Promise(function (ok, ng) { var sc = document.createElement('script'); sc.src = 'synth.js?v=1'; sc.onload = ok; sc.onerror = function () { sc.remove(); ng(new Error('音を作る部品を読み込めませんでした')); }; document.head.appendChild(sc); });
+      var wv = window.__twSynth(spec), wa = makeAsset(true, 'wav', wv.wav);
+      if (old >= 0 && soundsOf(tg)[old].assetId === wa.assetId) throw new Error('今の音と同じです');
+      await vm.addSound({ name: nm, dataFormat: 'wav', format: '', asset: wa, md5: wa.assetId + '.wav', assetId: wa.assetId, rate: wv.rate, sampleCount: wv.sampleCount }, tg.id);
+      var sent = async function () { await sleep(50); for (var q = 0; q < 200 && (queue.length || sending); q++) await sleep(50); };   // 送る中身は送るときに作られるので、送り終わってから次の操作をする
+      if (old >= 0) { await sent(); withEditing(tg, function () { vm.deleteSound(old); }); await sent(); var li = soundsOf(tg).length - 1; if (soundsOf(tg)[li].name !== nm) withEditing(tg, function () { vm.renameSound(li, nm); }); }
+      msg = '音「' + soundsOf(tg)[soundsOf(tg).length - 1].name + '」を' + (old >= 0 ? '作り直しました' : '追加しました') + '\n' + wv.about;
+    }
     else if (a === 'rename_costume' || a === 'rename_sound') { need(); var sn = a === 'rename_sound', l = sn ? soundsOf(tg) : costumesOf(tg), i = idx(l, p.target); if (!p.name) throw new Error('name が必要です'); withEditing(tg, function () { vm[sn ? 'renameSound' : 'renameCostume'](i, String(p.name)); }); msg = '「' + l[i].name + '」に変えました'; }
     else if (a === 'delete_costume' || a === 'delete_sound') { need(); var s2 = a === 'delete_sound', j = idx(s2 ? soundsOf(tg) : costumesOf(tg), p.target); if (!s2 && costumesOf(tg).length < 2) throw new Error('最後の1つは削除できません'); withEditing(tg, function () { vm[s2 ? 'deleteSound' : 'deleteCostume'](j); }); msg = '削除しました'; }
     else if (a === 'set_sprite') {

@@ -18653,7 +18653,7 @@ Blockly.FieldNote.prototype.stepOctaveAnimation_=function(){1>Math.abs(this.anim
 Blockly.FieldNote.prototype.setNoteNum_=function(a){a=this.callValidator(a);this.setValue(a);Blockly.FieldTextInput.htmlInput_.value=a};Blockly.FieldNote.prototype.setText=function(a){Blockly.FieldNote.superClass_.setText.call(this,a);this.textElement_&&(this.updateSelection_(),this.size_.width=0)};Blockly.FieldNote.prototype.noteNumToKeyIndex_=function(a){return Math.floor(a)-12*this.displayedOctave_};
 Blockly.FieldNote.prototype.updateSelection_=function(){var a=Number(this.getText());if(null==this.displayedOctave_||a>12*this.displayedOctave_+12||a<12*this.displayedOctave_)this.displayedOctave_=Math.floor(a/12);var b=this.noteNumToKeyIndex_(a);this.keySVGs_.forEach(function(a){"true"===a.getAttribute("data-isBlack")?a.setAttribute("fill",Blockly.FieldNote.BLACK_KEY_COLOR):a.setAttribute("fill",Blockly.FieldNote.WHITE_KEY_COLOR)});this.keySVGs_[b]&&(this.keySVGs_[b].setAttribute("fill",Blockly.FieldNote.KEY_SELECTED_COLOR),
 this.noteNameText_.textContent=Blockly.FieldNote.KEY_INFO[b].name+" ("+Math.floor(a)+")",a=12*this.displayedOctave_,this.lowCText_.textContent="C("+a+")",this.highCText_.textContent="C("+(a+12)+")")};Blockly.FieldNote.prototype.classValidator=function(a){if(null===a)return null;a=parseFloat(a||0);if(isNaN(a))return null;0>a&&(a=0);a>Blockly.FieldNote.MAX_NOTE&&(a=Blockly.FieldNote.MAX_NOTE);return String(a)};Blockly.Field.register("field_note",Blockly.FieldNote);Blockly.FieldTextInputRemovable=function(a,b,c){Blockly.FieldTextInputRemovable.superClass_.constructor.call(this,a,b,c)};goog.inherits(Blockly.FieldTextInputRemovable,Blockly.FieldTextInput);
-Blockly.FieldTextInputRemovable.prototype.showEditor_=function(){Blockly.FieldTextInputRemovable.superClass_.showEditor_.call(this);var a=Blockly.WidgetDiv.DIV;a.className+=" removableTextInput";var b=goog.dom.createDom("IMG","blocklyTextRemoveIcon");b.setAttribute("src",Blockly.mainWorkspace.options.pathToMedia+"icons/remove.svg");this.removeButtonMouseWrapper_=Blockly.bindEvent_(b,"mousedown",this,this.removeCallback_);a.appendChild(b)};
+Blockly.FieldTextInputRemovable.prototype.showEditor_=function(){Blockly.FieldTextInputRemovable.superClass_.showEditor_.call(this);var a=Blockly.WidgetDiv.DIV;a.className+=" removableTextInput";var b=goog.dom.createDom("IMG","blocklyTextRemoveIcon");b.setAttribute("src",(window.__TW_SCRATCH_MEDIA__||{})["icons/remove.svg"]||"data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M5.500 6l.8 10.500h7.400L14.500 6M8.500 9v5M11.500 9v5" fill="none" stroke="#575e75" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'));this.removeButtonMouseWrapper_=Blockly.bindEvent_(b,"mousedown",this,this.removeCallback_);a.appendChild(b)};
 Blockly.FieldTextInputRemovable.prototype.removeCallback_=function(){this.sourceBlock_&&this.sourceBlock_.removeFieldCallback?this.sourceBlock_.removeFieldCallback(this):console.warn("Expected a source block with removeFieldCallback")};Blockly.FieldTextInputRemovable.fromJson=function(a){var b=Blockly.utils.replaceMessageReferences(a.text);b=new Blockly.FieldTextInputRemovable(b,a["class"]);"boolean"==typeof a.spellcheck&&b.setSpellcheck(a.spellcheck);return b};
 Blockly.Field.register("field_input_removable",Blockly.FieldTextInputRemovable);Blockly.FieldTextDropdown=function(a,b,c,d){this.menuGenerator_=b;Blockly.FieldDropdown.prototype.trimOptions_.call(this);Blockly.FieldTextDropdown.superClass_.constructor.call(this,a,c,d);this.addArgType("textdropdown")};goog.inherits(Blockly.FieldTextDropdown,Blockly.FieldTextInput);Blockly.FieldTextDropdown.fromJson=function(a){var b=new Blockly.FieldTextDropdown(a.text,a.options);"boolean"==typeof a.spellcheck&&b.setSpellcheck(a.spellcheck);return b};
 Blockly.FieldTextDropdown.prototype.init=function(){this.fieldGroup_||(Blockly.FieldTextDropdown.superClass_.init.call(this),this.arrow_||(this.arrowSize_=12,this.arrowX_=0,this.arrowY_=11,this.arrow_=Blockly.utils.createSvgElement("image",{height:this.arrowSize_+"px",width:this.arrowSize_+"px"}),this.arrow_.setAttributeNS("http://www.w3.org/1999/xlink","xlink:href",Blockly.mainWorkspace.options.pathToMedia+"dropdown-arrow-dark.svg"),this.arrow_.style.cursor="pointer",this.fieldGroup_.appendChild(this.arrow_),
@@ -52492,7 +52492,7 @@ function procEditor(mutator,cb,o){
   var wsHost=el('div','tw9-ws');m.bd.append(wsHost);
   var cards=el('div','tw9-cards');
   var mr,ws;
-  function card(ic,t,f){var b=el('button');b.type='button';var i=el('img');i.src=IC[ic];var pp=t.split('|');b.append(i,document.createTextNode(pp[0]));if(pp[1]){var sm=el('small');sm.textContent=pp[1];b.append(sm)};b.onclick=function(){f();setTimeout(function(){try{mr.focusLastEditor_()}catch(_){}},0)};return b}
+  function card(ic,t,f){var b=el('button');b.type='button';var i=el('img');i.src=IC[ic];var pp=t.split('|');b.append(i,document.createTextNode(pp[0]));if(pp[1]){var sm=el('small');sm.textContent=pp[1];b.append(sm)};b.onclick=f;return b}   // 追加すると、その欄がすぐ入力できる状態になる。もう一度開くと、前の欄を閉じるタイマーが新しい欄まで閉じてしまう
   cards.append(
     card('text-input','引数を追加|数値またはテキスト',function(){mr.addStringNumberExternal()}),
     card('boolean-input','引数を追加|真偽値',function(){mr.addBooleanExternal()}),
@@ -52573,6 +52573,13 @@ var css=`
 .tw9-cards button{border:2px solid var(--line)!important;border-radius:.5rem!important;padding:1rem!important;transition:all .2s}
 .tw9-cards button:hover{border-color:var(--brand)!important;box-shadow:0 0 0 4px rgba(23,149,90,.25)!important}
 .tw9-cards button small{display:block;font-weight:500;font-size:.75rem}
+html body .tw9-pm .tw9-cards{align-items:stretch;margin-bottom:1.25rem}
+html body .tw9-pm .tw9-cards button{height:auto!important;min-height:0!important;max-height:none!important;min-width:0!important;padding:.9rem .5rem!important;gap:.25rem!important;line-height:1.35!important;white-space:normal!important;flex:1 1 0!important}
+html body .tw9-pm .tw9-cards img{width:2.2rem;height:2.2rem;flex:none;margin-bottom:.25rem}
+html body .tw9-pm .tw9-bd>label{margin-bottom:1.25rem;min-height:28px}
+.tw9-ws :is(.blocklyScrollbarHorizontal,.blocklyScrollbarVertical,.blocklyScrollbarBackground,.blocklyScrollbarHandle){display:none}
+@media (max-width:500px){html body .tw9-pm .tw9-bd{padding:1rem!important}html body .tw9-pm .tw9-cards{gap:.5rem!important}html body .tw9-pm .tw9-cards button{font-size:.7rem!important}.tw9-cards button small{font-size:.65rem}}
+@media (max-height:420px){html body .tw9-pm .tw9-cards{margin-bottom:.5rem}html body .tw9-pm .tw9-cards button{padding:.25rem!important}html body .tw9-pm .tw9-cards img{width:1.4rem;height:1.4rem;margin:0}html body .tw9-pm .tw9-cards small{display:none}html body .tw9-pm .tw9-bd>label{margin-bottom:.25rem}}
 @media (max-height:420px){.tw9-bd,.tw9-pm .tw9-bd{padding:.5rem 1rem!important}.tw9-in{margin-bottom:.6rem}.tw9-opt,.tw9-msg{margin-bottom:.6rem!important}.tw9-cards button{padding:.25rem!important}}
 
 /* ---- 右クリックメニュー (TurboWarp の context-menu.css と同じ) ---- */
@@ -54317,7 +54324,7 @@ class DevTools {
       let unusedLocals = [];
 
       for (const row of vars) {
-        if (row.isLocal) {
+        if (row.isLocal && !/^twrc_/.test(row.getId())) {   // twrc_ は構造体の項目。「追加」などのブロックは、変数の名前では使っていない
           let usages = map.getVariableUsesById(row.getId());
           if (!usages || usages.length === 0) {
             unusedLocals.push(row);
@@ -54349,7 +54356,7 @@ class DevTools {
       let unusedLists = [];
 
       for (const row of lists) {
-        if (row.isLocal) {
+        if (row.isLocal && !/^twrc_/.test(row.getId())) {   // twrc_ は構造体の項目。「追加」などのブロックは、変数の名前では使っていない
           let usages = map.getVariableUsesById(row.getId());
           if (!usages || usages.length === 0) {
             unusedLists.push(row);

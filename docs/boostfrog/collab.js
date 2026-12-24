@@ -1051,8 +1051,8 @@
       Array.prototype.forEach.call(d.getElementsByTagName('block'), function (bk) {
         var c = null; for (var k = bk.firstChild; k; k = k.nextSibling) if (k.nodeName === 'comment') c = k;
         var id = bk.getAttribute('id'); if (!c || !id) return;
-        var vb = tg.blocks.getBlock(id); if (!vb || (vb.comment && tg.comments[vb.comment])) return;
-        tg.createComment('twc_' + id, id, c.textContent || '', 0, 0, 200, 60, false); done = true;
+        var vb = tg.blocks.getBlock(id); var o = vb && vb.comment && tg.comments[vb.comment]; if (!vb || (o && o.blockId === id)) return;
+        tg.createComment('twc_' + id, id, c.textContent || '', null, null, 200, 60, false); done = true;
       });
       if (done) tg.blocks.resetCache();
     } catch (_) {}

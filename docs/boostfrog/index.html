@@ -42843,7 +42843,10 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       return !!(scaffolding && scaffolding.vm && typeof scaffolding.vm.isPaused === 'function' && scaffolding.vm.isPaused());
     }
 
+    // 動いている間は旗を明るく、止まっている間は停止ボタンを薄くする（本物の Scratch と同じ）
+    let projectRunning = false;
     function updatePauseControls() {
+      document.documentElement.classList.toggle('bf-running', !!projectLoaded && (projectRunning || isPaused()));
       const paused = isPaused();
       const label = paused ? '再開' : '一時停止';
       ui.pauseToggle.title = label;
@@ -45140,10 +45143,12 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       });
 
       scaffolding.addEventListener('PROJECT_RUN_START', () => {
+        projectRunning = true;
         updatePauseControls();
         setStatus('実行中');
       });
       scaffolding.addEventListener('PROJECT_RUN_STOP', () => {
+        projectRunning = false;
         updatePauseControls();
         if (projectLoaded) setStatus(isPaused() ? '一時停止中' : '停止しました');
       });
@@ -53274,6 +53279,8 @@ html body .stage-controlbar #volumeWrap{width:auto!important;height:var(--rb)!im
 html body .stage-controlbar :is(button,.icon-button):hover:not(:disabled){background:var(--tint)!important;border-color:var(--line)!important}
 html body .stage-controlbar #runButton:not(:disabled){color:var(--brand-ink)!important}
 html body .stage-controlbar #stopButton:not(:disabled){color:var(--t-d9534f)!important}
+html:not(.bf-running) body #stopButton svg,html:not(.bf-running) body #twxMini [data-a=stop] svg{opacity:.35}
+html.bf-running body .stage-controlbar #runButton:not(:disabled),html.bf-running body #twxMini [data-a=run]{background:color-mix(in srgb,var(--brand) 26%,var(--surface))!important;border-color:var(--brand)!important}
 html body .stage-controlbar #twQTurbo.on{background:var(--tint)!important;border-color:var(--brand)!important;color:var(--brand-ink)!important}
 html body .stage-controlbar #twQFps{display:block;order:99;height:var(--rb)!important;width:auto!important;min-width:0!important;max-width:none!important;margin:0!important;padding:0 6px!important;border:1px solid var(--rl)!important;border-radius:9px!important;background:var(--surface)!important;color:var(--rt)!important;font:700 12px system-ui!important;flex:none}
 html body .stage-controlbar #inspectButton{position:static!important;transform:none!important;margin:0 0 0 auto!important;height:var(--rb)!important;min-height:0!important;padding:0 14px!important;border:0!important;border-radius:9px!important;background:var(--rblue)!important;color:#fff!important;font-size:13px!important;font-weight:700!important;white-space:nowrap;flex:0 0 auto!important}

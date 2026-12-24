@@ -192,7 +192,7 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);co
     catch (e) { toast(e.status === 404 ? T('この部屋は、もうありません', 'This room no longer exists') : T('サーバーにつながりません', 'Cannot reach the server')); return; }
     if (!info.allowed) { toast(T('この部屋は、入れる人が決まっています。作った人に頼んでください', 'This room is private. Ask its owner')); return; }
     room = id; var f = document.createElement('iframe'); f.id = 'frame'; f.title = T('共同編集', 'Co-edit'); f.allow = 'fullscreen; clipboard-read; clipboard-write; microphone; camera; autoplay; gamepad; midi'; f.allowFullscreen = true;
-    f.src = '/boostfrog/?v=134&lang=' + (EN ? 'en' : 'ja') + '&app=1&collab=' + id + (k ? '&ok=' + k : '') + '&api=' + encodeURIComponent(HOST) + '&name=' + encodeURIComponent(name()) + '&user=' + encodeURIComponent(clean(user.username)) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = '/boostfrog/?v=135&lang=' + (EN ? 'en' : 'ja') + '&app=1&collab=' + id + (k ? '&ok=' + k : '') + '&api=' + encodeURIComponent(HOST) + '&name=' + encodeURIComponent(name()) + '&user=' + encodeURIComponent(clean(user.username)) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.body.append(f);
     var c = document.createElement('iframe'); c.id = 'chat'; c.title = T('部屋のチャット', 'Room chat'); c.allow = 'clipboard-read; clipboard-write; autoplay; fullscreen';
     c.src = '/?embed=chat&join=' + id + '&lang=' + (EN ? 'en' : 'ja') + '&title=' + encodeURIComponent(info.title || '');

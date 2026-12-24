@@ -6940,7 +6940,7 @@ function setNotifBadge(n, quiet) {
 // 未読があるとき、アプリのアイコン（Dock・ホーム画面。ホーム画面に追加した場合など）の右上に、赤い丸と件数を出す。
 // ブラウザのタブでは、タブのアイコン（ファビコン）の右上に、赤い丸を重ねる
 function updateAppBadge(n) {
-    n = Number(n) || 0;
+    n = EMBED ? 0 : Number(n) || 0;   // アプリ版の中の部屋のチャット: 通知の一覧を見る場所がないので、アイコンに数を出さない（前の数も消す）
     try {
         var p = n > 0 ? (navigator.setAppBadge && navigator.setAppBadge(n)) : (navigator.clearAppBadge && navigator.clearAppBadge());
         if (p && p.catch) p.catch(function() {});

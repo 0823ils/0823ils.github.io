@@ -14,7 +14,7 @@
 
   /* ---------- 部屋の中の BoostFrog ---------- */
   if (window.top !== window) {
-    if (/[?&]nochat=1/.test(location.search)) noMenu();
+    if (/[?&](nochat|app)=1/.test(location.search)) noMenu();
     var top = null; try { top = window.top.__bfApp ? window.top : null; } catch (e) {}   // パソコン版は別の出どころなので、ブラウザのしくみのまま動く
     if (!top) return;
     window.__bfApp = top.__bfApp;

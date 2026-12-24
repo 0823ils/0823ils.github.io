@@ -589,10 +589,11 @@ export function createCollabHub(deps = {}) {
     if (!room.aiUndo) { room.aiUndo = readJson(aiFile(room, 'ai-undo.json'), []); let n = Math.max(0, ...room.aiUndo.map(x => x.n || 0)); if (room.aiUndo.some(x => !x.n)) { n = 0; for (const x of room.aiUndo) x.n = ++n; } }   // 前の版で書いた編集には番号がない
     if (!room.aiExt) room.aiExt = readJson(aiFile(room, 'ai-ext.json'), {});
     // いま何をしているかを、部屋の人のバーに出す
-    const act = (on, what, sprite) => { room.aiNow = { on, what: what || (room.aiNow && room.aiNow.what) || '', sprite: sprite || '', at: now() }; toAll(room, 'ai', { ...room.aiNow, ago: 0 }); };
-    const host = { act: (what, sprite) => act(1, what, sprite), load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, people: () => live(room).map(x => ({ name: x.user || x.name, edit: x.role !== 'view', ready: !x.needsSnap })), ask: (k, p, ms) => aiAsk(room, k, p, ms), seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
+    const act = (on, what, sprite, x) => { room.aiNow = { on, what: what || (room.aiNow && room.aiNow.what) || '', sprite: sprite || '', ...(x || {}), at: now() }; toAll(room, 'ai', { ...room.aiNow, ago: 0 }); };
+    let end = null;   // 終わったときに出す、結果の短い文
+    const host = { act: (what, sprite, x) => act(1, what, sprite, x), fin: (t, ok) => { end = { done: String(t).slice(0, 80), ok: ok ? 1 : 0 }; }, load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, people: () => live(room).map(x => ({ name: x.user || x.name, edit: x.role !== 'view', ready: !x.needsSnap })), ask: (k, p, ms) => aiAsk(room, k, p, ms), seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
     const run = (room.aiQueue || Promise.resolve()).then(() => AI.runTool(host, name, a));
-    room.aiQueue = run.catch(() => {}).then(() => { act(0); });
+    room.aiQueue = run.catch((e) => { end = { done: /ブラウザが必要|いまは編集できません/.test(String(e && e.message)) ? '部屋に人がいないので、できませんでした' : 'うまくいかなかったので、やり直します', ok: 0 }; }).then(() => { act(0, '', '', end); });
     return run;
   }
   // 拡張機能のブロック一覧（編集できる人のブラウザから届く）。決まった形だけを取り出して保存する

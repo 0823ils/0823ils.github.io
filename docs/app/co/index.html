@@ -26,6 +26,9 @@ ol.st{list-style:none;margin:0;padding:0}ol.st li{padding:0 0 18px}ol.st b{displ
 .box{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:16px;margin-top:12px}.box label.f input,.box label.f textarea{background:var(--bg)}
 fieldset{border:0;margin:0 0 14px;padding:0}legend{font-weight:600;font-size:14px;padding:0;margin-bottom:5px}.op{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer;font-size:15px;line-height:1.45}.op:has(:checked){border-color:var(--ac);background:var(--soft)}.op small{display:block;color:var(--sub);font-size:13px}.op input{margin:4px 0 0;accent-color:var(--ac)}
 #frame{position:fixed;inset:0;width:100%;height:100%;border:0;background:var(--bg);z-index:5}
+#chat{position:fixed;top:0;right:0;bottom:0;width:330px;height:100%;border:0;background:var(--card);z-index:6;visibility:hidden}
+body.chat #chat{visibility:visible;border-left:1px solid var(--line)}body.chat #frame{width:calc(100% - 330px)}
+@media (max-width:700px){#chat{top:auto;width:100%;height:58%}body.chat #chat{border-left:0;border-top:1px solid var(--line)}body.chat #frame{width:100%;height:42%}}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--tx);padding:18px;width:min(400px,calc(100% - 32px))}dialog::backdrop{background:rgba(0,0,0,.45)}dialog h1{font-size:18px;margin-bottom:12px}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:calc(100% - 32px);padding:10px 16px;border-radius:10px;background:#1d2b25;color:#fff;font-size:14px;z-index:9}
 </style>
@@ -35,7 +38,7 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);co
 <main id="main"></main>
 <div id="toast" role="status" hidden></div>
 <script>
-/* BoostFrog アプリ版だけの、共同編集の画面(ログイン・部屋の一覧・部屋)。サイトのチャットや通話などは入れない */
+/* BoostFrog アプリ版だけの、共同編集の画面(ログイン・部屋の一覧・部屋)。チャットは、その部屋の分だけを横に出す(サイトの ?embed=chat)。ほかの部屋や通話は入れない */
 (function () {
   'use strict';
   var Q = new URLSearchParams(location.search), EN = Q.get('lang') === 'en', DEV = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
@@ -176,12 +179,25 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);co
     catch (e) { toast(e.status === 404 ? T('この部屋は、もうありません', 'This room no longer exists') : T('サーバーにつながりません', 'Cannot reach the server')); return; }
     if (!info.allowed) { toast(T('この部屋は、入れる人が決まっています。作った人に頼んでください', 'This room is private. Ask its owner')); return; }
     room = id; var f = document.createElement('iframe'); f.id = 'frame'; f.title = T('共同編集', 'Co-edit'); f.allow = 'fullscreen; clipboard-read; clipboard-write; microphone; camera; autoplay; gamepad; midi'; f.allowFullscreen = true;
-    f.src = '/boostfrog/?v=119&lang=' + (EN ? 'en' : 'ja') + '&nochat=1&collab=' + id + (k ? '&ok=' + k : '') + '&api=' + encodeURIComponent(HOST) + '&name=' + encodeURIComponent(name()) + '&user=' + encodeURIComponent(clean(user.username)) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
-    document.body.append(f); f.focus();
+    f.src = '/boostfrog/?v=120&lang=' + (EN ? 'en' : 'ja') + '&app=1&collab=' + id + (k ? '&ok=' + k : '') + '&api=' + encodeURIComponent(HOST) + '&name=' + encodeURIComponent(name()) + '&user=' + encodeURIComponent(clean(user.username)) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    document.body.append(f);
+    var c = document.createElement('iframe'); c.id = 'chat'; c.title = T('部屋のチャット', 'Room chat'); c.allow = 'clipboard-read; clipboard-write; autoplay; fullscreen';
+    c.src = '/?embed=chat&join=' + id + '&lang=' + (EN ? 'en' : 'ja') + '&title=' + encodeURIComponent(info.title || '');
+    document.body.append(c); f.focus();
   }
-  function exit() { var f = $('frame'); if (f) f.remove(); room = ''; list(); }
+  function exit() {
+    ['frame', 'chat'].forEach(function (i) { var f = $(i); if (f) f.remove(); }); document.body.classList.remove('chat');
+    if (room && user) fetch(HOST + '/api/chat/co-visit', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + user.token }, body: JSON.stringify({ room: 'co' + room, left: true }) }).catch(function () {});   // 部屋を出たので、通知を出してよい
+    room = ''; list();
+  }
   window.addEventListener('message', function (e) {
-    var f = $('frame'), d = e.data; if (!f || !d || e.source !== f.contentWindow) return;
+    var f = $('frame'), c = $('chat'), d = e.data; if (!f || !d) return;
+    if (c && e.source === c.contentWindow) {   // チャット側から: 開いているか・新着の数
+      if (d.twc === 'co-chat-state') { document.body.classList.toggle('chat', !!d.on); f.contentWindow.postMessage(d, '*'); }
+      return;
+    }
+    if (e.source !== f.contentWindow) return;
+    if (c && (d.twc === 'co-chat-toggle' || d.twc === 'co-chat-ask')) { c.contentWindow.postMessage(d, location.origin); return; }
     if (d.twc === 'collab-exit' || d.twc === 'home' || d.twc === 'menu') exit();
     else if (d.twc === 'collab-link') copy('https://0823ils.github.io/?m=c&room=collab&join=' + room);
   });

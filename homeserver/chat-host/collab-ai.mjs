@@ -352,6 +352,30 @@ function extInfo(cx, op) {
   return o;
 }
 
+// ---------- 正しい書き方の例 ----------
+const OPTS = { EFFECT: { looks: ['color', 'fisheye', 'whirl', 'pixelate', 'mosaic', 'brightness', 'ghost'], sound: ['pitch', 'pan'] }, FRONT_BACK: ['front', 'back'], FORWARD_BACKWARD: ['forward', 'backward'], NUMBER_NAME: ['number', 'name'], STOP_OPTION: ['all', 'this script', 'other scripts in sprite'], DRAG_MODE: ['draggable', 'not draggable'], WHENGREATERTHANMENU: ['LOUDNESS', 'TIMER'], CURRENTMENU: ['YEAR', 'MONTH', 'DATE', 'DAYOFWEEK', 'HOUR', 'MINUTE', 'SECOND'], KEY_OPTION: ['space', 'up arrow', 'a', 'any'], OPERATOR: ['abs', 'floor', 'sqrt'], ROTATION_STYLE: ['left-right', "don't rotate", 'all around'], STYLE: ['left-right', "don't rotate", 'all around'], COLOR_PARAM: ['color', 'saturation', 'brightness', 'transparency'], PROPERTY: ['x position', 'y position', 'direction', 'costume #', 'size', 'volume'], BACKDROP: ['背景1'], BROADCAST_OPTION: ['メッセージ1'] };
+const optsOf = (op, name) => { const o = OPTS[name]; return !o ? null : Array.isArray(o) ? o : o[op.split('_')[0]]; };
+const EXV = { X: '0', Y: '100', SIZE: '1', TIMES: '10', SECS: '2', DURATION: '1', NUM1: 'a', NUM2: '2', OPERAND1: 'a', OPERAND2: '10', INDEX: '1', FROM: '1', TO: '10', VOLUME: '100', DEGREES: '15', STEPS: '10' };
+function exArg(op, a) {
+  const o = optsOf(op, a.name); if (o) return JSON.stringify(o[0]);
+  if (a.kind === 'V') return 'x'; if (a.kind === 'L') return 'L'; if (a.kind === 'b') return 'x > 10'; if (a.kind === 'c') return '"#ff0000"';
+  if (a.kind === 's') return EXV[a.name] || '"文字"'; if (/_menu|menu$|keyoptions|looks_costume|looks_backdrops/.test(a.kind)) return /key/.test(a.kind) ? '"space"' : /clone/.test(a.kind) ? '"_myself_"' : /sound/.test(a.kind) ? '"音の名前"' : /costume/.test(a.kind) ? '"コスチューム1"' : /backdrop/.test(a.kind) ? '"背景1"' : /broadcast/.test(a.kind) ? '"メッセージ1"' : /goto|glideto/.test(a.kind) ? '"_random_"' : '"_mouse_"';
+  return EXV[a.name] || '10';
+}
+// 「motion_gotoxy(X, Y)　例: motion_gotoxy(0, 100)」
+function usage(op) {
+  const sp = Object.hasOwn(SPEC, op) && SPEC[op]; if (!sp) return '';
+  const n = FN_OF[op] || op, ex = `${n}(${sp.map(a => exArg(op, a)).join(', ')})`; return `${n}(${sp.map(a => a.name).join(', ')})${sp.length ? `　例: ${ex}` : ''}${sp.map(a => optsOf(op, a.name) && !/^(BACKDROP|BROADCAST_OPTION)$/.test(a.name) ? `　${a.name} は ${optsOf(op, a.name).join(' / ')}` : '').join('')}`;
+}
+// ほかの言語や、短い名前で書かれたときの、正しい書き方
+const ALIAS = { gotoxy: 'motion_gotoxy', goto: 'motion_gotoxy', setxy: 'motion_gotoxy', setx: 'motion_setx', sety: 'motion_sety', changex: 'motion_changexby', changey: 'motion_changeyby', move: 'motion_movesteps', hide: 'looks_hide', show: 'looks_show', say: 'looks_say', print: 'looks_say', setsize: 'looks_setsizeto', pendown: 'pen_penDown', penup: 'pen_penUp', clear: 'pen_clear', cls: 'pen_clear', erase: 'pen_clear', eraseall: 'pen_clear', penclear: 'pen_clear', stamp: 'pen_stamp', setpencolor: 'pen_setPenColorToColor', pencolor: 'pen_setPenColorToColor', setpensize: 'pen_setPenSizeTo', pensize: 'pen_setPenSizeTo', sleep: 'control_wait', setinterval: 'control_wait', mousex: 'sensing_mousex', mousey: 'sensing_mousey', mousedown: 'sensing_mousedown', keypressed: 'sensing_keypressed', ask: 'sensing_askandwait', answer: 'sensing_answer', clone: 'control_create_clone_of', createclone: 'control_create_clone_of', deleteclone: 'control_delete_this_clone', playsound: 'sound_play' };
+const TIP = { pixel: 'gpu_pixel(x, y, 色)　例: gpu_pixel(i % 480 - 240, floor(i / 480) - 180, rgb(255, 0, 0))', triangle: 'pen_fillTriangle(x1, y1, x2, y2, x3, y3, 色)', pow: 'x の 2乗は x * x、a の b 乗は exp(ln(a) * b)（a > 0 のとき）', mod: 'a % b', min: 'if (a < b) { m = a } else { m = b }', max: 'if (a > b) { m = a } else { m = b }', len: 'length("文字") か、リストは L.length', str: 'そのままつなぐときは join(a, b)', int: 'floor(x)', ceiling: 'ceil(x)', log10: 'log(x)（log は常用対数、ln は自然対数）', atan2: 'atan(y / x)（x の符号で場合分け。x = 0 も分ける）' };
+const TIP_OF = { setpixel: 'pixel', drawpixel: 'pixel', putpixel: 'pixel', plot: 'pixel', gpupixel: 'pixel', filltriangle: 'triangle', drawtriangle: 'triangle', power: 'pow', parseint: 'int', trunc: 'int', string: 'str', fmin: 'min', fmax: 'max' };
+const hint = (name) => { const k = String(name).toLowerCase().replace(/^(motion|looks|pen|sound|sensing|operator|control|data|event|gpu|math)_/, '').replace(/_/g, ''), t = TIP[TIP_OF[k] || k]; return Object.hasOwn(ALIAS, k) ? `。正しい書き方: ${usage(ALIAS[k])}` : typeof t === 'string' ? `。正しい書き方: ${t}` : Object.hasOwn(WORD, name) ? '。' + WORD[name] : ''; };
+// 文の始めの単語ごとの、よくある間違い
+const WORD = { let: '変数は create_data で作ってから、x = 1 と書きます（let / var / const は付けない）', function: '定義は define 名前(a, b) { ... } と書きます。中では引数を @a と書きます', elif: 'else if (条件) { ... } と書きます', loop: '回数が決まっていれば repeat (10) { ... }、ずっとなら forever { ... }', begin: '{ } で囲みます', break: 'ループを途中で抜けるブロックはありません。until (条件) { ... } の条件に入れるか、定義の中なら stop("this script")', continue: 'continue はありません。続きを if (条件) { ... } で囲みます', switch: 'if (x == 1) { ... } else if (x == 2) { ... } と書きます', console: '値を見るには、run の read に変数名を入れます' };
+for (const [k, v] of Object.entries({ var: 'let', const: 'let', int: 'let', float: 'let', local: 'let', set: 'let', def: 'function', func: 'function', fn: 'function', elseif: 'elif', do: 'loop', case: 'switch' })) WORD[k] = WORD[v];
+
 // ---------- コード → 構文 ----------
 class CodeError extends Error {}
 function lex(src) {
@@ -376,7 +400,7 @@ function lex(src) {
     let m = /^(\d+(\.\d+)?|\.\d+)(e[+-]?\d+)?/i.exec(src.slice(i, i + 40)); if (m) { push('n', m[0]); i += m[0].length; continue; }
     m = /^[\p{L}_][\p{L}\p{N}_]*/u.exec(src.slice(i, i + 200)); if (m) { push('id', m[0]); i += m[0].length; continue; }
     m = /^(\+=|-=|\*=|\/=|==|!=|>=|<=|&&|\|\||[-+*/%=<>!(){}\[\],.:@?])/.exec(src.slice(i, i + 2)); if (m) { push(m[0], m[0]); i += m[0].length; continue; }
-    bad('使えない文字です: ' + c);
+    bad(`使えない文字です: ${c}${{ '&': '。「かつ」は && と書きます', '|': '。「または」は || と書きます', '$': '。変数は名前だけを書きます', '^': '。べき乗は x * x か exp(ln(a) * b)、ビット演算はありません', '\\': '。改行の \\ は不要です' }[c] || (/[（）｛｝［］、。＝＋－＊／＜＞！；：　]/.test(c) ? '。記号は半角で書きます' : '')}`);
   }
   T.push({ t: 'eof', ln, nl: true }); return T;
 }
@@ -384,7 +408,7 @@ function parse(src) {
   const T = lex(src); let p = 0, depth = 0, nest = 0;
   const pk = (k = 0) => T[p + k], is = (t, v) => pk().t === t && (v == null || pk().v === v), kw = (v) => pk().t === 'id' && !pk().q && pk().v === v;
   const bad = (m, t = pk()) => { throw new CodeError(`${t.ln}行目: ${m}`); };
-  const eat = (t) => is(t) ? T[p++] : bad(`「${t}」が必要ですが、${is('eof') ? '終わり' : '「' + pk().v + '」'} でした`);
+  const eat = (t) => is(t) ? T[p++] : bad(`「${t}」が必要ですが、${is('eof') ? '終わり' : '「' + pk().v + '」'} でした${t === '{' ? '。中身は、同じ行から { } で囲みます。例: if (x > 10) { と書いて改行' : t === '(' ? '。条件や回数は ( ) で囲みます。例: repeat (10) { / if (x > 10) {' : t === ')' ? (is('=') ? '。比べるときは == と書きます。例: if (x == 10) {' : '。( の数と ) の数を確かめてください') : t === '}' ? '。{ の数と } の数を確かめてください' : ''}`);
   const wrap = (f) => { depth++; const r = f(); depth--; return r; };
   const binary = (prec) => {
     if (++nest > 400) bad('式が複雑すぎます');
@@ -411,7 +435,7 @@ function parse(src) {
     if (is('n') || is('s')) { p++; return { lit: String(t.v) }; }
     if (is('(')) { p++; const e = wrap(() => { const r = binary(0); eat(')'); return r; }); return e; }
     if (is('@')) { p++; return { g: eat('id').v, ln: t.ln }; }
-    if (!is('id')) bad('式が必要です（「' + (t.v || '終わり') + '」）');
+    if (!is('id')) bad('式が必要ですが、「' + (t.v || '終わり') + '」でした' + (t.t === '=' ? '。比べるときは ==、「以上」は >= と書きます' : ''));
     p++;
     if (t.v === '_' && !t.q) return null;
     if (t.v === 'list' && !t.q && is('(')) { p++; const n = eat('id'); eat(')'); return { l: n.v, ln: t.ln }; }
@@ -420,8 +444,8 @@ function parse(src) {
     if (is('.') && !pk().nl) {
       p++; const m = eat('id').v;
       if (m === 'length') return { op: 'data_lengthoflist', in: {}, f: { LIST: t.v }, ln: t.ln };
-      const k = Object.hasOwn(LISTR, m) && LISTR[m]; if (!k) bad(`リストの .${m} は、式では使えません（length / indexOf / contains）`, t);
-      const a = args(); if (a.length !== 1) bad(`.${m} の引数は1つです`, t); return { op: k[0], in: { ITEM: a[0].e }, f: { LIST: t.v }, ln: t.ln };
+      const k = Object.hasOwn(LISTR, m) && LISTR[m]; if (!k) bad(`リストの .${m} は、式では使えません。使えるのは ${t.v}.length / ${t.v}.indexOf(値) / ${t.v}.contains(値) / ${t.v}[番号]（番号は1から）${t.v === 'Math' ? '。Math. は付けずに sin(x)（角度は度）、floor(x) のように書きます' : ''}`, t);
+      const a = args(); if (a.length !== 1) bad(`.${m} の引数は1つです。例: ${t.v}.${m}(5)`, t); return { op: k[0], in: { ITEM: a[0].e }, f: { LIST: t.v }, ln: t.ln };
     }
     return { v: t.v, ln: t.ln };
   };
@@ -442,13 +466,14 @@ function parse(src) {
   };
   const S = (op, i, f, ln) => ({ op, in: i || {}, f: f || {}, ln });
   const stmt = () => {
-    const t = pk(), ln = t.ln; if (!is('id')) bad('文が必要です（「' + t.v + '」）');
+    const t = pk(), ln = t.ln; if (!is('id')) bad('文が必要ですが、「' + t.v + '」でした' + (t.t === '}' || t.t === 'else' ? '。{ } の数を確かめてください' : t.t === 'n' || t.t === 's' || t.t === '(' ? '。値だけの行は書けません。例: x = 10' : '')); 
+    if (!t.q && Object.hasOwn(WORD, t.v) && !['=', '+=', '-=', '*=', '/=', '[', '('].includes(pk(1).t) && (pk(1).t !== '.' || t.v === 'console')) bad(`「${t.v}」は使えません。${WORD[t.v]}`);
     if (!t.q) switch (t.v) {
       case 'if': { p++; const s = S('control_if', { CONDITION: cond() }, {}, ln); s.sub = [block(s)]; if (kw('else')) { p++; s.op = 'control_if_else'; if (kw('if')) s.sub.push([stmt()]); else s.sub.push(block()); } return s; }
       case 'repeat': { p++; const s = S('control_repeat', { TIMES: cond() }, {}, ln); s.sub = [block(s)]; return s; }
       case 'forever': { p++; const s = S('control_forever', {}, {}, ln); s.sub = [block(s)]; return s; }
       case 'until': case 'while': { p++; const s = S(t.v === 'until' ? 'control_repeat_until' : 'control_while', { CONDITION: cond() }, {}, ln); s.sub = [block(s)]; return s; }
-      case 'for': { p++; eat('('); const v = eat('id').v; if (!kw('in')) bad('for (変数 in 回数) と書いてください'); p++; const e = wrap(() => { const r = binary(0); eat(')'); return r; }); const s = S('control_for_each', { VALUE: e }, { VARIABLE: v }, ln); s.sub = [block(s)]; return s; }
+      case 'for': { p++; eat('('); const v = eat('id').v; if (!kw('in')) bad('for は for (i in 10) { ... } と書きます（i は 1〜10。変数 i は create_data で先に作る）。0 から数えたり、別の幅で数えるときは、i = 0 のあとに repeat (10) { ... i += 1 }'); p++; const e = wrap(() => { const r = binary(0); eat(')'); return r; }); const s = S('control_for_each', { VALUE: e }, { VARIABLE: v }, ln); s.sub = [block(s)]; return s; }
       case 'return': p++; return S('procedures_return', { VALUE: binary(0) }, {}, ln);
       case 'define': {
         p++; let warp = true; if (kw('slow')) { warp = false; p++; }
@@ -460,12 +485,14 @@ function parse(src) {
     if ((t.v === 'call' && !t.q && pk(1).t === 's') || pk(1).t === '(') { p++; const c = callOf(t); c.stmt = 1; if (is('{') && !pk().nl) { c.sub = [block(c)]; if (kw('else')) { p++; c.sub.push(block()); } } return c; }
     p++;
     if (is('[')) { p++; const i = wrap(() => { const r = binary(0); eat(']'); return r; }); if (is('+=')) { p++; return S('data_replaceitemoflist', { INDEX: i, ITEM: { op: 'operator_add', in: { NUM1: { op: 'data_itemoflist', in: { INDEX: structuredClone(i) }, f: { LIST: t.v }, ln }, NUM2: binary(0) }, f: {}, ln } }, { LIST: t.v }, ln); } eat('='); return S('data_replaceitemoflist', { INDEX: i, ITEM: binary(0) }, { LIST: t.v }, ln); }
-    if (is('.')) { p++; const m = eat('id').v, k = Object.hasOwn(LISTM, m) && LISTM[m]; if (!k) bad(`リストの .${m} はありません（push / clear / delete / insert）`, t); const a = args(); if (a.length !== k[1].length) bad(`.${m} の引数は${k[1].length}個です`, t); return S(k[0], Object.fromEntries(k[1].map((x, j) => [x, a[j].e])), { LIST: t.v }, ln); }
+    if (is('.')) { p++; const m = eat('id').v, k = Object.hasOwn(LISTM, m) && LISTM[m]; if (!k) bad(`リストの .${m} はありません。使えるのは ${t.v}.push(値) / ${t.v}.insert(番号, 値) / ${t.v}.delete(番号) / ${t.v}.clear() / ${t.v}[番号] = 値（番号は1から）${/^(pop|shift|remove|splice)$/.test(m) ? `。最後を消すのは ${t.v}.delete(${t.v}.length)` : ''}`, t); const a = args(); if (a.length !== k[1].length) bad(`.${m} の引数は${k[1].length}個です。例: ${t.v}.${m}(${{ push: '5', delete: '1', insert: '1, 5', clear: '' }[m]})`, t); return S(k[0], Object.fromEntries(k[1].map((x, j) => [x, a[j].e])), { LIST: t.v }, ln); }
     if (is('=')) { p++; return S('data_setvariableto', { VALUE: binary(0) }, { VARIABLE: t.v }, ln); }
     if (is('+=')) { p++; return S('data_changevariableby', { VALUE: binary(0) }, { VARIABLE: t.v }, ln); }
     if (is('-=')) { p++; const e = binary(0); return S('data_changevariableby', { VALUE: e && e.lit != null && isNum(e.lit) ? { lit: String(-Number(e.lit)) } : { op: 'operator_subtract', in: { NUM1: { lit: '0' }, NUM2: e }, f: {}, ln } }, { VARIABLE: t.v }, ln); }
     if (is('*=') || is('/=')) { const o = T[p++].t === '*=' ? 'operator_multiply' : 'operator_divide'; return S('data_setvariableto', { VALUE: { op: o, in: { NUM1: { v: t.v, ln }, NUM2: binary(0) }, f: {}, ln } }, { VARIABLE: t.v }, ln); }
-    bad('「' + t.v + '」のあとが分かりません');
+    if (is('+') || is('-')) bad(`「${t.v}${pk().v}${pk(1).v}」は使えません。1ずつ変えるのは ${t.v} ${pk().v}= 1 と書きます`);
+    if (is('==')) bad(`代入は = 1つです。例: ${t.v} = 10`);
+    bad(`「${t.v}」のあとが分かりません。文は ${t.v} = 値 / ${t.v} += 値 / ${t.v}[番号] = 値 / ${t.v}(引数) のどれかの形で書きます`);
   };
   const out = [];
   while (!is('eof')) {
@@ -502,14 +529,20 @@ function resolver(cx) {
       const pc = e.k === 'proc' ? e.proc : cx.byName.get(e.n);
       if (pc === null) { err(ln, `「${e.n}」という定義が複数あります。call "名前 %s"(...) の形で書いてください`); return { lit: '' }; }
       const d = cx.defs.get(pc); if (!d) { err(ln, `定義「${pc}」がありません${near(pc, [...cx.defs.keys()])}`); return { lit: '' }; }
-      if (a.length !== d.ids.length) err(ln, `「${pc}」の引数は${d.ids.length}個です（${d.names.join(', ')}）。${a.length}個書かれています`);
+      if (a.length !== d.ids.length) err(ln, `「${pc}」の引数は${d.ids.length}個です（${d.names.join(', ')}）。${a.length}個書かれています。例: ${simpleProc(pc) || 'call ' + JSON.stringify(pc)}(${d.names.map((_, i) => d.types[i] === 'b' ? 'x > 0' : i + 1).join(', ')})`);
       return { op: 'procedures_call', proc: pc, args: d.ids.map((_, i) => a[i] ? val(a[i].e, d.types[i] === 'b' ? 'b' : 's', ln, D) : null), amb: cx.byName.get(simpleProc(pc)) !== pc, in: {}, f: {}, ln };
     }
-    if (Object.hasOwn(MATH, e.n)) { if (a.length !== 1) err(ln, `${e.n} の引数は1つです`); return { op: 'operator_mathop', f: { OPERATOR: MATH[e.n] }, in: { NUM: a[0] ? ex(a[0].e, D) : null }, ln }; }
+    if (e.n === 'rgb' && e.k === 'call' && !cx.byName.has('rgb')) {   // rgb(r, g, b): 0〜255 の3つを、ペンの色の数にする
+      if (a.length !== 3) { err(ln, 'rgb の引数は3個です（0〜255）。例: rgb(255, 128, 0)'); return { lit: '0' }; }
+      if (a.every(x => x.e && x.e.lit != null && isNum(x.e.lit))) return { lit: String(a.reduce((v, x) => v * 256 + Math.max(0, Math.min(255, Math.floor(Number(x.e.lit)))), 0)) };
+      const fl = (x) => ({ op: 'operator_mathop', f: { OPERATOR: 'floor' }, in: { NUM: x }, ln }), o = (op, x, y) => ({ op, f: {}, in: { NUM1: x, NUM2: y }, ln }), [R, G, B] = a.map(x => fl(ex(x.e, D)));
+      return o('operator_add', o('operator_add', o('operator_multiply', R, { lit: '65536' }), o('operator_multiply', G, { lit: '256' })), B);
+    }
+    if (Object.hasOwn(MATH, e.n)) { if (a.length !== 1) err(ln, `${e.n} の引数は1つです。例: ${e.n}(x)`); return { op: 'operator_mathop', f: { OPERATOR: MATH[e.n] }, in: { NUM: a[0] ? ex(a[0].e, D) : null }, ln }; }
     op = Object.hasOwn(FN, e.n) ? FN[e.n] : e.n;
     const n = { op, in: {}, f: {}, ln }, sp = Object.hasOwn(SPEC, op) ? SPEC[op] : null;
     if (sp) {
-      if (a.length !== sp.length) err(ln, `${e.n} の引数は${sp.length}個です（${sp.map(x => x.name).join(', ')}）。${a.length}個書かれています`);
+      if (a.length !== sp.length) err(ln, `${e.n} の引数は${sp.length}個です。${a.length}個書かれています。正しい書き方: ${usage(op)}`);
       sp.forEach((s, i) => {
         const x = a.find(y => y.name === s.name) || (a[i] && !a[i].name ? a[i] : null); if (!x) return;
         if (s.kind === 'V' || s.kind === 'L') { const v = x.e && (x.e.v ?? x.e.l ?? x.e.lit); (s.kind === 'V' ? needV : needL)(String(v), ln); n.f[s.name] = String(v); }
@@ -519,13 +552,13 @@ function resolver(cx) {
       return n;
     }
     const info = /^[A-Za-z0-9]+_\w+$/.test(op) && !/^(procedures|argument)_/.test(op) ? extInfo(cx, op) : null;
-    if (!info) { err(ln, `「${e.n}」というブロックも定義もありません${near(e.n, [...Object.keys(SPEC), ...cx.byName.keys(), ...Object.values(cx.ext).flatMap(x => x.blocks.map(b => b.op))])}`); return { lit: '' }; }
+    if (!info) { err(ln, `「${e.n}」というブロックも定義もありません${near(e.n, [...Object.keys(SPEC), ...cx.byName.keys(), ...Object.values(cx.ext).flatMap(x => x.blocks.map(b => b.op))])}${hint(e.n)}`); return { lit: '' }; }
     const all = info.order || [...Object.keys(info.f), ...Object.keys(info.in)];
     a.forEach((x, i) => {
-      const k = x.name || (info.order && info.order[i]); if (!k || !all.includes(k)) return err(ln, `${op} に「${x.name || (i + 1) + '番目'}」という欄はありません（${all.join(', ') || '欄なし'}）。欄の名前: 値 の形で書いてください`);
+      const k = x.name || (info.order && info.order[i]); if (!k || !all.includes(k)) return err(ln, `${op} に「${x.name || (i + 1) + '番目'}」という欄はありません（${all.join(', ') || '欄なし'}）。例: ${op}(${all.map(k => k + ': ' + (info.f[k] ? '"' + ((info.def && info.def[k]) || '選ぶ名前') + '"' : '10')).join(', ')})`);
       if (info.f[k]) n.f[k] = constant(x.e, ln, `${op} の ${k}`); else n.in[k] = val(x.e, info.in[k], ln, D);
     });
-    for (const k of all) { if (info.f[k]) { if (n.f[k] == null) { if (info.def && info.def[k] != null) n.f[k] = info.def[k]; else err(ln, `${op} の ${k} が必要です`); } } else if (!(k in n.in) && info.in[k] !== 'b') n.in[k] = { lit: (info.def && info.def[k]) || '' }; }
+    for (const k of all) { if (info.f[k]) { if (n.f[k] == null) { if (info.def && info.def[k] != null) n.f[k] = info.def[k]; else err(ln, `${op} の ${k} が必要です。例: ${op}(..., ${k}: "選ぶ名前")。選べるものは list_extension_blocks で見られます`); } } else if (!(k in n.in) && info.in[k] !== 'b') n.in[k] = { lit: (info.def && info.def[k]) || '' }; }
     // 印刷の順番を、いつも同じにする
     n.f = Object.fromEntries(Object.entries(n.f)); n.in = Object.fromEntries(all.filter(k => k in n.in).map(k => [k, n.in[k]]));
     if (info.sub) n.sub = [];
@@ -543,7 +576,15 @@ function resolver(cx) {
     for (const s of SPEC[e.op]) if (s.name in e.in) n.in[s.name] = val(e.in[s.name], s.kind, e.ln, D);
     return n;
   };
-  const chain = (list, D) => list.map((s, i) => {
+  // gpu_pixel(x, y, 色): 1点を描く、4つの標準ブロックに直す（Scratchでもそのまま動く）
+  const isPx = (s) => s.k === 'call' && s.n === 'gpu_pixel' && !cx.byName.has('gpu_pixel');
+  const pixels = (list) => !list.some(isPx) ? list : list.flatMap(s => {
+    if (!isPx(s)) return [s];
+    if (s.sub || s.a.length !== 3 || s.a.some(x => x.name)) { err(s.ln, 'gpu_pixel の引数は3個です。正しい書き方: ' + TIP.pixel); return []; }
+    const c = (n, a = [], x) => ({ k: 'call', n, a: a.map(e => ({ name: null, e })), ln: s.ln, stmt: 1, ...x });
+    return [c('pen_setPenColorToColor', [s.a[2].e], s.c != null ? { c: s.c } : {}), c('motion_gotoxy', [s.a[0].e, s.a[1].e]), c('pen_penDown'), c('pen_penUp')];
+  });
+  const chain = (list0, D) => { const list = pixels(list0); return list.map((s, i) => {
     let n;
     if (s.k) {
       n = callNode(s, D);
@@ -563,7 +604,7 @@ function resolver(cx) {
     if (s.c != null) n.c = s.c;
     if (i < list.length - 1 && (/^control_(forever|delete_this_clone)$/.test(n.op) || (n.op === 'control_stop' && n.f.STOP_OPTION !== 'other scripts in sprite') || n.op === 'procedures_return')) err(list[i + 1].ln, `${head(n)} の下には、つなげません`);
     return n;
-  });
+  }); };
   // 新しい define を先に登録しておく（あとの行・ほかのスクリプトから呼べるように）
   const declare = (items) => {
     for (const it of items) {
@@ -752,13 +793,130 @@ whenFlag() whenReceive("m") whenKey("space") broadcast("m") broadcastAndWait("m"
 拡張ブロックは opcode(欄の名前: 値)。list_extension_blocks で調べる
 _ は空の欄。行の終わりの // 文字 は、そのブロックに付いたコメント。1行に1文
 #ID の行は、すぐ下のスクリプトのID。書くときに付けると、そのスクリプトを置き換え、付けないと新しく追加する。define は、名前が同じなら置き換わる
-GPU: コメントが gpu の repeat / until は、BoostFrogではGPUで並列に実行される（対応したブラウザのとき）。各回が互いに独立な、数の計算・リストの読み書き・ペン描画に向く。gpu のコメントは消さない。書いたら gpu_check で、GPUで動く形か確かめる。「gpu: 」で始まる名前の定義は、名前だけではGPUに回らない（中の繰り返しに gpu のコメントを付ける）`;
+GPU: repeat (回数) { // gpu …と書くと、各回をGPUで同時に実行する（使えるのは repeat と until）。中で書く変数は回ごとに別で、外には残らない。合計は L[1] += v、深度は if (Z[k] < v) { Z[k] = v }。1点を描くのは gpu_pixel(x, y, rgb(r, g, b))。使えるブロックと詳しい決まりは、書く前に guide の topic: "gpu"。書いたら gpu_check。gpu のコメントは消さない
+詳しい構文は guide の topic: "syntax"、標準ブロックの引数は topic: "blocks"`;
 
+const DOC_GPU = `# GPUの仕様（BoostFrog）
+繰り返しに「gpu」のコメントを付けると、その繰り返しの各回をGPUで同時に実行する。Scratchや、GPUのない画面では、普通の繰り返しとして1回ずつ順番に動く。
+
+## 形
+i = 0
+repeat (回数) { // gpu
+  （i を使う計算）
+  i += 1
+}
+- 使えるのは repeat と until だけ。for / while / forever は不可（gpu_check で × になる）
+- 回数・終わりの値は、数・変数・L.length と計算だけ。中で書き換える変数は使えない
+- until は、条件の片側が「中で変えている変数」だけの < > == に限る。例 until (i > 100) { // gpu
+- 数える変数を変える文は、中身の最初か最後に1つだけ。整数を直接書く（i += 1、i -= 2）。途中にあると × か、数える変数として扱われない
+- gpu の中に、さらに gpu を付けない（中の繰り返しは、各回の中で普通に動く）
+
+## 中で使えるもの
+文: x = / x += 、L[i] = 、L[i] += 、L.push / L.delete / L.clear（下の「中だけのリスト」）、if / else、repeat、until、while、定義の呼び出し（再帰は不可。定義の中も同じ制限）
+動き: motion_gotoxy motion_setx motion_sety motion_changexby motion_changeyby（ペンの位置だけが動く）
+ペン: pen_penDown pen_penUp pen_setPenColorToColor pen_setPenColorParamTo pen_changePenColorParamBy pen_setPenSizeTo pen_changePenSizeBy pen_fillTriangle（三角形を塗りつぶす）、gpu_pixel(x, y, 色)
+値: + - * / % 、random、round abs floor ceil sqrt sin cos tan asin acos atan ln log exp pow10、変数、引数、L[i]、L.length、L.indexOf(v)、< > == >= <= != && || !、L.contains(v)、BoostFrogの追加ブロック（三項・最大/最小・べき乗・atan2・ビット演算）
+## 使えないもの（1つでもあると、繰り返し全体が普通の実行に戻る）
+文字の操作（join letter length contains、文字どうしの比較）、待つ、メッセージ、クローン、音、見た目、キーやマウス・タイマー、質問、pen_stamp、motion_movesteps や向き、for、forever、stop、L.insert
+→ マウスやタイマーの値は、繰り返しの前に変数へ入れておけば読める
+pen_clear は中では何もしない（書いてもエラーにはならない）
+
+## 変数
+- 中で書く変数は、各回が自分専用のコピーを持つ。始めの値は、どの回も「繰り返しに入る前の値」。ほかの回が書いた値は見えない
+- 終わっても、元の変数は変わらない。数える変数だけは、普通の実行と同じ終わりの値になる
+- だから s += i のような合計は、変数ではできない。リストに足し込む: S[1] += i
+## リスト
+- 読むのは、どの回からでも自由。範囲の外は 0、文字は 0
+- L[番号] = 値 は、全部の回で共有のリストに書く。範囲の外への書き込みは無視。長さは変わらないので、先に push で埋めておく
+- 同じ番号に違う回が書くと、どれが残るかは決まらない。番号は回ごとに別にする（L[i] = ...）
+- ほかの回が書く番号を読むと、書く前か後か決まらない。前の状態を読みたいときは、リストを2本用意して、読む側と書く側を交代する
+- 競合しても正しい書き方は2つだけ:
+  足し込み: L[k] += v（L[k] = L[k] + v も同じ）
+  最大・最小の更新: if (Z[k] < v) { Z[k] = v 改行 C[k] = 色 }（> なら最小）。一番大きい v を書いた回の値だけが C に残る（v が同点だと、どちらか決まらない）。深度バッファはこれで書く。if の中は、同じ番号への代入だけにする
+- 中だけのリスト: L.push / L.delete / L.clear を中で使うリストは、各回専用の空のリスト（64個まで）になる。元のリストとは関係なく、終わると消える。indexOf / contains は使えない
+- GPUが書いたリストを、繰り返しの外のブロックで読むと、少し遅れて届く（直後に読むと前の値のことがある）。次のGPUの繰り返しから読むなら遅れない。run の read は、届くのを待ってから読む
+## 数
+- 32ビットの小数（有効数字は約7桁）。整数は 16777216 まで正確。普通の実行（約16桁）とは、最後の桁が少し違う
+- random は、各回で別の値。リストの合計は 1600万個まで。角度は度、% は Scratch と同じ（負の数は、割る数の符号に合わせる）
+## 描画
+- 描く先は 480×360。x は -240〜239、y は -180〜179。gpu_pixel や太さ1の点は、floor(x), floor(y) の1マス
+- 繰り返しの前に決めたペンの色・太さ・透明度は、各回の始めの値になる。ペンの上げ下げは、各回とも「上がっている」から始まる。線は、1回の中で pen_penDown() のあとに動いたときだけ引かれる（回をまたいでつながらない）
+- 同じマスに違う回が描くと、不透明なら、どれが残るかは決まらない。ただし、中に pen_fillTriangle がある繰り返しは、番号の大きい回が上になる（普通の実行と同じ。奥から順に描けばよい）
+- 半透明は、全部の回の分が混ざるが、混ざる順番は決まらない（同じ色なら結果は同じ）
+- 深度で前後を決めるなら、(1) 上の「最大・最小の更新」で Z と色のリストを作る gpu の繰り返し、(2) マスごとに gpu_pixel で色のリストを描く gpu の繰り返し、の2つに分ける
+- pen_fillTriangle と、リストへの書き込みは、同じ繰り返しに入れられない
+- GPUの絵は、普通のペンの絵とは別の1枚。いつも、普通のペンより手前、スプライトより奥に出る。ペンで描くgpuの繰り返しが動くたびに、前のGPUの絵は全部消える。1コマの中で描くgpuの繰り返しは1つにまとめる
+## 例: 全部のマスを別々に計算する（レイマーチングなど）
+pen_setPenSizeTo(1)
+i = 0
+repeat (172800) { // gpu
+  x = i % 480 - 240
+  y = floor(i / 480) - 180
+  明るさ = 128 + 127 * sin(x + y)
+  gpu_pixel(x, y, rgb(明るさ, 0, 255 - 明るさ))
+  i += 1
+}
+## 確かめ方
+write_code → gpu_check（○か、× と理由）→ run（fps、値、screenshot か screen_text）。遅いときは、中の繰り返しの回数と、リストを読む回数を減らす`;
+const DOC_SYNTAX = `# 構文の仕様（Scratchのブロックと1対1）
+## 決まり
+- 1行に1文。; は改行と同じ。{ は文と同じ行に書く。記号は半角。大文字と小文字は区別する
+- 値は、数 10 -0.5 1e3、文字 "abc"（\\" \\n が使える）、式。型の宣言はない。Scratchと同じく、数と文字は必要に応じて変わる（文字を計算に使うと 0）
+- 名前は、文字・数字・_。空白や記号のある名前は \`my var\`。変数とリストは create_data で先に作る。ない名前を書くとエラー
+- コメントは // 。行の終わりに書くと、そのブロックに付く。_ は空の欄
+## 文
+x = 値 / x += 値 / x -= 値 / x *= 値 / x /= 値
+L[番号] = 値 / L[番号] += 値 / L.push(値) / L.insert(番号, 値) / L.delete(番号) / L.clear()　番号は1から
+if (条件) { } / if (条件) { } else if (条件) { } else { }
+repeat (回数) { } / forever { } / until (条件) { }（条件が真になるまで） / while (条件) { }
+for (x in 回数) { }（x は 1〜回数。x は先に作った変数）
+名前(値, 値) …定義の呼び出し / ブロック名(値, 値)
+stop("this script") …定義の中では、その定義だけを終える
+使えないもの: let var function、x++、? :、break、continue、配列 [1, 2]、文字列のテンプレート
+## 式（優先順位の低い順）
+|| → && → == != < > <= >= → + - → * / % → ! と - → ( )
+関数: random(a, b) round(x) abs floor ceil sqrt sin cos tan asin acos atan ln log exp pow10（1引数。角度は度。log は常用対数、exp は e のx乗、pow10 は 10のx乗）
+文字: join(a, b) letter(番号, 文字) length(文字) contains(文字, 文字)
+リスト: L[番号] L.length L.indexOf(値)（なければ 0） L.contains(値) list(L)（中身を全部つないだ文字）
+条件の欄には、比べる式・&& || !・L.contains・key(...)・sensing_mousedown() などを書く。数や変数だけは不可（x == 1 と書く）
+a >= b は !(a < b)、a != b は !(a == b) のブロックになる
+rgb(r, g, b): 0〜255 の3つを、ペンの色の数にする計算（r*65536 + g*256 + b）に置き換わる
+gpu_pixel(x, y, 色): 1点を描く4つのブロック（色を決める・動く・ペンを下ろす・上げる）に置き換わる。GPUでなくても、Scratchでも動く。読み直すと4行で見える。太さは pen_setPenSizeTo(1) で先に決める
+## スクリプトと定義
+whenFlag() / whenKey("space") / whenReceive("m") / control_start_as_clone() / event_whenthisspriteclicked() のどれかを1行目に書き、続きをその下に書く
+define 名前(a, b?) { } …引数。b? は条件の引数。中では @a と書く。画面を途中で更新しない。define slow は更新する。引数には代入できない。定義の中だけの変数はない
+スクリプトの間は、空行か separate の行。#ID の行を上に書くと、そのスクリプトを置き換える
+## 例
+define 円を描く(半径, 色) {
+  pen_setPenColorToColor(@色)
+  角度 = 0
+  motion_gotoxy(@半径, 0)
+  pen_penDown()
+  repeat (36) {
+    角度 += 10
+    motion_gotoxy(@半径 * cos(角度), @半径 * sin(角度))
+  }
+  pen_penUp()
+}
+
+whenFlag()
+pen_clear()
+円を描く(100, "#ff0000")
+if (score >= 10 && !(L.contains("終わり"))) {
+  broadcast("クリア")
+} else {
+  L.push(score)
+}`;
+const docBlocks = () => '# 標準ブロックの一覧（名前(欄, ...)　例）\n拡張機能のブロックは list_extension_blocks。変数・リスト・演算・繰り返しは、guide の syntax の書き方を使う\n' + Object.keys(SPEC).filter(op => !/^(data_|operator_|procedures_)|^control_(repeat|forever|if|if_else|while|repeat_until|for_each|all_at_once)$/.test(op)).map(op => usage(op) + (HAT(op) ? '（1行目だけ）' : '')).join('\n') + '\npen_fillTriangle(x1, y1, x2, y2, x3, y3, 色)　例: pen_fillTriangle(0, 50, -50, -50, 50, -50, "#00ffbb")';
+// GPUで動かない理由ごとの、直し方
+const GPU_FIX = [[/未対応の文: (motion_(movesteps|turn|pointin)|motion_)/, '向きは使えません。sin / cos で座標を計算して motion_gotoxy(x, y) で動かす'], [/未対応(の文)?: (looks_|sound_|event_|control_(wait|create|delete|stop))/, '見た目・音・メッセージ・待つ・クローン・止めるは、繰り返しの外に出す'], [/未対応(の条件)?: (sensing_)/, 'マウス・キー・タイマーの値は、繰り返しの前に変数へ入れて、その変数を読む。例: mx = sensing_mousex()'], [/未対応(の条件)?: operator_(join|letter|length|contains)/, '文字の操作は使えません。数だけで計算する'], [/未対応の文: data_insert/, 'L.insert は使えません。先に push で長さを作って、L[番号] = 値 で書く'], [/未対応の文: control_(for|forever)/, '中では repeat / until / while を使う'], [/repeat と until だけ/, '例: i = 0 改行 repeat (100) { // gpu 改行 … 改行 i += 1 改行 }'], [/まで繰り返す」をGPU|途中|先頭の/, 'i を変える文は、中身の最後に1つだけ書く。例: i += 1'], [/の条件は/, '例: until (i > 100) { // gpu'], [/数えるため/, '回数を変数に入れておく。例: n = 計算 改行 repeat (n) { // gpu'], [/再帰/, '自分を呼ぶ定義は使えません。repeat に直す'], [/リストへの書き込みは/, '1つ目の gpu の繰り返しでリストに書き、2つ目で塗る']];
+const gpuFix = (why) => { const f = GPU_FIX.find(([re]) => re.test(why)); return '\n    直し方: ' + (f ? f[1] : '使えるブロックは guide の topic: "gpu" で見られます'); };
 const S = (description) => ({ type: 'string', description }), KEY = { room_key: S('部屋の合言葉（部屋を作った人が「部屋の設定」で出せる）') };
 const tool = (name, description, props, required, ro, extra) => ({ name, description, inputSchema: { type: 'object', properties: { ...KEY, ...props }, required: ['room_key', ...required] }, annotations: { readOnlyHint: !!ro, ...extra } });
 const SP = S('スプライト名。ステージは Stage');
 const AI_TOOLS = [
   tool('overview', 'Scratch作品の目次と、部屋のメモ（部屋の人が書いた決まり・目標）。スプライト、変数、リスト、定義とスクリプトの一覧（ID・行数）、使っている拡張機能、コードの書き方を返す。最初に1回呼ぶ。', {}, [], true),
+  tool('guide', '書き方の正式な仕様。gpu: GPUの繰り返しで使えるブロック・使えないブロック、変数とリストの共有、同時に書いたとき、描く順番、精度。syntax: 文・式・条件・ループ・リスト・定義。blocks: 標準ブロックの引数と例の一覧。GPUのコードを書く前に gpu を1回読む。', { topic: { type: 'string', enum: ['gpu', 'syntax', 'blocks'] } }, ['topic'], true),
   tool('read_code', 'スクリプトを短いコードの形で読む。必要なものだけ scripts で選ぶと速い。', { sprite: SP, scripts: { type: 'array', items: { type: 'string' }, description: 'スクリプトのID、または定義の名前。省略すると全部' }, offset: { type: 'number', description: '長くて途中で切れたとき、続きの位置' } }, ['sprite'], true),
   tool('search', '作品全体のコードから、文字や正規表現に合う行、または変数を使っている行を探す。', { text: S('探す文字'), regex: { type: 'boolean', description: 'true なら text を正規表現として使う' }, variable: S('この変数・リストを使っている所だけを、読み／書きの区別つきで探す（text の代わり）'), sprite: S('省略すると全スプライト') }, [], true),
   tool('edit_code', '今あるスクリプトの一部を書き換える。old は read_code で見えたとおりの文字で、そのスクリプトの中に1か所だけあること。edits は、全部まとめて確かめてから反映する。小さい直しは write_code よりこちらが速い。', { sprite: SP, edits: { type: 'array', items: { type: 'object', properties: { script: S('スクリプトのIDか、定義の名前'), old: S('今のコードの一部'), new: S('新しいコード') }, required: ['script', 'old', 'new'] } }, dry_run: { type: 'boolean', description: 'true なら反映せず、間違い・変わる行・使われるブロックを返す' } }, ['sprite', 'edits'], false),
@@ -807,12 +965,12 @@ const page = (s, off) => {
 const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 
 // host: { load() -> {json, note}, push(t, events), ext() , undoList, saveUndo() }
-export const kindOf = (name, a) => name === 'run' || name === 'gpu_check' ? 'run' : a && a.dry_run || /^(overview|read_code|search|get_data|view_costume|history|list_extension_blocks)$/.test(name) ? 'read' : 'edit';
+export const kindOf = (name, a) => name === 'run' || name === 'gpu_check' ? 'run' : a && a.dry_run || /^(overview|guide|read_code|search|get_data|view_costume|history|list_extension_blocks)$/.test(name) ? 'read' : 'edit';
 export const undoDiff = (u) => (u.xs || []).slice(0, 40).map(x => ({ root: x.root, kind: x.after == null ? '削除' : x.before == null ? '追加' : '変更', name: String(x.after || x.before || '').split('\n')[0].replace(/ \{.*$/, '').slice(0, 60), text: (x.before == null || x.after == null ? String(x.after ?? x.before ?? '').split('\n').slice(0, 200).map(l => (x.before == null ? '+ ' : '- ') + l).join('\n') : diffText(x.before, x.after, 200)).slice(0, 20000) }));
-const VERSION = 'v7.7';
+const VERSION = 'v7.8';
 // 部屋の人のバーに出す言葉
 const ASSET_JA = { add_sprite: 'スプライトを追加', rename_sprite: 'スプライトの名前を変更', delete_sprite: 'スプライトを削除', set_sprite: 'スプライトの位置や大きさを変更', add_costume: 'コスチュームを追加', rename_costume: 'コスチュームの名前を変更', delete_costume: 'コスチュームを削除', add_sound: '音を作成', rename_sound: '音の名前を変更', delete_sound: '音を削除', add_extension: '拡張機能を追加' };
-const DOING = { view_costume: 'コスチュームを見ています', overview: '作品を見ています', read_code: 'コードを読んでいます', search: 'コードを探しています', edit_code: 'コードを直しています', write_code: 'コードを書いています', delete_scripts: 'スクリプトを消しています', create_data: '変数を作っています', delete_data: '変数を消しています', get_data: '値を読んでいます', set_data: '値を入れています', run: '作品を動かしています', gpu_check: 'GPUを確認しています', edit_assets: '素材を変えています', history: '履歴を見ています', undo: '編集を戻しています', list_extension_blocks: '拡張機能を調べています' };
+const DOING = { guide: '書き方を確かめています', view_costume: 'コスチュームを見ています', overview: '作品を見ています', read_code: 'コードを読んでいます', search: 'コードを探しています', edit_code: 'コードを直しています', write_code: 'コードを書いています', delete_scripts: 'スクリプトを消しています', create_data: '変数を作っています', delete_data: '変数を消しています', get_data: '値を読んでいます', set_data: '値を入れています', run: '作品を動かしています', gpu_check: 'GPUを確認しています', edit_assets: '素材を変えています', history: '履歴を見ています', undo: '編集を戻しています', list_extension_blocks: '拡張機能を調べています' };
 // AI側に古い道具の一覧しか見えていなくても、新しい道具を使えるようにする: code や scripts に「!道具の名前 {引数}」と書く。
 // 消す・壊すおそれのある道具は、同じ注意が付いている delete_scripts からだけ呼べる
 function viaOld(name, a) {
@@ -828,7 +986,7 @@ function viaOld(name, a) {
 const toolHelp = () => `サーバー: BoostFrog ${VERSION}、道具は${AI_TOOLS.length}個: ${AI_TOOLS.map(t => t.name).join(', ')}
 見えない道具があるとき（一覧が古い）は、write_code の code に「!道具の名前 {引数のJSON}」だけを書くと呼べる（sprite は Stage でよい。例: !run {"seconds": 3, "read": ["x"]}）。何行か並べると、上から順に実行する。${AI_TOOLS.filter(t => t.annotations.destructiveHint && t.name !== 'delete_scripts').map(t => t.name).join(' / ')} は、delete_scripts の scripts に ["!edit_assets {...}"] のように書く。
 引数（? は省略できる）:
-${AI_TOOLS.filter(t => /^(run|get_data|set_data|delete_data|view_costume|gpu_check|history|undo|edit_assets|search)$/.test(t.name)).map(t => `  ${t.name}(${Object.entries(t.inputSchema.properties).filter(([k]) => k !== 'room_key').map(([k, v]) => k + (t.inputSchema.required.includes(k) ? '' : '?') + ': ' + (v.type || '値')).join(', ')})${t.name === 'edit_assets' ? ' …' + t.description : ''}`).join('\n')}`;
+${AI_TOOLS.filter(t => /^(guide|run|get_data|set_data|delete_data|view_costume|gpu_check|history|undo|edit_assets|search)$/.test(t.name)).map(t => `  ${t.name}(${Object.entries(t.inputSchema.properties).filter(([k]) => k !== 'room_key').map(([k, v]) => k + (t.inputSchema.required.includes(k) ? '' : '?') + ': ' + (v.type || '値')).join(', ')})${t.name === 'edit_assets' ? ' …' + t.description : ''}`).join('\n')}`;
 
 // ブロック・モニター・「◯の△」で使われている変数・リストのID
 function usedIds(json) {
@@ -878,7 +1036,7 @@ export async function runTool(host, name, a) {
     const m = new Map(); try { const { json } = await host.load(); for (const t of json.targets) for (const s of scripts(context(json, t, host.ext()))) { const x = new Map(), L = lines(viewOf(s.chain), 0, [], null, x), w = `[${t.isStage ? 'Stage' : t.name}] ${title(s)} #${s.id}`; for (const [id, n] of x) m.set(id, `${w} の ${n}行目「${(L[n - 1] || '').trim().slice(0, 120)}」`); m.set(s.id, w); } } catch {}
     return (id) => m.get(id) || '#' + id;
   };
-  const gpuText = (r, at) => `${r.gpu ? 'この部屋の人の画面では、GPUが使えます。' : `この部屋の人の画面では、GPUが使えません（${r.no || '理由は不明'}）。普通の処理で動きます。下は、GPUで動く形かどうかだけの判定です。`}\n` + (r.items.length ? r.items.map(x => `${x.ok ? '○ GPUで動く形です' : '× GPUで動きません。理由: ' + x.why}\n    ${at(x.id)}${x.last ? '\n    前回の実行: ' + x.last : ''}`).join('\n') : '「gpu」コメントの付いた繰り返しはありません。');
+  const gpuText = (r, at) => `${r.gpu ? 'この部屋の人の画面では、GPUが使えます。' : `この部屋の人の画面では、GPUが使えません（${r.no || '理由は不明'}）。普通の処理で動きます。下は、GPUで動く形かどうかだけの判定です。`}\n` + (r.items.length ? r.items.map(x => `${x.ok ? '○ GPUで動く形です' : '× GPUで動きません。理由: ' + x.why + gpuFix(x.why)}\n    ${at(x.id)}${x.last ? '\n    前回の実行: ' + x.last : ''}`).join('\n') : '「gpu」コメントの付いた繰り返しはありません。');
   const cond = (c) => typeof c === 'string' && /^(>=|<=|!=|==|>|<)|\.\./.test(c) ? c : '= ' + JSON.stringify(c);
   if (name === 'run') {
     const sec = Math.max(0.1, Math.min(30, Number(a.seconds) || 3));
@@ -921,6 +1079,7 @@ export async function runTool(host, name, a) {
     if (r.image && !a.screen_text) o.push('画面の画像を付けました。画像が見えないときは、screen_text: true を付けると、画面を文字で返します');
     return { text: page(o.join('\n')), image: r.image };
   }
+  if (name === 'guide') return a.topic === 'gpu' ? DOC_GPU : a.topic === 'blocks' ? docBlocks() : a.topic === 'syntax' || a.topic == null ? DOC_SYNTAX : (() => { throw new CodeError('topic は gpu / syntax / blocks のどれかです'); })();
   if (name === 'view_costume') {
     const r = await host.ask('costume', { sprite: a.sprite, name: a.name }, 20000), f = (c) => `${c.name}${c.cur ? '（今出ている絵）' : ''}: ${c.fmt === 'svg' ? 'SVG' : c.fmt.toUpperCase()} ${c.w}×${c.h}、中心 (${c.cx}, ${c.cy})`;
     if (!r.one) return `${r.list.length}個あります。name で選ぶと、絵を見られます\n` + r.list.slice(0, 200).map(f).join('\n');

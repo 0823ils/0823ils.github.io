@@ -10075,6 +10075,8 @@ var require_irgen = __commonJS({
         const rec = REC.pick(all, block.fields.ST.value);
         if (!rec) return out;
         const number = (n) => this.createConstantInput(n);
+        /* 個数の多い配列は、命令を並べずに、まとめて処理する */
+        if (REC.big(op, rec, op === "add" || op === "del" || op === "clear" ? null : REC.pick(all, block.fields.TO.value))) return [this.descendCompatLayerStack(block)];
         if (op === "add") {
           const values = rec.fields.map((f) => input(`V${f.n}`, true));
           rec.fields.forEach((f, i) => { for (let j = 0; j < f.size; j++) out.push(new IntermediateStackBlock(StackOpcode.LIST_ADD, { list: ref(f, LIST_TYPE), item: values[i]() })); });
@@ -12533,7 +12535,7 @@ var require_iroptimizer = __commonJS({
           case StackOpcode.COMPATIBILITY_LAYER: {
             modified = this.analyzeInputs(inputs, state) || modified;
             this.analyzeInputs(inputs.inputs, state);
-            const extension = isExtensionOpcode(inputs.opcode) && !stackBlock.ignoreState;
+            const extension = (isExtensionOpcode(inputs.opcode) || inputs.opcode.startsWith("data_rec")) && !stackBlock.ignoreState;
             if (extension) modified = state.clear() || modified;
             for (const substackName in inputs.substacks) {
               const newState = state.clone();
@@ -42660,7 +42662,7 @@ form:function(list,sid){var R=Blockly.twRec,T=Blockly.twStruct,ws=window.__inspW
  if(!rec&&shapes.length){box.appendChild(el("label","","形"));var like=menu("自分で決める","形");like.onchange=function(){var r=A0[like.value];rows.textContent="";(r?r.fields:["x","y","z"].map(function(n){return{name:n,size:1}})).forEach(function(f){add(f.name,null,f.k?f.size:1)})};box.appendChild(like)}
  box.appendChild(el("label","","項目の名前"+(shapes.length?"・中身":"")+"・個数（2以上で配列）"));box.appendChild(rows);
  var add=function(n,f,z){var r=el("div","row rec"+(shapes.length?" sh":"")),a=inp("項目名"),c=inp("個数"),q=null,x=el("button","","×");a.value=n;c.value=z||1;c.inputMode="numeric";if(shapes.length){q=menu("値","中身");if(f)q.disabled=true}if(f&&!f.k)c.disabled=true;x.type="button";x.setAttribute("aria-label","この項目を消す");x.onclick=function(){r.remove()};r.appendChild(a);q&&r.appendChild(q);r.appendChild(c);r.appendChild(x);
-  r.twGet=function(){var nm=a.value.split(".").map(function(t){return T.clean(t).replace(/[\[\]]/g,"")}).filter(Boolean).join("."),z=Number(c.value.normalize("NFKC")||1),sh=q&&A0[q.value],bad=Number.isInteger(z)&&z>=1&&z<=100?"":"個数は1〜100の整数にしてください";if(!nm)return[];if(!sh)return[{name:nm,old:f,size:z,arr:f?!!f.k:z>1,bad:bad}];
+  r.twGet=function(){var nm=a.value.split(".").map(function(t){return T.clean(t).replace(/[\[\]]/g,"")}).filter(Boolean).join("."),z=Number(c.value.normalize("NFKC")||1),sh=q&&A0[q.value],bad=Number.isInteger(z)&&z>=1?z>1e7?"個数が大きすぎます。1000万までにしてください":"":"個数は1以上の整数にしてください";if(!nm)return[];if(!sh)return[{name:nm,old:f,size:z,arr:f?!!f.k:z>1,bad:bad}];
    return sh.fields.map(function(g){return{name:nm+"."+g.name,size:g.k?g.size:z,arr:!!g.k||z>1,bad:bad||(g.k&&z>1?"配列が入っている「"+sh.name+"」は、個数を1にしてください":"")}})};rows.appendChild(r);return a};
  if(rec)rec.fields.forEach(function(f){add(f.name,f,f.size)});else["x","y","z"].forEach(function(n){add(n)});
  var ad=el("button","add","＋ 項目を増やす");ad.type="button";ad.onclick=function(){add("").focus()};box.appendChild(ad);
@@ -42675,6 +42677,7 @@ form:function(list,sid){var R=Blockly.twRec,T=Blockly.twStruct,ws=window.__inspW
  ok.onclick=function(){var l=[].concat.apply([],[].map.call(rows.children,function(r){return r.twGet()})),wrong=l.filter(function(r){return r.bad})[0],sets=rec?[rec].concat(too&&too.checked?twins:[]):[],seen={},dup=null,n=T.clean(name.value)||name.placeholder,a=R.all(ws),bad=null;l.forEach(function(r){if(seen[r.name])dup=r.name;seen[r.name]=1});
   if(!l.length){err.textContent="項目を1つ以上入れてください";return}if(dup){err.textContent="「"+dup+"」が2つあります";return}
   if(wrong){err.textContent=wrong.bad;return}if(list&&!l.some(function(r){return!r.arr})){err.textContent="個数が1の項目を1つ以上入れてください";return}
+  if(l.some(function(r){return r.size>2e5&&!(r.old&&r.old.size===r.size)})&&!ok.twBig){ok.twBig=1;err.textContent="Scratchのリストに入るのは20万個までです。BoostFrogだけで使うなら、もう一度押してください";return}
   for(var k in a)if(k!==sid&&a[k].name===n)bad=n;l.forEach(function(r){var v=ws.getVariable(R.full(n,r),R.ty(list,r)),m=v&&window.__twRec.RID.exec(v.getId());if(v&&(!m||m[1]!==sid))bad=R.full(n,r)});
   if(bad){err.textContent="「"+bad+"」はもう使われています";return}
   if(rec){var gone=[];sets.forEach(function(o){var w=R.map(l,rec,o);o.fields.forEach(function(f){if(!w.some(function(r){return r.old&&r.old.id===f.id})&&ws.getVariableUsesById(f.id).some(function(b){return b.type!=="data_reccount"}))gone.push(o.name+"."+f.name)})});if(gone.length&&ok.twSure!==gone.length){ok.twSure=gone.length;err.textContent="「"+gone.join("、")+"」を使っているブロックも消えます。よければ、もう一度「変える」を押してください";return}}
@@ -58318,6 +58321,8 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
     pick: function (all, key) { key = String(key || ''); var i = key.indexOf(':'), r = all[i < 0 ? key : key.slice(0, i)]; if (!r || i < 0) return r; var p = key.slice(i + 1) + '.'; return Object.assign({}, r, { fields: r.fields.filter(function (f) { return f.name.indexOf(p) === 0; }).map(function (f) { return Object.assign({}, f, { name: f.name.slice(p.length) }); }) }); },
     pairs: function (a, b) { var o = []; if (a && b) a.fields.forEach(function (f) { b.fields.forEach(function (g) { if (g.name === f.name && !g.k === !f.k) o.push([f, g]); }); }); return o; },
     steps: function (a, b) { var o = []; REC.pairs(a, b).forEach(function (p) { if (!p[0].k) return o.push([p[0], p[1], 0]); for (var j = 1; j <= Math.min(p[0].size, p[1].size); j++) o.push([p[0], p[1], j]); }); return o; },
+    /* 1つずつ並べると多すぎるか */
+    big: function (kind, a, b) { return kind === 'clear' || !a ? false : kind === 'add' || kind === 'del' ? a.fields.some(function (f) { return f.size > 16; }) : REC.pairs(a, b).some(function (p) { return p[0].k && Math.min(p[0].size, p[1].size) > 16; }); },
     /* 個数を変えたとき、中身を新しい並びに移す */
     resize: function (v, k, from, to) { if (!from || !to || from === to) return; var l = v.value, o = [], n = k === 'a' ? 1 : Math.ceil(l.length / from), i, j; for (i = 0; i < n; i++) for (j = 0; j < to; j++) { var x = j < from ? l[i * from + j] : undefined; o.push(x === undefined ? 0 : x); } v.value = o; v._monitorUpToDate = false; v._searchIndex = null; } };
   /* 項目が変わったら、「追加」のブロックの穴と、配列の長さをそろえる(共同編集では、それぞれの画面で同じことをする) */
@@ -58368,7 +58373,6 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
     return function (a, util) {
       var t = util.target, all = REC.of(t), r = all[a.ST], v = function (f) { return t.lookupVariableById(f.id); }, dirty = function (l) { l._monitorUpToDate = false; l._searchIndex = null; };
       if (kind === 'by') { var l = getList(a, util), i = l ? listIdx(a.INDEX, l.value.length) : -1; if (i >= 0) { l.value[i] = toNum(l.value[i]) + toNum(a.VALUE); dirty(l); } return; }
-      var spot = function (f, i, j) { return f.k ? (Math.floor(toNum(i)) - 1) * f.size + j : i; };
       if (kind === 'aget' || kind === 'aset' || kind === 'aby') {
         var al = getList(a, util); if (!al) return ''; var ai = listIdx((Math.floor(toNum(a.INDEX)) - 1) * REC.sizeOf(t, a.LIST) + toNum(a.SUB), al.value.length);
         if (kind === 'aget') return ai < 0 ? '' : al.value[ai]; if (ai < 0) return; al.value[ai] = kind === 'aset' ? a.ITEM : toNum(al.value[ai]) + toNum(a.VALUE); return dirty(al);
@@ -58376,11 +58380,21 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
       r = REC.pick(all, a.ST); if (!r) return;
       if (kind === 'add') return r.fields.forEach(function (f) { var x = a['V' + f.n]; for (var j = 0; j < f.size; j++) v(f).value.push(x === undefined ? '' : x); dirty(v(f)); });
       if (kind === 'clear') return r.fields.forEach(function (f) { v(f).value = []; dirty(v(f)); });
-      if (kind === 'del') return r.fields.forEach(function (f) { var q = v(f); for (var n = 0; n < f.size; n++) { if (a.INDEX === 'all') { q.value = []; break; } var j = listIdx(a.INDEX === 'last' ? 'last' : spot(f, a.INDEX, 1), q.value.length); if (j >= 0) q.value.splice(j, 1); } dirty(q); });
-      REC.steps(r, REC.pick(all, a.TO)).forEach(function (p) {
-        var x = v(p[0]), y = v(p[1]), at = function (f, l) { return listIdx(f.k === 'a' ? p[2] : spot(f, a.INDEX, p[2]), l.value.length); }, w = x.value, i;
-        if (p[0].type === 'list') { i = at(p[0], x); w = i < 0 ? '' : x.value[i]; }
-        if (p[1].type === 'list') { i = at(p[1], y); if (i >= 0) { y.value[i] = w; dirty(y); } } else y.value = w;
+      if (kind === 'del') return r.fields.forEach(function (f) {
+        var q = v(f), l = q.value; if (a.INDEX === 'all') q.value = [];
+        else if (!f.k) { var j = listIdx(a.INDEX, l.length); if (j >= 0) l.splice(j, 1); }
+        else { j = a.INDEX === 'last' ? l.length - f.size : (Math.floor(toNum(a.INDEX)) - 1) * f.size; if (j >= 0 && j < l.length) l.splice(j, f.size); }
+        dirty(q);
+      });
+      REC.pairs(r, REC.pick(all, a.TO)).forEach(function (p) {
+        var x = v(p[0]), y = v(p[1]), w = x.value, i;
+        if (p[0].k) {
+          var from = function (f) { return f.k === 'a' ? 0 : (Math.floor(toNum(a.INDEX)) - 1) * f.size; }, s = from(p[0]), d = from(p[1]), m = Math.min(p[0].size, p[1].size), to = y.value;
+          for (var n = 0; n < m; n++) if (d + n >= 0 && d + n < to.length) to[d + n] = s + n >= 0 && s + n < w.length ? w[s + n] : '';
+          return dirty(y);
+        }
+        if (p[0].type === 'list') { i = listIdx(a.INDEX, w.length); w = i < 0 ? '' : w[i]; }
+        if (p[1].type === 'list') { i = listIdx(a.INDEX, y.value.length); if (i >= 0) { y.value[i] = w; dirty(y); } } else y.value = w;
       });
     };
   }
@@ -62040,6 +62054,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
   C.cond = function (e) { return [2, this.expr(e)[1]]; };
   C.body = function (list) {
     var s = this, ids = list.map(function (e) {
+      if (typeof e === 'string') return e;
       var o = e[0], a = e[1], b = e[2], c = e[3], sub = function (x) { return [2, s.body(x)]; };
       if (o === 'set') return s.mk('data_setvariableto', { VALUE: s.expr(b) }, { VARIABLE: [a, s.varId(a)] });
       if (o === 'chg') return s.mk('data_changevariableby', { VALUE: s.expr(b) }, { VARIABLE: [a, s.varId(a)] });
@@ -62457,6 +62472,32 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       if (/^data_rec/.test(o)) {   /* 構造体: 項目の数だけ、標準のブロックを並べる */
         var RL = root.__twRec, vs = []; [t, stage].forEach(function (q, i) { if (!q || i && q === t) return; for (var a in q.variables || {}) vs.push({ id: a, name: q.variables[a][0], type: '' }); for (a in q.lists || {}) vs.push({ id: a, name: q.lists[a][0], type: 'list' }); });
         var all = RL.group(vs), kind = o.slice(8), rec = b.fields.ST && RL.pick(all, b.fields.ST[0]), I = kind === 'add' || kind === 'copy' || kind === 'clear' ? null : inp(b, 'INDEX', NUM(1)), tid = c.id('twfr' + { add: 'a', del: 'd', clear: 'c', copy: 'p', load: 'l', store: 's', by: 'b', aset: 't', aby: 'v' }[kind]), row = [], lf = function (g) { return { LIST: [g.full, g.id] }; }, vf = function (g) { return { VARIABLE: [g.full, g.id] }; };
+        var dest = b.fields.TO && RL.pick(all, b.fields.TO[0]);
+        if (RL.big(kind, rec, dest)) {   /* 個数の多い配列: 画面を再描画しない定義の中で繰り返す */
+          var lt = I && Array.isArray(I[1]) && I[1][1], esc = function (k) { return String(k || '').replace(/[^a-zA-Z0-9:]/g, function (h) { return '_' + h.charCodeAt(0).toString(16) + '_'; }); };
+          if (kind === 'del' && lt === 'last') I = c.rep('data_lengthoflist', {}, lf(rec.fields.filter(function (g) { return !g.k; })[0] || rec.fields[0]));
+          var names = kind === 'add' ? rec.fields.map(function (g) { return 'V' + g.n; }) : kind === 'copy' ? [] : ['INDEX'], show = function (r, f) { var q = String(f[0]).split(':')[1]; return (r.name + (q ? '.' + q : '')).replace(/[%\[\]]/g, ''); };
+          var code = '_rc_' + kind + ' ' + show(rec, b.fields.ST) + (dest ? ' → ' + show(dest, b.fields.TO) : '') + ' [' + esc(b.fields.ST[0]) + '>' + esc(b.fields.TO && b.fields.TO[0]) + ']' + names.map(function () { return ' %s'; }).join('');
+          if (!c.def(code)) {
+            var pid = c.id('twfrxp'), pin = {}, base = function (z) { return ['*', ['-', ['floor', '%INDEX'], 1], z]; }, one = function (g) { return ['item', [g.full, g.id], '%INDEX']; }, todo = [];
+            names.forEach(function (q) { pin[q] = [1, c.mk('argument_reporter_string_number', {}, { VALUE: [q, null] }, null, { shadow: true })]; });
+            c.mk('procedures_prototype', pin, {}, pid, { shadow: true, mutation: { tagName: 'mutation', children: [], proccode: code, argumentids: JSON.stringify(names), argumentnames: JSON.stringify(names), argumentdefaults: JSON.stringify(names.map(function () { return ''; })), warp: 'true' } });
+            if (kind === 'add') rec.fields.forEach(function (g) { var x = ['add', [g.full, g.id], '%V' + g.n]; todo.push(g.size > 1 ? ['rep', g.size, [x]] : x); });
+            else if (kind === 'del') rec.fields.forEach(function (g) { if (!g.k) return todo.push(['del', [g.full, g.id], '%INDEX']); todo.push(['set', '__rc_i', ['+', base(g.size), 1]], ['rep', g.size, [['del', [g.full, g.id], '$__rc_i']]]); });
+            else RL.pairs(rec, dest).forEach(function (q) {
+              var x = q[0], y = q[1];
+              if (x.k) {
+                if (x.k === 'b') todo.push(['set', '__rc_i', base(x.size)]); if (y.k === 'b') todo.push(['set', '__rc_j', base(y.size)]);
+                return todo.push(['set', '__rc_n', 0], ['rep', Math.min(x.size, y.size), [['chg', '__rc_n', 1], ['put', [y.full, y.id], y.k === 'b' ? ['+', '$__rc_j', '$__rc_n'] : '$__rc_n', ['item', [x.full, x.id], x.k === 'b' ? ['+', '$__rc_i', '$__rc_n'] : '$__rc_n']]]]);
+              }
+              var e = x.type === 'list' ? c.expr(one(x)) : [3, [12, x.full, x.id], [10, '']];
+              todo.push(y.type === 'list' ? c.mk('data_replaceitemoflist', { INDEX: c.expr('%INDEX'), ITEM: e }, lf(y)) : c.mk('data_setvariableto', { VALUE: e }, vf(y)));
+            });
+            var did = c.mk('procedures_definition', { custom_block: [1, pid] }, {}, c.id('twfrx_def'), { topLevel: true, x: 3100, y: 100 + 600 * (dictTarget.n = (dictTarget.n || 0) + 1) }), bd = c.body(todo); B[did].next = bd; B[bd].parent = did;
+          }
+          var ci = {}; names.forEach(function (q) { ci[q] = q === 'INDEX' ? I : inp(b, q, LIT('')); });
+          return place(id, c.mk('procedures_call', ci, {}, c.id('twfrx_call'), { mutation: { tagName: 'mutation', children: [], proccode: code, argumentids: JSON.stringify(names), warp: 'true' } }));
+        }
         var still = function (q) { var y = q[1]; if (typeof y !== 'string') return true; var z = B[y]; return !!z && c.pure(q) && !/^data_/.test(z.opcode) && Object.keys(z.inputs).every(function (k) { return still(z.inputs[k]); }); };
         var hold = function (q, nm) { if (still(q) && c.size(q) <= (kind === 'add' ? 1e9 : 2)) return q; before(id, c.mk('data_setvariableto', { VALUE: q }, { VARIABLE: [nm, c.varId(nm)] }, c.id('twfpre'))); return c.v(nm); };
         var next = function (op, i, fl) { row.push(c.mk(op, i, fl, row.length ? c.id('twfrz') : tid)); };
@@ -62578,6 +62619,16 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
         if (m === 'ds' || m === 'dh') return put(id, m === 'ds' ? 'data_dictset' : 'data_dictchange', { KEY: ad.inputs.ITEM, VALUE: a }, { LIST: fieldOf(ad) });
       } catch (e) { console.warn('[dict] 元に戻せないブロック', id, e); }
     });
+    /* 個数の多い配列を持つ構造体: 繰り返す定義の呼び出し */
+    var RCX = /^_rc_(add|del|copy|load|store) .*\[([\w:]*)>([\w:]*)\](?: %s)*$/;
+    c.calls(RCX).forEach(function (id) {
+      var b = B[id], g = RCX.exec(b.mutation.proccode), un = function (k) { return k.replace(/_([0-9a-f]+)_/g, function (_, h) { return String.fromCharCode(parseInt(h, 16)); }); }, st = un(g[2]), to = un(g[3]), vs = [];
+      [t, stage].forEach(function (q, i) { if (!q || i && q === t) return; for (var a in q.variables || {}) vs.push({ id: a, name: q.variables[a][0], type: '' }); for (a in q.lists || {}) vs.push({ id: a, name: q.lists[a][0], type: 'list' }); });
+      var gs = root.__twRec.group(vs), rc = root.__twRec.pick(gs, st), fs = { ST: [st, null] }, is = {}; if (!rc || !rc.fields.length || to && !root.__twRec.pick(gs, to)) return;
+      if (to) fs.TO = [to, null]; JSON.parse(b.mutation.argumentids || '[]').forEach(function (a) { is[a] = b.inputs[a] || LIT(''); });
+      if (g[1] === 'add') b.mutation = { tagName: 'mutation', children: [], sid: rc.sid, name: rc.name, fields: JSON.stringify(rc.fields.map(function (f) { return [f.n, f.label]; })) }; else delete b.mutation;
+      put(id, 'data_rec' + g[1], is, fs);
+    });
     /* 新しい構造体: 作る定義の呼び出し + 番号の受け取り */
     c.calls(/^_st_new( |$)/).forEach(function (id) {
       var b = B[id], s = nx(b); if (!s || s.opcode !== 'data_setvariableto' || !/^__st_t\d+$/.test(s.fields.VARIABLE[0]) || !s.next) return;
@@ -62598,9 +62649,10 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       c.unlink(b.next); c.unlink(id); n++;
     });
     if (n) {
+      Object.keys(B).forEach(function (i) { var d = B[i], q = d && d.opcode === 'procedures_definition' && B[d.inputs.custom_block[1]], pc = q && q.mutation && q.mutation.proccode; if (pc && RCX.test(pc) && !Object.keys(B).some(function (j) { return B[j].opcode === 'procedures_call' && B[j].mutation && B[j].mutation.proccode === pc; })) c.dropTree(i); });
       ['and', 'or', 'xor'].forEach(function (op) { var code = '_bit_' + op + ' %s %s', d = c.def(code); if (d && !c.calls(new RegExp('^_bit_' + op + ' ')).length) c.dropTree(d); });
       if (!c.calls(/^_st_new( |$)/).length) Object.keys(B).forEach(function (i) { if (B[i] && /^twfed_def_/.test(i)) c.dropTree(i); });
-      var txt = JSON.stringify(B); for (var i in t.variables) if (/^__(bit_(r|t\d+)|dc_[kv]|sw_[abt]|rc_([ijv]|\d+)|st_(id|i|t\d+|loose))$/.test(t.variables[i][0]) && txt.indexOf(JSON.stringify(i)) < 0) delete t.variables[i];
+      var txt = JSON.stringify(B); for (var i in t.variables) if (/^__(bit_(r|t\d+)|dc_[kv]|sw_[abt]|rc_([ijnv]|\d+)|st_(id|i|t\d+|loose))$/.test(t.variables[i][0]) && txt.indexOf(JSON.stringify(i)) < 0) delete t.variables[i];
       for (i in t.lists) if (/^__bit_(and|or|xor)$/.test(t.lists[i][0]) && txt.indexOf(JSON.stringify(i)) < 0) delete t.lists[i];
     }
     return n;

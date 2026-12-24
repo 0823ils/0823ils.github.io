@@ -595,6 +595,23 @@ export function createCollabHub(deps = {}) {
     if (l.length > 200) l.splice(0, l.length - 200);
     if (!room.actT) { room.actT = setTimeout(() => { room.actT = null; if (!room.deleted) try { writeAtomic(aiFile(room, 'ai-acts.json'), JSON.stringify(room.aiActs)); } catch {} }, 5000); if (room.actT.unref) room.actT.unref(); }
   }
+  // 速さの記録。同じ動かし方・同じ機械の、前の結果と比べる
+  const speeds = (room) => room.aiSpeed || (room.aiSpeed = readJson(aiFile(room, 'ai-speed.json'), []));
+  function speedAdd(room, s, how) {
+    if (!s || !Number.isFinite(s.fps)) return null; const n = (v) => Math.max(0, Math.min(1e5, Number(v) || 0));
+    const l = speeds(room), key = JSON.stringify(how).slice(0, 2000), no = Math.max(0, ...(room.aiUndo || []).map(x => x.n || 0)), x = { at: now(), key, fps: n(s.fps), p95: n(s.p95), calc: n(s.calc), cap: n(s.cap), dev: clean(s.dev, 20), who: clean(s.who, 20), no, seq: room.seq };
+    const same = l.filter(q => q.key === key), q = same.filter(y => y.dev === x.dev).pop(); l.push(x); if (l.length > 100) l.splice(0, l.length - 100);
+    try { writeAtomic(aiFile(room, 'ai-speed.json'), JSON.stringify(l)); } catch {}
+    const f = (v) => String(Math.round(v * 10) / 10), i = (v) => String(Math.round(v)), full = (y) => y.cap && y.fps > y.cap * 0.95;
+    let t = `速さ: ${f(x.fps)}fps（重いコマ ${f(x.p95)}ms、1コマの計算 ${f(x.calc)}ms${full(x) ? `。上限の${x.cap}fpsまで出ています` : ''}）`, short = '';
+    if (q) {
+      const m = Math.max(1, Math.round((x.at - q.at) / 60000)), when = `${m >= 60 ? Math.round(m / 60) + '時間' : m + '分'}前${q.seq === x.seq ? '、そのあと変更なし' : q.no !== x.no ? `、編集${q.no ? '[' + q.no + ']' : 'の番号なし'}の時点` : ''}`, r = x.fps / Math.max(0.1, q.fps), c = x.calc / Math.max(0.1, q.calc);
+      const w = r > 1.07 ? `${f(r)}倍に速くなりました` : r < 0.93 ? `遅くなりました（${i(r * 100)}%）` : full(x) && full(q) && (c < 0.85 || c > 1.18) && Math.abs(x.calc - q.calc) > 0.5 ? `fpsは同じ。1コマの計算は ${f(q.calc)}ms→${f(x.calc)}ms で${c < 1 ? '軽くなりました' : '重くなりました'}` : 'ほぼ同じです';
+      t += `\n前回（${when}）は ${f(q.fps)}fps、計算 ${f(q.calc)}ms → ${w}`; short = q.seq === x.seq ? `${i(x.fps)}fps` : `${i(q.fps)}→${i(x.fps)}fps`;
+    } else { short = `${i(x.fps)}fps`; if (same.length) t += '\n前に測ったときとは別の機械なので、比べていません'; }
+    return { text: t, short };
+  }
+  const speedText = (room) => { const l = speeds(room).slice(-15).reverse(); return l.length ? '速さの記録（新しい順）:\n' + l.map(x => `${new Date(x.at + 9 * 3600000).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ')} ${x.fps}fps 計算${x.calc}ms ${x.no ? '編集[' + x.no + ']の時点 ' : ''}${x.who}の画面、動かし方 ${x.key.slice(0, 80)}`).join('\n') + '\n\n' : ''; };
   // だれが・いつ・どこを変えたか。人の分は、同じ人・同じスプライトを5分ごとにまとめる
   function journal(room, x) {
     if (!room.aiLog) room.aiLog = readJson(aiFile(room, 'ai-log.json'), []);
@@ -622,7 +639,7 @@ export function createCollabHub(deps = {}) {
     // いま何をしているかを、部屋の人のバーに出す
     const act = (on, what, sprite, x) => { room.aiNow = { on, what: what || (room.aiNow && room.aiNow.what) || '', sprite: sprite || '', ...(x || {}), at: now() }; toAll(room, 'ai', { ...room.aiNow, ago: 0 }); };
     let end = null;   // 終わったときに出す、結果の短い文
-    const host = { act: (what, sprite, x) => act(1, what, sprite, x), memo: () => room.memo && room.memo.text || '', fin: (t, ok, x) => { end = { done: String(t).slice(0, 80), ok: ok ? 1 : 0, ...(x || {}) }; }, load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, people: () => live(room).map(x => ({ name: x.user || x.name, edit: x.role !== 'view', ready: !x.needsSnap })), ask: (k, p, ms) => { if (k !== 'asset') return aiAsk(room, k, p, ms); room.aiAsset = 1; return aiAsk(room, k, p, ms).finally(() => { room.aiAsset = 0; }); }, seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
+    const host = { act: (what, sprite, x) => act(1, what, sprite, x), speed: (s, how) => speedAdd(room, s, how), speeds: () => speedText(room), memo: () => room.memo && room.memo.text || '', fin: (t, ok, x) => { end = { done: String(t).slice(0, 80), ok: ok ? 1 : 0, ...(x || {}) }; }, load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, people: () => live(room).map(x => ({ name: x.user || x.name, edit: x.role !== 'view', ready: !x.needsSnap })), ask: (k, p, ms) => { if (k !== 'asset') return aiAsk(room, k, p, ms); room.aiAsset = 1; return aiAsk(room, k, p, ms).finally(() => { room.aiAsset = 0; }); }, seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
     let n0 = 0, bad = ''; const maxN = () => Math.max(0, ...room.aiUndo.map(x => x.n || 0));
     const run = (room.aiQueue || Promise.resolve()).then(() => { n0 = maxN(); return AI.runTool(host, name, a); });
     room.aiQueue = run.catch((e) => { bad = String((e && e.message) || e).slice(0, 200); end = { done: /ブラウザが必要|いまは編集できません/.test(String(e && e.message)) ? '部屋に人がいないので、できませんでした' : 'うまくいかなかったので、やり直します', ok: 0 }; }).then(() => {

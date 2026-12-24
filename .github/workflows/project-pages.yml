@@ -1,0 +1,33 @@
+name: Project Pages
+
+# 新しい作品のリンク（/project/<作品ID>）を Discord などに貼ったとき、サムネが出るようにする
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [project_pages.py, .github/workflows/project-pages.yml]
+
+# ほかのデータ更新と同時にpushしないよう、順番に実行する
+concurrency:
+  group: data-push
+  cancel-in-progress: false
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 project_pages.py docs
+      - name: Push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/project
+          git diff --cached --quiet || (git commit -m "add project pages" && git pull --rebase && git push)

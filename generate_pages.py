@@ -3,6 +3,7 @@
 projects.db から検索エンジン向けの静的ページを生成する。
 
   docs/p/<作品ID>.html     作品ページ
+  docs/project/<作品ID>.html /project/<作品ID> を貼ったときにサムネを出すページ（project_pages.py）
   docs/u/<ユーザー名>.html  ユーザーページ
   docs/authors.html         ユーザー一覧（クローラーの入口）
   docs/sitemap.xml          サイトマップ
@@ -22,6 +23,8 @@ import shutil
 import sqlite3
 import sys
 from urllib.parse import quote
+
+import project_pages
 
 DB_PATH = sys.argv[1] if len(sys.argv) > 1 else "projects.db"
 OUT_DIR = sys.argv[2] if len(sys.argv) > 2 else "docs"
@@ -211,6 +214,7 @@ def main():
             )
             with open(os.path.join(OUT_DIR, "p", "%d.html" % pid), "w", encoding="utf-8") as f:
                 f.write(page)
+            project_pages.write(OUT_DIR, pid, title, author)
             urls.append(canonical)
 
     # ---- ユーザーページ ----

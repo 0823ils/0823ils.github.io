@@ -608,19 +608,23 @@
         .co-dk-call button.go { background: var(--brand); color: #fff; }
         .co-dk-call button.off { background: #e5484d; color: #fff; }
         .co-dk-call button.on { background: var(--b-fde8e8); color: var(--t-c0262c); }
-        #co-dk-list { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
-        .co-dk-m { max-width: 92%; align-self: flex-start; }
-        .co-dk-m.me { align-self: flex-end; }
-        .co-ro-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #f5b53c; color: #2b1c00; font-size: 11px; font-weight: 800; vertical-align: 1px; }
-        .co-dk-m b img.ava { vertical-align: middle; margin-right: 5px; border-radius: 50%; }
-        .co-dk-m b { display: block; font-size: 11px; color: var(--mute); margin: 0 4px 2px; }
-        .co-dk-m.me b { text-align: right; }
-        .co-dk-m span { display: inline-block; padding: 7px 11px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.45; }
-        .co-dk-m.me span { background: var(--brand); color: #fff; border-color: var(--brand); }
-        .co-dk-in { display: flex; gap: 6px; padding: 8px; background: var(--surface); border-top: 1px solid var(--line); }
-        .co-dk-in textarea { flex: 1; resize: none; height: 40px; border: 1px solid var(--line); border-radius: 12px; padding: 9px 11px; font: inherit; font-size: 14px; }
-        .co-dk-in button { border: 0; border-radius: 12px; padding: 0 14px; background: var(--brand); color: #fff; font-weight: 800; cursor: pointer; }
-        .co-dk-empty { color: var(--mute); text-align: center; font-size: 13px; padding: 20px 8px; }
+        /* 中身は、ふつうのチャットの部品（一覧・返信・添付・入力欄）を、部屋にいる間だけここへ移したもの */
+        #co-dk-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 10px 10px; background: var(--surface); }
+        #co-dk-chat #chat-list { min-height: 0; margin: 4px 0; padding-top: 14px; }
+        #co-dk-chat #chat-search { flex: none; margin: 8px 0 0; }
+        #co-dk-chat #chat-search select { display: none; }
+        #co-dk-chat .chat-search-bar { flex-wrap: nowrap; }
+        #co-dk-chat .chat-search-bar button { flex: none; padding-left: 12px; padding-right: 12px; }
+        #co-dk-chat .chat-search-bar input[type=search] { flex-basis: 60px; }
+        #co-dk-chat .chat-edit-row button { white-space: nowrap; flex: none; }
+        #co-dk-chat .chat-edit-row > :not(button) { display: none; }
+        #co-dk-chat #chat-text::placeholder { font-size: 12px; }
+        #co-dock .co-dk-h { gap: 5px; }
+        #co-dk-chat .chat-row { flex-wrap: nowrap; }
+        #co-dk-chat #chat-text { flex: 1 1 auto; min-width: 0; width: auto; }
+        #co-dk-chat #chat-send-btn { flex: none; }
+        .co-dk-h button.co-dk-s { padding: 6px 8px !important; line-height: 0; }
+        body.co-open .react-picker { z-index: 2100; }
         @media (max-width: 700px) {
             #co-overlay.chat-on #co-frame { width: 100%; height: 42%; }
             #co-dock { top: auto; height: 58%; width: 100%; border-left: 0; border-top: 1px solid var(--line); }
@@ -1974,7 +1978,7 @@
         <!-- 作り方・解説 -->
         <div id="guide-section" style="display:none"><div id="gd-body"></div></div>
         <div id="link-section" style="display:none"><div id="sl-ov"></div></div>
-        <div id="co-overlay" style="display:none"><iframe id="co-frame" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe><div id="co-dock"><div class="co-dk-h"><span>チャット</span><span class="sp"></span><button onclick="coSetOpen()" id="co-dk-setb" style="display:none">部屋の設定</button><button onclick="coGoHome()">ホームへ</button><button onclick="coChatToggle(false)">隠す</button></div><div id="co-dk-set" style="display:none"></div><div class="co-dk-call" id="co-dk-call"></div><div id="co-dk-list"></div><div class="co-dk-in"><textarea id="co-dk-text" placeholder="メッセージ（Enterで送信）" maxlength="2000"></textarea><button onclick="coChatSend()">送信</button></div></div><i id="co-dk-badge" style="display:none">0</i></div>
+        <div id="co-overlay" style="display:none"><iframe id="co-frame" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe><div id="co-dock"><div class="co-dk-h"><span>チャット</span><span class="sp"></span><button onclick="chatSearchToggle()" title="投稿を検索" aria-label="投稿を検索" class="co-dk-s"><svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4"/></svg></button><button onclick="coSetOpen()" id="co-dk-setb" style="display:none">部屋の設定</button><button onclick="coGoHome()">ホームへ</button><button onclick="coChatToggle(false)">隠す</button></div><div id="co-dk-set" style="display:none"></div><div class="co-dk-call" id="co-dk-call"></div><div id="co-dk-chat"></div></div><i id="co-dk-badge" style="display:none">0</i></div>
         <div id="boost-section" style="display:none"><iframe id="boost-frame" title="BoostFrog" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope" allowfullscreen></iframe></div>
 
         <!-- 作品ページ -->
@@ -3123,6 +3127,10 @@ function callReadChat(list) {
 }
 function chatSoundNew(list) {
     callReadChat(list);
+    if (coIn() && !coChat.on && list && list.length) {   // 部屋のチャットを隠している間は、ボタンに件数を出す
+        var me1 = loginUser ? String(loginUser.id) : '';
+        coChat.unread += list.filter(function(m) { return !m.hidden && String(m.user_id) !== me1; }).length; coChatBadge();
+    }
     if (!list || !list.length || document.hidden || currentMode !== 'chat') return;
     var me = loginUser ? String(loginUser.id) : '';
     var others = list.filter(function(m) { return !me || String(m.user_id) !== me; });
@@ -6647,8 +6655,8 @@ function shareParams() {
         if (sl && sl.pid) p.set('pid', sl.pid);
         if (sl && sl.tab === 'cloud' && sl.vname) p.set('var', sl.vname);
     } else if (currentMode === 'chat') {
-        p.set('m', 'c'); p.set('room', chatRoom);
-        if (chatRoom === 'collab' && coJoin) p.set('join', coJoin);
+        p.set('m', 'c'); p.set('room', coIn() ? 'collab' : chatRoom);
+        if ((chatRoom === 'collab' || coIn()) && coJoin) p.set('join', coJoin);
     } else {
         return null;   // ホーム・保存タブは、URLに条件を付けない
     }
@@ -7263,7 +7271,8 @@ var lastActivity = Date.now();
 ['mousemove', 'keydown', 'touchstart', 'scroll', 'click'].forEach(function(ev) {
     document.addEventListener(ev, function() { lastActivity = Date.now(); }, { passive: true });
 });
-function userIdle() { return Date.now() - lastActivity > IDLE_MS; }
+function coIn() { return /^co[a-z0-9]{6,16}$/.test(chatRoom); }   // 共同編集の部屋のチャットを開いているか
+function userIdle() { return !coIn() && Date.now() - lastActivity > IDLE_MS; }
 function chatTopId() { var m = 0; (chatMsgs || []).forEach(function(x) { if (x.id > m) m = x.id; }); return m; }
 function chatSchedule(ms) {
     clearTimeout(chatTimer);
@@ -7278,6 +7287,7 @@ async function chatTick() {
     try { await loadChat(false, !full && chatPolls % 12 !== 0); } catch (e) {}
     chatReactSync();
     chatDelay = chatTopId() !== before ? CHAT_POLL_MIN : Math.min(Math.round(chatDelay * 1.5), CHAT_POLL_MAX);
+    if (coIn()) chatDelay = Math.min(chatDelay, 5000);   // 部屋では、通知が切れていても早く届くように
     if (chatESok) chatDelay = CHAT_POLL_MAX;   // 新着はSSEで届くので、定期確認は念のため
     if (currentMode === 'chat') chatSchedule();
 }
@@ -7409,13 +7419,14 @@ function shortCopy(id) {
     copyLinkText(location.href.split(/[?#]/)[0] + '?m=h&id=' + Number(id) + langQ());
 }
 function chatMsgUrl(id) {
+    if (coIn()) return coLinkUrl();
     return location.href.split(/[?#]/)[0] + '?m=c&room=' + chatRoom + '&msg=' + Number(id) + langQ();
 }
 // 時刻を押すと、そのメッセージのリンクをコピーする（Cmd/Ctrl/Shiftクリックは、別タブで開く）
 function chatPerma(ev, id) {
     if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return true;
     var url = chatMsgUrl(id);
-    try { history.replaceState(history.state, '', url); } catch (e) {}
+    if (!coIn()) try { history.replaceState(history.state, '', url); } catch (e) {}
     copyLinkText(url);
     return false;
 }
@@ -7443,12 +7454,12 @@ function chatTabClick(e, r) {
 
 function renderChatTabs() {
     document.getElementById('chat-tabs').innerHTML = CHAT_ROOMS.map(function(r) {
-        return '<a class="header-mode-tab chat-tab' + (roomMuted(r) ? ' muted' : '') + (r === chatRoom || (r === 'progress' && pgIsRoom(chatRoom)) ? ' active' : '') + '" data-r="' + r + '" href="' + esc(chatLinkUrl(r)) +
+        return '<a class="header-mode-tab chat-tab' + (roomMuted(r) ? ' muted' : '') + (r === chatRoom || (r === 'progress' && pgIsRoom(chatRoom)) || (r === 'collab' && coIn()) ? ' active' : '') + '" data-r="' + r + '" href="' + esc(chatLinkUrl(r)) +
             '" onclick="return chatTabClick(event, this.dataset.r)">' + esc(ct('room_' + r)) + (r === CALL_ROOM ? '<i class="call-count"></i>' : '') + '</a>';
     }).join('');
     var act = document.querySelector('#chat-tabs .chat-tab.active');
     if (act && act.scrollIntoView && window.matchMedia && window.matchMedia('(max-width: 640px)').matches) act.scrollIntoView({ inline: 'center', block: 'nearest' });
-    document.getElementById('chat-title').innerHTML = '<span id="chat-title-t">' + esc(pgIsRoom(chatRoom) ? ((pgThread && pgThread.thread && pgThread.thread.title) || ct('room_progress')) : ct('room_' + chatRoom)) + '</span>' +
+    document.getElementById('chat-title').innerHTML = '<span id="chat-title-t">' + esc(pgIsRoom(chatRoom) ? ((pgThread && pgThread.thread && pgThread.thread.title) || ct('room_progress')) : ct('room_' + (coIn() ? 'collab' : chatRoom))) + '</span>' +
         (loginUser && apiEnabled() ? bellBtnHTML() : '') + '<button class="chat-head-link" onclick="chatSearchToggle()" title="' + esc(ct('search')) + '">' + SEARCH_SVG + '</button>' +
         '<button class="chat-head-link" onclick="copyShareLink()" title="' + esc(ct('copyLink')) + '">' + LINK_SVG + '</button>';
     renderCallPanel(); callBadgeSync(); chatSearchRender(); pgSync(); collabSync(); chatOnlinePaint();
@@ -8295,9 +8306,9 @@ function coUser() {
 function collabSync() {
     var sec = document.getElementById('chat-section'), v = document.getElementById('co-view');
     if (!sec || !v) return;
-    var on = chatRoom === 'collab' && currentMode === 'chat';
-    sec.classList.toggle('co-room', chatRoom === 'collab');
-    v.style.display = chatRoom === 'collab' ? 'block' : 'none';
+    var on = chatRoom === 'collab' && currentMode === 'chat', isCo = chatRoom === 'collab' || coIn();
+    sec.classList.toggle('co-room', isCo);
+    v.style.display = isCo ? 'block' : 'none';
     clearInterval(coTimer); coTimer = 0;
     if (!on) return;
     coPaint();
@@ -8462,33 +8473,59 @@ async function coSetSave() {
         showToast('保存しました'); document.getElementById('co-dk-set').style.display = 'none'; coLoad();
     } catch (e) { showToast('保存できませんでした（サーバーを更新してください）'); }
 }
-var coChat = { on: false, msgs: [], last: 0, timer: 0, unread: 0, busy: false, room: '' };
+var coChat = { on: false, unread: 0, room: '', ids: ['chat-search', 'chat-list', 'chat-msg', 'chat-reply-bar', 'chat-attach-bar', 'chat-typing', 'chat-input-wrap'] };
 function coCallRoom() { return document.body.classList.contains('co-open') && coJoin ? 'co' + coJoin : ''; }
+// ふつうのチャットの部品を、部屋の横の欄へ移す（on）・元へ戻す（off）。リアクション・画像・返信・編集・検索などは、同じものがそのまま動く
+function coChatMove(on) {
+    var box = on ? document.getElementById('co-dk-chat') : document.querySelector('#chat-section .chat-main');
+    coChat.ids.forEach(function(id) { var e = document.getElementById(id); if (e && box) box.appendChild(e); });
+    if (!on && box) box.insertBefore(document.getElementById('chat-search'), document.getElementById('chat-title').nextSibling);
+}
+function coChatRoomSet(r) {
+    chatReplyTo = null; chatEditing = 0; chatEditDraft = '';
+    chatAround = 0; chatJumpTo = 0;
+    if (chatAttach) chatDiscardAttach();
+    var ta = document.getElementById('chat-text'); if (ta) ta.value = '';
+    chatSearchOn = false; chatSearchAll = false; chatSearchQ = ''; chatSearchItems = []; chatSearchMore = false; chatSearchState = '';
+    chatRoom = r;
+    chatMsgs = []; chatLoadedFor = ''; chatSig = ''; chatHasMore = false;
+    document.getElementById('chat-list').innerHTML = '';
+    setChatMsg(''); renderReplyBar(); chatTypingRender();
+    renderChatTabs();
+}
 function coChatInit() {
     coChatStop();
-    coChat.room = 'co' + coJoin; coChat.msgs = []; coChat.last = 0; coChat.unread = 0;
+    coChat.room = 'co' + coJoin; coChat.unread = 0;
+    coChatMove(true);
+    coChatRoomSet(coChat.room);
+    renderChatInput(); renderAttachBar();
     var wide = window.innerWidth > 700, saved = null;
     try { saved = localStorage.getItem('twc_co_chat'); } catch (e) {}
     coChatToggle(saved === null ? wide : saved === '1');
     var sb = document.getElementById('co-dk-setb'); if (sb) sb.style.display = coKey(coJoin) ? '' : 'none';
     document.getElementById('co-dk-set').style.display = 'none';
     coChatPaintCall();
-    coChat.timer = setInterval(coChatLoad, 3000);
-    var ta = document.getElementById('co-dk-text');
-    ta.onkeydown = function(e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); coChatSend(); } };
-    coChatLoad();
+    loadChat(true);
+    chatDelay = 5000; chatSchedule(); chatStreamOpen();
 }
 function coChatStop() {
-    clearInterval(coChat.timer); coChat.timer = 0;
     if (call && call.room && /^co/.test(call.room)) callLeave();
     document.getElementById('co-overlay').classList.remove('chat-on');
+    if (coIn()) { coChatRoomSet('collab'); coChatMove(false); }
 }
+// 部屋にいる間に、名前や作品のリンクを押しても、部屋を閉じずに新しいタブで開く
+document.getElementById('co-dk-chat').addEventListener('click', function(e) {
+    var a = e.target.closest && e.target.closest('a[href]');
+    if (!a || a.target === '_blank' || a.classList.contains('chat-perma')) return;
+    e.preventDefault(); e.stopPropagation();
+    window.open(a.href, '_blank', 'noopener');
+}, true);
 function coGoHome() { coClose(); setMode('home'); }
 function coChatToggle(on) {
     coChat.on = !!on;
     document.getElementById('co-overlay').classList.toggle('chat-on', coChat.on);
     try { localStorage.setItem('twc_co_chat', on ? '1' : '0'); } catch (e) {}
-    if (on) { coChat.unread = 0; coChatBadge(); coChatPaint(true); }
+    if (on) { coChat.unread = 0; coChatBadge(); chatNewCount = 0; chatNewBtn(); chatScrollBottom(); }
     coChatTell();
 }
 // 編集画面の下のバーの、チャットボタンに、開いているか・新着が何件かを伝える
@@ -8500,49 +8537,6 @@ function coChatBadge() {
     var b = document.getElementById('co-dk-badge');
     if (!b) return;
     b.style.display = 'none'; b.textContent = coChat.unread > 99 ? '99+' : coChat.unread; coChatTell();
-}
-async function coChatLoad() {
-    if (!coJoin || document.hidden) return;
-    var room = coChat.room;
-    try {
-        var d = await apiCall('GET', '/api/chat/messages?room=' + room + (coChat.last ? '&since=' + coChat.last : ''));
-        if (room !== coChat.room) return;
-        var have = {}; coChat.msgs.forEach(function(m) { have[m.id] = 1; });
-        var fresh = (d.messages || []).filter(function(m) { return !have[m.id]; });
-        if (!fresh.length) { if (!coChat.msgs.length && !coChat.painted) coChatPaint(); return; }
-        coChat.msgs = coChat.msgs.concat(fresh).slice(-200);
-        coChat.last = coChat.msgs[coChat.msgs.length - 1].id;
-        var me = loginUser ? loginUser.username : '';
-        if (!coChat.on) { coChat.unread += fresh.filter(function(m) { return m.username !== me; }).length; coChatBadge(); }
-        coChatPaint(true);
-    } catch (e) {}
-}
-function coChatPaint(scroll) {
-    var el = document.getElementById('co-dk-list');
-    if (!el) return;
-    coChat.painted = true;
-    var me = loginUser ? loginUser.username : '', near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-    el.innerHTML = coChat.msgs.length ? coChat.msgs.map(function(m) {
-        return '<div class="co-dk-m' + (m.username === me ? ' me' : '') + '"><b>' + (m.username === me ? '' : avatarImg(m.user_id, 20)) + esc(m.username) + '</b><span>' + esc(m.content || '') + '</span></div>';
-    }).join('') : '<div class="co-dk-empty">まだ発言がありません。この部屋の人だけに見えます。</div>' + (loginUser ? '' : '');
-    if (scroll && (near || coChat.msgs.length < 2 || coChat.justSent)) el.scrollTop = el.scrollHeight;
-    coChat.justSent = false;
-    var ta = document.getElementById('co-dk-text');
-    if (ta) ta.placeholder = loginUser ? 'メッセージ（Enterで送信）' : '書き込むには、ログインしてください';
-    if (ta) ta.disabled = !loginUser;
-}
-async function coChatSend() {
-    var ta = document.getElementById('co-dk-text');
-    if (!ta || coChat.busy || !loginUser) { if (!loginUser) showToast('チャットに書くには、ログインしてください'); return; }
-    var text = ta.value.trim();
-    if (!text) return;
-    coChat.busy = true;
-    try {
-        await apiCall('POST', '/api/chat/messages', { content: text, room: coChat.room, client_id: Array.from(crypto.getRandomValues(new Uint8Array(16))).map(function(x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('') });
-        ta.value = ''; coChat.justSent = true;
-        await coChatLoad();
-    } catch (e) { showToast('送れませんでした（' + (e && e.message || '') + '）'); }
-    coChat.busy = false;
 }
 function coChatPaintCall() {
     var el = document.getElementById('co-dk-call');
@@ -8560,9 +8554,10 @@ function coChatPaintCall() {
 }
 async function coCallJoin() { await callJoin(); coChatPaintCall(); }
 setInterval(function() { if (coJoin && document.body.classList.contains('co-open')) { try { coChatPaintCall(); } catch (e) {} } }, 2000);
+function coLinkUrl() { return location.href.split(/[?#]/)[0] + '?m=c&room=collab&join=' + coJoin; }
 function coLinkCopy() {
     if (!coJoin) return;
-    var url = location.href.split(/[?#]/)[0] + '?m=c&room=collab&join=' + coJoin;
+    var url = coLinkUrl();
     var done = function() { showToast(t('shareCopied')); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function() { showToast(url); });
     else showToast(url);

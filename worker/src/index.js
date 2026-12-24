@@ -1243,6 +1243,15 @@ async function reactionsFor(env, ids, uid) {
       GROUP BY message_id, emoji ORDER BY message_id, first, emoji`
   ).bind(uid || 0, ...list).all();
   for (const r of rows.results) (out[r.message_id] = out[r.message_id] || []).push({ e: r.emoji, n: Number(r.n), me: Number(r.me) > 0 });
+  if (rows.results.length && await reactionsHaveUsername(env)) {   // u: 付けた人（早い順に [ID, 名前]。1つの絵文字につき50人まで）
+    const who = await env.DB.prepare(
+      `SELECT message_id, emoji, user_id, username FROM chat_reactions WHERE message_id IN (${list.map(() => '?').join(',')}) ORDER BY created_at, user_id LIMIT 5000`
+    ).bind(...list).all();
+    for (const w of who.results) {
+      const x = (out[w.message_id] || []).find((y) => y.e === w.emoji);
+      if (x && w.username && (x.u || (x.u = [])).length < 50) x.u.push([w.user_id, w.username]);
+    }
+  }
   return out;
 }
 
@@ -1253,6 +1262,11 @@ async function reactionsHaveUsername(env) {
     try {
       const r = await env.DB.prepare('PRAGMA table_info(chat_reactions)').all();
       reactHasUsername = (r.results || []).some((c) => c.name === 'username');
+      if (!reactHasUsername) {   // REACT_NAMES_V1
+        await env.DB.prepare("ALTER TABLE chat_reactions ADD COLUMN username TEXT NOT NULL DEFAULT ''").run();
+        reactHasUsername = true;
+        await env.DB.prepare("UPDATE chat_reactions SET username = COALESCE((SELECT m.username FROM chat_messages m WHERE m.user_id = chat_reactions.user_id ORDER BY m.id DESC LIMIT 1), (SELECT t.username FROM ratings t WHERE t.user_id = chat_reactions.user_id LIMIT 1), '') WHERE username = ''").run();
+      }
     } catch { reactHasUsername = false; }
   }
   return reactHasUsername;

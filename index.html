@@ -1257,6 +1257,23 @@
         .chat-react .rx-e { font-size: 15px; line-height: 1; }
         .chat-react:hover { background: var(--tint); border-color: var(--line); }
         .chat-react.me { background: var(--tint); border-color: var(--brand); color: var(--brand-ink); }
+        .chat-react { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+        .chat-react.ro { cursor: default; }
+        #rw-tip { position: fixed; z-index: 3000; display: flex; align-items: center; gap: 8px; max-width: min(300px, calc(100vw - 16px)); box-sizing: border-box; padding: 7px 11px; border-radius: 9px; background: #1b2a22; color: #e8f2ec; font-size: 12px; line-height: 1.45; box-shadow: 0 6px 20px rgba(0,0,0,.28); pointer-events: none; word-break: break-word; }
+        #rw-tip .rw-e { font-size: 24px; line-height: 1; flex: none; }
+        #rw-list { position: fixed; inset: 0; z-index: 3000; background: rgba(8,20,14,.5); display: flex; align-items: center; justify-content: center; padding: 16px; }
+        #rw-list .rw-box { width: min(360px, 100%); max-height: min(460px, 80vh); display: flex; flex-direction: column; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+        #rw-list .rw-h { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 4px; }
+        #rw-list .rw-x { border: 0; background: none; color: var(--mute); font-size: 15px; padding: 6px 8px; cursor: pointer; }
+        #rw-list .rw-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 6px 12px 8px; border-bottom: 1px solid var(--line); flex: none; }
+        #rw-list .rw-tabs button { flex: none; display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 9px; padding: 5px 10px; background: none; color: var(--ink2); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+        #rw-list .rw-tabs button.on { background: var(--tint); color: var(--brand-ink); }
+        #rw-list .rw-tabs .rx-e { font-size: 17px; line-height: 1; }
+        #rw-list .rw-us { overflow-y: auto; padding: 6px; }
+        #rw-list .rw-us a { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 9px; color: inherit; text-decoration: none; font-weight: 700; font-size: 14px; }
+        #rw-list .rw-us a:hover { background: var(--tint); }
+        #rw-list .rw-us .ava { border-radius: 50%; }
+        #rw-list .rw-old { padding: 8px; color: var(--mute); font-size: 12px; }
         .chat-react.add { padding: 2px 8px; color: var(--mute); background: transparent; border-style: dashed; font-weight: 400; opacity: 0; }
         .chat-msg:hover .chat-react.add, .chat-reacts:focus-within .chat-react.add { opacity: 1; }
         @media (hover: none) { .chat-react.add { display: none; } }
@@ -8436,7 +8453,7 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=118&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=119&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coVisit(id, { title: (info && info.title) || '' });
@@ -9025,6 +9042,7 @@ function chatMsgHTML(m, me, prev) {
         var timeA = '<a class="chat-perma" href="' + esc(chatMsgUrl(m.id)) + '" onclick="return chatPerma(event,' + id + ')">' + time + '</a>';
         // 右上に出す操作バー: [翻訳] [リアクション] [返信] [⋯（通報・削除・非表示・投稿禁止）]
         var menu = '';
+        if ((m.reactions || []).some(function(r) { return r.u; })) menu += '<button onclick="rwListOpen(' + id + ')">' + esc(rwT('menu')) + '</button>';
         if (loginUser && m.user_id !== me) menu += '<button onclick="chatReport(' + id + ')">' + esc(ct('report')) + '</button>';
         if (loginUser && (m.user_id === me || chatIsAdmin)) menu += '<button class="danger" onclick="chatDelete(' + id + ')">' + esc(ct('del')) + '</button>';
         if (chatIsAdmin) {
@@ -9211,12 +9229,78 @@ function chatReactsHTML(m) {
         var label = '<span class="rx-e">' + esc(r.e) + '</span>' + Number(r.n);
         return loginUser
             ? '<button class="chat-react' + (r.me ? ' me' : '') + '" data-e="' + esc(r.e) + '" onclick="chatReact(' + id + ',this.dataset.e)">' + label + '</button>'
-            : '<button class="chat-react" disabled>' + label + '</button>';
+            : '<button class="chat-react ro" aria-disabled="true" data-e="' + esc(r.e) + '">' + label + '</button>';
     }).join('');
     if (loginUser) pills += '<button class="chat-react add" title="' + esc(ct('react')) + '" onclick="chatReactPicker(event,' + id + ')">＋</button>';
     return '<div class="chat-reacts">' + pills + '</div>';
 }
 
+// ----- だれがリアクションしたか（マウスを乗せると名前、右クリック・長押し・⋯のメニューで一覧） -----
+var RW_T = { ja: { menu: 'リアクションした人', title: 'リアクション', by: ' がリアクションしました', more: 'ほか{n}人', close: '閉じる', old: '名前が分からない人が{n}人います', sep: '、' },
+    en: { menu: 'View reactions', title: 'Reactions', by: ' reacted', more: '{n} more', close: 'Close', old: '{n} more people', sep: ', ' } };
+function rwT(k, n) { return ((currentLang === 'en' ? RW_T.en : RW_T.ja)[k] || '').replace('{n}', n); }
+function rwFind(btn) {   // 押した（乗せた）リアクションの、メッセージと絵文字
+    var el = btn.closest('.chat-msg'), id = el ? Number(String(el.id).replace('chat-msg-', '')) : 0;
+    var m = chatMsgs.filter(function(x) { return Number(x.id) === id; })[0], r = m && (m.reactions || []).filter(function(x) { return x.e === btn.dataset.e; })[0];
+    return r ? { m: m, r: r } : null;
+}
+var rwTimer = 0, rwHeld = 0;
+function rwTipHide() { clearTimeout(rwTimer); var t = document.getElementById('rw-tip'); if (t) t.remove(); }
+function rwTipShow(btn) {
+    rwTipHide();
+    var f = document.contains(btn) && rwFind(btn); if (!f || !f.r.u || !f.r.u.length) return;
+    var names = f.r.u.slice(0, 8).map(function(x) { return x[1]; }), rest = f.r.n - names.length;
+    var t = document.createElement('div'); t.id = 'rw-tip';
+    t.innerHTML = '<span class="rw-e">' + esc(f.r.e) + '</span><span><b>' + esc(names.join(rwT('sep'))) + '</b>' + (rest > 0 ? esc(rwT('sep') + rwT('more', rest)) : '') + esc(rwT('by')) + '</span>';
+    document.body.appendChild(t);
+    var b = btn.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight, top = b.top - h - 7;
+    t.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, b.left + b.width / 2 - w / 2)) + 'px';
+    t.style.top = (top < 8 ? b.bottom + 7 : top) + 'px';
+}
+function rwListClose() { var b = document.getElementById('rw-list'); if (b) b.remove(); document.removeEventListener('keydown', rwListKey); }
+function rwListKey(e) { if (e.key === 'Escape') rwListClose(); }
+function rwListOpen(id, emoji) {
+    rwTipHide(); rwListClose(); chatMoreClose();
+    var m = chatMsgs.filter(function(x) { return Number(x.id) === Number(id); })[0], list = m && m.reactions || [];
+    if (!list.length) return;
+    var box = document.createElement('div'); box.id = 'rw-list';
+    box.innerHTML = '<div class="rw-box" role="dialog" aria-modal="true"><div class="rw-h"><b>' + esc(rwT('title')) + '</b><button type="button" class="rw-x" aria-label="' + esc(rwT('close')) + '">✕</button></div><div class="rw-tabs"></div><div class="rw-us"></div></div>';
+    document.body.appendChild(box);
+    function show(e) {
+        var r = list.filter(function(x) { return x.e === e; })[0] || list[0], u = r.u || [], rest = r.n - u.length;
+        box.querySelector('.rw-tabs').innerHTML = list.map(function(x) { return '<button type="button" data-e="' + esc(x.e) + '"' + (x === r ? ' class="on"' : '') + '><span class="rx-e">' + esc(x.e) + '</span>' + Number(x.n) + '</button>'; }).join('');
+        box.querySelector('.rw-us').innerHTML = u.map(function(x) { return '<a href="' + esc(userUrl(x[1])) + '" target="_blank" rel="noopener">' + avatarImg(x[0], 28) + '<span>' + esc(x[1]) + '</span></a>'; }).join('') + (rest > 0 ? '<div class="rw-old">' + esc(rwT(u.length ? 'old' : 'old', rest)) + '</div>' : '');
+    }
+    show(emoji);
+    box.addEventListener('click', function(e) {
+        var t = e.target.closest('[data-e]');
+        if (t) show(t.dataset.e); else if (e.target === box || e.target.closest('.rw-x')) rwListClose();
+    });
+    document.addEventListener('keydown', rwListKey);
+    box.querySelector('.rw-x').focus();
+}
+(function() {
+    var pill = function(e) { return e.target.closest ? e.target.closest('.chat-react[data-e]') : null; }, press = 0, px = 0, py = 0;
+    document.addEventListener('mouseover', function(e) {
+        if (!window.matchMedia || !matchMedia('(hover: hover)').matches) return;
+        var b = pill(e); if (!b) { if (document.getElementById('rw-tip')) rwTipHide(); return; }
+        if (e.relatedTarget && b.contains(e.relatedTarget)) return;
+        rwTipHide(); rwTimer = setTimeout(function() { rwTipShow(b); }, 250);
+    });
+    document.addEventListener('mouseout', function(e) { var b = pill(e); if (b && !(e.relatedTarget && b.contains(e.relatedTarget))) rwTipHide(); });
+    document.addEventListener('scroll', function() { rwTipHide(); clearTimeout(press); }, true);
+    var open = function(b) { var f = rwFind(b); if (f) rwListOpen(f.m.id, f.r.e); return !!f; };
+    document.addEventListener('contextmenu', function(e) { var b = pill(e); if (b) { e.preventDefault(); clearTimeout(press); if (!document.getElementById('rw-list')) open(b); } });
+    document.addEventListener('pointerdown', function(e) {
+        clearTimeout(press); rwHeld = 0; if (e.pointerType === 'mouse') { rwTipHide(); return; }
+        var b = pill(e); if (!b) return; px = e.clientX; py = e.clientY;
+        press = setTimeout(function() { if (open(b)) rwHeld = Date.now(); }, 450);
+    });
+    document.addEventListener('pointermove', function(e) { if (Math.abs(e.clientX - px) + Math.abs(e.clientY - py) > 12) clearTimeout(press); }, { passive: true });
+    ['pointerup', 'pointercancel'].forEach(function(n) { document.addEventListener(n, function() { clearTimeout(press); if (rwHeld) rwHeld = Date.now(); }); });
+    // 長押しで一覧を出したあとの、指を離したときのタップは、リアクションの切り替えや、一覧を閉じる操作にしない
+    document.addEventListener('click', function(e) { if (rwHeld && Date.now() - rwHeld < 500) { rwHeld = 0; e.preventDefault(); e.stopPropagation(); } }, true);
+})();
 function chatReactPickerClose() {
     var p = document.getElementById('react-picker');
     if (p) p.remove();
@@ -10623,7 +10707,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=118&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=119&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

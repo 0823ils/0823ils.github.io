@@ -158,6 +158,7 @@ async function route(request, env) {
   const um = path.match(/^\/api\/users\/([A-Za-z0-9_-]{3,20})\/profile$/);
   if (um && method === 'GET') return userProfile(env, um[1]);
   if (path === '/api/notifications' && method === 'GET') return notifList(request, env);
+  if (path === '/api/chat/co-visit' && method === 'POST') return coVisit(request, env);
   if (path === '/api/notifications/count' && method === 'GET') return notifCount(request, env);
   if (path === '/api/notifications/read' && method === 'POST') return notifRead(request, env);
   if (path === '/api/chat/studio-watch') {
@@ -1188,6 +1189,11 @@ async function chatPost(request, env) {
     if (!targets.has(m)) targets.set(m, 'mention');
   }
   targets.delete(me);
+  if (CO_ROOM_RE.test(room) && targets.size) {   // 共同編集の部屋: 入ったことのある人にだけ通知する
+    await muteInit(env);
+    const v = new Set((await env.DB.prepare('SELECT username FROM notif_co_rooms WHERE room = ?').bind(room).all()).results.map(x => x.username));
+    for (const k of [...targets.keys()]) if (!v.has(k)) targets.delete(k);
+  }
   const snippet = (content || '[添付]').replace(/\s+/g, ' ').slice(0, 80);
   const stmts = [];
   for (const [to, kind] of targets) {
@@ -1397,13 +1403,13 @@ async function chatAdminBan(request, env) {
 const NOTIF_VISIBLE = `FROM chat_notifications n
    JOIN chat_messages m ON m.id = n.message_id AND m.deleted = 0 AND m.hidden = 0
   WHERE n.to_username = ?
-    AND NOT (n.room GLOB 'co*' AND LENGTH(n.room) >= 8)`;
+    AND (NOT (n.room GLOB 'co*' AND LENGTH(n.room) >= 8) OR EXISTS (SELECT 1 FROM notif_co_rooms c WHERE c.username = n.to_username AND c.room = n.room))`;
 
 // 「すべてのメッセージ」の対象: 自分以外の発言で、返信・メンションの通知が別にないもの
 const NOTIF_MSG_WHERE = `FROM chat_messages m
   WHERE m.deleted = 0 AND m.hidden = 0 AND lower(m.username) != ?
     AND NOT EXISTS (SELECT 1 FROM chat_notifications n WHERE n.message_id = m.id AND n.to_username = ?)
-    AND NOT (m.room GLOB 'co*' AND LENGTH(m.room) >= 8)`;   // 共同編集の部屋のチャットは、通知に出さない
+    AND (NOT (m.room GLOB 'co*' AND LENGTH(m.room) >= 8) OR EXISTS (SELECT 1 FROM notif_co_rooms c WHERE c.username = ? AND c.room = m.room))`;   // 共同編集の部屋のチャットは、通知に出さない
 // 部屋ごとの既読位置（その部屋を開いて読んだところまで）。「すべて」の既読位置は1つだけで、他の部屋の未読を越えられないので、部屋ごとにも持つ（ROOMSEEN）
 const NOTIF_ROOMSEEN = ` AND m.id > COALESCE((SELECT s.seen_id FROM notif_room_seen s WHERE s.username = ? AND s.room = m.room), 0)`;
 const NOTIF_MODES = ['all', 'mentions'];
@@ -1414,7 +1420,60 @@ async function muteInit(env) {
   if (muteReady) return;
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS notif_room_mute (username TEXT NOT NULL, room TEXT NOT NULL, PRIMARY KEY (username, room))').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS notif_room_seen (username TEXT NOT NULL, room TEXT NOT NULL, seen_id INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (username, room))').run();
+  await coVisitInit(env);
   muteReady = true;
+}
+// ---- 共同編集の部屋の通知（CO_VISIT_V1）----
+//   POST /api/chat/co-visit { room, title?, on?: true|false, left?: true } -> { ok }   (要ログイン)
+//     部屋に入ったとき・入っている間（40秒おき）に送る。入っている間は、端末への通知を送らない。left: 部屋を出た / on:false: 通知をやめる
+const CO_ROOM_RE = /^co[a-z0-9]{6,16}$/;
+const CO_ACTIVE_MS = 100 * 1000;
+async function coVisitInit(env) {
+  const had = await env.DB.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'notif_co_rooms'").first();
+  if (had) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS notif_co_rooms (username TEXT NOT NULL, room TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', joined_at INTEGER NOT NULL DEFAULT 0, active_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (username, room))").run();
+  await env.DB.batch([
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_notif_co_rooms_room ON notif_co_rooms (room)'),
+    env.DB.prepare("INSERT OR IGNORE INTO notif_co_rooms (username, room, joined_at) SELECT lower(username), room, MIN(created_at) FROM chat_messages WHERE room GLOB 'co*' AND LENGTH(room) >= 8 GROUP BY lower(username), room"),
+    // 今までの発言は、読んだことにする（まとめて未読にならないように）
+    env.DB.prepare('INSERT INTO notif_room_seen (username, room, seen_id) SELECT c.username, c.room, COALESCE((SELECT MAX(m.id) FROM chat_messages m WHERE m.room = c.room), 0) FROM notif_co_rooms c WHERE true ON CONFLICT(username, room) DO UPDATE SET seen_id = MAX(seen_id, excluded.seen_id)'),
+  ]);
+}
+async function coVisit(request, env) {
+  const user = await requireUser(request, env);
+  const body = await readJson(request);
+  const me = user.u.toLowerCase(), room = body && body.room;
+  if (typeof room !== 'string' || !CO_ROOM_RE.test(room)) throw new HttpError(400, 'bad_room');
+  await muteInit(env);
+  if (body.on === false) {
+    await env.DB.prepare('DELETE FROM notif_co_rooms WHERE username = ? AND room = ?').bind(me, room).run();
+    return json({ ok: true });
+  }
+  if (body.left === true) {
+    await env.DB.prepare('UPDATE notif_co_rooms SET active_at = 0 WHERE username = ? AND room = ?').bind(me, room).run();
+    return json({ ok: true });
+  }
+  const title = typeof body.title === 'string' ? body.title.replace(/\s+/g, ' ').trim().slice(0, 60) : '', now = Date.now();
+  const old = await env.DB.prepare('SELECT 1 AS x FROM notif_co_rooms WHERE username = ? AND room = ?').bind(me, room).first();
+  if (!old) {   // はじめて入った部屋: 昔の発言は、読んだことにする
+    const n = await env.DB.prepare('SELECT COUNT(*) AS c FROM notif_co_rooms WHERE username = ?').bind(me).first();
+    if (n && n.c >= 300) await env.DB.prepare('DELETE FROM notif_co_rooms WHERE username = ? AND room IN (SELECT room FROM notif_co_rooms WHERE username = ? ORDER BY MAX(joined_at, active_at) LIMIT 50)').bind(me, me).run();
+    await env.DB.prepare('INSERT INTO notif_room_seen (username, room, seen_id) VALUES (?, ?, (SELECT COALESCE(MAX(id), 0) FROM chat_messages WHERE room = ?)) ON CONFLICT(username, room) DO UPDATE SET seen_id = MAX(seen_id, excluded.seen_id)').bind(me, room, room).run();
+  }
+  await env.DB.prepare("INSERT INTO notif_co_rooms (username, room, title, joined_at, active_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(username, room) DO UPDATE SET active_at = excluded.active_at, title = CASE WHEN excluded.title != '' THEN excluded.title ELSE title END").bind(me, room, title, now, now).run();
+  return json({ ok: true });
+}
+// 入ったことのある部屋ごとの、読んでいないチャットの数（通知オフの部屋は除く。最大99）。{ 部屋: 数 }。0の部屋も入れる
+async function coUnread(env, me) {
+  await muteInit(env);
+  const r = await env.DB.prepare(
+    `SELECT c.room AS room, (SELECT COUNT(*) FROM (SELECT 1 FROM chat_messages m WHERE m.room = c.room AND m.deleted = 0 AND m.hidden = 0 AND lower(m.username) != c.username
+        AND m.id > COALESCE((SELECT s.seen_id FROM notif_room_seen s WHERE s.username = c.username AND s.room = c.room), 0) LIMIT 99)) AS n
+       FROM notif_co_rooms c WHERE c.username = ? AND NOT EXISTS (SELECT 1 FROM notif_room_mute z WHERE z.username = c.username AND z.room = c.room)`
+  ).bind(me).all();
+  const out = {};
+  for (const x of r.results) out[x.room] = x.n;
+  return out;
 }
 async function mutedRooms(env, me) {
   await muteInit(env);
@@ -1442,7 +1501,7 @@ async function notifPrefs(env, user) {
 // room を渡したときは、その部屋（いま開いて読んでいる部屋）の分は数えない
 async function unreadCount(env, user, prefs, room) {
   const me = user.u.toLowerCase();
-  const ex = typeof room === 'string' && CHAT_ROOMS.includes(room) ? room : '';
+  const ex = typeof room === 'string' && (CHAT_ROOMS.includes(room) || CO_ROOM_RE.test(room)) ? room : '';
   const mu = await mutedRooms(env, me);
   const r = await env.DB.prepare(`SELECT COUNT(*) AS c ${NOTIF_VISIBLE} AND n.is_read = 0 AND n.room != ? AND n.room NOT IN (${inList(mu)})`).bind(me, ex, ...mu).first();
   let n = r ? r.c : 0;
@@ -1450,7 +1509,7 @@ async function unreadCount(env, user, prefs, room) {
   if (prefs.mode === 'all') {
     const q = await env.DB.prepare(
       `SELECT COUNT(*) AS c FROM (SELECT 1 ${NOTIF_MSG_WHERE}${NOTIF_ROOMSEEN} AND m.room != ? AND m.room NOT IN (${inList(mu)}) AND m.id > ? LIMIT ${NOTIF_UNREAD_CAP})`
-    ).bind(me, me, me, ex, ...mu, prefs.seen).first();
+    ).bind(me, me, me, me, ex, ...mu, prefs.seen).first();
     n += q ? q.c : 0;
   }
   return n;
@@ -1465,7 +1524,7 @@ async function unreadByRoom(env, user, prefs) {
   for (const r of a.results) out[r.room] = r.c;
   prefs = prefs || await notifPrefs(env, user);
   if (prefs.mode === 'all') {
-    const b = await env.DB.prepare(`SELECT m.room AS room, COUNT(*) AS c ${NOTIF_MSG_WHERE}${NOTIF_ROOMSEEN} AND m.room NOT IN (${inList(mu)}) AND m.id > ? GROUP BY m.room`).bind(me, me, me, ...mu, prefs.seen).all();
+    const b = await env.DB.prepare(`SELECT m.room AS room, COUNT(*) AS c ${NOTIF_MSG_WHERE}${NOTIF_ROOMSEEN} AND m.room NOT IN (${inList(mu)}) AND m.id > ? GROUP BY m.room`).bind(me, me, me, me, ...mu, prefs.seen).all();
     for (const r of b.results) out[r.room] = (out[r.room] || 0) + r.c;
   }
   return out;
@@ -1487,7 +1546,7 @@ async function notifList(request, env) {
     const msgs = await env.DB.prepare(
       `SELECT m.id, m.room, m.username, m.content, m.created_at ${NOTIF_MSG_WHERE}${NOTIF_ROOMSEEN} AND m.created_at > ? AND m.room NOT IN (${inList(mu)})
         ORDER BY m.id DESC LIMIT ?`
-    ).bind(me, me, me, Date.now() - NOTIF_KEEP, ...mu, NOTIF_PAGE).all();
+    ).bind(me, me, me, me, Date.now() - NOTIF_KEEP, ...mu, NOTIF_PAGE).all();
     for (const r of msgs.results) {
       items.push({ id: 0, kind: 'message', message_id: r.id, room: r.room, from_username: r.username,
         snippet: String(r.content || '').replace(/\s+/g, ' ').slice(0, 80) || '[添付]',
@@ -1495,6 +1554,11 @@ async function notifList(request, env) {
     }
     items.sort((a, b) => (b.created_at - a.created_at) || (b.message_id - a.message_id));
     items = items.slice(0, NOTIF_PAGE);
+  }
+  if (items.some(x => CO_ROOM_RE.test(x.room))) {
+    const t = {};
+    for (const x of (await env.DB.prepare('SELECT room, title FROM notif_co_rooms WHERE username = ?').bind(me).all()).results) t[x.room] = x.title;
+    for (const x of items) if (CO_ROOM_RE.test(x.room)) x.room_title = t[x.room] || '';
   }
   return json({ items, unread: await unreadCount(env, user, prefs), mode: prefs.mode, muted: mu });
 }
@@ -1510,7 +1574,7 @@ async function notifRead(request, env) {
   const me = user.u.toLowerCase();
   await notifPrefs(env, user);   // 行がなければ作る（既読位置を持つ行）
   const LATEST = '(SELECT COALESCE(MAX(id), 0) FROM chat_messages)';
-  if (typeof body.room === 'string' && CHAT_ROOMS.includes(body.room) && Number.isInteger(body.upto) && body.upto > 0) {
+  if (typeof body.room === 'string' && (CHAT_ROOMS.includes(body.room) || CO_ROOM_RE.test(body.room)) && Number.isInteger(body.upto) && body.upto > 0) {
     // その部屋を開いて、upto までのメッセージを読んだとき。
     //   ・その部屋の返信・メンションの通知を、upto までは既読にする
     //   ・「すべてのメッセージ」の既読位置は、他の部屋に未読の発言があるときは、その手前までしか進めない（他の部屋の未読を消さないため）
@@ -1520,13 +1584,15 @@ async function notifRead(request, env) {
       env.DB.prepare('UPDATE chat_notifications SET is_read = 1 WHERE to_username = ? AND room = ? AND message_id <= ? AND is_read = 0').bind(me, body.room, body.upto),
       env.DB.prepare(
         `UPDATE notif_prefs SET all_seen_id = MAX(all_seen_id, MIN(?, ${LATEST}, COALESCE((SELECT MIN(m.id) - 1 ${NOTIF_MSG_WHERE}${NOTIF_ROOMSEEN} AND m.room != ? AND m.id > notif_prefs.all_seen_id), ?))) WHERE username = ?`
-      ).bind(body.upto, me, me, me, body.room, body.upto, me),
+      ).bind(body.upto, me, me, me, me, body.room, body.upto, me),
     ]);
     return json({ unread: await unreadCount(env, user, undefined, body.room) });
   } else if (body.all === true) {
+    await muteInit(env);
     await env.DB.batch([
       env.DB.prepare('UPDATE chat_notifications SET is_read = 1 WHERE to_username = ? AND is_read = 0').bind(me),
       env.DB.prepare(`UPDATE notif_prefs SET all_seen_id = ${LATEST} WHERE username = ?`).bind(me),
+      env.DB.prepare(`INSERT INTO notif_room_seen (username, room, seen_id) SELECT username, room, ${LATEST} FROM notif_co_rooms WHERE username = ? ON CONFLICT(username, room) DO UPDATE SET seen_id = MAX(seen_id, excluded.seen_id)`).bind(me),
     ]);
   } else if (Number.isInteger(body.upto) && body.upto > 0) {
     // 「すべてのメッセージ」の発言を開いたとき。そのメッセージまでを既読にする（戻ることはない）
@@ -3055,7 +3121,7 @@ async function chatLatest(request, env) {
   // ログインしていれば、通知の未読数も一緒に返す（通知の確認を別に行わなくて済む）
   const out = { rooms };
   const user = await getUser(request, env);
-  if (user) { out.unread = await unreadCount(env, user, undefined, new URL(request.url).searchParams.get('room')); out.by_room = await unreadByRoom(env, user); }
+  if (user) { out.unread = await unreadCount(env, user, undefined, new URL(request.url).searchParams.get('room')); out.by_room = await unreadByRoom(env, user); out.co = await coUnread(env, String(user.u).toLowerCase()); }
   // 部屋ごとの未読の数（seen=部屋:最後に見たID,... を渡されたとき。自分の投稿は数えない。最大99）
   const seenQ = new URL(request.url).searchParams.get('seen');
   if (seenQ) {
@@ -3149,6 +3215,16 @@ const ROOM_LABELS = { general: '一般', '3d': '3D', math: '数学', physics: '�
 async function notifyPush(env, targets, from, snippet, room) {
   if (!env.VAPID_PRIVATE_JWK) return;
   const me = String(from).toLowerCase();
+  const co = CO_ROOM_RE.test(room);
+  let coTitle = '';
+  if (co) {
+    await muteInit(env);
+    const rows = (await env.DB.prepare('SELECT username, title, active_at FROM notif_co_rooms WHERE room = ?').bind(room).all()).results;
+    const here = new Set(rows.filter(x => Date.now() - x.active_at < CO_ACTIVE_MS).map(x => x.username));
+    targets = new Map([...(targets || [])].filter(([k]) => !here.has(k)));
+    for (const x of rows) if (x.title) coTitle = x.title;
+  }
+  const CO_ONLY = co ? ` AND EXISTS (SELECT 1 FROM notif_co_rooms c WHERE c.username = s.username AND c.room = ? AND c.active_at < ${Date.now() - CO_ACTIVE_MS})` : '';
   const names = targets ? [...targets.keys()] : [];
   const jobs = [];   // { sub, kind: 'reply' | 'mention' | 'message' }
 
@@ -3168,9 +3244,9 @@ async function notifyPush(env, targets, from, snippet, room) {
     const rows = await env.DB.prepare(
       `SELECT s.endpoint, s.username, s.p256dh, s.auth FROM push_subs s
          LEFT JOIN notif_prefs p ON p.username = s.username
-        WHERE s.username NOT IN (${skip.map(() => '?').join(',')}) AND COALESCE(p.mode, 'all') = 'all'${MUTED.replace('SUBJ', 's.username')}
+        WHERE s.username NOT IN (${skip.map(() => '?').join(',')}) AND COALESCE(p.mode, 'all') = 'all'${MUTED.replace('SUBJ', 's.username')}${CO_ONLY}
         ORDER BY RANDOM() LIMIT ${left}`
-    ).bind(...skip, room).all();
+    ).bind(...skip, room, ...(co ? [room] : [])).all();
     for (const s of rows.results) jobs.push({ sub: s, kind: 'message' });
   }
   if (!jobs.length) return;
@@ -3178,11 +3254,11 @@ async function notifyPush(env, targets, from, snippet, room) {
   const results = await Promise.allSettled(jobs.map(async ({ sub, kind }) => {
     const label = kind === 'reply' ? ' さんが返信しました'
       : kind === 'mention' ? ' さんがあなたをメンションしました'
-      : ' さんが発言しました（' + (ROOM_LABELS[room] || room) + '）';
+      : ' さんが発言しました（' + (co ? '共同編集' + (coTitle ? ': ' + coTitle : '') : ROOM_LABELS[room] || room) + '）';
     const status = await sendPush(env, sub, {
       title: 'scratch-TWC',
       body: from + label + '\n' + snippet,
-      url: '/?m=c&room=' + encodeURIComponent(room),
+      url: co ? '/?m=c&room=collab&join=' + room.slice(2) : '/?m=c&room=' + encodeURIComponent(room),
       // 通常の発言は別のタグにして、あとから来た発言が、返信・メンションの通知を置き換えないようにする
       tag: (kind === 'message' ? 'chat-all-' : 'chat-') + room,
     });

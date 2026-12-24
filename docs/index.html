@@ -582,6 +582,8 @@
         .co-room-main { flex: 1; min-width: 0; }
         .co-room-title { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .co-room-names { color: var(--mute); font-size: 12px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .co-room-un { display: inline-block; min-width: 18px; padding: 1px 5px; margin-right: 6px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 11px; line-height: 16px; text-align: center; box-sizing: border-box; vertical-align: 1px; }
+        .co-dk-call .co-dk-bell { margin-left: auto; padding: 6px 8px; line-height: 0; background: none; }
         .co-room-n { color: var(--brand-ink); font-weight: 800; white-space: nowrap; }
         .co-empty { color: var(--mute); padding: 18px 4px; }
         .co-note { color: var(--mute); font-size: 12px; margin-top: 10px; line-height: 1.6; }
@@ -6955,7 +6957,7 @@ function updateFaviconBadge(on) {
 }
 
 // いまチャットを開いて見ているときは、その部屋の分は未読に数えない（サーバーに部屋を伝える）
-function notifRoomQ() { return (currentMode === 'chat' && !document.hidden) ? '?room=' + encodeURIComponent(chatRoom) : ''; }
+function notifRoomQ() { return (currentMode === 'chat' && !document.hidden && !(coIn() && !coChat.on)) ? '?room=' + encodeURIComponent(chatRoom) : ''; }
 
 async function refreshNotifCount() {
     if (!loginUser) return;
@@ -6995,7 +6997,8 @@ async function loadNotifs() {
         box.innerHTML = d.items.length ? d.items.map(function(n) {
             var label = n.kind === 'reply' ? 'notifReply' : (n.kind === 'message' ? 'notifMessage' : 'notifMention');
             // 「すべてのメッセージ」の発言は、どの部屋かも添える
-            var where = n.kind === 'message' ? ' · ' + ct('room_' + n.room) : '';
+            var isCo = /^co[a-z0-9]{6,16}$/.test(n.room), coT = isCo && (n.room_title || ((Array.isArray(coList) ? coList : []).filter(function(x) { return 'co' + x.id === n.room; })[0] || {}).title);
+            var where = isCo ? ' · ' + ct('room_collab') + (coT ? ': ' + coT : '') : n.kind === 'message' ? ' · ' + ct('room_' + n.room) : '';
             return '<a class="notif-item' + (n.read ? '' : ' unread') + '" href="' + esc(notifUrl(n.room, n.message_id)) + '" data-id="' + Number(n.id) + '" data-kind="' + esc(n.kind) + '" data-room="' + esc(n.room) +
                 '" data-m="' + Number(n.message_id) + '" onclick="return notifClick(event,this)">' +
                 '<b>' + esc(n.from_username) + '</b>' + esc(ct(label)) +
@@ -7071,8 +7074,17 @@ async function openNotif(el) {
     var room = el.dataset.room, mid = Number(el.dataset.m), id = Number(el.dataset.id);
     closeHeaderMenus();
     // 「すべてのメッセージ」の発言は、そのメッセージまでを既読にする。返信・メンションは、その通知だけ既読にする
-    var readBody = el.dataset.kind === 'message' ? { upto: mid } : { id: id };
+    var isCo = /^co[a-z0-9]{6,16}$/.test(room);
+    var readBody = isCo ? { room: room, upto: mid } : el.dataset.kind === 'message' ? { upto: mid } : { id: id };
     apiCall('POST', '/api/notifications/read', readBody).then(function(d) { setNotifBadge(d.unread); }).catch(function() {});
+    if (isCo) {   // 共同編集の部屋の通知: その部屋を開く
+        if (coJoin && 'co' + coJoin !== room) coClose();
+        if (coJoin) { coChatToggle(true); return; }
+        chatRoom = 'collab'; coPending = room.slice(2);
+        try { localStorage.setItem('twc_co_chat', '1'); } catch (e) {}
+        setMode('chat');
+        return;
+    }
     if (chatRoomOK(room)) {
         chatRoom = room;
         try { localStorage.setItem('twc_chat_room', room); } catch (e) {}
@@ -7401,7 +7413,7 @@ function userLink(ev, name) {
     openProfile(name);
     return false;
 }
-function notifUrl(room, mid) { return location.href.split(/[?#]/)[0] + '?m=c&room=' + encodeURIComponent(room) + '&msg=' + Number(mid) + langQ(); }
+function notifUrl(room, mid) { if (/^co[a-z0-9]{6,16}$/.test(room)) return location.href.split(/[?#]/)[0] + '?m=c&room=collab&join=' + room.slice(2) + langQ(); return location.href.split(/[?#]/)[0] + '?m=c&room=' + encodeURIComponent(room) + '&msg=' + Number(mid) + langQ(); }
 function notifClick(ev, el) {
     if (isNewTabClick(ev)) return true;
     openNotif(el);
@@ -8381,11 +8393,12 @@ function coPaintRooms() {
     if (!coList) { el.innerHTML = '<div class="co-empty">読み込み中…</div>'; return; }
     if (!coList.length) { el.innerHTML = '<div class="co-empty">まだ部屋がありません。上のボタンで作ってみましょう。</div>'; return; }
     el.innerHTML = coList.map(function(r) {
-        return '<div class="co-room-card"><div class="co-room-main"><div class="co-room-title">' + (r.access === 'private' ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:4px"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' : '') + esc(r.title) + (r.role === 'view' ? ' <span class="co-ro-tag">閲覧のみ</span>' : '') + '</div>' +
+        return '<div class="co-room-card"><div class="co-room-main"><div class="co-room-title"><b class="co-room-un" data-co="' + esc(r.id) + '" title="読んでいないチャット" style="display:none"></b>' + (r.access === 'private' ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:4px"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' : '') + esc(r.title) + (r.role === 'view' ? ' <span class="co-ro-tag">閲覧のみ</span>' : '') + '</div>' +
             '<div class="co-room-names">' + (r.names && r.names.length ? esc(r.names.join('、')) : '（だれもいません）') + '</div></div>' +
             '<span class="co-room-n">' + Number(r.count) + '人</span>' +
             '<button class="co-btn" onclick="coOpen(\'' + esc(r.id) + '\',\'blank\')">参加</button></div>';
     }).join('');
+    coPaintUnread();
 }
 async function coCreate(mode) {
     if (coBusy) return;
@@ -8418,14 +8431,15 @@ async function coOpen(id, mode) {
     if (!loginUser) { coPending = id; showToast('共同開発は、ログインが必要です'); coPaint(); return; }
     if (!name) { coPending = id; showToast('先に、名前を入れてください'); coPaint(); var i = document.getElementById('co-name-in'); if (i) i.focus(); return; }
     var key = coKey(id), info = null;
-    try { var ir = await fetch(TWC_CHAT_API + '/api/collab/room-info?room=' + id + '&name=' + encodeURIComponent(coUser()) + '&user=' + encodeURIComponent(coUser()) + (key ? '&ok=' + key : ''), { cache: 'no-store' }); if (ir.ok) info = await ir.json(); else if (ir.status === 404) { showToast('この部屋は、もうありません'); return; } } catch (e) {}
-    if (info && !info.allowed) { showToast('この部屋は、入れる人が決まっています。部屋を作った人に、「' + coUser() + '」を追加してもらってください'); return; }
+    try { var ir = await fetch(TWC_CHAT_API + '/api/collab/room-info?room=' + id + '&name=' + encodeURIComponent(coUser()) + '&user=' + encodeURIComponent(coUser()) + (key ? '&ok=' + key : ''), { cache: 'no-store' }); if (ir.ok) info = await ir.json(); else if (ir.status === 404) { showToast('この部屋は、もうありません'); coVisit(id, { on: false }); return; } } catch (e) {}
+    if (info && !info.allowed) { coVisit(id, { on: false }); showToast('この部屋は、入れる人が決まっています。部屋を作った人に、「' + coUser() + '」を追加してもらってください'); return; }
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=117&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=118&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
+    coVisit(id, { title: (info && info.title) || '' });
     coChatInit();
     updateUrl();
 }
@@ -8435,6 +8449,7 @@ function coClose() {
     document.getElementById('co-overlay').style.display = 'none';
     document.body.classList.remove('co-open');
     coChatStop();
+    coVisit(coJoin, { left: true });
     coJoin = '';
     updateUrl();
     coLoad();
@@ -8495,7 +8510,8 @@ function coChatRoomSet(r) {
 }
 function coChatInit() {
     coChatStop();
-    coChat.room = 'co' + coJoin; coChat.unread = 0;
+    coChat.room = 'co' + coJoin; coChat.unread = Number((coUnread || {})[coChat.room]) || 0;   // いなかった間に来た分
+    if (coUnread) delete coUnread[coChat.room];
     coChatMove(true);
     coChatRoomSet(coChat.room);
     renderChatInput(); renderAttachBar();
@@ -8525,7 +8541,7 @@ function coChatToggle(on) {
     coChat.on = !!on;
     document.getElementById('co-overlay').classList.toggle('chat-on', coChat.on);
     try { localStorage.setItem('twc_co_chat', on ? '1' : '0'); } catch (e) {}
-    if (on) { coChat.unread = 0; coChatBadge(); chatNewCount = 0; chatNewBtn(); chatScrollBottom(); }
+    if (on) { coChat.unread = 0; coChatBadge(); chatNewCount = 0; chatNewBtn(); chatScrollBottom(); markChatSeen(); }
     coChatTell();
 }
 // 編集画面の下のバーの、チャットボタンに、開いているか・新着が何件かを伝える
@@ -8550,6 +8566,7 @@ function coChatPaintCall() {
         h = '<button class="' + (call.muted ? 'on' : '') + '" onclick="callToggleMute();coChatPaintCall()">' + (call.muted ? 'ミュート中' : 'マイクON') + '</button><button class="off" onclick="callLeave();coChatPaintCall()">退出</button><span>通話中 ' + n + '人</span>';
     } else if (call && !call.closed) h = '別の通話に参加中です';
     else h = '<button class="go" onclick="coCallJoin()"' + (callBusy ? ' disabled' : '') + '>通話に参加</button><span>' + (users.length ? '通話中 ' + users.length + '人' : '通話はまだ誰もいません') + (callErrMsg ? ' / ' + esc(callErrMsg) : '') + '</span>';
+    if (loginUser) { var mu = roomMuted(chatRoom); h += '<button class="co-dk-bell" onclick="toggleRoomMute().then(coChatPaintCall)" title="' + (mu ? 'この部屋の通知はオフです。押すとオンにします' : 'この部屋の通知はオンです。押すとオフにします') + '" aria-pressed="' + mu + '">' + (mu ? BELL_OFF_SVG : BELL_SVG) + '</button>'; }
     el.innerHTML = h;
 }
 async function coCallJoin() { await callJoin(); coChatPaintCall(); }
@@ -10328,6 +10345,7 @@ function chatSeenQ() { var a = []; CHAT_ROOMS.forEach(function(r) { if (r !== 'c
 try { chatSeen = JSON.parse(localStorage.getItem('twc_chat_seen') || '{}') || {}; } catch (e) {}
 var chatReadSent = {};   // 部屋ごとに、サーバーへ「ここまで読んだ」と伝えたID
 function markChatSeen() {
+    if (coIn() && !coChat.on) return;   // 部屋のチャットを隠している間は、まだ読んでいない
     if (!chatMsgs || !chatMsgs.length) return;
     var top = 0; chatMsgs.forEach(function(m) { if (m.id > top) top = m.id; });
     // チャットを開いて見ているあいだは、その部屋の通知（ベルの赤い数字）も既読にする
@@ -10347,7 +10365,7 @@ async function pollBackground() {
     if (document.hidden || !apiEnabled()) return;
     try {
         var r = await apiCall('GET', '/api/chat/latest' + notifRoomQ());
-        chatLatestMap = r.rooms || {}; chatCounts = r.by_room || {};
+        chatLatestMap = r.rooms || {}; chatCounts = r.by_room || {}; coUnreadSet(r.co);
         if (currentMode === 'chat' && !document.hidden && chatReadSent[chatRoom] && chatReadSent[chatRoom] >= (chatLatestMap[chatRoom] || 0)) chatCounts[chatRoom] = 0;   // 開いて読んだ部屋の数字は、古い応答で戻さない
         if (typeof r.unread === 'number') setNotifBadge(r.unread, true);
     } catch (e) { return; }
@@ -10357,8 +10375,31 @@ function chatRoomUnread(r) {
     if (chatSeen[r] === undefined) return false;   // はじめて開く人には点を出さない
     return (chatLatestMap[r] || 0) > chatSeen[r];
 }
+// 入ったことのある共同編集の部屋ごとの、読んでいないチャットの数（サーバーが古いときは null）
+var coUnread = null;
+function coUnreadSet(o) { coUnread = o && typeof o === 'object' ? o : null; if (coIn()) delete (coUnread || {})[chatRoom]; coPaintUnread(); }
+function coUnreadSum() { var n = 0; for (var k in coUnread || {}) n += Number(coUnread[k]) || 0; return n; }
+function coPaintUnread() {
+    document.querySelectorAll('#co-rooms [data-co]').forEach(function(e) {
+        var n = Number((coUnread || {})['co' + e.dataset.co]) || 0;
+        e.textContent = n >= 99 ? '99+' : String(n); e.style.display = n ? '' : 'none';
+    });
+}
+function coVisit(id, x) {   // 部屋に入ったこと・いること・出たことを、サーバーに伝える（通知を出す部屋を決めるため）
+    if (!loginUser || !id) return;
+    apiCall('POST', '/api/chat/co-visit', Object.assign({ room: 'co' + id }, x || {})).catch(function() {});
+}
+setInterval(function() { if (coJoin && !document.hidden) coVisit(coJoin); }, 40000);
 function updateNavDots() {
     var any = false;
+    var ctab = document.querySelector('#chat-tabs [data-r="collab"]'), cn = coUnreadSum();
+    if (cn) any = true;
+    if (ctab) {
+        var cb = ctab.querySelector('.un-n');
+        if (cn && !cb) { cb = document.createElement('b'); cb.className = 'un-n'; ctab.appendChild(cb); }
+        if (cb) { if (cn) cb.textContent = cn >= 99 ? '99+' : String(cn); else cb.remove(); }
+        ctab.classList.toggle('has-n', !!cn);
+    }
     CHAT_ROOMS.forEach(function(r) {
         if (r === 'collab') return;
         var un = chatRoomUnread(r) && !roomMuted(r) && !(currentMode === 'chat' && r === chatRoom);
@@ -10380,7 +10421,7 @@ function updateNavDots() {
 function initUnread() {
     // 初回は今の最新を「既読」として記録して、古い投稿に点が付かないようにする
     apiCall('GET', '/api/chat/latest').then(function(r) {
-        chatLatestMap = r.rooms || {}; chatCounts = r.by_room || {};
+        chatLatestMap = r.rooms || {}; chatCounts = r.by_room || {}; coUnreadSet(r.co);
         if (typeof r.unread === 'number') setNotifBadge(r.unread, true);
         var ch = false;
         CHAT_ROOMS.forEach(function(k) { if (k !== 'collab' && chatSeen[k] === undefined) { chatSeen[k] = chatLatestMap[k] || 0; ch = true; } });
@@ -10582,7 +10623,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=117&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=118&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

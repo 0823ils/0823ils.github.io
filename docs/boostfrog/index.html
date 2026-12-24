@@ -51509,9 +51509,9 @@ function translate(target,proc){
     else if(o==='pen_penDown'){usesPen=true;out+='pdn=true;if(pass2||ONCE){linep(penx,peny,penx,peny,pcol(),true);}\n';}
     else if(o==='pen_setPenSizeTo'){usesPen=true;out+='psz=pzc('+num(I(b,'SIZE'),s)+');\n';}
     else if(o==='pen_changePenSizeBy'){usesPen=true;out+='psz=pzc(psz+'+num(I(b,'SIZE'),s)+');\n';}
-    else if(o==='pen_fillTriangle'){   // 塗り重ねる順番を、普通の実行と同じにする(ord)。普通の実行(drawFilledTriangle)は上下が逆に出るので、それに合わせて y の符号を変える。直すときは両方直す
+    else if(o==='pen_fillTriangle'){   // 塗り重ねる順番を、普通の実行と同じにする(ord)
       usesPen=true;ord=true;var tc=I(b,'COLOR'),tm=alphaMul(tc);if(tm)penA=true;
-      out+='if(pass2||ONCE){tri('+['X1','Y1','X2','Y2','X3','Y3'].map(function(k){return (k[0]==='Y'?'-':'')+'('+num(I(b,k),s)+')';}).join(',')+','+(tm?'vec2f('+num(tm.c,s)+',alp('+num(tm.a,s)+'))':'cola('+num(tc,s)+')')+');}\n';}
+      out+='if(pass2||ONCE){tri('+['X1','Y1','X2','Y2','X3','Y3'].map(function(k){return num(I(b,k),s);}).join(',')+','+(tm?'vec2f('+num(tm.c,s)+',alp('+num(tm.a,s)+'))':'cola('+num(tc,s)+')')+');}\n';}
     else if(o==='pen_penUp'){usesPen=true;out+='pdn=false;\n';}
     else if(o==='pen_clear'){usesPen=true;}
     else if(o==='pen_setPenColorToColor'){usesPen=true;var cb0=I(b,'COLOR'),am=alphaMul(cb0);if(am){penA=true;out+='pmode=true;pc='+num(am.c,s)+';pa=alp('+num(am.a,s)+');\n';}else out+='setc('+num(cb0,s)+');\n';}
@@ -60924,7 +60924,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
       var sx = 2.0 / native[0];
-      var sy = 2.0 / native[1];
+      var sy = -2.0 / native[1];   // ペンの絵は上下を逆にして持っているので、y の符号を変える（Scratch と同じ向きになる）
       _glVerts[0] = nx1 * sx; _glVerts[1] = ny1 * sy;
       _glVerts[2] = nx2 * sx; _glVerts[3] = ny2 * sy;
       _glVerts[4] = nx3 * sx; _glVerts[5] = ny3 * sy;

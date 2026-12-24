@@ -665,8 +665,9 @@
         .co-dk-h button.co-dk-s { padding: 6px 8px !important; line-height: 0; }
         body.co-open .react-picker { z-index: 2100; }
         @media (max-width: 700px) {
-            #co-overlay.chat-on #co-frame { width: 100%; height: 42%; }
-            #co-dock { top: auto; height: 58%; width: 100%; border-left: 0; border-top: 1px solid var(--line); }
+            /* 後ろの画面の大きさは変えずに、下からチャットを重ねる */
+            #co-overlay.chat-on #co-frame { width: 100%; }
+            #co-dock { top: auto; height: 49%; width: 100%; border-left: 0; border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; overflow: hidden; box-shadow: 0 -6px 24px rgba(10,30,20,.22); }
         }
         #chat-section.pg-list .chat-main > #chat-list, #chat-section.pg-list .chat-main > #chat-msg, #chat-section.pg-list .chat-main > #chat-reply-bar, #chat-section.pg-list .chat-main > #chat-attach-bar,
         #chat-section.pg-list .chat-main > #chat-typing, #chat-section.pg-list .chat-main > #chat-input-wrap, #chat-section.pg-list .chat-main > #chat-search, #chat-section.pg-list .chat-head .chat-head-link { display: none !important; }
@@ -8556,7 +8557,7 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=141&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=142&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coVisit(id, { title: (info && info.title) || '' });
@@ -10830,7 +10831,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=141&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=142&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

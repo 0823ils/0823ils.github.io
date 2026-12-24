@@ -51768,6 +51768,11 @@ var rbPool=[];function rbGet(sz){for(var i=0;i<rbPool.length;i++)if(rbPool[i].si
 function rbMap(e,lobj,sb,sz){sb.mapAsync(GPUMapMode.READ,0,sz).then(function(){var f=new Float32Array(sb.getMappedRange(0,sz)),l=lobj.value;for(var j=0,m=Math.min(l.length,f.length);j<m;j++)l[j]=f[j];sb.unmap();rbPut(sb);lobj._monitorUpToDate=!e.vis;e.rb=false;
     if(e.again){e.again=false;if(!e.clean||e.len!==l.length)return;var z2=e.len*4,b2=rbGet(z2);qEnd();qEnc().copyBufferToBuffer(e.ar.buf,e.off*4,b2,0,z2);e.rb=true;flush();rbMap(e,lobj,b2,z2);}
   }).catch(function(er){e.rb=false;say(er.message);});}
+/* GPUが書いたリストを、今の中身に合わせる(AIが値を読む前に使う)。CPUのブロックが読まないリストは、ふだんは写していないため */
+R.pull=function(){var ps=[];if(typeof dev==='undefined'||!dev)return Promise.resolve();try{flush();}catch(_){}
+  S.map.forEach(function(e){var lo=e.lo;if(!e.gw||!e.clean||!lo||!(e.len>0)||lo.value.length!==e.len)return;var z=e.len*4,b=dev.createBuffer({size:z,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ}),c=dev.createCommandEncoder();c.copyBufferToBuffer(e.ar.buf,e.off*4,b,0,z);dev.queue.submit([c.finish()]);
+    ps.push(b.mapAsync(GPUMapMode.READ).then(function(){var f=new Float32Array(b.getMappedRange()),l=lo.value;if(l.length===f.length&&(e.vis||lo._monitorUpToDate!==false))for(var j=0;j<f.length;j++)l[j]=f[j];b.unmap();b.destroy();}).catch(function(er){say(er.message);}));});
+  return Promise.all(ps);};
 function rbPut(b){if(rbPool.length<16)rbPool.push(b);else b.destroy();}
 /* CPU側のブロックが読むリスト(読み戻しが必要)。「gpu:」の定義と、そこから呼ばれる定義の中だけで使うリストは読み戻さない */
 function cpuReadSet(rt){var tg=rt.targets,sg=tg.map(function(t){return t.blocks._cache.scripts;});
@@ -51798,7 +51803,7 @@ function run(k,target){syncHook(target.runtime);
   var lo=kc.lo,tn=performance.now();if(!R._mt||tn-R._mt>200||R._mr!==target.runtime){R._ms=target.runtime.getMonitorState();R._mt=tn;R._mr=target.runtime;}var ms=R._ms,ent=[],cr=cpuReadSet(target.runtime);
   lo.forEach(function(lobj,i){var l=lobj.value,e=alloc(lobj,l.length,k.place[i]),mo=ms.get(lobj.id),vis=!!(mo&&mo.get&&mo.get('visible'));if(k.wl[i]&&!e.gw)e.gw=true;
     if(!e.clean||e.len!==l.length||(lobj._monitorUpToDate!==true&&!vis)||(vis&&!e.gw)){upload(e,l);if(!vis)lobj._monitorUpToDate=true;e.clean=true;e.len=l.length;}
-    e.vis=vis;ent.push(e);});
+    e.vis=vis;e.lo=lobj;ent.push(e);});
   var nv=k.vars.length,nl=lo.length,PL=Math.ceil(Math.max(4,3+nv+2*nl)/4)*4,P=(k._P&&k._P.length===PL)?k._P:(k._P=new Float32Array(PL));P[0]=n;R.fr=((R.fr||0)+1)%16000000;P[1+nv+2*nl]=R.fr;var CH=k.split?chooseCH(k,n):1;P[2+nv+2*nl]=CH;
   kc.vo.forEach(function(f,i){P[1+i]=+f.value||0;});ent.forEach(function(e,i){P[1+nv+2*i]=e.off;P[2+nv+2*i]=e.len;});
   var U=GPUBufferUsage,S2=U.STORAGE|U.COPY_DST;
@@ -53769,7 +53774,7 @@ html body #inspectorBackdrop .tw-fly-ctl b:focus-within{border-color:var(--brand
 html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!important;width:30px!important;min-width:0!important;height:22px!important;line-height:22px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;color:inherit!important;text-align:right!important}
 </style>
 <script src="info.js?v=1"></script>
-<script src="collab.js?v=61"></script>
+<script src="collab.js?v=62"></script>
 <script src="pad.js?v=1"></script>
 <script src="backpack.js?v=2"></script>
 <script src="tools.js?v=5"></script>
@@ -61740,6 +61745,14 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
   function wrap() {
     var vm = window.__scaf && window.__scaf.vm; if (!vm || typeof vm._saveProjectZip !== 'function') return false;
     if (vm.__twCompareWrapped) return true; vm.__twCompareWrapped = true;
+    /* 追加しただけで、まだブロックを使っていない標準の拡張機能も、作品に残す(開き直すと消えていたため)。読み込むときは、その拡張機能を入れ直す */
+    var STD = /^(pen|music|text2speech|translate|videoSensing|makeymakey)$/, dz = vm.deserializeProject, tj = vm.toJSON;
+    vm.deserializeProject = function (pj) { var em = this.extensionManager, l = pj && Array.isArray(pj.extensions) ? pj.extensions.filter(function (x) { return STD.test(x); }) : []; return Promise.resolve(dz.apply(this, arguments)).then(function (r) { l.forEach(function (x) { try { if (!em.isExtensionLoaded(x)) em.loadExtensionIdSync(x); } catch (e) { console.warn('[ext]', x, e); } }); return r; }); };
+    vm.toJSON = function (one) {
+      var text = tj.apply(this, arguments);
+      if (!one) try { var i = text.lastIndexOf('"extensions":['), q = text.indexOf(']', i), have = i < 0 ? null : JSON.parse(text.slice(i + 13, q + 1)), add = have && Array.from(this.extensionManager._loadedExtensions.keys()).filter(function (x) { return STD.test(x) && have.indexOf(x) < 0; }); if (add && add.length) text = text.slice(0, i + 13) + JSON.stringify(have.concat(add)) + text.slice(q + 1); } catch (e) { console.warn('[ext]', e); }
+      return text;
+    };
     var o = vm._saveProjectZip;
     vm._saveProjectZip = function () {
       if (this.__twNoConvert) return o.apply(this, arguments);

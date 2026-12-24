@@ -345,7 +345,7 @@
       var out;
       try {
         for (var i = 0; i < 150 && (appliedSeq < d.seq || applyQ.length || draining); i++) await sleep(100);   // 直前の書き込みが、画面に反映されるまで待つ
-        var f = { run: aiRun, data: aiData, gpu: aiGpu, asset: aiAsset }[d.kind];
+        var f = { run: aiRun, data: async function (q) { await gpuPull(); return aiData(q); }, gpu: aiGpu, asset: aiAsset }[d.kind];
         out = f ? await f(d.p || {}) : { error: 'ページが古いので、再読み込みしてください' };
       } catch (e) { out = { error: String(e && e.message || e) }; }
       await aiPost(d.req, out);
@@ -357,6 +357,8 @@
     for (var i = 0; i < order.length; i++) { var t = order[i]; if (!t) continue; for (var id in t.variables) { var v = t.variables[id]; if (v.name === name && v.type !== 'broadcast_msg') return { t: t, v: v }; } }
     return null;
   }
+  // GPUだけが書いたリストの中身を、読む前に受け取る
+  function gpuPull() { var R = window.__raster; return R && R.pull ? Promise.race([R.pull().catch(function () {}), sleep(4000)]) : Promise.resolve(); }
   function aiData(p) {
     var from = Math.max(0, p.offset | 0), n = Math.max(1, Math.min(2000, p.limit || 100));
     return { items: (p.names || []).slice(0, 100).map(function (name) {
@@ -388,6 +390,7 @@
   }
   var aiPaused = false;
   async function aiRun(p) {
+    await gpuPull();
     var vm = vmRef(), rt = vm.runtime, T = Math.max(0.1, Math.min(30, Number(p.seconds) || 3)) * 1000, errs = [], says = [], keys = (p.keys || []).slice(0, 10).map(String), old = null, frames = 0;
     var pushing = null, seenE = {}, cleanup = [], errDef = null;
     var err = function (m) {   // どのスクリプト・定義・ブロックの実行中に出たエラーかも、一緒に返す
@@ -458,6 +461,7 @@
       }
       var ms = performance.now() - t0; if (p.pause && !stop && !done) { vm.setPaused(true); stop = 'time'; }
       cleanup.splice(0).forEach(function (f) { f(); });
+      await gpuPull(); if (held && vm.isPaused()) held = Object.assign(collect(), { ms: held.ms });
       out = Object.assign({ done: done, stop: stop, runs: runs, rep: rep, watch: logs, during: during.map(function (k) { return [k, hits[k]]; }), prof: p.profile ? Object.keys(prof).map(function (k) { return prof[k]; }).sort(function (a, b) { return b.self - a.self; }).slice(0, 60) : [], ms: Math.round(ms * 10) / 10, frames: frames, errors: errs, says: says, asked: asked, threads: rt.threads.filter(function (t) { return !t.updateMonitor && t.status !== 4; }).length,
         sprites: originals().filter(function (t) { return !t.isStage; }).slice(0, 40).map(function (t) { var c = costumesOf(t)[t.currentCostume]; return [t.sprite.name, Math.round(t.x * 100) / 100, Math.round(t.y * 100) / 100, t.direction, t.size, !!t.visible, c ? c.name : '', t.sprite.clones.length - 1]; }) }, held || collect());
       if (p.report) out.gpu = aiGpu({});

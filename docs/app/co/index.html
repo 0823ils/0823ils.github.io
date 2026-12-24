@@ -22,6 +22,8 @@ label.f{display:block;font-weight:600;font-size:14px;margin:0 0 14px}label.f inp
 ol.st{list-style:none;margin:0;padding:0}ol.st li{padding:0 0 18px}ol.st b{display:block;font-size:15px;margin-bottom:6px}
 .code{display:flex;gap:8px}.code output{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);font:600 17px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;user-select:all}
 .room{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:8px}.room div{flex:1;min-width:0}.room strong{display:block;overflow-wrap:anywhere;line-height:1.4}.room small{color:var(--sub);font-size:13px;overflow-wrap:anywhere}
+.find{display:flex;gap:8px;margin:0 0 10px}.find input{flex:1;min-width:0;height:42px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:16px}
+.sort{flex:none;display:flex;height:42px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}.sort button{border:0;background:transparent;color:var(--sub);padding:0 11px;font-size:13px;font-weight:700;white-space:nowrap}.sort button[aria-pressed=true]{background:var(--ac);color:var(--on)}
 .empty{padding:22px 14px;border:1px dashed var(--line);border-radius:12px;color:var(--sub);text-align:center;font-size:15px}
 .box{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:16px;margin-top:12px}.box label.f input,.box label.f textarea{background:var(--bg)}
 fieldset{border:0;margin:0 0 14px;padding:0}legend{font-weight:600;font-size:14px;padding:0;margin-bottom:5px}.op{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer;font-size:15px;line-height:1.45}.op:has(:checked){border-color:var(--ac);background:var(--soft)}.op small{display:block;color:var(--sub);font-size:13px}.op input{margin:4px 0 0;accent-color:var(--ac)}
@@ -134,12 +136,20 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);co
     } catch (e) { if (!Array.isArray(rooms)) rooms = 'err'; }
     paint();
   }
+  var query = '';
+  function sortBy() { return get('twc_co_sort') === 'created' ? 'created' : 'updated'; }
+  // 部屋の名前と中にいる人で絞って、選んだ順に並べる（更新の時刻がないサーバーでは、作った時刻で並ぶ）
+  function pick(a) {
+    var words = query.normalize('NFKC').toLowerCase().split(/\s+/).filter(Boolean), by = sortBy() === 'created' ? function (r) { return r.at || 0; } : function (r) { return r.updated || r.at || 0; };
+    return a.filter(function (r) { var t = (r.title + ' ' + (r.names || []).join(' ')).normalize('NFKC').toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); }).sort(function (x, y) { return by(y) - by(x); });
+  }
   function paint() {
     var el = $('rooms'); if (!el) return; var h;
     if (rooms === 'err') h = '<div class="empty">' + T('サーバーにつながりません。少し待つと、自動でもう一度つなぎます', 'Cannot reach the server. It will retry automatically') + '</div>';
     else if (!rooms) h = '<div class="empty">' + T('読み込んでいます…', 'Loading…') + '</div>';
     else if (!rooms.length) h = '<div class="empty">' + T('部屋はまだありません。上のボタンで作れます', 'No rooms yet. Create one above') + '</div>';
-    else h = rooms.map(function (r) {
+    else if (!pick(rooms).length) h = '<div class="empty">' + T('見つかりません', 'No matching rooms') + '</div>';
+    else h = pick(rooms).map(function (r) {
       var tag = [r.access === 'private' ? T('指定した人だけ', 'Private') : '', r.role === 'view' ? T('見るだけ', 'View only') : ''].filter(Boolean).join('・');
       return '<div class="room"><div><strong>' + esc(r.title) + '</strong><small>' + (r.names && r.names.length ? Number(r.count) + T('人: ', ' in: ') + esc(r.names.join(T('、', ', '))) : T('だれもいません', 'Empty')) + (tag ? ' / ' + tag : '') + '</small></div><button type="button" class="b" data-id="' + esc(r.id) + '" aria-label="' + esc(r.title) + T('に入る', ': join') + '">' + T('入る', 'Join') + '</button></div>';
     }).join('');
@@ -151,7 +161,10 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);co
     main.innerHTML = '<div class="w"><div class="row"><button type="button" class="b g" id="nw">' + T('新しい部屋を作る', 'New room') + '</button><button type="button" class="b o" id="lk">' + T('リンクで入る', 'Join by link') + '</button></div>' +
       '<form class="box" id="nf" hidden><label class="f">' + T('部屋の名前', 'Room name') + '<input id="nt" maxlength="40" placeholder="' + esc(user.username) + T('の部屋', "'s room") + '"></label><fieldset><legend>' + T('入れる人', 'Who can join') + '</legend>' + op('open', T('だれでも編集できる', 'Anyone can edit'), T('一覧に出ます', 'Shown in the list'), 1) + op('view', T('だれでも見られる', 'Anyone can view'), T('編集は指定した人だけ', 'Only chosen people edit')) + op('private', T('指定した人だけ', 'Only chosen people'), T('一覧に出ません', 'Hidden from the list')) + '</fieldset><label class="f" id="nl" hidden>' + T('編集できる人', 'Editors') + '<textarea rows="2" id="nlt"></textarea><small>' + T('Scratchのユーザー名を、1行に1人', 'One Scratch username per line') + '</small></label><label class="f" id="nv" hidden>' + T('見るだけの人', 'Viewers') + '<textarea rows="2" id="nvt"></textarea></label><div class="row"><button class="b g" value="blank">' + T('空の作品で作る', 'Start empty') + '</button><button class="b o g" value="pick">' + T('作品を選んで作る', 'Start from a project') + '</button></div></form>' +
       '<form class="box" id="lf" hidden><label class="f">' + T('部屋のリンク', 'Room link') + '<input id="lt" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…"></label><button class="b full">' + T('入る', 'Join') + '</button></form>' +
-      '<h2>' + T('部屋', 'Rooms') + '</h2><div id="rooms"></div></div>';
+      '<h2>' + T('部屋', 'Rooms') + '</h2><div class="find"><input id="q" type="search" maxlength="40" autocomplete="off" placeholder="' + T('部屋を検索', 'Search rooms') + '" aria-label="' + T('部屋を検索', 'Search rooms') + '"><div class="sort" role="group" aria-label="' + T('並び順', 'Sort') + '"><button type="button" data-sort="updated">' + T('更新順', 'Updated') + '</button><button type="button" data-sort="created">' + T('新しい順', 'Newest') + '</button></div></div><div id="rooms"></div></div>';
+    $('q').value = query; $('q').oninput = function () { query = this.value; paint(); };
+    var sorts = main.querySelectorAll('.sort button'), mark = function () { sorts.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.sort === sortBy())); }); };
+    sorts.forEach(function (b) { b.onclick = function () { set('twc_co_sort', b.dataset.sort); mark(); paint(); }; }); mark();
     var sw = function (a, b, i) { $(b).hidden = true; $(a).hidden = !$(a).hidden; if (!$(a).hidden) $(i).focus(); };
     $('nw').onclick = function () { sw('nf', 'lf', 'nt'); }; $('lk').onclick = function () { sw('lf', 'nf', 'lt'); };
     $('nf').onchange = function () { var a = $('nf').ac.value; $('nl').hidden = a === 'open'; $('nv').hidden = a !== 'private'; };

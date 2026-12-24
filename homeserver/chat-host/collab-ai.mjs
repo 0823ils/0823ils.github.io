@@ -793,7 +793,7 @@ whenFlag() whenReceive("m") whenKey("space") broadcast("m") broadcastAndWait("m"
 拡張ブロックは opcode(欄の名前: 値)。list_extension_blocks で調べる
 _ は空の欄。行の終わりの // 文字 は、そのブロックに付いたコメント。1行に1文
 #ID の行は、すぐ下のスクリプトのID。書くときに付けると、そのスクリプトを置き換え、付けないと新しく追加する。define は、名前が同じなら置き換わる
-GPU: repeat (回数) { // gpu …と書くと、各回をGPUで同時に実行する（使えるのは repeat と until）。中で書く変数は回ごとに別で、外には残らない。合計は L[1] += v、深度は if (Z[k] < v) { Z[k] = v }。1点を描くのは gpu_pixel(x, y, rgb(r, g, b))。使えるブロックと詳しい決まりは、書く前に guide の topic: "gpu"。書いたら gpu_check。gpu のコメントは消さない
+GPU: repeat (回数) { // gpu …と書くと、各回をGPUで同時に実行する（until / while / for も可）。中で書く変数は回ごとに別で、外には残らない。合計は L[1] += v、深度は if (Z[k] < v) { Z[k] = v }。1点を描くのは gpu_pixel(x, y, rgb(r, g, b))。使えるブロックと詳しい決まりは、書く前に guide の topic: "gpu"。書いたら gpu_check。gpu のコメントは消さない
 詳しい構文は guide の topic: "syntax"、標準ブロックの引数は topic: "blocks"`;
 
 const DOC_GPU = `# GPUの仕様（BoostFrog）
@@ -805,20 +805,20 @@ repeat (回数) { // gpu
   （i を使う計算）
   i += 1
 }
-- 使えるのは repeat と until だけ。for / while / forever は不可（gpu_check で × になる）
-- 回数・終わりの値は、数・変数・L.length と計算だけ。中で書き換える変数は使えない
-- until は、条件の片側が「中で変えている変数」だけの < > == に限る。例 until (i > 100) { // gpu
-- 数える変数を変える文は、中身の最初か最後に1つだけ。整数を直接書く（i += 1、i -= 2）。途中にあると × か、数える変数として扱われない
+- 使えるのは repeat / until / while / for。forever は不可
+- 回数・終わりの値・増分は、繰り返しに入る前に決まる値なら、変数や計算でもよい（定義の引数、マウスの値も可）。中で書き換える変数は使えない
+- until / while の条件は、「中で変えている変数」を含めば、< > == >= <= != && || や計算も書ける。(i < n) のような素直な形が一番速い
+- 数える変数を変える文は、中身の最初か最後に1つだけ。量は i += 1 や i += 幅（中で変わらない値）。ほかに同じ量ずつ変える変数があってもよい（x += 2 など）
 - gpu の中に、さらに gpu を付けない（中の繰り返しは、各回の中で普通に動く）
 
 ## 中で使えるもの
-文: x = / x += 、L[i] = 、L[i] += 、L.push / L.delete / L.clear（下の「中だけのリスト」）、if / else、repeat、until、while、定義の呼び出し（再帰は不可。定義の中も同じ制限）
-動き: motion_gotoxy motion_setx motion_sety motion_changexby motion_changeyby（ペンの位置だけが動く）
+文: x = / x += 、L[i] = 、L[i] += 、L.push / L.delete / L.clear（下の「中だけのリスト」）、if / else、repeat、until、while、定義の呼び出し（値を返す定義も可。定義の中の「このスクリプトを止める」も可。再帰は不可）、構造体の配列、ローカル変数・ローカルリスト・ローカル構造体
+動き: motion_gotoxy motion_setx motion_sety motion_changexby motion_changeyby motion_movesteps motion_turnright motion_turnleft motion_pointindirection motion_goto motion_pointtowards（ペンの位置と向きだけが動く。動かすブロックがあれば、始めはスプライトの場所と向き）
 ペン: pen_penDown pen_penUp pen_setPenColorToColor pen_setPenColorParamTo pen_changePenColorParamBy pen_setPenSizeTo pen_changePenSizeBy pen_fillTriangle（三角形を塗りつぶす）、gpu_pixel(x, y, 色)
-値: + - * / % 、random、round abs floor ceil sqrt sin cos tan asin acos atan ln log exp pow10、変数、引数、L[i]、L.length、L.indexOf(v)、< > == >= <= != && || !、L.contains(v)、BoostFrogの追加ブロック（三項・最大/最小・べき乗・atan2・ビット演算）
+値: + - * / % 、random、round abs floor ceil sqrt sin cos tan asin acos atan ln log exp pow10、変数、引数、L[i]、L.length、L.indexOf(v)、< > == >= <= != && || !、L.contains(v)、BoostFrogの追加ブロック（三項・最大/最小・べき乗・atan2・ビット演算・小数第n位で四捨五入）
+繰り返しの中で変わらない値なら、ほとんど何でも読める: マウス、キー、タイマー、大きさ、音量、文字の操作、文字どうしの比較、拡張機能の値。始める直前に1回だけ計算して渡す
 ## 使えないもの（1つでもあると、繰り返し全体が普通の実行に戻る）
-文字の操作（join letter length contains、文字どうしの比較）、待つ、メッセージ、クローン、音、見た目、キーやマウス・タイマー、質問、pen_stamp、motion_movesteps や向き、for、forever、stop、L.insert
-→ マウスやタイマーの値は、繰り返しの前に変数へ入れておけば読める
+回ごとに変わる文字の操作（i を使う join など）、待つ、メッセージ、クローン、音、見た目を変える、質問、色に触れたか、pen_stamp、forever、作品やスクリプト全体を止める
 pen_clear は中では何もしない（書いてもエラーにはならない）
 
 ## 変数
@@ -833,7 +833,7 @@ pen_clear は中では何もしない（書いてもエラーにはならない�
 - 競合しても正しい書き方は2つだけ:
   足し込み: L[k] += v（L[k] = L[k] + v も同じ）
   最大・最小の更新: if (Z[k] < v) { Z[k] = v 改行 C[k] = 色 }（> なら最小）。一番大きい v を書いた回の値だけが C に残る（v が同点だと、どちらか決まらない）。深度バッファはこれで書く。if の中は、同じ番号への代入だけにする
-- 中だけのリスト: L.push / L.delete / L.clear を中で使うリストは、各回専用の空のリスト（64個まで）になる。元のリストとは関係なく、終わると消える。indexOf / contains は使えない
+- 中だけのリスト: L.push / L.insert / L.delete / L.clear を中で使うリストは、各回専用の空のリスト（64個まで）になる。元のリストとは関係なく、終わると消える
 - GPUが書いたリストを、繰り返しの外のブロックで読むと、少し遅れて届く（直後に読むと前の値のことがある）。次のGPUの繰り返しから読むなら遅れない。run の read は、届くのを待ってから読む
 ## 数
 - 32ビットの小数（有効数字は約7桁）。整数は 16777216 まで正確。普通の実行（約16桁）とは、最後の桁が少し違う
@@ -909,7 +909,7 @@ if (score >= 10 && !(L.contains("終わり"))) {
 }`;
 const docBlocks = () => '# 標準ブロックの一覧（名前(欄, ...)　例）\n拡張機能のブロックは list_extension_blocks。変数・リスト・演算・繰り返しは、guide の syntax の書き方を使う\n' + Object.keys(SPEC).filter(op => !/^(data_|operator_|procedures_)|^control_(repeat|forever|if|if_else|while|repeat_until|for_each|all_at_once)$/.test(op)).map(op => usage(op) + (HAT(op) ? '（1行目だけ）' : '')).join('\n') + '\npen_fillTriangle(x1, y1, x2, y2, x3, y3, 色)　例: pen_fillTriangle(0, 50, -50, -50, 50, -50, "#00ffbb")';
 // GPUで動かない理由ごとの、直し方
-const GPU_FIX = [[/未対応の文: (motion_(movesteps|turn|pointin)|motion_)/, '向きは使えません。sin / cos で座標を計算して motion_gotoxy(x, y) で動かす'], [/未対応(の文)?: (looks_|sound_|event_|control_(wait|create|delete|stop))/, '見た目・音・メッセージ・待つ・クローン・止めるは、繰り返しの外に出す'], [/未対応(の条件)?: (sensing_)/, 'マウス・キー・タイマーの値は、繰り返しの前に変数へ入れて、その変数を読む。例: mx = sensing_mousex()'], [/未対応(の条件)?: operator_(join|letter|length|contains)/, '文字の操作は使えません。数だけで計算する'], [/未対応の文: data_insert/, 'L.insert は使えません。先に push で長さを作って、L[番号] = 値 で書く'], [/未対応の文: control_(for|forever)/, '中では repeat / until / while を使う'], [/repeat と until だけ/, '例: i = 0 改行 repeat (100) { // gpu 改行 … 改行 i += 1 改行 }'], [/まで繰り返す」をGPU|途中|先頭の/, 'i を変える文は、中身の最後に1つだけ書く。例: i += 1'], [/の条件は/, '例: until (i > 100) { // gpu'], [/数えるため/, '回数を変数に入れておく。例: n = 計算 改行 repeat (n) { // gpu'], [/再帰/, '自分を呼ぶ定義は使えません。repeat に直す'], [/リストへの書き込みは/, '1つ目の gpu の繰り返しでリストに書き、2つ目で塗る']];
+const GPU_FIX = [[/未対応(の文)?: (looks_|sound_|event_|control_(wait|create|delete))|「止める」/, '見た目・音・メッセージ・待つ・クローン・止めるは、繰り返しの外に出す'], [/未対応(の条件)?: operator_(join|letter|length|contains)/, '回ごとに変わる文字の操作は使えません。数だけで計算する'], [/未対応の文: control_forever/, '中では repeat / until / while / for を使う'], [/だけです$|まで繰り返す」をGPU|途中|先頭の/, 'i を変える文は、中身の最後に1つだけ書く。例: i += 1'], [/中身で書き換えられて/, '終わりの値を、繰り返しの前に別の変数へ入れておく'], [/条件/, '例: until (i > 100) { // gpu'], [/数えるため/, '回数を変数に入れておく。例: n = 計算 改行 repeat (n) { // gpu'], [/再帰/, '自分を呼ぶ定義は使えません。repeat に直す'], [/リストへの書き込みは/, '1つ目の gpu の繰り返しでリストに書き、2つ目で塗る']];
 const gpuFix = (why) => { const f = GPU_FIX.find(([re]) => re.test(why)); return '\n    直し方: ' + (f ? f[1] : '使えるブロックは guide の topic: "gpu" で見られます'); };
 const S = (description) => ({ type: 'string', description }), KEY = { room_key: S('部屋の合言葉（部屋を作った人が「部屋の設定」で出せる）') };
 const tool = (name, description, props, required, ro, extra) => ({ name, description, inputSchema: { type: 'object', properties: { ...KEY, ...props }, required: ['room_key', ...required] }, annotations: { readOnlyHint: !!ro, ...extra } });
@@ -967,7 +967,7 @@ const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 // host: { load() -> {json, note}, push(t, events), ext() , undoList, saveUndo() }
 export const kindOf = (name, a) => name === 'run' || name === 'gpu_check' ? 'run' : a && a.dry_run || /^(overview|guide|read_code|search|get_data|view_costume|history|list_extension_blocks)$/.test(name) ? 'read' : 'edit';
 export const undoDiff = (u) => (u.xs || []).slice(0, 40).map(x => ({ root: x.root, kind: x.after == null ? '削除' : x.before == null ? '追加' : '変更', name: String(x.after || x.before || '').split('\n')[0].replace(/ \{.*$/, '').slice(0, 60), text: (x.before == null || x.after == null ? String(x.after ?? x.before ?? '').split('\n').slice(0, 200).map(l => (x.before == null ? '+ ' : '- ') + l).join('\n') : diffText(x.before, x.after, 200)).slice(0, 20000) }));
-const VERSION = 'v7.9';
+const VERSION = 'v7.10';
 // 部屋の人のバーに出す言葉
 const ASSET_JA = { add_sprite: 'スプライトを追加', rename_sprite: 'スプライトの名前を変更', delete_sprite: 'スプライトを削除', set_sprite: 'スプライトの位置や大きさを変更', add_costume: 'コスチュームを追加', rename_costume: 'コスチュームの名前を変更', delete_costume: 'コスチュームを削除', add_sound: '音を作成', rename_sound: '音の名前を変更', delete_sound: '音を削除', add_extension: '拡張機能を追加' };
 const DOING = { guide: '書き方を確かめています', view_costume: 'コスチュームを見ています', overview: '作品を見ています', read_code: 'コードを読んでいます', search: 'コードを探しています', edit_code: 'コードを直しています', write_code: 'コードを書いています', delete_scripts: 'スクリプトを消しています', create_data: '変数を作っています', delete_data: '変数を消しています', get_data: '値を読んでいます', set_data: '値を入れています', run: '作品を動かしています', gpu_check: 'GPUを確認しています', edit_assets: '素材を変えています', history: '履歴を見ています', undo: '編集を戻しています', list_extension_blocks: '拡張機能を調べています' };

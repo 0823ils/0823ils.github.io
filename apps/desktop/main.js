@@ -8,7 +8,7 @@ const SITE = 'https://0823ils.github.io', ORIGIN = 'boostfrog://app';
 const SHIM = app.isPackaged ? path.join(process.resourcesPath, 'shim.js') : path.join(__dirname, '../shared/shim.js');
 const BUNDLED = app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '../../docs/boostfrog');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' };
-let web = BUNDLED, win = null, ready = false, pending = null, quitting = false;
+let web = BUNDLED, quitting = false, waiting = [];   // waiting: 準備ができる前に「開く」で渡されたファイル
 const files = new Map();   // 合言葉 → パス。利用者が選んだファイルだけを読み書きする
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'boostfrog', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
@@ -16,9 +16,19 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 function give(p) { const token = crypto.randomUUID(); files.set(token, p); return { token, name: path.basename(p) }; }
 function fileArg(argv) { return argv.slice(1).find((a) => /\.(sb3|sb2|sprite3)$/i.test(a) && fs.existsSync(a)) || null; }
-function openFile(p) {
-  if (win && ready) { if (win.isMinimized()) win.restore(); win.focus(); win.webContents.send('bf-file', give(p)); }
-  else pending = p;
+const windows = () => BrowserWindow.getAllWindows().filter((w) => w.bf);
+const dirtyOf = (w) => Promise.race([w.webContents.executeJavaScript('!!(window.__bfDirty && window.__bfDirty())').catch(() => false), new Promise((r) => setTimeout(() => r(true), 1500))]);
+const front = (w) => { if (w.isMinimized()) w.restore(); w.show(); w.focus(); };
+/* まだ何もしていない(空の作品のままの)ウィンドウがあれば、そこに開く。なければ、新しいウィンドウを開く */
+async function openFile(p) {
+  if (!app.isReady()) return void waiting.push(p);
+  for (const w of windows()) {
+    if (!w.bf.ready || w.bf.used || !/^(新規プロジェクト|BoostFrog|TWC-BoostFrog)/.test(w.webContents.getTitle())) continue;
+    w.bf.used = true;
+    if (await dirtyOf(w) || w.isDestroyed()) continue;
+    front(w); w.webContents.send('bf-file', give(p)); return;
+  }
+  createWindow(p);
 }
 
 /* ---------- 新しい版の取り込み ---------- */
@@ -62,36 +72,50 @@ async function serve(req) {
   } catch (_) { return new Response('', { status: 404 }); }
 }
 const web1 = (u) => /^https?:\/\//i.test(u);
-function createWindow() {
-  ready = false;
-  win = new BrowserWindow({ width: 1360, height: 860, minWidth: 360, minHeight: 400, title: 'BoostFrog', backgroundColor: '#eef4f0', show: false,
+function createWindow(file) {
+  const last = BrowserWindow.getFocusedWindow() || windows().pop(), more = !!last;
+  const at = more && !last.isMaximized() && !last.isFullScreen() ? { x: last.getPosition()[0] + 28, y: last.getPosition()[1] + 28 } : {};
+  const size = more && at.x !== undefined ? { width: last.getSize()[0], height: last.getSize()[1] } : { width: 1360, height: 860 };
+  const win = new BrowserWindow({ ...size, ...at, minWidth: 360, minHeight: 400, title: 'BoostFrog', backgroundColor: '#eef4f0', show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false } });
+  win.bf = { ready: false, pending: file || null, used: !!file };
   win.once('ready-to-show', () => win.show());
   win.on('page-title-updated', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => { if (web1(url)) shell.openExternal(url); return { action: url === 'about:blank' || url.startsWith('blob:') ? 'allow' : 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(ORIGIN + '/boostfrog/')) { e.preventDefault(); if (web1(url)) shell.openExternal(url); } });
-  win.webContents.on('before-input-event', (_e, k) => { if (k.type === 'keyDown' && k.key === 'F12') win.webContents.toggleDevTools(); if (k.type === 'keyDown' && k.key === 'F11' && process.platform !== 'darwin') win.setFullScreen(!win.isFullScreen()); });
+  win.webContents.on('before-input-event', (e, k) => {
+    if (k.type !== 'keyDown') return;
+    if (k.key === 'F12') win.webContents.toggleDevTools();
+    if (process.platform === 'darwin') return;   // Mac はメニューのショートカットを使う
+    if (k.key === 'F11') win.setFullScreen(!win.isFullScreen());
+    if (k.control && !k.alt && !k.shift && k.key.toLowerCase() === 'n' && !k.isAutoRepeat) { e.preventDefault(); createWindow(); }
+  });
   let sure = false;
   win.on('close', (e) => {
-    if (sure) return; e.preventDefault(); const w = win;
-    Promise.race([w.webContents.executeJavaScript('!!(window.__bfDirty && window.__bfDirty())').catch(() => false), new Promise((r) => setTimeout(() => r(true), 1500))]).then((dirty) => {
-      if (dirty && dialog.showMessageBoxSync(w, { type: 'question', buttons: ['閉じる', 'キャンセル'], defaultId: 1, cancelId: 1, message: '保存していない変更があります。閉じますか？' }) !== 0) { quitting = false; return; }
-      sure = true; w.close();
+    if (sure) return; e.preventDefault();
+    dirtyOf(win).then((dirty) => {
+      if (win.isDestroyed()) return;
+      if (dirty) front(win);
+      if (dirty && dialog.showMessageBoxSync(win, { type: 'question', buttons: ['閉じる', 'キャンセル'], defaultId: 1, cancelId: 1, message: '保存していない変更があります。閉じますか？' }) !== 0) { quitting = false; return; }
+      sure = true; win.close();
     });
   });
-  win.on('closed', () => { win = null; ready = false; if (quitting) app.quit(); });
-  win.loadURL(ORIGIN + '/boostfrog/?lang=' + (/^ja/.test(app.getLocale()) ? 'ja' : 'en') + (pending ? '&new=none' : ''));
+  win.on('closed', () => { if (quitting && !windows().length) app.quit(); });
+  // win=1: 2つ目からのウィンドウ(「前回の続き」は聞かない)
+  win.loadURL(ORIGIN + '/boostfrog/?lang=' + (/^ja/.test(app.getLocale()) ? 'ja' : 'en') + (file ? '&new=none' : '') + (more ? '&win=1' : ''));
 }
 
 const own = (e) => { if (!e.senderFrame || e.senderFrame.parent || !e.senderFrame.url.startsWith(ORIGIN + '/')) throw new Error('denied'); };
 const known = (t) => { const p = files.get(t); if (!p) throw new Error('ファイルを選び直してください'); return p; };
 ipcMain.handle('bf-open', async (e, ext) => {
   own(e); const l = (Array.isArray(ext) ? ext : []).filter((x) => /^\w+$/.test(x));
+  const win = BrowserWindow.fromWebContents(e.sender); win.bf.used = true;
   const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: l.length ? [{ name: 'Scratch', extensions: l }] : [] });
   return r.canceled ? null : give(r.filePaths[0]);
 });
 ipcMain.handle('bf-save', async (e, name) => {
   own(e); const ext = path.extname(String(name)).slice(1);
+  const win = BrowserWindow.fromWebContents(e.sender); win.bf.used = true;
   const r = await dialog.showSaveDialog(win, { defaultPath: path.basename(String(name)), filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }] : [] });
   return r.canceled || !r.filePath ? null : give(r.filePath);
 });
@@ -100,19 +124,24 @@ ipcMain.handle('bf-write', async (e, t, data) => {   // 途中で失敗しても
   own(e); const p = known(t), tmp = p + '.' + process.pid + '.tmp';
   try { await fsp.writeFile(tmp, Buffer.from(data)); await fsp.rename(tmp, p); } catch (x) { await fsp.rm(tmp, { force: true }); throw x; }
 });
-ipcMain.handle('bf-launch', (e) => { own(e); ready = true; const p = pending; pending = null; return p ? give(p) : null; });
+ipcMain.handle('bf-launch', (e) => { own(e); const b = BrowserWindow.fromWebContents(e.sender).bf, p = b.pending; b.ready = true; b.pending = null; return p ? give(p) : null; });
+ipcMain.handle('bf-window', (e) => { own(e); createWindow(); });
 
-app.on('second-instance', (_e, argv) => { const p = fileArg(argv); if (p) openFile(p); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-app.on('open-file', (e, p) => { e.preventDefault(); openFile(p); if (app.isReady() && !win) createWindow(); });
+// もう一度アプリを起動したら(Windows など)、新しいウィンドウを開く
+app.on('second-instance', (_e, argv) => { const p = fileArg(argv); if (p) openFile(p); else if (app.isReady()) createWindow(); });
+app.on('open-file', (e, p) => { e.preventDefault(); openFile(p); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('activate', () => { if (app.isReady() && !win) { swap(); pickWeb(); createWindow(); } });
+app.on('activate', () => { if (app.isReady() && !windows().length) { swap(); pickWeb(); createWindow(); } });
 app.on('before-quit', () => { quitting = true; });   // 閉じてよいか確かめる間、終了がいったん止まるので、窓が閉じたらもう一度終了する
 app.on('will-quit', swap);
 
 app.whenReady().then(() => {
-  if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
-  else Menu.setApplicationMenu(null);
-  pending = pending || fileArg(process.argv);
+  if (process.platform === 'darwin') {
+    const ja = /^ja/.test(app.getLocale()), item = { label: ja ? '新しいウィンドウ' : 'New Window', accelerator: 'Cmd+N', click: () => createWindow() };
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { label: ja ? 'ファイル' : 'File', submenu: [item, { role: 'close' }] }, { role: 'editMenu' }, { role: 'windowMenu' }]));
+    app.dock.setMenu(Menu.buildFromTemplate([item]));
+  } else Menu.setApplicationMenu(null);
+  const arg = fileArg(process.argv); if (arg && !waiting.includes(arg)) waiting.push(arg);
   const info = pickWeb();
   protocol.handle('boostfrog', serve);
   const ses = session.defaultSession, API = { urls: ['https://twc-api.twc-scratch.workers.dev/*'] };
@@ -124,6 +153,6 @@ app.whenReady().then(() => {
   ses.webRequest.onErrorOccurred(API, (d) => { ours.delete(d.id); });
   const OK = new Set(['media', 'fullscreen', 'pointerLock', 'clipboard-read', 'clipboard-sanitized-write', 'midi', 'keyboardLock']);
   ses.setPermissionRequestHandler((wc, p, cb, d) => cb(OK.has(p) && String(d.requestingUrl || wc.getURL()).startsWith(ORIGIN) || OK.has(p) && String(d.requestingUrl || '').startsWith(SITE + '/')));
-  createWindow();
+  if (waiting.length) waiting.splice(0).forEach((p) => createWindow(p)); else createWindow();
   if (!process.env.BF_NO_UPDATE) update(info).then((t) => { next = t || null; }).catch(() => {});
 });

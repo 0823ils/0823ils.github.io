@@ -138,7 +138,7 @@
   }
   /* 保存しないまま閉じたときは、次に開いたときに続きを出す */
   var linked = P.get('project') || P.get('id') || P.get('p') || P.get('projectId') || P.get('project_id') || P.get('project_url') || P.has('collab') || /^#\/?(\d+|https?:)/i.test(location.hash || '');
-  if (!linked && P.get('new') !== 'none') setTimeout(function () {
+  if (!linked && P.get('new') !== 'none' && !P.has('win')) setTimeout(function () {
     backups().then(function (a) {
       var b = a[0], seen = ''; try { seen = localStorage.getItem('bfAskSeen'); } catch (_) {}
       if (!b || b.saved || String(b.id) === seen || touched) return;

@@ -43,6 +43,7 @@
   noMenu();
   var box = null, css = document.createElement('style');
   css.textContent = '#bf-co{position:fixed;inset:0;z-index:2147483100;background:var(--bg,#eef4f0)}#bf-co iframe{width:100%;height:100%;border:0;display:block}' +
+    '#bfWinBtn{flex:none;width:34px;padding:0!important}#bfWinBtn svg{width:18px;height:18px;vertical-align:-4px}' +
     '#bfCoBtn{flex:none;white-space:nowrap}@media(max-width:700px){#bfCoBtn .t{display:none}#bfCoBtn{width:34px;padding:0!important}}#bfCoBtn svg{width:18px;height:18px;vertical-align:-4px}@media(min-width:701px){#bfCoBtn svg{margin-right:5px}}';
   document.head.appendChild(css);
   function close() { if (box) { box.remove(); box = null; } }
@@ -69,6 +70,11 @@
     b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg><span class="t"></span>';
     b.querySelector('.t').textContent = T('共同編集', 'Co-edit'); b.onclick = open;
     var g = document.querySelector('.topbar .url-load-group'); if (g && g.parentNode) g.parentNode.insertBefore(b, g); else o.after(b);
+    if (window.__bfNative && window.__bfNative.newWindow) {
+      var n = document.createElement('button'); n.type = 'button'; n.id = 'bfWinBtn'; n.title = T('新しいウィンドウ', 'New window'); n.setAttribute('aria-label', n.title);
+      n.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="14" height="13" rx="2"/><path d="M7 4h12a2 2 0 0 1 2 2v10M10 11v5M7.500 13.500h5"/></svg>';
+      n.onclick = function () { window.__bfNative.newWindow(); }; b.after(n);
+    }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', button); else button();
 })();

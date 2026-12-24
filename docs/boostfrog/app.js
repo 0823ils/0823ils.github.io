@@ -6,8 +6,15 @@
   var SITE = 'https://0823ils.github.io', JA = !/^en/i.test(new URLSearchParams(location.search).get('lang') || document.documentElement.lang || 'ja');
   function T(ja, en) { return JA ? ja : en; }
 
+  /* 左上の ☰ はサイトのメニューを開くボタン。アプリにはサイトのメニューがないので出さない */
+  function noMenu() {
+    var m = document.getElementById('twcMenuBtn'), h = document.getElementById('twcHomeBtn');
+    if (m) m.style.display = 'none'; if (h) { h.style.cursor = 'default'; h.removeAttribute('title'); h.onclick = null; }
+  }
+
   /* ---------- 部屋の中の BoostFrog ---------- */
   if (window.top !== window) {
+    if (/[?&]nochat=1/.test(location.search)) noMenu();
     var top = null; try { top = window.top.__bfApp ? window.top : null; } catch (e) {}   // パソコン版は別の出どころなので、ブラウザのしくみのまま動く
     if (!top) return;
     window.__bfApp = top.__bfApp;
@@ -28,6 +35,7 @@
 
   /* ---------- アプリの一番外の画面 ---------- */
   if (!window.__bfApp) return;
+  noMenu();
   var box = null, css = document.createElement('style');
   css.textContent = '#bf-co{position:fixed;inset:0;z-index:2147483100;background:var(--bg,#eef4f0)}#bf-co iframe{width:100%;height:100%;border:0;display:block}' +
     '#bfCoBtn{flex:none;white-space:nowrap}@media(max-width:700px){#bfCoBtn .t{display:none}#bfCoBtn{width:34px;padding:0!important}}#bfCoBtn svg{width:18px;height:18px;vertical-align:-4px}@media(min-width:701px){#bfCoBtn svg{margin-right:5px}}';

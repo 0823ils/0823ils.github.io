@@ -393,7 +393,7 @@
       var out;
       try {
         for (var i = 0; i < 150 && (appliedSeq < d.seq || applyQ.length || draining); i++) await sleep(100);   // 直前の書き込みが、画面に反映されるまで待つ
-        var f = { run: aiRun, data: async function (q) { await gpuPull(); return aiData(q); }, gpu: aiGpu, asset: aiAsset }[d.kind];
+        var f = { run: aiRun, data: async function (q) { await gpuPull(); return aiData(q); }, gpu: aiGpu, asset: aiAsset, costume: aiCostume }[d.kind];
         out = f ? await f(d.p || {}) : { error: 'ページが古いので、再読み込みしてください' };
       } catch (e) { out = { error: String(e && e.message || e) }; }
       await aiPost(d.req, out);
@@ -465,6 +465,9 @@
     var oe = console.error, ow = console.warn, text = function (a) { return Array.prototype.map.call(a, function (x) { return x && x.message || (typeof x === 'object' ? '' : String(x)); }).join(' '); };
     var onErr = function (e) { err(e.message || e); }, onCE = function (t, e) { pushing = window.__twcErrBlock || null; try { err('コンパイルエラー（' + (t && t.getName ? t.getName() : '?') + '）: ' + (e && e.message || e)); } finally { pushing = null; } }, onSay = function (t, ty, m) { if (m !== '' && says.length < 40) says.push((t.getName ? t.getName() : '?') + ': ' + String(m).slice(0, 200)); };
     var steps = p.steps ? Math.max(1, Math.min(2000, Math.floor(p.steps))) : 0, onFrame = function () { if (stop || vm.isPaused()) return; frames++; if (steps && frames >= steps && busy()) { stop = 'steps'; vm.setPaused(true); } };   // もう終わっているときは、止めたことにしない
+    // 速さ: 画面の更新の間隔と、そのうち計算にかかった時間
+    var fT = [], fC = [], fB = 0, onB = function () { fB = performance.now(); }, onA = function () { if (vm.isPaused() || (window.__raster && window.__raster.holdT)) { fB = 0; return; }   // GPUの終わりを待っているだけのコマは数えない
+      var n = performance.now(); if (fB && fT.length < 4000) { fT.push(n); fC.push(n - fB); } };
     var busy = function () { return rt.threads.some(function (t) { return !t.updateMonitor && t.status !== 4; }); };
     var hash = function (a) { var h = 5381, step = Math.max(1, Math.floor(a.length / 50000)); for (var i = 0; i < a.length; i += step) { var s = String(a[i]), n = Math.min(s.length, 200); for (var j = 0; j < n; j++) h = (h * 33 ^ s.charCodeAt(j)) | 0; h = (h * 33 ^ 7) | 0; } return h; };
     var snap = function () { var o = {}; originals().forEach(function (t) { for (var id in t.variables) { var v = t.variables[id]; if (v.type !== 'broadcast_msg') o[id] = { n: v.name, s: t.isStage ? '' : t.sprite.name, v: v.type === 'list' ? null : aiVal(v.value), l: v.type === 'list' ? v.value.length : null, h: v.type === 'list' ? hash(v.value) : 0 }; } }); return o; };
@@ -496,7 +499,7 @@
     var look = watch.length || during.length || until.length, fast = p.fast && !look, hits = {}, uf = [];   // 途中の値を見るときは、まとめて計算する高速化を切る
     try {
       console.error = function () { err(text(arguments)); return oe.apply(this, arguments); }; console.warn = function () { var m = text(arguments); if (/gpu-loop/.test(m)) err(m); return ow.apply(this, arguments); };
-      window.addEventListener('error', onErr); rt.on('COMPILE_ERROR', onCE); rt.on('SAY', onSay); if (acts.length) rt.on('QUESTION', onAsk);
+      window.addEventListener('error', onErr); rt.on('COMPILE_ERROR', onCE); rt.on('SAY', onSay); rt.on('BEFORE_EXECUTE', onB); rt.on('AFTER_EXECUTE', onA); if (acts.length) rt.on('QUESTION', onAsk);
       if (p.resume && !(aiPaused && vm.isPaused() && busy())) throw new Error(aiPaused ? '一時停止したあとに、人が止めたか動かし直したので、続きは動かせません' : '一時停止しているものがありません。直前の実行は、止まる前に最後まで終わったか、pause: true が付いていませんでした');
       if (!p.resume) {
         if (vm.isPaused && vm.isPaused()) vm.setPaused(false);
@@ -543,10 +546,15 @@
       await gpuPull(); if (held && vm.isPaused()) held = Object.assign(collect(), { ms: held.ms });
       out = Object.assign({ input: acts.length ? did.concat(ansI.length ? ['質問が出なかったので、答えていません: ' + ansI.map(function (a) { return '「' + a.v + '」'; }).join('')] : [], actI.length ? ['時間が足りず、最後までできなかった操作があります（seconds を長くする）'] : []) : undefined, done: done, stop: stop, runs: runs, rep: rep, watch: logs, during: during.map(function (k) { return [k, hits[k]]; }), prof: p.profile ? Object.keys(prof).map(function (k) { return prof[k]; }).sort(function (a, b) { return b.self - a.self; }).slice(0, 60) : [], ms: Math.round(ms * 10) / 10, frames: frames, errors: errs, says: says, asked: asked, threads: rt.threads.filter(function (t) { return !t.updateMonitor && t.status !== 4; }).length,
         sprites: originals().filter(function (t) { return !t.isStage; }).slice(0, 40).map(function (t) { var c = costumesOf(t)[t.currentCostume]; return [t.sprite.name, Math.round(t.x * 100) / 100, Math.round(t.y * 100) / 100, t.direction, t.size, !!t.visible, c ? c.name : '', t.sprite.clones.length - 1]; }) }, held || collect());
+      if (!stop && !p.pause && !p.resume && !look && !p.profile && rep === 1 && !document.hidden) {   // 始めの1秒(準備で遅い)は除く
+        var sk = fT.length ? Math.max(0, fT.findIndex(function (t) { return t - t0 > Math.min(1000, ms * .3); })) : 0, ft = fT.slice(sk).filter(function (t) { return t <= t0 + ms; }), gp = [], md = function (a, q) { var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.min(b.length - 1, Math.floor(b.length * q))]; };
+        for (var fi = 1; fi < ft.length; fi++) gp.push(ft[fi] - ft[fi - 1]);
+        if (gp.length >= 5 && ft[ft.length - 1] - ft[0] > 600) { var cc = fC.slice(sk, sk + ft.length), r1 = function (v) { return Math.round(v * 10) / 10; }; out.speed = { fps: r1(gp.length / (ft[ft.length - 1] - ft[0]) * 1000), p95: r1(md(gp, .95)), calc: r1(cc.reduce(function (a, b) { return a + b; }, 0) / cc.length), cap: rt.frameLoop && rt.frameLoop.framerate || 30, dev: devId(), who: NAME }; }
+      }
       if (p.report) out.gpu = aiGpu({});
       if (p.screenshot || p.screen_text) try { var shot = await aiShot(rt); if (p.screenshot) out.image = shot.toDataURL('image/jpeg', 0.85).split(',')[1]; if (p.screen_text) out.screenText = aiScreenText(rt, shot, p.screen_area); } catch (e) { out.shotErr = String(e && e.message || '画面を取れませんでした'); }
     } finally {
-      Object.keys(heldK).forEach(function (k) { if (heldK[k]) oneKey(k, false); }); if (mouse.d) { mouse.d = false; sendM(); } rt.removeListener('QUESTION', onAsk);
+      Object.keys(heldK).forEach(function (k) { if (heldK[k]) oneKey(k, false); }); if (mouse.d) { mouse.d = false; sendM(); } rt.removeListener('QUESTION', onAsk); rt.removeListener('BEFORE_EXECUTE', onB); rt.removeListener('AFTER_EXECUTE', onA);
       cleanup.splice(0).forEach(function (f) { try { f(); } catch (_) {} });
       key(false); console.error = oe; console.warn = ow; window.removeEventListener('error', onErr);
       [['COMPILE_ERROR', onCE], ['SAY', onSay], ['AFTER_EXECUTE', onFrame]].forEach(function (x) { rt.removeListener(x[0], x[1]); });
@@ -663,6 +671,27 @@
     if (sp.length) o.push(sp.slice(0, 40).join('\n') + (sp.length > 40 ? '\n  …ほか' + (sp.length - 40) + '個' : ''));
     return o.join('\n');
   }
+  // 今ある絵を、画像と SVG の文字で返す。name を省略すると一覧だけ
+  async function aiCostume(p) {
+    var vm = vmRef(), tg = findByKey(/^(stage|ステージ)$/i.test(p.sprite || '') ? '*' : ':' + p.sprite); if (!tg) throw new Error('スプライト「' + p.sprite + '」がありません');
+    var l = costumesOf(tg), r1 = function (n) { return Math.round(n * 100) / 100; }, inf = function (c, i) { var k = c.bitmapResolution || 1, z = c.size || [0, 0]; return { name: c.name, cur: i === tg.currentCostume ? 1 : 0, fmt: c.dataFormat, w: r1(z[0] / k), h: r1(z[1] / k), cx: r1(c.rotationCenterX / k), cy: r1(c.rotationCenterY / k) }; };
+    var list = l.map(inf), i = p.name == null ? -1 : l.findIndex(function (c) { return c.name === p.name; }); if (p.name != null && i < 0) throw new Error('コスチューム「' + p.name + '」がありません（' + l.map(function (c) { return c.name; }).join(', ') + '）');
+    if (i < 0 && l.length > 1) return { list: list }; if (i < 0) i = 0;
+    var c = l[i], out = { list: list, one: list[i] }, u8 = c.asset && c.asset.data; if (!u8) throw new Error('この絵の中身を読めませんでした');
+    if (c.dataFormat === 'svg') { var t = new TextDecoder().decode(u8).replace(/<\?xml[^>]*>|<!DOCTYPE[^>]*>|<!--[\s\S]*?-->/g, '').replace(/>\s+</g, '><').trim().replace(/(href=")data:[^"]{200,}"/g, '$1（埋め込みの画像。長いので省略）"'); out.svgLen = t.length; out.svg = t.slice(0, 20000); }
+    var bl = URL.createObjectURL(new Blob([u8], { type: c.dataFormat === 'svg' ? 'image/svg+xml' : 'image/' + (c.dataFormat === 'jpg' ? 'jpeg' : c.dataFormat) }));
+    try {
+      var im = new Image(); im.src = bl; await im.decode(); var w = im.naturalWidth || list[i].w || 100, h = im.naturalHeight || list[i].h || 100, k = Math.min(768 / Math.max(w, h), Math.max(1, 256 / Math.max(w, h))), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+      var x = cv.getContext('2d', { willReadFrequently: true }); x.imageSmoothingEnabled = k < 1 || c.dataFormat === 'svg'; x.drawImage(im, 0, 0, cv.width, cv.height);
+      var d = x.getImageData(0, 0, cv.width, cv.height).data, n = {}, all = 0, op = 0; for (var q = 0; q < d.length; q += 4) { all++; if (d[q + 3] < 128) continue; op++; var key = [d[q] >> 4, d[q + 1] >> 4, d[q + 2] >> 4].join(), z = n[key] || (n[key] = [0, 0, 0, 0]); z[0]++; z[1] += d[q]; z[2] += d[q + 1]; z[3] += d[q + 2]; }
+      out.clear = Math.round((1 - op / all) * 100); out.colors = Object.keys(n).map(function (k2) { return n[k2]; }).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 8).filter(function (a) { return a[0] > op * .005; }).map(function (a) { var g = a.slice(1).map(function (v) { return Math.round(v / a[0]); }); return ['#' + g.map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join(''), Math.round(a[0] / op * 100)]; });
+      x.globalCompositeOperation = 'destination-over'; for (var yy = 0; yy < cv.height; yy += 12) for (var xx = 0; xx < cv.width; xx += 12) { x.fillStyle = (xx / 12 + yy / 12) % 2 ? '#e4e8e6' : '#f7f9f8'; x.fillRect(xx, yy, 12, 12); }
+      out.image = cv.toDataURL('image/jpeg', .92).split(',')[1];
+    } catch (e) { out.shotErr = 1; } finally { URL.revokeObjectURL(bl); }
+    return out;
+  }
+  // 速さを比べるとき、同じ機械どうしかを見分ける印
+  function devId() { try { var k = localStorage.getItem('twc_dev_id'); if (!k) { k = Math.random().toString(36).slice(2, 10); localStorage.setItem('twc_dev_id', k); } return k; } catch (_) { return CID; } }
   async function aiAsset(p) {
     var vm = vmRef(), rt = vm.runtime, stage = /^(stage|ステージ)$/i.test(p.sprite || ''), tg = p.sprite ? findByKey(stage ? '*' : ':' + p.sprite) : null, prev = vm.editingTarget, a = p.action, msg = '';
     var need = function () { if (!tg) throw new Error('スプライト「' + p.sprite + '」がありません'); return tg; };
@@ -685,6 +714,12 @@
       msg = 'スプライト「' + p.name + '」を追加しました';
     } else if (a === 'rename_sprite') { need(); if (stage || !p.name || findByKey(':' + p.name)) throw new Error('その名前には変えられません'); vm.renameSprite(tg.id, String(p.name).slice(0, 60)); msg = '「' + tg.sprite.name + '」に変えました'; }
     else if (a === 'delete_sprite') { need(); if (stage) throw new Error('ステージは削除できません'); vm.deleteSprite(tg.id); msg = '削除しました'; }
+    else if (a === 'add_costume' && p.target) {   // 今の絵と入れ替える。名前・順番・表示中かどうかは、そのまま
+      need(); var ti = idx(costumesOf(tg), p.target), was = tg.currentCostume, nm2 = p.name || p.target, o3 = cos(nm2), done = async function () { await sleep(50); for (var q = 0; q < 200 && (queue.length || sending); q++) await sleep(50); }; if (p.center_x == null && p.center_y == null) { var oc = costumesOf(tg)[ti], kk = oc.bitmapResolution || 1, oz = oc.size || [0, 0]; if (Math.abs(oz[0] / kk - Number(svg(p.svg).w)) < 1.5 && Math.abs(oz[1] / kk - Number(svg(p.svg).h)) < 1.5) { o3.rotationCenterX = oc.rotationCenterX / kk; o3.rotationCenterY = oc.rotationCenterY / kk; } }
+      await vm.addCostume(o3.md5, o3, tg.id); await done(); vm.reorderCostume(tg.id, costumesOf(tg).length - 1, ti); await done(); withEditing(tg, function () { vm.deleteCostume(ti + 1); }); await done();
+      if (costumesOf(tg)[ti].name !== nm2) { withEditing(tg, function () { vm.renameCostume(ti, nm2); }); await done(); }
+      tg.setCostume(Math.min(was, costumesOf(tg).length - 1)); sendProps(tg); msg = 'コスチューム「' + costumesOf(tg)[ti].name + '」を入れ替えました';
+    }
     else if (a === 'add_costume') { need(); var o = cos(p.name || 'コスチューム'); await vm.addCostume(o.md5, o, tg.id); msg = 'コスチューム「' + costumesOf(tg)[costumesOf(tg).length - 1].name + '」を追加しました'; }
     else if (a === 'add_sound') {   // 指示から音を作って入れる。target に今の音の名前を書くと、その音と入れ替える
       need(); var spec = p.sound || (p.props && p.props.sound), old = p.target ? idx(soundsOf(tg), p.target) : -1, nm = String(p.name || p.target || '').slice(0, 60);

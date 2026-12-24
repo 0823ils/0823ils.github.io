@@ -44,7 +44,7 @@ export function createCollabHub(deps = {}) {
   const saveDelayMs = Number(deps.saveDelayMs) || 20 * 1000;
   const rdir = (id) => path.join(dir, id);
   const writeAtomic = (file, buf) => { const t = file + '.tmp'; fs.writeFileSync(t, buf); fs.renameSync(t, file); };
-  const metaOf = (r) => ({ id: r.id, title: r.title, created: r.created, seq: r.seq, snapSeq: r.snapSeq, snapDonor: r.snapDonor, snapOwn: r.snapOwn, hasSnap: !!r.hasSnap, ownerKey: r.ownerKey || '', access: r.access || 'open', allow: r.allow || [], viewers: r.viewers || [], aiKey: r.aiKey || '', memo: r.memo || null });
+  const metaOf = (r) => ({ id: r.id, title: r.title, created: r.created, seq: r.seq, snapSeq: r.snapSeq, snapDonor: r.snapDonor, snapOwn: r.snapOwn, hasSnap: !!r.hasSnap, ownerKey: r.ownerKey || '', access: r.access || 'open', allow: r.allow || [], viewers: r.viewers || [], aiKey: r.aiKey || '', memo: r.memo || null, updated: r.updated || r.created });
   const saveMeta = (r) => { if (r.deleted) return; try { fs.mkdirSync(path.join(rdir(r.id), 'assets'), { recursive: true }); writeAtomic(path.join(rdir(r.id), 'meta.json'), JSON.stringify(metaOf(r))); } catch (e) { console.warn('[collab] 保存できません', e.message); } };
   const idleMs = Number(deps.idleMs) || 30 * 60 * 1000;
   const graceMs = Number(deps.graceMs) || 20 * 1000;
@@ -122,7 +122,7 @@ export function createCollabHub(deps = {}) {
     if (nm && r.viewers.includes(nm)) return 'view';
     return 'none';
   };
-  const mkRoom = (m) => ({ id: m.id, title: m.title, ownerKey: m.ownerKey || '', aiKey: m.aiKey || '', memo: m.memo && typeof m.memo.text === 'string' ? m.memo : null, access: m.access === 'private' || m.access === 'view' ? m.access : 'open', allow: Array.isArray(m.allow) ? m.allow : [], viewers: Array.isArray(m.viewers) ? m.viewers : [], created: m.created, emptyAt: now(), seq: m.seq || 0, logStart: 1, log: [], lastLn: new Map(), peers: new Map(),
+  const mkRoom = (m) => ({ id: m.id, title: m.title, ownerKey: m.ownerKey || '', aiKey: m.aiKey || '', memo: m.memo && typeof m.memo.text === 'string' ? m.memo : null, access: m.access === 'private' || m.access === 'view' ? m.access : 'open', allow: Array.isArray(m.allow) ? m.allow : [], viewers: Array.isArray(m.viewers) ? m.viewers : [], created: m.created, updated: m.updated || m.created, emptyAt: now(), seq: m.seq || 0, logStart: 1, log: [], lastLn: new Map(), peers: new Map(),
     assets: new Map(), assetBytes: 0, snapSeq: m.snapSeq || 0, snapDonor: m.snapDonor || '', snapOwn: m.snapOwn || 0, hasSnap: !!m.hasSnap, dirty: false, saveReq: null, saveAt: 0, saveTimer: null, tries: 0 });
 
   // ---- 保存 ----
@@ -178,6 +178,8 @@ export function createCollabHub(deps = {}) {
         room.logStart = room.log.length ? room.log[0].seq : room.snapSeq + 1;
         if (room.log.length > LOG_MAX) room.log.splice(0, room.log.length - LOG_MAX), room.logStart = room.log[0].seq;
         room.seq = Math.max(room.seq, room.snapSeq);
+        // 更新の時刻を持っていない前からの部屋は、作品と操作の記録のファイルの時刻を使う
+        if (!m.updated) for (const f of ['snap.sb3', 'log.jsonl']) { try { const st = fs.statSync(path.join(rdir(id), f)); if (st.size) room.updated = Math.max(room.updated || 0, Math.round(st.mtimeMs)); } catch {} }
         try { for (const f of fs.readdirSync(path.join(rdir(id), 'assets'))) { if (KEY_RE.test(f)) { const sz = fs.statSync(path.join(rdir(id), 'assets', f)).size; room.assets.set(f, sz); room.assetBytes += sz; } } } catch {}
         if (room.log.length) room.dirty = true;
         rooms.set(id, room);
@@ -192,7 +194,7 @@ export function createCollabHub(deps = {}) {
     list(who) {
       const nm = clean(who && who.name, 20).toLowerCase(), keys = (who && who.keys) || {};
       const visible = (r) => r.access !== 'private' || (!!r.ownerKey && keys[r.id] === r.ownerKey) || (!!nm && (r.allow.includes(nm) || r.viewers.includes(nm)));
-      return [...rooms.values()].filter(visible).map(r => ({ id: r.id, title: r.title, access: r.access, role: roleFor(r, nm, !!r.ownerKey && keys[r.id] === r.ownerKey), saved: !!r.hasSnap, count: live(r).length, names: live(r).map(p => p.name).slice(0, 8), at: r.created }))
+      return [...rooms.values()].filter(visible).map(r => ({ id: r.id, title: r.title, access: r.access, role: roleFor(r, nm, !!r.ownerKey && keys[r.id] === r.ownerKey), saved: !!r.hasSnap, count: live(r).length, names: live(r).map(p => p.name).slice(0, 8), at: r.created, updated: r.updated || r.created }))
         .sort((a, b) => b.count - a.count || b.at - a.at);
     },
     create(title) {
@@ -429,6 +431,7 @@ export function createCollabHub(deps = {}) {
           const real = {}, KIND = { create: '追加', delete: '削除', move: '移動', change: '値の変更', var_create: '変数の作成', var_delete: '変数の削除', var_rename: '変数の名前変更', comment_create: 'コメント', comment_change: 'コメント', comment_delete: 'コメント', comment_move: 'コメント' };
           for (const o of ops) if (o && o.e && !(room.aiAsset && o.e.type === 'vm') && !(o.e.type === 'var_create' && dupVar(o.e.varId)) && !(o.e.type === 'vm' && /^(chk|fix|var_val|props)$/.test(o.e.k))) { const k = o.t ? (o.t.s ? 'Stage' : clean(o.t.n, 80)) : 'スプライトや素材', r = real[k] || (real[k] = { n: 0, k: {} }), w = (Object.hasOwn(KIND, o.e.type) && KIND[o.e.type]) || '素材'; r.n++; r.k[w] = (r.k[w] || 0) + 1; if (typeof o.e.blockId === 'string' && o.e.type !== 'delete' && !(r.b || (r.b = [])).includes(o.e.blockId)) { r.b.push(o.e.blockId.slice(0, 60)); if (r.b.length > 12) r.b.shift(); } }
           for (const k in real) journal(room, { who: peer.user || peer.name, sprite: k, ...real[k] });
+          if (Object.keys(real).length) room.updated = now();
           if (ops.length) { saveMeta(room); scheduleSave(room); }
           if (room.log.length > LOG_MAX) { const cut = room.log.length - LOG_MAX; room.log.splice(0, cut); room.logStart = room.log[0].seq; }
           peer.seen = now(); room.emptyAt = now();
@@ -629,7 +632,7 @@ export function createCollabHub(deps = {}) {
       try { fs.appendFileSync(path.join(rdir(room.id), 'log.jsonl'), JSON.stringify(rec) + '\n'); } catch {}
       toAll(room, 'op', rec);
     }
-    saveMeta(room); scheduleSave(room); room.emptyAt = now();
+    room.updated = now(); saveMeta(room); scheduleSave(room); room.emptyAt = now();
   }
   // 1つの部屋への依頼は、順番に1つずつ行う（読んでから書くまでの間に、別の依頼が割り込まないように）
   function aiCall(name, a) {

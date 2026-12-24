@@ -584,6 +584,11 @@
         .co-btn.sub { background: var(--surface); color: var(--brand-ink); border: 1px solid var(--line); }
         .co-btn:disabled { opacity: .5; cursor: default; }
         .co-rooms-h { font-weight: 800; margin: 4px 2px 8px; color: var(--ink2); }
+        .co-find { display: flex; gap: 8px; margin-bottom: 10px; }
+        .co-find input { flex: 1; min-width: 0; height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; font-size: 16px; }
+        .co-sort { flex: none; display: flex; height: 40px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+        .co-sort button { border: 0; background: transparent; color: var(--mute); padding: 0 11px; font: inherit; font-size: 13px; font-weight: 800; white-space: nowrap; cursor: pointer; }
+        .co-sort button[aria-pressed="true"] { background: var(--brand); color: #fff; }
         .co-room-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; background: var(--surface); }
         .co-room-main { flex: 1; min-width: 0; }
         .co-room-title { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -8436,9 +8441,25 @@ function coPaint() {
             '</div>' +
             '<div class="co-actions"><button class="co-btn" onclick="coCreate(\'blank\')">空のプロジェクトで作る</button><button class="co-btn sub" onclick="coCreate(\'pick\')">SB3・Scratchの作品で作る</button><button class="co-btn sub" onclick="coNewShow(false)">やめる</button></div>' +
             '<div class="co-note">部屋と作品は自動で保存され、全員が抜けても残ります。設定は、作ったあとでも変えられます。</div></div></div>' +
-            '<div class="co-rooms-h">いま開いている部屋</div><div id="co-rooms"></div>';
+            '<div class="co-rooms-h">いま開いている部屋</div>' +
+            '<div class="co-find"><input id="co-q" type="search" maxlength="40" placeholder="部屋を検索" aria-label="部屋を検索" autocomplete="off" value="' + esc(coQ) + '" oninput="coQ=this.value;coPaintRooms()">' +
+            '<div class="co-sort" role="group" aria-label="並び順">' + [['updated', '更新順'], ['created', '新しい順']].map(function(x) { return '<button type="button" data-sort="' + x[0] + '" aria-pressed="' + (coSort() === x[0]) + '" onclick="coSortSet(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div></div>' +
+            '<div id="co-rooms"></div>';
     }
     coNameSync(); coPaintRooms();
+}
+var coQ = '';
+function coSort() { try { return localStorage.getItem('twc_co_sort') === 'created' ? 'created' : 'updated'; } catch (e) { return 'updated'; } }
+function coSortSet(v) {
+    try { localStorage.setItem('twc_co_sort', v); } catch (e) {}
+    document.querySelectorAll('.co-sort button').forEach(function(b) { b.setAttribute('aria-pressed', String(b.dataset.sort === v)); });
+    coPaintRooms();
+}
+// 部屋の名前と中にいる人で絞って、選んだ順に並べる（更新の時刻がないサーバーでは、作った時刻で並ぶ）
+function coPick(list) {
+    var words = coQ.normalize('NFKC').toLowerCase().split(/\s+/).filter(Boolean), by = coSort() === 'created' ? function(r) { return r.at || 0; } : function(r) { return r.updated || r.at || 0; };
+    return list.filter(function(r) { var t = (r.title + ' ' + (r.names || []).join(' ')).normalize('NFKC').toLowerCase(); return words.every(function(w) { return t.indexOf(w) >= 0; }); })
+        .sort(function(a, b) { return by(b) - by(a); });
 }
 function coNameSet(v) { try { localStorage.setItem('twc_co_disp', v.trim()); } catch (e) {} }
 function coNameSync() {
@@ -8461,7 +8482,9 @@ function coPaintRooms() {
     if (coList === 'err') { el.innerHTML = '<div class="co-empty">サーバーにつなげません（サーバーが古いままか、止まっています）。</div>'; return; }
     if (!coList) { el.innerHTML = '<div class="co-empty">読み込み中…</div>'; return; }
     if (!coList.length) { el.innerHTML = '<div class="co-empty">まだ部屋がありません。上のボタンで作ってみましょう。</div>'; return; }
-    el.innerHTML = coList.map(function(r) {
+    var shown = coPick(coList);
+    if (!shown.length) { el.innerHTML = '<div class="co-empty">見つかりません。</div>'; return; }
+    el.innerHTML = shown.map(function(r) {
         return '<div class="co-room-card"><div class="co-room-main"><div class="co-room-title"><b class="co-room-un" data-co="' + esc(r.id) + '" title="読んでいないチャット" style="display:none"></b>' + (r.access === 'private' ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:4px"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' : '') + esc(r.title) + (r.role === 'view' ? ' <span class="co-ro-tag">閲覧のみ</span>' : '') + '</div>' +
             '<div class="co-room-names">' + (r.names && r.names.length ? esc(r.names.join('、')) : '（だれもいません）') + '</div></div>' +
             '<span class="co-room-n">' + Number(r.count) + '人</span>' +

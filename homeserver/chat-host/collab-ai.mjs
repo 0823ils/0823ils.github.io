@@ -223,6 +223,8 @@ function head(s) {
   if (s.v != null || s.g != null || s.l != null) return expr(s);
   return BIN_OF[s.op] || s.op === 'operator_not' ? expr(s) : /^(data_itemoflist|data_lengthoflist|data_itemnumoflist|data_listcontainsitem|operator_mathop)$/.test(s.op) ? expr(s) : call(s);
 }
+// 見えない文字（ゼロ幅など）だけのコメントは、空とみなす
+const seeC = (v) => { v = String(v == null ? '' : v); return /[^\s\u200b-\u200f\u2060-\u2064\ufeff\u00ad\u3164]/.test(v) ? v.trim() : ''; };
 const cmt = (s) => s.c != null && s.c !== '' ? ' // ' + s.c.replace(/\\/g, '\\\\').replace(/\n/g, '\\n') : '';
 function lines(chain, d = 0, out = [], ops = null, map = null) {   // map: ブロックのID → 行番号
   const mark = (e, n) => { if (!e || typeof e !== 'object') return; if (e.id) map.set(e.id, n); for (const x of Object.values(e.in || {})) mark(x, n); for (const x of e.args || []) mark(x, n); };   // ops: 使うブロックの名前も付ける（dry_run の確認用）
@@ -311,7 +313,7 @@ function toNode(cx, id) {
   if (b.opcode === 'data_variable') return { id, v: b.fields.VARIABLE[0] };
   if (b.opcode === 'data_listcontents') return { id, l: b.fields.LIST[0] };
   if (/^argument_reporter_/.test(b.opcode)) return { id, g: b.fields.VALUE[0], b: b.opcode === 'argument_reporter_boolean' };
-  if (b.comment && cx.tg.comments && cx.tg.comments[b.comment]) n.c = String(cx.tg.comments[b.comment].text || '');
+  if (b.comment && cx.tg.comments && cx.tg.comments[b.comment]) n.c = seeC(cx.tg.comments[b.comment].text);
   if (b.opcode === 'procedures_definition') {
     const pr = b.inputs.custom_block && cx.tg.blocks[b.inputs.custom_block[1]], d = pr && pr.mutation && cx.defs.get(pr.mutation.proccode);
     if (d) return { ...n, proc: d.proc, names: d.names, types: d.types, warp: d.warp, amb: cx.byName.get(simpleProc(d.proc)) !== d.proc };
@@ -450,16 +452,17 @@ function parse(src) {
     return { v: t.v, ln: t.ln };
   };
   const cond = () => { eat('('); return wrap(() => { const r = binary(0); eat(')'); return r; }); };
-  const block = (s) => { eat('{'); if (s && is('//') && !pk().nl) s.c = T[p++].v; const r = body('}'); eat('}'); return r; };
+  const takeC = (s) => { const v = seeC(T[p++].v); if (v) s.c = v; };   // 文字のない // は、空のコメントになってしまうので付けない
+  const block = (s) => { eat('{'); if (s && is('//') && !pk().nl) takeC(s); const r = body('}'); eat('}'); return r; };
   const body = (end) => {
     const out = []; let note = null; if (++nest > 200) bad('入れ子が深すぎます');
     for (;;) {
-      if (is('//')) { note = T[p++].v; continue; }
+      if (is('//')) { note = seeC(T[p++].v) || note; continue; }
       if (is(end) || is('eof') || is('#')) break;
       if (out.length && !pk().nl) bad('1行に1つずつ書いてください（「' + pk().v + '」の前で改行）');
       if (!end && out.length && (kw('define') || (out[0].op === 'procedures_definition'))) break;
       if (!end && out.length && pk().t === 'id' && !pk().q && pk(1).t === '(' && HAT(Object.hasOwn(FN, pk().v) ? FN[pk().v] : pk().v)) break;   // 先頭のブロックが来たら、次のスクリプト
-      const s = stmt(); if (is('//') && !pk().nl) { if (!s.sub) s.c = T[p++].v; else p++; }
+      const s = stmt(); if (is('//') && !pk().nl) { if (!s.sub) takeC(s); else p++; }
       if (note != null && s.c == null) s.c = note; note = null; out.push(s);
     }
     nest--; return out;
@@ -761,7 +764,7 @@ function xmlBlocks(t, xml, x, y) {
       else if (top) { const k = top.a.name, v = cur.b.inputs[k]; cur.b.inputs[k] = tag === 'shadow' ? [1, a.id] : v ? [3, a.id, v[1]] : [2, a.id]; }
     } else if (tag === 'field') cur.b.fields[a.name] = [unX(txt), a.id || null];
     else if (tag === 'mutation') cur.b.mutation = { tagName: 'mutation', children: [], ...a };
-    else if (tag === 'comment') { const id = 'twc_' + cur.id; cur.b.comment = id; (t.comments || (t.comments = {}))[id] = { blockId: cur.id, x: 0, y: 0, width: 200, height: 60, minimized: false, text: unX(txt) }; }
+    else if (tag === 'comment') { const id = 'twc_' + cur.id; cur.b.comment = id; (t.comments || (t.comments = {}))[id] = { blockId: cur.id, x: null, y: null, width: 200, height: 60, minimized: false, text: unX(txt) }; }
     st.push(e);
   }
   return root;
@@ -967,7 +970,7 @@ const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 // host: { load() -> {json, note}, push(t, events), ext() , undoList, saveUndo() }
 export const kindOf = (name, a) => name === 'run' || name === 'gpu_check' ? 'run' : a && a.dry_run || /^(overview|guide|read_code|search|get_data|view_costume|history|list_extension_blocks)$/.test(name) ? 'read' : 'edit';
 export const undoDiff = (u) => (u.xs || []).slice(0, 40).map(x => ({ root: x.root, kind: x.after == null ? '削除' : x.before == null ? '追加' : '変更', name: String(x.after || x.before || '').split('\n')[0].replace(/ \{.*$/, '').slice(0, 60), text: (x.before == null || x.after == null ? String(x.after ?? x.before ?? '').split('\n').slice(0, 200).map(l => (x.before == null ? '+ ' : '- ') + l).join('\n') : diffText(x.before, x.after, 200)).slice(0, 20000) }));
-const VERSION = 'v7.10';
+const VERSION = 'v7.11';
 // 部屋の人のバーに出す言葉
 const ASSET_JA = { add_sprite: 'スプライトを追加', rename_sprite: 'スプライトの名前を変更', delete_sprite: 'スプライトを削除', set_sprite: 'スプライトの位置や大きさを変更', add_costume: 'コスチュームを追加', rename_costume: 'コスチュームの名前を変更', delete_costume: 'コスチュームを削除', add_sound: '音を作成', rename_sound: '音の名前を変更', delete_sound: '音を削除', add_extension: '拡張機能を追加' };
 const DOING = { guide: '書き方を確かめています', view_costume: 'コスチュームを見ています', overview: '作品を見ています', read_code: 'コードを読んでいます', search: 'コードを探しています', edit_code: 'コードを直しています', write_code: 'コードを書いています', delete_scripts: 'スクリプトを消しています', create_data: '変数を作っています', delete_data: '変数を消しています', get_data: '値を読んでいます', set_data: '値を入れています', run: '作品を動かしています', gpu_check: 'GPUを確認しています', edit_assets: '素材を変えています', history: '履歴を見ています', undo: '編集を戻しています', list_extension_blocks: '拡張機能を調べています' };

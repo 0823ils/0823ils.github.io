@@ -52132,7 +52132,7 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
       if(g){ids.push(b.id);known.push(b);
         /* XMLで作ったブロック(パレットのGPU繰り返し等)はVMにコメントが伝わらないので、ここで合わせる */
         try{var vb=vt&&vt.blocks.getBlock(b.id);
-          if(vb){if(!(vb.comment&&vt.comments[vb.comment])){vt.createComment(b.comment.id,b.id,String(b.comment.getText()),0,0,200,60,false);vt.blocks.resetCache()}}
+          if(vb){if(!(vb.comment&&vt.comments[vb.comment])){vt.createComment(b.comment.id,b.id,String(b.comment.getText()),null,null,200,60,false);vt.blocks.resetCache()}}
           else if(vt)miss=true}catch(e){}}
     });
     if(miss)schedule(400);
@@ -52149,8 +52149,18 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
       ids.forEach(function(id){var b=ws.getBlockById(id);if(b&&LOOP[b.type]){var g=isG(b);paint(b,g);hide(b,g)}});
     }catch(err){}
   }
+  /* 複製・貼り付けなど、XMLで作ったブロックのコメントは、VMに伝わらず消えてしまうので、ここで入れる。IDもそろえる */
+  function fillC(e){
+    try{var ws=cur,tg=window.__twxTarget&&window.__twxTarget()||vmx().editingTarget,n=0;if(!ws||!tg)return;
+      (e.ids||[e.blockId]).forEach(function(id){
+        var b=ws.getBlockById(id),c=b&&b.comment,vb=c&&tg.blocks.getBlock(id);if(!vb||typeof c!=='object')return;
+        var o=vb.comment&&tg.comments[vb.comment];if(o&&o.blockId===id){c.id=o.id;return}
+        var k='twc_'+id;delete tg.comments[k];c.id=k;tg.createComment(k,id,String(c.getText()),null,null,200,60,false);n++;
+      });if(n)tg.blocks.resetCache()}catch(_){}
+  }
   function onEv(e){
     if(!e)return;var t=e.type;
+    if(t==='create')setTimeout(function(){fillC(e)},0);
     if(t==='create'||t==='change'||t==='move'||/^comment/.test(t)){if(!twDragging())quick(e)}
     if(t==='create'||t==='delete'||t==='move'||t==='finished_loading'||/^comment/.test(t)||t==='change')schedule(t==='finished_loading'?0:null);
     /* パレットから出したブロックは、コメントが少し遅れて付くので、何度か見直す */
@@ -54028,7 +54038,7 @@ html body #inspectorBackdrop .tw-fly-ctl b:focus-within{border-color:var(--brand
 html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!important;width:30px!important;min-width:0!important;height:22px!important;line-height:22px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;color:inherit!important;text-align:right!important}
 </style>
 <script src="info.js?v=1"></script>
-<script src="collab.js?v=73"></script>
+<script src="collab.js?v=74"></script>
 <script src="pad.js?v=3"></script>
 <script src="backpack.js?v=2"></script>
 <script src="tools.js?v=6"></script>
@@ -62041,7 +62051,22 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     if (vm.__twCompareWrapped) return true; vm.__twCompareWrapped = true;
     /* 追加しただけで、まだブロックを使っていない標準の拡張機能も、作品に残す(開き直すと消えていたため)。読み込むときは、その拡張機能を入れ直す */
     var STD = /^(pen|music|text2speech|translate|videoSensing|makeymakey)$/, dz = vm.deserializeProject, tj = vm.toJSON;
-    vm.deserializeProject = function (pj) { var em = this.extensionManager, l = pj && Array.isArray(pj.extensions) ? pj.extensions.filter(function (x) { return STD.test(x); }) : []; return Promise.resolve(dz.apply(this, arguments)).then(function (r) { l.forEach(function (x) { try { if (!em.isExtensionLoaded(x)) em.loadExtensionIdSync(x); } catch (e) { console.warn('[ext]', x, e); } }); return r; }); };
+    // AIが付けたコメントの後始末: 位置が左上(0,0)のものはブロックの横に出す。文字のないものは消す
+    function tidyComments(pj) {
+      try {
+        (pj && pj.targets || []).forEach(function (t) {
+          var cs = t.comments || {};
+          Object.keys(cs).forEach(function (k) {
+            var c = cs[k]; if (!c || !c.blockId) return;
+            var auto = !c.x && !c.y && c.width === 200 && c.height === 60;   // 保存するとIDが短くなるので、位置と大きさでも見分ける
+            if ((auto || /^twc_/.test(k)) && !/[^\s\u200b-\u200f\u2060-\u2064\ufeff\u00ad\u3164]/.test(String(c.text || ''))) {
+              delete cs[k]; var b = t.blocks && t.blocks[c.blockId]; if (b && b.comment === k) delete b.comment;
+            } else if (auto) { c.x = null; c.y = null; }
+          });
+        });
+      } catch (_) {}
+    }
+    vm.deserializeProject = function (pj) { tidyComments(pj); var em = this.extensionManager, l = pj && Array.isArray(pj.extensions) ? pj.extensions.filter(function (x) { return STD.test(x); }) : []; return Promise.resolve(dz.apply(this, arguments)).then(function (r) { l.forEach(function (x) { try { if (!em.isExtensionLoaded(x)) em.loadExtensionIdSync(x); } catch (e) { console.warn('[ext]', x, e); } }); return r; }); };
     vm.toJSON = function (one) {
       var text = tj.apply(this, arguments);
       if (!one) try { var i = text.lastIndexOf('"extensions":['), q = text.indexOf(']', i), have = i < 0 ? null : JSON.parse(text.slice(i + 13, q + 1)), add = have && Array.from(this.extensionManager._loadedExtensions.keys()).filter(function (x) { return STD.test(x) && have.indexOf(x) < 0; }); if (add && add.length) text = text.slice(0, i + 13) + JSON.stringify(have.concat(add)) + text.slice(q + 1); } catch (e) { console.warn('[ext]', e); }

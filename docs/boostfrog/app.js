@@ -61,6 +61,8 @@
     box.append(f); document.body.appendChild(box);
   }
   window.__bfCoEdit = open;
+  /* Finder などからファイルを開いたら、共同編集の画面は閉じる(開いたままだと、後ろで読み込まれて、何も起きないように見える) */
+  if (window.__bfNative && window.__bfNative.onFile) window.__bfNative.onFile(close);
   function button() {
     var o = document.getElementById('openFileButton'); if (!o || document.getElementById('bfCoBtn')) return;
     var b = document.createElement('button'); b.type = 'button'; b.id = 'bfCoBtn'; b.title = T('みんなで同じ作品を編集する', 'Edit a project together'); b.setAttribute('aria-label', T('共同編集', 'Co-edit'));

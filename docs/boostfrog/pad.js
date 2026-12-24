@@ -15,9 +15,9 @@
 
   /* 位置は「近い端からの距離」で持つ。画面の大きさが違っても、左の組は左に、右の組は右に付く。
      x: [端(-1=左, 0=中央, 1=右), 距離]  y: 下からの距離  s: 大きさ  (どれもパッドの高さを 1 とした長さ) */
-  /* 標準の配置: 左に QWER・ASDF・スペース、右に矢印 */
+  /* 標準の配置: 左に QWER・ASDF・スペースと Shift、右に矢印 */
   var DEF = [['q', .12, .74], ['w', .335, .74], ['e', .55, .74], ['r', .765, .74], ['a', .12, .5], ['s', .335, .5], ['d', .55, .5], ['f', .765, .5]].map(function (a) { return {t: 'b', k: a[0], x: [-1, a[1]], y: a[2], s: .195, f: 0}; })
-    .concat([{t: 'b', k: ' ', x: [-1, .239], y: .26, s: .208, f: 2}, {t: 'd', k: 'arrow', x: [1, .36], y: .5, s: .66}]);
+    .concat([{t: 'b', k: ' ', x: [-1, .2275], y: .26, s: .197, f: 2}, {t: 'b', k: 'Shift', x: [-1, .6575], y: .26, s: .197, f: 2}, {t: 'd', k: 'arrow', x: [1, .36], y: .5, s: .66}]);
   var LAND = .62;   // 横向きでは画面全体に重ねるので、同じ見た目の大きさになるように縮める
   function land() { return innerWidth > innerHeight && document.body.classList.contains('tw-padmode') && !document.body.classList.contains('tw-kb-bot'); }
   function copy(a) { return JSON.parse(JSON.stringify(a)); }

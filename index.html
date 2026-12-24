@@ -625,6 +625,8 @@
         #co-dk-chat .chat-row { flex-wrap: nowrap; }
         #co-dk-chat #chat-text { flex: 1 1 auto; min-width: 0; width: auto; }
         #co-dk-chat #chat-send-btn { flex: none; }
+        html.embed-chat #co-dock { width: 100%; height: 100%; border: 0; }
+        html.embed-chat .co-dk-h button[onclick^="coGoHome"], html.embed-chat #co-dk-call, html.embed-chat #co-dk-setb { display: none !important; }
         .co-dk-h button.co-dk-s { padding: 6px 8px !important; line-height: 0; }
         body.co-open .react-picker { z-index: 2100; }
         @media (max-width: 700px) {
@@ -6696,6 +6698,7 @@ function shareUrl() {
 var historyReady = false, popping = false;
 // push=true のときは「戻る」で戻れる履歴として積む。条件の変更などは上書きだけ
 function updateUrl(push) {
+    if (EMBED) return;
     try {
         var u = shareUrl();
         if (gd && gd.view === 'read' && /^#gs-/.test(location.hash)) u += location.hash;   // 記事の見出しへのリンクは、消さない
@@ -8085,6 +8088,8 @@ document.addEventListener('paste', function(e) {
 });
 
 // ===== テーマ（明るい / 暗い / 自動） =====
+// アプリ版の共同編集の画面(/app/co/)が、部屋のチャットだけを横に出すときの形（?embed=chat&join=部屋ID）。作品のデータは読み込まない
+var EMBED = /[?&]embed=chat(&|$)/.test(location.search) && window.parent !== window;
 function themeMode() { try { return localStorage.getItem('twc_theme') || 'light'; } catch (e) { return 'light'; } }
 function themeApply() {
     var m = themeMode(), dark = m === 'dark' || (m === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -8453,7 +8458,7 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=119&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=120&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coVisit(id, { title: (info && info.title) || '' });
@@ -8532,7 +8537,7 @@ function coChatInit() {
     coChatMove(true);
     coChatRoomSet(coChat.room);
     renderChatInput(); renderAttachBar();
-    var wide = window.innerWidth > 700, saved = null;
+    var wide = (EMBED ? window.parent : window).innerWidth > 700, saved = null;
     try { saved = localStorage.getItem('twc_co_chat'); } catch (e) {}
     coChatToggle(saved === null ? wide : saved === '1');
     var sb = document.getElementById('co-dk-setb'); if (sb) sb.style.display = coKey(coJoin) ? '' : 'none';
@@ -8563,6 +8568,7 @@ function coChatToggle(on) {
 }
 // 編集画面の下のバーの、チャットボタンに、開いているか・新着が何件かを伝える
 function coChatTell() {
+    if (EMBED) { try { parent.postMessage({ twc: 'co-chat-state', on: !!coChat.on, unread: coChat.unread || 0 }, location.origin); } catch (e) {} return; }
     var f = document.getElementById('co-frame'); if (!f || !f.contentWindow) return;
     try { f.contentWindow.postMessage({ twc: 'co-chat-state', on: !!coChat.on, unread: coChat.unread || 0 }, '*'); } catch (e) {}
 }
@@ -8595,6 +8601,22 @@ function coLinkCopy() {
     var done = function() { showToast(t('shareCopied')); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function() { showToast(url); });
     else showToast(url);
+}
+function embedStart() {
+    var id = (/[?&]join=([a-z0-9]{6,16})(&|$)/.exec(location.search) || [])[1], ov = document.getElementById('co-overlay'), q = new URLSearchParams(location.search);
+    document.body.appendChild(ov);
+    Array.prototype.forEach.call(document.body.children, function(e) { if (e !== ov && (e.classList.contains('container') || e.classList.contains('site-header') || e.classList.contains('push-banner'))) e.style.display = 'none'; });
+    document.documentElement.classList.add('embed-chat'); document.body.classList.add('co-open');
+    document.getElementById('co-frame').remove();
+    if (!id || !loginUser) return;
+    ov.style.display = 'block'; themeApply();
+    window.addEventListener('message', function(e) {
+        if (e.source !== parent || e.origin !== location.origin || !e.data) return;
+        if (e.data.twc === 'co-chat-toggle') coChatToggle(!coChat.on); else if (e.data.twc === 'co-chat-ask') coChatTell();
+    });
+    currentMode = 'chat'; coJoin = id;
+    coVisit(id, { title: (q.get('title') || '').slice(0, 60) });
+    coChatInit();
 }
 window.addEventListener('message', function(e) {
     var d = e.data;
@@ -10533,7 +10555,7 @@ updateSortOptions();
 loadLangPref();
 // この下にあるログイン・申請などのダイアログは、ここを実行した時点ではまだ無いので、読み込み完了後にもう一度、言語を当てる
 document.addEventListener('DOMContentLoaded', function() { if (currentLang !== 'ja') applyLang(); });
-initDB();
+if (EMBED) document.addEventListener('DOMContentLoaded', embedStart); else initDB();
 loadSaves().catch(function() {});
 
 // ===== 端末への通知（Web Push） =====
@@ -10707,7 +10729,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=119&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=120&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

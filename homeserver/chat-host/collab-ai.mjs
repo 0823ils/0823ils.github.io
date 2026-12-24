@@ -806,7 +806,7 @@ const page = (s, off) => {
 const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 
 // host: { load() -> {json, note}, push(t, events), ext() , undoList, saveUndo() }
-const VERSION = 'v7.3';
+const VERSION = 'v7.4';
 // 部屋の人のバーに出す言葉
 const DOING = { overview: '作品を見ています', read_code: 'コードを読んでいます', search: 'コードを探しています', edit_code: 'コードを直しています', write_code: 'コードを書いています', delete_scripts: 'スクリプトを消しています', create_data: '変数を作っています', delete_data: '変数を消しています', get_data: '値を読んでいます', set_data: '値を入れています', run: '作品を動かしています', gpu_check: 'GPUを確認しています', edit_assets: '素材を変えています', history: '履歴を見ています', undo: '編集を戻しています', list_extension_blocks: '拡張機能を調べています' };
 // AI側に古い道具の一覧しか見えていなくても、新しい道具を使えるようにする: code や scripts に「!道具の名前 {引数}」と書く。
@@ -834,6 +834,17 @@ function usedIds(json) {
   for (const m of json.monitors || []) if (m.visible) u.add(m.id);
   return u;
 }
+// バーに出す短い文。名前は2つまで
+const short = (l) => { const u = [...new Set(l.map(x => String(x).trim().replace(/\s+/g, ' ').slice(0, 28)).filter(Boolean))]; return u.length > 2 ? `${u[0]} など${u.length}か所` : u.join(' と '); };
+const headName = (x) => { const h = x.chain[0]; return h.op === 'event_whenflagclicked' ? '旗のスクリプト' : h.proc != null && h.op === 'procedures_definition' ? simpleProc(h.proc) : title(x); };
+function doing(name, a) {   // 引数だけから分かる、いましていること。[文, 対象の名前が入っているか]
+  if (name === 'write_code') { const c = String(a.code || ''), n = [...c.matchAll(/^\s*define\s+(?:slow\s+)?(?:"([^"]+)"|([^\s("]+))/gm)].map(m => m[1] || m[2]); if (/^\s*whenFlag\b/m.test(c)) n.push('旗のスクリプト'); if (n.length) return [`${short(n)} を${a.dry_run ? '確認しています' : '書いています'}`, 1]; }
+  if (name === 'search' && (a.variable || a.text)) return [`「${String(a.variable || a.text).slice(0, 24)}」を探しています`, 1];
+  if (name === 'create_data') { const n = [...(Array.isArray(a.variables) ? a.variables : []), ...(Array.isArray(a.lists) ? a.lists : [])]; if (n.length) return [n.length > 2 ? `変数を${n.length}個作っています` : `${short(n)} を作っています`, 1]; }
+  if (name === 'get_data' && Array.isArray(a.names) && a.names.length) return [`${short(a.names)} の値を読んでいます`, 1];
+  if (name === 'set_data' && a.name) return [`${short([a.name])} に値を入れています`, 1];
+  return [a.dry_run ? 'コードを確認しています' : DOING[name], 0];
+}
 export async function runTool(host, name, a) {
   const via = viaOld(name, a);
   if (via) {
@@ -845,7 +856,8 @@ export async function runTool(host, name, a) {
     }
     return { text: out.join('\n\n'), image };
   }
-  if (host.act && Object.hasOwn(DOING, name)) host.act(a.dry_run ? 'コードを確認しています' : DOING[name], a.sprite ? String(a.sprite).slice(0, 40) : '');
+  const sp = a.sprite ? String(a.sprite).slice(0, 40) : '', act = (what, x) => { if (host.act) host.act(what, sp, x); }, fin = (t, ok = 1) => { if (host.fin) host.fin(t, ok); };
+  if (Object.hasOwn(DOING, name)) { const [t, nm] = doing(name, a); act(t, nm ? { nm: 1 } : {}); }
   if (name === 'list_extension_blocks') {
     const ext = host.ext(), list = Object.values(ext);
     if (!a.extension) {
@@ -867,6 +879,7 @@ export async function runTool(host, name, a) {
     const sec = Math.max(0.1, Math.min(30, Number(a.seconds) || 3));
     if (a.broadcast || a.script) a.script = a.script && String(a.script).replace(/^#/, '');
     const obj = (v) => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length ? v : null;
+    act(DOING.run, { sec: Math.round(sec * 10) / 10 });
     const r = await host.ask('run', { seconds: sec, script: a.script, broadcast: a.broadcast, read: Array.isArray(a.read) ? a.read.map(String) : [], sprite: a.sprite, limit: a.limit, keys: Array.isArray(a.keys) ? a.keys : [], screenshot: !!a.screenshot, screen_text: !!a.screen_text, screen_area: Array.isArray(a.screen_area) ? a.screen_area.map(Number) : undefined, watch: Array.isArray(a.watch) ? a.watch.map(String) : [], expect: obj(a.expect), during: obj(a.during), until: obj(a.until), steps: a.steps, pause: !!a.pause, resume: !!a.resume, repeat: a.repeat, watch_mode: a.watch_mode, only_changed: !!a.only_changed, profile: !!a.profile, report: !!a.report, fast: !!a.fast, keep_running: !!a.keep_running }, sec * 1000 + 40000);
     const o = [r.stop === 'until' ? `until の条件が成り立ったので、その瞬間（${r.ms}ms）で止めました。値は、その瞬間のものです` : r.stop === 'steps' && !r.done ? `画面を${r.frames}回更新したので止めました（${r.ms}ms）` : r.done ? `最後まで動いて終わりました（${r.ms}ms${r.rep > 1 ? `。${r.runs}回くり返しました` : ''}）` : r.rep > 1 && r.runs > 1 ? `${sec}秒の間に、${r.runs}回くり返しました（指定は${r.rep}回。増やすなら seconds を長くする）` : `${sec}秒たったので${a.keep_running ? '結果を読みました（動いたままです）' : '止めました'}。まだ動いていたスクリプト: ${r.threads}個`];
     if (a.steps && r.done) o.push(`画面を${a.steps}回更新する前に、最後まで終わったので、止めていません。途中で止めるには until を使ってください`); else if (a.pause && r.done) o.push('止まる前に最後まで終わったので、resume で続ける分はありません');
@@ -880,6 +893,7 @@ export async function runTool(host, name, a) {
         if (Array.isArray(want)) { if (!Array.isArray(got)) return `× ${k}: リストではありません（今 ${j(got)}）`; const n = Math.max(want.length, got.length), bad = []; for (let i = 0; i < n; i++) if (i >= want.length || i >= got.length || !eq(want[i], got[i])) bad.push(i); return bad.length ? `× ${k}: ${bad.length}か所違います（個数 期待${want.length}・今${got.length}）。${bad.slice(0, 8).map(i => `[${i + 1}] 期待 ${i < want.length ? j(want[i]) : 'なし'}・今 ${i < got.length ? j(got[i]) : 'なし'}`).join('、')}` : `○ ${k}`; }
         return !Array.isArray(got) && ok ? `○ ${k} = ${j(got)}${typeof want === 'string' && /^(>|<|!=)|\.\./.test(want) ? `（${want}）` : ''}` : `× ${k}: 期待 ${j(want)}・今 ${j(got)}`;
       }), ng = res.filter(x => x[0] === '×').length;
+      r.ng = ng; r.nx = res.length;
       o.unshift(ng ? `不合格: ${res.length}個のうち${ng}個が違います` : `合格: ${res.length}個すべて期待どおり`, ...res.map(x => '  ' + x));
     }
     if (r.errors.length) o.push('エラー・注意:', ...r.errors.map(x => '  ' + x.m + (x.script ? '\n    場所: ' + at(x.script) + (x.def ? ` → 定義「${x.def}」の中` : '') : '') + (x.block && x.block !== x.script ? '\n    直前に動いたブロック: ' + at(x.block) : ''))); else o.push('エラーはありません');
@@ -894,6 +908,7 @@ export async function runTool(host, name, a) {
     o.push('スプライト:', ...r.sprites.map(([n, x, y, d, z, v, c, k]) => `  ${n}: (${x}, ${y}) 向き${d} 大きさ${z} ${v ? '表示' : '非表示'} コスチューム「${c}」${k ? ` クローン${k}個` : ''}`));
     if (r.all) o.push(a.only_changed ? '変わった変数・リストの値（リストは最初の10個）:' : 'すべての変数・リスト（リストは最初の10個）:', ...r.all.map(x => '  ' + dataItem(x)));
     if (r.gpu) o.push('GPU:', gpuText(r.gpu, at));
+    fin(r.errors.length ? `動かした結果: エラー${r.errors.length}個` : r.nx ? (r.ng ? `動かした結果: ${r.nx}個のうち${r.ng}個が不合格` : `動かした結果: ${r.nx}個すべて合格`) : '動かした結果: エラーなし', r.errors.length || r.ng ? 0 : 1);
     if (r.shotErr) o.push('画面を取れませんでした: ' + r.shotErr);
     if (r.screenText) o.push(r.screenText); else if (a.screen_text && !r.shotErr) o.push('画面を文字で返せませんでした。部屋を開いている人に、ページを再読み込みしてもらってください');
     if (r.image && !a.screen_text) o.push('画面の画像を付けました。画像が見えないときは、screen_text: true を付けると、画面を文字で返します');
@@ -949,6 +964,7 @@ export async function runTool(host, name, a) {
   }
   if (name === 'read_code') {
     const cx = cxOf(findSprite(json, a.sprite)), all = scripts(cx), want = Array.isArray(a.scripts) && a.scripts.length ? a.scripts.map(k => pick(cx, all, k)) : all;
+    if (Array.isArray(a.scripts) && a.scripts.length) act(`${short(want.map(headName))} を読んでいます`, { nm: 1 });
     for (const w of want) host.seen.set(w.id, print(w.chain));
     return N + (want.length ? page(want.map(s => `#${s.id}\n${print(s.chain)}`).join('\n\n'), a.offset) : 'スクリプトはありません');
   }
@@ -961,13 +977,14 @@ export async function runTool(host, name, a) {
     return ng.length ? '\n注意: 次のスクリプトは、書いた内容と今の内容が違います（人が同時に直した可能性があります）。- が書いた内容、+ が今の内容:\n' + ng.map(x => '#' + x.root + '\n' + (now.has(x.root) ? diffText(x.after, now.get(x.root)) : '（スクリプトがなくなっています）')).join('\n') : r.offline ? '\n保存しました。部屋に人がいないので、次に開いた人の画面に反映されます。' : '\n反映を確認しました。';
   };
   const apply = async (t, r, what) => {
-    const ch = r.done.filter(x => !x.same); if (!ch.length) return '変更はありません（今と同じコードです）。';
-    if (a.dry_run) return page(`間違いはありません（まだ反映していません）。変わるスクリプト: ${ch.length}個\n` + r.done.filter(x => !x.same).map(x => `\n${x.before == null ? '追加' : '変更'} ${x.after == null ? '' : x.after.split('\n')[0]}${x.before != null && x.after != null ? '\n変わる行:\n' + diffText(x.before, x.after) : ''}${x.chain ? '\nできるブロック:\n' + lines(viewOf(x.chain), 0, [], 1).join('\n') : ''}`).join('\n'));
+    const ch = r.done.filter(x => !x.same); if (!ch.length) { fin('変更はありませんでした'); return '変更はありません（今と同じコードです）。'; }
+    if (a.dry_run) fin('確認しました。間違いはありません'); if (a.dry_run) return page(`間違いはありません（まだ反映していません）。変わるスクリプト: ${ch.length}個\n` + r.done.filter(x => !x.same).map(x => `\n${x.before == null ? '追加' : '変更'} ${x.after == null ? '' : x.after.split('\n')[0]}${x.before != null && x.after != null ? '\n変わる行:\n' + diffText(x.before, x.after) : ''}${x.chain ? '\nできるブロック:\n' + lines(viewOf(x.chain), 0, [], 1).join('\n') : ''}`).join('\n'));
     host.push(keyOf(t), r.ev);
     const no = what === 'undo' ? 0 : 1 + Math.max(0, ...host.undo.map(x => x.n || 0), ...host.log().map(x => x.no || 0)), sum = xsText(ch).join('\n    ').slice(0, 1500);
     host.journal({ ai: 1, who: 'AI', ...(no ? { no } : {}), sprite: t.isStage ? 'Stage' : t.name, text: (no ? '' : '元に戻す: ') + sum });
     if (what !== 'undo') { host.undo.push({ n: no, at: Date.now(), t: t.isStage ? 'Stage' : t.name, xs: ch.map(({ chain, ...x }) => x) }); while (host.undo.length > 30) host.undo.shift(); }
     host.saveUndo();
+    { let p = 0, m = 0; for (const x of ch) { if (x.before == null) p += x.after.split('\n').length; else if (x.after == null) m += x.before.split('\n').length; else for (const l of diffText(x.before, x.after, 1e9).split('\n')) { if (l[0] === '+') p++; else if (l[0] === '-') m++; } } fin(`${what === 'undo' ? '戻しました' : ch.every(x => x.after == null) ? '消しました' : ch.every(x => x.before == null) ? '書きました' : '直しました'} +${p}行 -${m}行`); }
     return `${no ? `編集番号 [${no}]\n` : ''}${xsText(ch).join('\n')}${await same(t, ch)()}`;
   };
   if (name === 'write_code') { const t = findSprite(json, a.sprite), cx = cxOf(t), items = String(a.code || '').split(/^\s*separate\s*$/m).flatMap(c => parse(c)); if (!items.length) throw new CodeError('コードが空です');
@@ -981,6 +998,7 @@ export async function runTool(host, name, a) {
     return apply(t, planWrite(cx, items)); }
   if (name === 'edit_code') {
     const t = findSprite(json, a.sprite), cx = cxOf(t), all = scripts(cx), txt = new Map(); if (!Array.isArray(a.edits) || !a.edits.length) throw new CodeError('edits が空です');
+    act(`${short(a.edits.map(e => headName(pick(cx, all, e.script))))} を${a.dry_run ? '確認しています' : '直しています'}`, { nm: 1 });
     a.edits.forEach((e, i) => {
       const s = pick(cx, all, e.script), cur = txt.get(s.id) ?? print(s.chain), old = String(e.old || ''), n = old ? cur.split(old).length - 1 : 0;
       if (n !== 1) throw new CodeError(`${i + 1}番目の編集: old が${n ? n + 'か所あります。前後の行も含めて、1か所に決まるようにしてください' : '見つかりません。read_code で今のコードを確かめてください'}。何も反映していません`);
@@ -990,7 +1008,7 @@ export async function runTool(host, name, a) {
     return apply(t, planWrite(cx, items));
   }
   if (name === 'delete_scripts') {
-    const t = findSprite(json, a.sprite), cx = cxOf(t), all = scripts(cx), xs = [...new Set((a.scripts || []).map(k => pick(cx, all, k)))];
+    const t = findSprite(json, a.sprite), cx = cxOf(t), all = scripts(cx), xs = [...new Set((a.scripts || []).map(k => pick(cx, all, k)))]; if (xs.length) act(`${short(xs.map(headName))} を消しています`, { nm: 1 });
     for (const s of xs) if (s.chain[0].proc != null && s.chain[0].op === 'procedures_definition') { const u = all.find(o => !xs.includes(o) && JSON.stringify(o.chain).includes('"op":"procedures_call"') && usesProc(o.chain, s.chain[0].proc)); if (u) throw new CodeError(`定義「${s.chain[0].proc}」は、#${u.id}（${title(u)}）で使われているので削除できません`); }
     return apply(t, { ev: xs.map(s => del(cx, s.id)), done: xs.map(s => ({ root: s.id, before: print(s.chain), after: null, x: s.x, y: s.y })) });
   }

@@ -48,7 +48,7 @@
     '#twc-co-text .av.ai{background:#7c4dff;font-size:11px;letter-spacing:.02em}#twc-co-text .av.ai.idle{background:#4b4270;color:#bdb2e0}' +
     '#twc-co-text .av.ai.busy{animation:twcAi 1.4s ease-in-out infinite}@keyframes twcAi{0%,100%{box-shadow:0 0 0 0 rgba(160,130,255,.9)}50%{box-shadow:0 0 0 3px rgba(160,130,255,.35)}}' +
     '#twc-co-text .ait{margin-left:8px;min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d9ceff}' +
-    '#twc-co-text .think{flex:none}#twc-co-text .think i{font-style:normal;animation:twcTk 1.2s infinite}#twc-co-text .think i:nth-child(2){animation-delay:.2s}#twc-co-text .think i:nth-child(3){animation-delay:.4s}@keyframes twcTk{0%,60%,100%{opacity:.25}30%{opacity:1}}' +
+    '#twc-co-text .res{color:#8ff0b8}#twc-co-text .res.ng{color:#ffb4a8}#twc-co-text .ait{font-variant-numeric:tabular-nums}#twc-co-text .think{flex:none}#twc-co-text .think i{font-style:normal;animation:twcTk 1.2s infinite}#twc-co-text .think i:nth-child(2){animation-delay:.2s}#twc-co-text .think i:nth-child(3){animation-delay:.4s}@keyframes twcTk{0%,60%,100%{opacity:.25}30%{opacity:1}}' +
     '@media (max-width:700px){#twc-co-text .ait{position:absolute;left:12px;bottom:52px;margin:0;max-width:calc(100% - 24px);box-sizing:border-box;padding:6px 12px;border-radius:999px;background:rgba(22,30,48,.94);box-shadow:0 4px 14px rgba(10,20,50,.28)}}@media (prefers-reduced-motion:reduce){#twc-co-text .av.ai.busy{animation:none;box-shadow:0 0 0 2px #a082ff}}' +
     '#twc-co-text .rt{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:10px;color:#dbe4f7}' +
     '#twc-co-text .av{width:28px;height:28px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font:800 12px system-ui;border:2px solid #1b2540;margin-left:-8px;position:relative}' +
@@ -93,27 +93,38 @@
       t.appendChild(a);
     });
     if (aiInfo) {
-      var ai = document.createElement('span'), aw = (aiInfo.sprite ? aiInfo.sprite + ': ' : '') + aiInfo.what;
-      var think = !aiInfo.on && aiInfo.think; ai.className = 'av ai ' + (aiInfo.on || think ? 'busy' : 'idle'); ai.textContent = 'AI'; ai.title = aiInfo.on ? 'AIが' + aw : think ? 'AIが考えているようです（最後の操作: ' + aw + '）' : 'AI（待機中）'; t.appendChild(ai);
-      if (think) { var tk = document.createElement('span'); tk.className = 'ait think'; tk.innerHTML = '思考中<i>.</i><i>.</i><i>.</i>'; tk.title = '次の操作を待っています。1分ほど操作がないと消えます'; t.appendChild(tk); }
-      if (aiInfo.on) { var at = document.createElement('span'); at.className = 'ait'; at.textContent = aw; at.title = 'AI ' + aw; at.setAttribute('role', 'status'); t.appendChild(at); }
+      var ai = document.createElement('span'), aw = (aiInfo.sprite && !aiInfo.nm ? aiInfo.sprite + ': ' : '') + aiInfo.what, al = (aiInfo.sprite ? aiInfo.sprite + ': ' : '') + aiInfo.what;
+      var think = !aiInfo.on && aiInfo.think; ai.className = 'av ai ' + (aiInfo.on || think ? 'busy' : 'idle'); ai.textContent = 'AI'; ai.title = aiInfo.on ? 'AI ' + al : think ? 'AIが考えているようです（最後の操作: ' + al + '）' : 'AI（待機中）'; t.appendChild(ai);
+      if (think && aiInfo.done) { var dn = document.createElement('span'); dn.className = 'ait res' + (aiInfo.ok ? '' : ' ng'); dn.textContent = aiInfo.done; dn.title = al + ' → ' + aiInfo.done; dn.setAttribute('role', 'status'); t.appendChild(dn); }
+      else if (think) { var tk = document.createElement('span'); tk.className = 'ait think'; tk.innerHTML = '思考中<i>.</i><i>.</i><i>.</i>'; tk.title = '次の操作を待っています。1分ほど操作がないと消えます'; t.appendChild(tk); }
+      if (aiInfo.on) { var at = document.createElement('span'); at.className = 'ait'; at.textContent = aiText(aw); at.title = 'AI ' + al; at.setAttribute('role', 'status'); t.appendChild(at); }
     }
     if (list.length > 6) { var m = document.createElement('span'); m.className = 'more'; m.textContent = '+' + (list.length - 6); t.appendChild(m); }
   }
   function status(s) { statusMsg = s || ''; paint(); }
   // AI（コネクタ）の様子。使っている間は「何をしているか」、操作の合間は「思考中...」、1分たったら3分まで薄いアイコンだけを出す
-  var aiInfo = null, aiT = 0, AI_THINK = 60000;
+  var aiInfo = null, aiT = 0, aiTick = 0, AI_THINK = 60000, AI_DONE = 4500;
+  function aiText(s) {   // 動かしている間は、何秒たったかも出す
+    if (!aiInfo || !aiInfo.sec) return s;
+    var n = Math.floor((Date.now() - aiInfo.from) / 1000);
+    return n > aiInfo.sec + 1 ? s + ' 結果を待っています' : s.replace(/しています$/, 'しています ') + Math.min(n, Math.ceil(aiInfo.sec)) + '/' + aiInfo.sec + '秒';
+  }
   function onAi(d) {
     if (!d) return;
     var t = Date.now(); clearTimeout(aiT);
-    if (d.on) { if (!aiInfo || !aiInfo.on || aiInfo.what !== d.what || aiInfo.sprite !== d.sprite) aiInfo = { on: 1, what: d.what, sprite: d.sprite, since: t }; else aiInfo.since = t; }
+    clearInterval(aiTick);
+    if (d.on) {
+      if (aiInfo && aiInfo.on && aiInfo.what === d.what && aiInfo.sprite === d.sprite && !d.sec) aiInfo.since = t;
+      else aiInfo = { on: 1, what: d.what, sprite: d.sprite, nm: d.nm, sec: Number(d.sec) || 0, since: t, from: t - (d.ago || 0) };
+      if (aiInfo.sec) aiTick = setInterval(function () { var e = document.querySelector('#twc-co-text .ait'); if (e && aiInfo && aiInfo.on) e.textContent = aiText((aiInfo.sprite && !aiInfo.nm ? aiInfo.sprite + ': ' : '') + aiInfo.what); }, 250);
+    }
     else {
       if (aiInfo && aiInfo.on && t - aiInfo.since < 2500) { aiT = setTimeout(function () { onAi(d); }, 2500 - (t - aiInfo.since)); return; }   // 一瞬で終わる操作も、読める間だけ出しておく
       var left = 180000 - (d.ago || 0); if (left <= 0) aiInfo = null; else { 
         // AIが考えている時間は、こちらには分からない。操作の合間（最後の操作から1分）を「思考中」と出す
-        var th = AI_THINK - (d.ago || 0);
-        aiInfo = { on: 0, what: d.what, sprite: d.sprite, think: th > 0 };
-        aiT = setTimeout(function () { onAi({ on: 0, what: d.what, sprite: d.sprite, ago: th > 0 ? AI_THINK : 180000 }); }, th > 0 ? th : left);
+        var th = AI_THINK - (d.ago || 0), dn = d.done && (d.ago || 0) < AI_DONE ? AI_DONE - (d.ago || 0) : 0;   // 先に、終わった結果を少しの間だけ出す
+        aiInfo = { on: 0, what: d.what || (aiInfo && aiInfo.what) || '', sprite: d.sprite || (aiInfo && aiInfo.sprite) || '', think: th > 0, done: dn ? String(d.done) : '', ok: d.ok };
+        aiT = setTimeout(function () { onAi({ on: 0, what: d.what, sprite: d.sprite, ago: dn ? AI_DONE : th > 0 ? AI_THINK : 180000 }); }, dn || (th > 0 ? th : left));
       }
     }
     paint();

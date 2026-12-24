@@ -104,7 +104,7 @@ def layout(*, title, description, canonical, rel, body, og_image=None, jsonld=No
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(description)}">
 <link rel="canonical" href="{esc(canonical)}">
-<link rel="icon" type="image/png" href="{rel}icon.png">
+<link rel="icon" type="image/png" href="{rel}icon.png?v=2">
 <script>try{{var t=localStorage.getItem('twc_theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'||t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}}catch(e){{}}</script>
 <link rel="stylesheet" href="{rel}assets/page.css">
 <meta property="og:type" content="website">

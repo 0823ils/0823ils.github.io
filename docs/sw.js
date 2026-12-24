@@ -9,7 +9,7 @@ self.addEventListener('push', function(event) {
     event.waitUntil((async function() {
         await self.registration.showNotification(d.title || 'scratch-TWC', {
             body: d.body || '',
-            icon: '/favicon-192.png',
+            icon: '/favicon-192.png?v=2',
             tag: d.tag || undefined,
             data: { url: d.url || '/' }
         });

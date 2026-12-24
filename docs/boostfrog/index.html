@@ -44261,6 +44261,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
     // 保存先のファイル（Chrome / Edge の「ファイルシステムアクセス」。他のブラウザはダウンロードになる）
     window.__twSaveHandle = window.__twSaveHandle || null;
     window.__bfName = () => ui.name.textContent;
+    const sb3Note = () => { const t = window.__twDroppedText ? window.__twDroppedText() : ''; return t ? ' ' + t : ''; };
     async function saveEditedProjectAsSB3(mode) {
       const vm = scaffolding && scaffolding.vm;
       if (!vm || typeof vm.saveProjectSb3 !== 'function') {
@@ -44311,7 +44312,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
               await limit(w.write(blob), 60000);
               await limit(w.close(), 60000);
               window.__twSaveHandle = h;
-              setStatus(`「${h.name}」に保存しました。` + (/\.sb3$/i.test(h.name) ? '' : '名前の最後に .sb3 が付いていないので、開くときは付けてください。')); try { window.__bfSaved && window.__bfSaved(); } catch (_) {}
+              setStatus(`「${h.name}」に保存しました。` + (/\.sb3$/i.test(h.name) ? '' : '名前の最後に .sb3 が付いていないので、開くときは付けてください。') + sb3Note()); try { window.__bfSaved && window.__bfSaved(); } catch (_) {}
               return;
             } catch (e) {
               console.warn('[save] 選んだファイルに書き込めないので、ダウンロードにします:', e);
@@ -44329,7 +44330,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1500);
         try { window.__bfSaved && window.__bfSaved(); } catch (_) {}
-        setStatus(stuck ? `「${stuck}」に書き込めなかったので、「${link.download}」としてダウンロードしました。` : canPick ? 'SB3をダウンロードしました。' : 'SB3をダウンロードしました（このブラウザは、同じファイルへの上書きに対応していません）。');
+        setStatus((stuck ? `「${stuck}」に書き込めなかったので、「${link.download}」としてダウンロードしました。` : canPick ? 'SB3をダウンロードしました。' : 'SB3をダウンロードしました（このブラウザは、同じファイルへの上書きに対応していません）。') + sb3Note());
       } catch (error) {
         setStatus(`SB3保存に失敗しました: ${error && error.message ? error.message : error}`, true);
       }
@@ -63055,6 +63056,72 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
   if (!wrap()) { var t0 = setInterval(function () { if (wrap()) clearInterval(t0); }, 300); }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 </script>
+<script id="tw-sb3-safe">
+/* tw-sb3-safe: 保存の仕上げ。ほかの変換が全部終わったあとで、Scratch に無いブロックや、つながりの壊れた所が残っていないかを必ず調べる。
+   変換できなかったブロックは取りのぞき(元の形は tw_local_original.json に残すので、このエディタで開けば元のまま)、必ず Scratch で開けるファイルにする */
+(function (root) {
+  'use strict';
+  var OWN = /^(extraMath|compress|localVars|localLists)_|^control_forVar|^operator_(ternary|power|atan2|minmax|substring|splitat|bit|ge|le|ne)$|^data_(dict|struct|rec|swapitemsoflist|setlisttext|splitinto|joinlist)|^pen_fillTriangle$/, EXT = { extraMath: 1, compress: 1, localVars: 1, localLists: 1 };
+  function safe(pj) {
+    var out = [], fixed = 0;
+    (pj.targets || []).forEach(function (t) {
+      var B = t.blocks || {}, own = Object.keys(B).filter(function (i) { return B[i] && !Array.isArray(B[i]) && OWN.test(B[i].opcode || ''); });
+      var where = {}, link = function () { where = {}; Object.keys(B).forEach(function (i) { var b = B[i]; if (!b || Array.isArray(b)) return; if (b.next) where[b.next] = [i, null, 0]; for (var k in b.inputs) for (var j = 1; j < b.inputs[k].length; j++) if (typeof b.inputs[k][j] === 'string') where[b.inputs[k][j]] = [i, k, j]; }); };
+      own.forEach(function (id) {
+        var b = B[id]; if (!b) return; link(); out.push([t.isStage ? 'Stage' : t.name, b.opcode]);
+        var w = where[id], p = w && B[w[0]], body = b.inputs && b.inputs.SUBSTACK && b.inputs.SUBSTACK[1], nx = b.next || null;
+        if (typeof body === 'string' && B[body]) { var e = body, seen = {}; while (B[e].next && !seen[e]) { seen[e] = 1; e = B[e].next; } if (nx) B[e].next = nx; nx = body; }   // 囲むブロックは、中身だけを残す
+        if (p && w[1] === null) p.next = nx;
+        else if (p) { var inp = p.inputs[w[1]]; if (/^SUBSTACK/.test(w[1]) && nx) inp[1] = nx; else if (w[2] === 1 && inp.length > 2 && inp[2]) p.inputs[w[1]] = [1, inp[2]]; else if (w[2] === 2) inp.length = 2; else delete p.inputs[w[1]]; }
+        else if (b.topLevel && nx && B[nx]) { B[nx].topLevel = true; B[nx].x = b.x || 0; B[nx].y = b.y || 0; }
+        delete B[id];
+      });
+      /* 帽子ブロックの穴に入れた計算は、帽子の前に命令を置けないので直せない。前に付いた命令を切り離す */
+      link(); Object.keys(where).forEach(function (i) { var b = B[i], w = where[i]; if (!b || w[1] !== null || !/^event_when|^control_start_as_clone$|^(makeymakey|microbit|ev3|boost|wedo2|gdxfor|videoSensing)_when/.test(b.opcode || '')) return; var r = B[w[0]], x = b.x, y = b.y, g = w[0]; B[g].next = null; while (r && !r.topLevel && where[g]) { g = where[g][0]; r = B[g]; } b.topLevel = true; b.parent = null; b.x = x == null ? (r && r.x || 0) + 400 : x; b.y = y == null ? r && r.y || 0 : y; out.push([t.isStage ? 'Stage' : t.name, b.opcode]); fixed++; });
+      /* 無いブロックへのつながりを外し、親の印をそろえ、どこにもつながっていない切れ端を消す */
+      Object.keys(B).forEach(function (i) { var b = B[i]; if (!b || Array.isArray(b)) return;
+        if (b.next && !B[b.next]) { b.next = null; fixed++; }
+        for (var k in b.inputs) { var v = b.inputs[k]; if (typeof v[2] === 'string' && !B[v[2]]) { v.length = 2; fixed++; } if (typeof v[1] === 'string' && !B[v[1]]) { fixed++; if (v[2]) b.inputs[k] = [1, v[2]]; else delete b.inputs[k]; } } });
+      link();
+      var live = {}, todo = Object.keys(B).filter(function (i) { return Array.isArray(B[i]) || B[i].topLevel && !where[i]; });
+      while (todo.length) { var q = todo.pop(), c = B[q]; if (live[q] || !c) continue; live[q] = 1; if (Array.isArray(c)) continue; if (c.next) todo.push(c.next); for (var k in c.inputs) for (var j = 1; j < c.inputs[k].length; j++) if (typeof c.inputs[k][j] === 'string') todo.push(c.inputs[k][j]); }
+      Object.keys(B).forEach(function (i) { var b = B[i]; if (!live[i]) { delete B[i]; fixed++; return; } if (Array.isArray(b)) return; var p = where[i] ? where[i][0] : null; if ((b.parent || null) !== p) { b.parent = p; fixed++; } if (p && b.topLevel) { b.topLevel = false; delete b.x; delete b.y; fixed++; } });
+      Object.keys(t.comments || {}).forEach(function (i) { var m = t.comments[i]; if (m.blockId && !B[m.blockId]) { delete t.comments[i]; fixed++; } });
+      Object.keys(B).forEach(function (i) { if (B[i].comment && !(t.comments || {})[B[i].comment]) { delete B[i].comment; fixed++; } });
+    });
+    var ex = (pj.extensions || []).filter(function (e) { return !EXT[e]; }); if (ex.length !== (pj.extensions || []).length) { pj.extensions = ex; fixed++; }
+    if (pj.extensionURLs) for (var u in EXT) if (pj.extensionURLs[u]) { delete pj.extensionURLs[u]; fixed++; }
+    var mn = (pj.monitors || []).filter(function (m) { return !OWN.test(m.opcode || ''); }); if (mn.length !== (pj.monitors || []).length) { pj.monitors = mn; fixed++; }
+    return { dropped: out, fixed: fixed };
+  }
+  root.__twSb3Safe = safe;
+  if (typeof document === 'undefined') return;
+  root.__twDropped = [];
+  /* 取りのぞいたブロックを、使う人に分かる言葉で */
+  root.__twDroppedText = function () {
+    var l = root.__twDropped; if (!l.length) return '';
+    var by = {}; l.forEach(function (x) { by[x[0]] = (by[x[0]] || 0) + 1; });
+    return 'Scratch用に直せないブロックが' + l.length + '個あり、Scratchでは空になります(' + Object.keys(by).map(function (k) { return k + ' ' + by[k] + '個'; }).join('、') + ')。このエディタで開けば元のままです。';
+  };
+  function wrap() {
+    var vm = root.__scaf && root.__scaf.vm; if (!vm || !vm.__twFastWrapped || !vm.__twLocalInstalled) return false; if (vm.__twSafeWrapped) return true;
+    vm.__twSafeWrapped = true; var prev = vm.saveProjectSb3.bind(vm);
+    vm.saveProjectSb3 = async function (type) {
+      var blob = await prev(type); if (vm.__twNoConvert) return blob;
+      try {
+        var Z = vm.exports.JSZip, zip = await Z.loadAsync(blob), f = zip.file('project.json'), text = f && await f.async('string'); if (!text) return blob;
+        var pj = JSON.parse(text), r = safe(pj); root.__twDropped = r.dropped;
+        if (!r.dropped.length && !r.fixed) return blob;
+        zip.file('project.json', JSON.stringify(pj));
+        if (r.dropped.length) { console.warn('[sb3] Scratch用に直せず、取りのぞいたブロック:', r.dropped); if (!zip.file('tw_local_original.json')) zip.file('tw_local_original.json', vm.toJSON()); }
+        return zip.generateAsync({ type: type || 'blob', mimeType: 'application/x.scratch.sb3', compression: 'DEFLATE' });
+      } catch (e) { console.warn('[sb3] 仕上げの検査をとばしました:', e); return blob; }
+    };
+    return true;
+  }
+  if (!wrap()) { var tm = setInterval(function () { if (wrap()) clearInterval(tm); }, 300); }
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script>
 <script id="tw-local-compat">
 (function (root) {
   'use strict';
@@ -63344,8 +63411,8 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
   }
   /* ワークスペースに単独で置かれた(命令につながっていない)特殊ブロックは、他の変換が見落とすので、
      「変数に入れる」「もし」の命令で包んでから変換する */
-  var LOOSE_VALUE = /^(extraMath_|compress_(compress|decompress)$|localVars_get$|localLists_(item|length|indexOf|get|join)$|operator_(ternary|power|atan2|minmax|substring|splitat|add|subtract|multiply|divide|mod|round|join|letter_of|length|mathop|random)$)/;
-  var LOOSE_BOOL = /^(operator_(gt|lt|equals|ge|le|ne|and|or|not|contains)$|localLists_contains$)/;
+  var LOOSE_VALUE = /^(extraMath_|compress_(compress|decompress|compressList)$|localVars_get$|localLists_(item|length|indexOf|get|join|all)$|data_(itemoflist|itemnumoflist|joinlist)$|sensing_(distanceto|of)$|translate_getTranslate$|(ev3|boost|wedo2|gdxfor|microbit)_get|operator_(ternary|power|atan2|minmax|substring|splitat|add|subtract|multiply|divide|mod|round|join|letter_of|length|mathop|random)$)/;
+  var LOOSE_BOOL = /^(operator_(gt|lt|equals|ge|le|ne|and|or|not|contains)$|localLists_contains$|data_listcontainsitem$|sensing_(touching|color|keypressed)|(ev3_buttonP|boost_seeing|wedo2_isT|gdxfor_is|microbit_is))/;
   function wrapLoose(pj) {
     var n = 0, seq = 0;
     pj.targets.forEach(function (t) {
@@ -63356,7 +63423,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
         var bool = LOOSE_BOOL.test(b.opcode || ''), val = !bool && LOOSE_VALUE.test(b.opcode || '');
         if (!bool && !val) return;
         var has = false, todo = [id];
-        while (todo.length) { var c = B[todo.pop()]; if (!c) continue; if (/^(extraMath_|compress_|localVars_|localLists_)|^operator_(ternary|power|atan2|minmax|substring|splitat)$/.test(c.opcode)) has = true;
+        while (todo.length) { var c = B[todo.pop()]; if (!c) continue; if (/^(extraMath_|compress_|localVars_|localLists_)|^operator_(ternary|power|atan2|minmax|substring|splitat)$|^data_joinlist$/.test(c.opcode)) has = true;
           for (var k in c.inputs) for (var j = 1; j < c.inputs[k].length; j++) if (typeof c.inputs[k][j] === 'string') todo.push(c.inputs[k][j]); }
         if (!has) return;
         var w = 'lw' + (++seq) + '_' + id;
@@ -63385,7 +63452,8 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       Object.keys(B).forEach(function (id) {
         var b = B[id];
         if (!b || typeof b !== 'object' || !b.topLevel || b.shadow) return;
-        if (/^(event_when|control_start_as_clone$|procedures_definition$)/.test(b.opcode || '')) return;
+        if (/^(event_when|control_start_as_clone$|procedures_definition$)|^[a-zA-Z0-9]+_when/.test(b.opcode || '')) return;
+        if (LOOSE_VALUE.test(b.opcode || '') || LOOSE_BOOL.test(b.opcode || '')) return;   // 値のブロックには帽子を付けられない
         var has = false, todo = [id];
         while (todo.length && !has) { var c = B[todo.pop()]; if (!c) continue; if (CUSTOM_OP.test(c.opcode || '')) has = true;
           if (c.next) todo.push(c.next);
@@ -63412,10 +63480,13 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       var zip = zipOrig();
       if (vm.__twNoConvert) return zip;
       try {
-        var text = vm.toJSON(), pj0 = JSON.parse(text), nm0 = window.__twInlineNameMenus ? window.__twInlineNameMenus(pj0) : 0, lw = wrapLoose(pj0) + capHats(pj0), res = convert(pj0);
+        var text = vm.toJSON(), pj0 = JSON.parse(text);
+        /* ここで作り直すデータにも、≥ ≤ ≠・ビット演算・連想配列・構造体の変換を先にかける(かけないと、変換前のブロックで上書きしてしまい、Scratchで開けない) */
+        if (window.__twDictConvert) window.__twDictConvert(pj0); if (window.__twCompareConvert) window.__twCompareConvert(pj0);
+        var nm0 = window.__twInlineNameMenus ? window.__twInlineNameMenus(pj0) : 0, lw = wrapLoose(pj0) + capHats(pj0), res = convert(pj0);
         if (res.converted || lw) { zip.file('project.json', JSON.stringify(res.projectJson)); zip.file(ORIG, text); }
       } catch (e) {
-        alert('Scratch用の変換に失敗しました。このまま保存したファイルはScratchで開けません。\n' + e.message);
+        console.warn('[local] 変換できないブロックがあります(保存の仕上げで取りのぞきます):', e.message);
       }
       return zip;
     };

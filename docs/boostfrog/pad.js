@@ -15,9 +15,9 @@
 
   /* 位置は「近い端からの距離」で持つ。画面の大きさが違っても、左の組は左に、右の組は右に付く。
      x: [端(-1=左, 0=中央, 1=右), 距離]  y: 下からの距離  s: 大きさ  (どれもパッドの高さを 1 とした長さ) */
-  var DEF = [{t: 'd', k: 'arrow', x: [-1, .46], y: .5, s: .84}]
-    .concat([['z', .69, .8], ['x', .42, .8], ['c', .15, .8], ['a', .69, .5], ['s', .42, .5], ['d', .15, .5], ['Enter', .15, .2]].map(function (a) { return {t: 'b', k: a[0], x: [1, a[1]], y: a[2], s: .25, f: 0}; }))
-    .concat([{t: 'b', k: ' ', x: [1, .555], y: .2, s: .25, f: 2}]);
+  /* 標準の配置: 左に QWER・ASDF・スペース、右に矢印 */
+  var DEF = [['q', .12, .74], ['w', .335, .74], ['e', .55, .74], ['r', .765, .74], ['a', .12, .5], ['s', .335, .5], ['d', .55, .5], ['f', .765, .5]].map(function (a) { return {t: 'b', k: a[0], x: [-1, a[1]], y: a[2], s: .195, f: 0}; })
+    .concat([{t: 'b', k: ' ', x: [-1, .239], y: .26, s: .208, f: 2}, {t: 'd', k: 'arrow', x: [1, .36], y: .5, s: .66}]);
   var LAND = .62;   // 横向きでは画面全体に重ねるので、同じ見た目の大きさになるように縮める
   function land() { return innerWidth > innerHeight && document.body.classList.contains('tw-padmode') && !document.body.classList.contains('tw-kb-bot'); }
   function copy(a) { return JSON.parse(JSON.stringify(a)); }
@@ -96,7 +96,7 @@
     e.__off = function () { id = null; set([]); }; window.addEventListener('blur', function () { if (e.isConnected) e.__off(); });
   }
   function now() { var l = land(); if (edit) { if (!edit[l ? 'l' : 'p']) edit[l ? 'l' : 'p'] = convert(edit[l ? 'p' : 'l'] || DEF, edit[l ? 'p' : 'l'] || l ? (l ? LAND : 1 / LAND) : 1); return edit[l ? 'l' : 'p']; }
-    if (!cur) return null; return l ? cur.l || convert(cur.p, LAND) : cur.p || convert(cur.l, 1 / LAND); }
+    if (!cur) return l ? convert(DEF, LAND) : DEF; return l ? cur.l || convert(cur.p, LAND) : cur.p || convert(cur.l, 1 / LAND); }
   var lastKey = '';
   function draw(force) {
     var a = now(), v = K.padView, d = dims(), key = [d.w, d.h, land(), !!a].join();
@@ -109,9 +109,9 @@
   function sync() {
     if (edit) return; var c = find(), t = c ? c.text : null;
     if (t !== shownText) { shownText = t; cur = t ? parse(t) : null; draw(true); if (cur && K.mode() !== 'pad') K.setView('pad', true); }   // 配置を決めてある作品では、ゲームパッドを先に出す
-    else if (cur) draw();
+    else draw();
   }
-  setInterval(sync, 700); window.addEventListener('resize', function () { setTimeout(function () { if (edit || cur) draw(); }, 60); }); window.addEventListener('tw-fitted', function () { if (edit || cur) draw(); });
+  draw(true); setInterval(sync, 700); window.addEventListener('resize', function () { setTimeout(function () { draw(); }, 60); }); window.addEventListener('tw-fitted', function () { draw(); });
 
   /* ---------- 編集 ---------- */
   var done = 0, bar = el('div', 'twp-bar'); K.top.appendChild(bar);

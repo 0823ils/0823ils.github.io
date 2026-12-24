@@ -16631,8 +16631,8 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
           <p class="settings-note">コンパイラON・Warp Timer OFF・ターボモードON・60 FPS以上を基本にし、WebGL内部解像度を下げてGPU負荷を軽減します。</p>
           <div class="setting-row"><span>コンパイラを使用</span><input id="settingCompiler" type="checkbox" checked></div>
           <div class="setting-row"><span>Warp Timer（長時間ループ検出）</span><input id="settingWarpTimer" type="checkbox"></div>
-          <div class="setting-row"><span>ターボモード</span><input id="settingTurbo" type="checkbox" checked></div>
-          <div class="setting-row"><span>フレームレート</span><select id="settingFramerate"><option value="30">30 FPS</option><option value="60" selected>60 FPS</option><option value="120">120 FPS</option><option value="144">144 FPS</option><option value="0">画面更新に同期</option><option value="250">250 FPS（上限）</option></select></div>
+          <div class="setting-row"><span>ターボモード</span><input id="settingTurbo" type="checkbox"></div>
+          <div class="setting-row"><span>フレームレート</span><select id="settingFramerate"><option value="30" selected>30 FPS</option><option value="60">60 FPS</option><option value="120">120 FPS</option><option value="144">144 FPS</option><option value="0">画面更新に同期</option><option value="250">250 FPS（上限）</option></select></div>
           <div class="setting-row"><span>WebGL内部描画解像度</span><select id="settingRenderScale"><option value="0.5">50%（高速）</option><option value="0.75" selected>75%（推奨）</option><option value="1">100%（高画質）</option></select></div>
           <div class="setting-row"><span>スクリプト実行時間の上限</span><select id="settingWorkBudget"><option value="0.75">75%（標準）</option><option value="0.85" selected>85%（高速）</option><option value="0.9">90%（高負荷）</option></select></div>
           <div class="setting-row"><span>描画補間</span><input id="settingInterpolation" type="checkbox"></div>
@@ -42913,9 +42913,6 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         enabled: ui.settings.compiler.checked,
         warpTimer: ui.settings.warpTimer.checked
       });
-      // Speed-first mode keeps Turbo mode enabled unless the user explicitly
-      // disables the profile. Turbo mode avoids yielding immediately after a
-      // redraw request, allowing more script work in the same VM time budget.
       vm.setTurboMode(ui.settings.turbo.checked);
       vm.setFramerate(Number(ui.settings.framerate.value));
       vm.setInterpolation(ui.settings.interpolation.checked);
@@ -42936,13 +42933,9 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       if (enabled) {
         ui.settings.compiler.checked = true;
         ui.settings.warpTimer.checked = false;
-        ui.settings.turbo.checked = true;
-        const currentFps = Number(ui.settings.framerate.value);
-        if (currentFps > 0 && currentFps < 60) ui.settings.framerate.value = '60';
         ui.settings.renderScale.value = '0.75';
         ui.settings.workBudget.value = '0.85';
       } else {
-        ui.settings.turbo.checked = false;
         ui.settings.renderScale.value = '1';
         ui.settings.workBudget.value = '0.75';
       }
@@ -42950,6 +42943,43 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       ui.settings.state.textContent = enabled
         ? '速度優先モードを適用しました。画質より処理速度を優先します。'
         : '標準画質・通常モードを適用しました。';
+    }
+
+    // 始めの速さ: 30fps・ターボモードOFF（Scratchと同じ）。「gpu」の繰り返しがある作品は、ターボモードON。
+    // 作品に保存された設定（TurboWarpの設定コメント）と、前に自分で変えた設定（作品ごとに覚える）があれば、そちらを使う
+    const speed = {auto: false, own: false};
+    function speedKey() {
+      const room = new URLSearchParams(location.search).get('collab'), id = (location.hash.match(/^#(\d{1,12})$/) || [])[1], name = String(ui.name.textContent || '').trim();
+      return room ? 'r:' + room : id ? 'p:' + id : name && !/^(新規プロジェクト|Scratchプロジェクト|共同編集|New project)$/.test(name) ? 'n:' + name : '';
+    }
+    function speedSaved(key) { try { return (JSON.parse(localStorage.getItem('bf_speed') || '{}') || {})[key] || null; } catch (_) { return null; } }
+    function hasGpuLoop() {
+      try { return scaffolding.vm.runtime.targets.some(t => t.isOriginal && Object.values(t.comments || {}).some(c => c && c.blockId && t.blocks.getBlock(c.blockId) && /^\s*gpu\s*(\n|$)/i.test(String(c.text)))); } catch (_) { return false; }
+    }
+    function projectSpeed() {   // 作品の中の設定コメント
+      try {
+        const st = scaffolding.vm.runtime.getTargetForStage(), c = Object.values(st.comments || {}).find(x => /_twconfig_/.test(x.text)), l = c && c.text.split('\n').find(x => /_twconfig_\s*$/.test(x));
+        return l ? JSON.parse(l.replace(/(\s*\/\/)?\s*_twconfig_\s*$/, '')) : null;
+      } catch (_) { return null; }
+    }
+    function initSpeed(key) {
+      const saved = key && speedSaved(key), own = projectSpeed();
+      speed.own = !!saved || !!own;
+      const fps = saved ? saved[0] : own && Number(own.framerate) > 0 ? Number(own.framerate) : 30, turbo = saved ? !!saved[1] : own ? !!own.turbo : hasGpuLoop();
+      if (![...ui.settings.framerate.options].some(o => o.value === String(fps))) { const o = document.createElement('option'); o.value = String(fps); o.textContent = `${fps} FPS`; ui.settings.framerate.add(o); }
+      ui.settings.framerate.value = String(fps); ui.settings.turbo.checked = turbo;
+      speed.auto = true; try { scaffolding.vm.setFramerate(fps); scaffolding.vm.setTurboMode(turbo); } finally { speed.auto = false; }
+    }
+    function watchSpeed(vm) {   // 人が変えたら覚える。編集で「gpu」が付いた・なくなったときは、旗を押したときに合わせる
+      const cur = {f: null, t: null}, note = (k, v) => {
+        const old = cur[k]; cur[k] = v; if (speed.auto || old === null || old === v || !projectLoaded || isLoading) return;
+        speed.own = true; const key = speedKey(); if (!key) return;
+        try { const all = JSON.parse(localStorage.getItem('bf_speed') || '{}') || {}; delete all[key]; all[key] = [cur.f, cur.t ? 1 : 0]; const ks = Object.keys(all); while (ks.length > 200) delete all[ks.shift()]; localStorage.setItem('bf_speed', JSON.stringify(all)); } catch (_) {}
+      };
+      const sf = vm.setFramerate, st = vm.setTurboMode;
+      vm.setFramerate = function (v) { const x = sf.apply(this, arguments); note('f', Number(v)); ui.settings.framerate.value = String(v); return x; };
+      vm.setTurboMode = function (v) { const x = st.apply(this, arguments); note('t', !!v); ui.settings.turbo.checked = !!v; return x; };
+      vm.runtime.on('PROJECT_START', () => { if (speed.own || !projectLoaded) return; const g = hasGpuLoop(); if (g !== ui.settings.turbo.checked) { speed.auto = true; try { vm.setTurboMode(g); } finally { speed.auto = false; } } });
     }
 
     // A loaded Scratch/TurboWarp project can carry runtime settings in its
@@ -45150,8 +45180,9 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         // with the player UI defaults. This is important for projects that
         // request a higher framerate or turbo mode.
         syncRuntimeSettingsFromVM();
-        // Apply the speed-first preset after project settings have been read.
-        // Preserve project FPS values above 60; lift only lower defaults.
+        if (!runner.vm.__bfSpeed) { runner.vm.__bfSpeed = 1; watchSpeed(runner.vm); }
+        twSetProjectTitle(name || 'Scratchプロジェクト');
+        initSpeed(speedKey());
         if (ui.settings.performance.checked) {
           applyPerformancePreset(true);
         } else {

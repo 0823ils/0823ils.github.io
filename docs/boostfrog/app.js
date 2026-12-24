@@ -15,6 +15,11 @@
   /* ---------- 部屋の中の BoostFrog ---------- */
   if (window.top !== window) {
     if (/[?&](nochat|app)=1/.test(location.search)) noMenu();
+    /* パソコン版のアプリ(1.2.0まで)は、中で開いたサイトの画面に、ファイルへ書き込む許可を出していない。
+       保存先を選ぶ画面を使うと、空のファイルだけができて止まるので、ダウンロードと、ふつうのファイル選びにする */
+    if (/ Electron\//.test(navigator.userAgent)) {
+      ['showSaveFilePicker', 'showOpenFilePicker'].forEach(function (k) { try { Object.defineProperty(window, k, { value: undefined, configurable: true, writable: true }); } catch (e) {} });
+    }
     var top = null; try { top = window.top.__bfApp ? window.top : null; } catch (e) {}   // パソコン版は別の出どころなので、ブラウザのしくみのまま動く
     if (!top) return;
     window.__bfApp = top.__bfApp;

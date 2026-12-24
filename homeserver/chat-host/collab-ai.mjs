@@ -261,7 +261,7 @@ function diffStat(a, b) {   // 「+2行 -1行、3〜8行目」
   const l = diffText(a, b, 1e9).split('\n'), p = l.filter(x => x[0] === '+'), m = l.filter(x => x[0] === '-'), n = (p.length ? p : m).map(x => parseInt(x.slice(1), 10));
   return `+${p.length}行 -${m.length}行、${n[0]}${n.length > 1 ? '〜' + n[n.length - 1] : ''}行目`;
 }
-const xsText = (xs) => xs.map(x => `${x.after == null ? '削除' : x.before == null ? '追加' : '変更'} ${(x.after || x.before).split('\n')[0].replace(/ \{.*$/, '').slice(0, 60)} #${x.root}（${diffStat(x.before, x.after)}）`);
+const xsText = (xs) => xs.map(x => `${x.after == null ? '削除' : x.before == null ? '追加' : '変更'} ${(x.after || x.before).split('\n')[0].replace(/ \{.*$/, '').slice(0, 60)}${/^define /.test(x.after || x.before) ? '' : ' #' + x.root.slice(0, 8)}（${diffStat(x.before, x.after)}）`);
 const one = (s) => lines([s]).join('\n');
 // define は、下につながるブロックを { } の中に入れて見せる
 const viewOf = (chain) => chain.length && chain[0].op === 'procedures_definition' ? [{ ...chain[0], sub: [chain.slice(1)] }] : chain;
@@ -795,7 +795,7 @@ whenFlag() whenReceive("m") whenKey("space") broadcast("m") broadcastAndWait("m"
 ほかの標準ブロックは opcode(値, …) の順番どおり: motion_gotoxy(0, 10), looks_seteffectto("ghost", 50), sensing_mousex()
 拡張ブロックは opcode(欄の名前: 値)。list_extension_blocks で調べる
 _ は空の欄。行の終わりの // 文字 は、そのブロックに付いたコメント。1行に1文
-#ID の行は、すぐ下のスクリプトのID。書くときに付けると、そのスクリプトを置き換え、付けないと新しく追加する。define は、名前が同じなら置き換わる
+#ID の行は、すぐ下のスクリプトのID。書くときに付けると、そのスクリプトを置き換え、付けないと新しく追加する。define は、名前で見分けるのでIDはなく、名前が同じなら置き換わる
 GPU: repeat (回数) { // gpu …と書くと、各回をGPUで同時に実行する（until / while / for も可）。中で書く変数は回ごとに別で、外には残らない。合計は L[1] += v、深度は if (Z[k] < v) { Z[k] = v }。1点を描くのは gpu_pixel(x, y, rgb(r, g, b))。使えるブロックと詳しい決まりは、書く前に guide の topic: "gpu"。書いたら gpu_check。gpu のコメントは消さない
 詳しい構文は guide の topic: "syntax"、標準ブロックの引数は topic: "blocks"`;
 
@@ -915,7 +915,7 @@ const docBlocks = () => '# 標準ブロックの一覧（名前(欄, ...)　例�
 const GPU_FIX = [[/未対応(の文)?: (looks_|sound_|event_|control_(wait|create|delete))|「止める」/, '見た目・音・メッセージ・待つ・クローン・止めるは、繰り返しの外に出す'], [/未対応(の条件)?: operator_(join|letter|length|contains)/, '回ごとに変わる文字の操作は使えません。数だけで計算する'], [/未対応の文: control_forever/, '中では repeat / until / while / for を使う'], [/だけです$|まで繰り返す」をGPU|途中|先頭の/, 'i を変える文は、中身の最後に1つだけ書く。例: i += 1'], [/中身で書き換えられて/, '終わりの値を、繰り返しの前に別の変数へ入れておく'], [/条件/, '例: until (i > 100) { // gpu'], [/数えるため/, '回数を変数に入れておく。例: n = 計算 改行 repeat (n) { // gpu'], [/再帰/, '自分を呼ぶ定義は使えません。repeat に直す'], [/リストへの書き込みは/, '1つ目の gpu の繰り返しでリストに書き、2つ目で塗る']];
 const gpuFix = (why) => { const f = GPU_FIX.find(([re]) => re.test(why)); return '\n    直し方: ' + (f ? f[1] : '使えるブロックは guide の topic: "gpu" で見られます'); };
 // たまにしか使わない細かい決まりは、毎回送る道具の説明には入れず、guide で読む
-const DOC_RUN = `# run のくわしい使い方
+const DOC_RUN = `# run のくわしい使い方（道具の欄にないものは more: {...} の中に書く）
 seconds: 最大で何秒動かすか（初め3、最大30）。先に終われば、すぐ返る。速さ（fps）も自動で測り、同じ動かし方の前回と比べて返す。速くする作業では、直す前と後に、同じ秒数（5以上がよい）で動かす
 script: このIDのスクリプトだけを動かす。省略すると旗を押す
 broadcast: 旗の代わりに、このメッセージを送る
@@ -958,7 +958,7 @@ const AI_TOOLS = [
   tool('delete_data', '変数・リストを消す。使っているブロックが残っているものは消さずに、場所を知らせる。undo では戻せない。', { unused: { type: 'boolean', description: '使っていないものを全部まとめて消す（sprite を省略すると全スプライト）' }, keep: { type: 'array', items: { type: 'string' }, description: 'unused のとき、残す名前' }, dry_run: { type: 'boolean', description: '消えるものを見るだけ' }, variables: { type: 'array', items: { type: 'string' } }, lists: { type: 'array', items: { type: 'string' } }, sprite: S('このスプライト専用のものを消すとき') }, [], false, { destructiveHint: true }),
   tool('get_data', '変数・リストの今の値を読む。部屋を開いている人がいれば、その画面の値。names を省略すると、名前と個数の一覧。', { names: { type: 'array', items: { type: 'string' } }, sprite: S('スプライト専用のものを優先して探す'), offset: { type: 'number', description: 'リストの何個目から（0から）' }, limit: { type: 'number', description: 'リストを何個まで（初め100、最大2000）' } }, [], true),
   tool('set_data', '変数・リストに値を入れる（テスト用の入力など）。', { name: S('変数かリストの名前'), value: { description: '変数なら文字か数、リストなら配列' }, sprite: S('スプライト専用のもののとき') }, ['name', 'value'], false),
-  tool('run', '作品を、部屋を開いている人の画面で実際に動かして結果を返す（時間、変わった変数、エラー、せりふ、read の値）。直したら、これで確かめる。expect で合否だけ調べるのが一番短い。くわしい使い方は guide の topic: "run"。', { seconds: { type: 'number', description: '最大の秒数（初め3、最大30）' }, script: S('このIDだけを動かす。省略すると旗'), broadcast: S('旗の代わりに送るメッセージ'), read: { type: 'array', items: { type: 'string' }, description: '終わりに値を読む変数・リスト' }, expect: { type: 'object', description: '終わったときの期待。例 {"score": ">=10", "out[4]": "15", "L": [1, 2]}' }, during: { type: 'object', description: '途中で一度でも成り立ったか。書き方は expect と同じ' }, until: { type: 'object', description: '全部成り立った瞬間に止める' }, steps: { type: 'number', description: '画面をこの回数更新したら止める' }, pause: { type: 'boolean', description: '止まったとき一時停止にする' }, resume: { type: 'boolean', description: '一時停止の続きから' }, repeat: { type: 'number', description: 'くり返す回数' }, watch: { type: 'array', items: { type: 'string' }, description: '変わるたびに記録する変数（10個まで）' }, watch_mode: { type: 'string', enum: ['changes', 'ends', 'all'] }, profile: { type: 'boolean', description: '定義ごとの時間を返す' }, report: { type: 'boolean', description: 'すべての変数の値も返す（長い）' }, only_changed: { type: 'boolean', description: 'report を変わったものだけに' }, sprite: S('read で優先するスプライト'), limit: { type: 'number', description: 'リストを何個まで読むか' }, keys: { type: 'array', items: { type: 'string' }, description: '押し続けるキー（right arrow, space, w）' }, input: { type: 'array', items: { type: 'object' }, description: '時間を決めた操作。例 [{"at": 1, "key": "space"}, {"at": 2, "click": [0, 50]}]。ほかに mouse, drag, answer' }, screenshot: { type: 'boolean', description: '最後の画面の画像も返す。見た目を確かめるときだけ' }, screen_text: { type: 'boolean', description: '画像を見られないAI向けに、画面を文字で返す' }, screen_area: { type: 'array', items: { type: 'number' }, description: 'screen_text の範囲 [左x, 下y, 右x, 上y]' }, fast: { type: 'boolean', description: '速さを測るとき。終わらない定義があると画面が固まるので、正しく動くと分かっているときだけ' }, keep_running: { type: 'boolean', description: '終わったあとも止めない' } }, [], false),
+  tool('run', '作品を、部屋を開いている人の画面で実際に動かして結果を返す（時間、エラー、変わった変数、せりふ）。直したら、これで確かめる。expect で合否だけ調べるのが一番短い。', { seconds: { type: 'number', description: '最大の秒数（初め3、最大30）' }, script: S('このIDだけを動かす。省略すると旗'), broadcast: S('旗の代わりに送るメッセージ'), read: { type: 'array', items: { type: 'string' }, description: '終わりに値を読む変数・リスト' }, expect: { type: 'object', description: '終わったときの期待。例 {"score": ">=10", "out[4]": "15", "L": [1, 2]}' }, keys: { type: 'array', items: { type: 'string' }, description: '押し続けるキー（right arrow, space, w）' }, input: { type: 'array', items: { type: 'object' }, description: '時間を決めた操作。例 [{"at": 1, "key": "space"}, {"at": 2, "click": [0, 50]}]。ほかに mouse, drag, answer' }, screenshot: { type: 'boolean', description: '最後の画面の画像。見た目を確かめるときだけ' }, screen_text: { type: 'boolean', description: '画像を見られないAI向けに、画面を文字で返す' }, fast: { type: 'boolean', description: '速さを測るとき。終わらない定義があると画面が固まるので、正しく動くと分かっているときだけ' }, more: { type: 'object', description: 'ほかの指定（guide の topic: "run"）: until 条件で止める, during, steps, pause, resume, repeat, watch 変化の記録, watch_mode, profile 定義ごとの時間, report 全変数, only_changed, sprite, limit, screen_area, keep_running。例 {"until": {"top": 16}, "watch": ["x"]}' } }, [], false),
   tool('gpu_check', '「gpu」コメント付きの繰り返しが、GPUで動く形になっているかを調べて、動かない理由を返す。', { sprite: S('省略すると全スプライト') }, [], true),
   tool('edit_assets', 'スプライト・コスチューム・音・拡張機能の操作。undo では戻せない。action: add_sprite(name, svg?) / rename_sprite(sprite, name) / delete_sprite(sprite) / set_sprite(sprite, props) / add_costume(sprite, name, svg, target?)（target は入れ替える絵）/ rename_costume(sprite, target, name) / delete_costume(sprite, target) / add_sound(sprite, name, sound, target?)（target は入れ替える音）/ rename_sound(sprite, target, name) / delete_sound(sprite, target) / add_extension(name: pen, music などのID か、https://extensions.turbowarp.org/ のURL)', { action: S('操作の名前'), sprite: SP, name: S('新しい名前'), target: S('今のコスチューム・音の名前'), svg: S('コスチュームの絵（SVG）。中心は center_x, center_y で変えられる'), sound: { type: 'object', description: 'add_sound の音の指示。書く前に guide の topic: "sound" を読む。例 {"seconds":0.3,"layers":[{"wave":"square","freq":[[0,400],[0.3,900]],"decay":0.2}]}' }, center_x: { type: 'number' }, center_y: { type: 'number' }, props: { type: 'object', description: 'x, y, size, direction, visible, costume, rotationStyle, draggable, volume' } }, ['action'], false, { destructiveHint: true }),
   tool('view_costume', '今あるコスチュームの絵を見る。画像・大きさ・中心・主な色と、SVGの文字を返す。直したSVGは edit_assets の add_costume（target に今の名前）で入れ替える。', { sprite: SP, name: S('コスチュームの名前。省略すると一覧（1つだけのときは、その絵）') }, ['sprite'], true),
@@ -982,9 +982,14 @@ function findSprite(json, name) {
   if (!t) throw new CodeError('スプライトがありません: ' + name + '（あるもの: ' + json.targets.map(x => x.isStage ? 'Stage' : x.name).join(', ') + '）');
   return t;
 }
+// IDは長くて使用量を使うので、AIには見分けがつく長さの先頭だけを見せる。名前だけで決まる定義には、IDを付けない
+const sid = (s, all) => { let n = 7; while (n < s.id.length && all.some(x => x !== s && x.id.startsWith(s.id.slice(0, n)))) n++; return s.id.slice(0, n); };
+const full = (all, k) => { if (all.some(x => x.id === k) || k.length < 4) return k; const l = all.filter(x => x.id.startsWith(k)); if (l.length > 1) throw new CodeError(`#${k} で始まるスクリプトが${l.length}個あります。もっと長く書いてください: ${l.map(x => '#' + x.id).join(', ')}`); return l.length ? l[0].id : k; };
+const isDef = (s) => s.chain[0].op === 'procedures_definition' && s.chain[0].proc != null;
+const tagId = (s, all) => isDef(s) && !all.some(x => x !== s && isDef(x) && simpleProc(x.chain[0].proc) === simpleProc(s.chain[0].proc)) ? '' : ' #' + sid(s, all);
 function pick(cx, all, key) {
   const k = String(key).replace(/^#/, '').trim();
-  const s = all.find(x => x.id === k) || all.find(x => x.chain[0].proc != null && (x.chain[0].proc === k || simpleProc(x.chain[0].proc) === k));
+  const s = all.find(x => x.id === k) || all.find(x => x.chain[0].proc != null && (x.chain[0].proc === k || simpleProc(x.chain[0].proc) === k)) || all.find(x => x.id === full(all, k));
   if (!s) throw new CodeError(`スクリプト「${key}」がありません。overview で確かめてください`);
   return s;
 }
@@ -999,7 +1004,7 @@ const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 // host: { load() -> {json, note}, push(t, events), ext() , undoList, saveUndo() }
 export const kindOf = (name, a) => name === 'run' || name === 'gpu_check' ? 'run' : a && a.dry_run || /^(overview|guide|read_code|search|get_data|view_costume|history|list_extension_blocks)$/.test(name) ? 'read' : 'edit';
 export const undoDiff = (u) => (u.xs || []).slice(0, 40).map(x => ({ root: x.root, kind: x.after == null ? '削除' : x.before == null ? '追加' : '変更', name: String(x.after || x.before || '').split('\n')[0].replace(/ \{.*$/, '').slice(0, 60), text: (x.before == null || x.after == null ? String(x.after ?? x.before ?? '').split('\n').slice(0, 200).map(l => (x.before == null ? '+ ' : '- ') + l).join('\n') : diffText(x.before, x.after, 200)).slice(0, 20000) }));
-const VERSION = 'v7.12';
+const VERSION = 'v7.13';
 // 部屋の人のバーに出す言葉
 const ASSET_JA = { add_sprite: 'スプライトを追加', rename_sprite: 'スプライトの名前を変更', delete_sprite: 'スプライトを削除', set_sprite: 'スプライトの位置や大きさを変更', add_costume: 'コスチュームを追加', rename_costume: 'コスチュームの名前を変更', delete_costume: 'コスチュームを削除', add_sound: '音を作成', rename_sound: '音の名前を変更', delete_sound: '音を削除', add_extension: '拡張機能を追加' };
 const DOING = { guide: '書き方を確かめています', view_costume: 'コスチュームを見ています', overview: '作品を見ています', read_code: 'コードを読んでいます', search: 'コードを探しています', edit_code: 'コードを直しています', write_code: 'コードを書いています', delete_scripts: 'スクリプトを消しています', create_data: '変数を作っています', delete_data: '変数を消しています', get_data: '値を読んでいます', set_data: '値を入れています', run: '作品を動かしています', gpu_check: 'GPUを確認しています', edit_assets: '素材を変えています', history: '履歴を見ています', undo: '編集を戻しています', list_extension_blocks: '拡張機能を調べています' };
@@ -1071,6 +1076,8 @@ export async function runTool(host, name, a) {
   const gpuText = (r, at) => `${r.gpu ? 'この部屋の人の画面では、GPUが使えます。' : `この部屋の人の画面では、GPUが使えません（${r.no || '理由は不明'}）。普通の処理で動きます。下は、GPUで動く形かどうかだけの判定です。`}\n` + (r.items.length ? r.items.map(x => `${x.ok ? '○ GPUで動く形です' : '× GPUで動きません。理由: ' + x.why + gpuFix(x.why)}\n    ${at(x.id)}${x.last ? '\n    前回の実行: ' + x.last : ''}`).join('\n') : '「gpu」コメントの付いた繰り返しはありません。');
   const cond = (c) => typeof c === 'string' && /^(>=|<=|!=|==|>|<)|\.\./.test(c) ? c : '= ' + JSON.stringify(c);
   if (name === 'run') {
+    if (a.more && typeof a.more === 'object' && !Array.isArray(a.more)) { const { more, ...rest } = a; a = { ...more, ...rest }; }
+    if (a.script) { try { const { json } = await host.load(), k = String(a.script).replace(/^#/, ''), l = json.targets.flatMap(t => scripts(context(json, t, host.ext()))), hit = l.some(x => x.id === k) ? [] : l.filter(x => k.length >= 4 && x.id.startsWith(k)); if (hit.length === 1) a = { ...a, script: hit[0].id }; } catch {} }
     const sec = Math.max(0.1, Math.min(30, Number(a.seconds) || 3));
     if (a.broadcast || a.script) a.script = a.script && String(a.script).replace(/^#/, '');
     const obj = (v) => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length ? v : null;
@@ -1100,9 +1107,10 @@ export async function runTool(host, name, a) {
     for (const w of r.watch || []) o.push(w.missing ? `${w.name} の記録: ありません` : `${w.name} の記録（${w.n}回${w.start !== undefined ? `、始まりは ${JSON.stringify(w.start)}` : ''}。左は開始からのms）:${w.first.length ? '' : ' 変わりませんでした'}`, ...w.first.map(row), ...(w.n > w.first.length + w.last.length ? [`  …${w.n - w.first.length - w.last.length}回分を省略…`] : []), ...w.last.map(row));
     const R1 = Math.max(1, r.runs || 1), D1 = R1 >= 10 ? 4 : 2; if (a.profile) o.push(...(R1 > 1 ? [`（${R1}回の平均。1回あたり）`] : ['（ブラウザの時計は0.1ms刻みです。速い定義を比べるときは、repeat: 200 などを付けると細かく分かります）']), r.prof.length ? '定義ごとの時間（「自分」は、中で呼んだ定義の分を除いた時間。遅い順）:' : '定義の記録はありません。', ...r.prof.filter(x => x.calls).map(x => `  [${x.sprite}] ${x.proc}: 自分 ${(x.self / R1).toFixed(D1)}ms、合計 ${(x.total / R1).toFixed(D1)}ms、${+(x.calls / R1).toFixed(1)}回`), '  ここに出ない定義は、呼ばれていません。測っている間は、短い定義の自動の組み込みを止めるので、全体は普段より少し遅くなります。');
     if (r.data.length) o.push('値:', ...r.data.map(x => '  ' + dataItem(x)));
-    if (r.changed.length) o.push('変わった変数・リスト:', ...r.changed.slice(0, 40).map(([n, b, c, bl, cl]) => cl != null ? `  ${n}: ${bl}個 → ${cl}個${bl === cl ? '（中身が変わりました）' : ''}` : `  ${n}: ${JSON.stringify(b).slice(0, 120)} → ${JSON.stringify(c).slice(0, 120)}`), ...(r.changed.length > 40 ? [`  …ほか${r.changed.length - 40}個（値は read で読めます）`] : []));
+    const brief = r.nx && !r.ng && !r.errors.length;   // 期待どおりなら、ほかの情報は省く
+    if (!brief && r.changed.length) o.push('変わった変数・リスト:', ...r.changed.slice(0, 40).map(([n, b, c, bl, cl]) => cl != null ? `  ${n}: ${bl}個 → ${cl}個${bl === cl ? '（中身が変わりました）' : ''}` : `  ${n}: ${JSON.stringify(b).slice(0, 120)} → ${JSON.stringify(c).slice(0, 120)}`), ...(r.changed.length > 40 ? [`  …ほか${r.changed.length - 40}個（値は read で読めます）`] : []));
     if (r.says.length) o.push('せりふ:', ...r.says.map(x => '  ' + x));
-    o.push('スプライト:', ...r.sprites.slice(0, 20).map(([n, x, y, d, z, v, c, k]) => `  ${n}: (${x}, ${y}) 向き${d} 大きさ${z} ${v ? '表示' : '非表示'} コスチューム「${c}」${k ? ` クローン${k}個` : ''}`), ...(r.sprites.length > 20 ? [`  …ほか${r.sprites.length - 20}個`] : []));
+    if (!brief) o.push('スプライト:', ...r.sprites.slice(0, 20).map(([n, x, y, d, z, v, c, k]) => `  ${n}: (${x}, ${y}) 向き${d} 大きさ${z} ${v ? '表示' : '非表示'} コスチューム「${c}」${k ? ` クローン${k}個` : ''}`), ...(r.sprites.length > 20 ? [`  …ほか${r.sprites.length - 20}個`] : []));
     if (r.all) o.push(a.only_changed ? '変わった変数・リストの値（リストは最初の10個）:' : 'すべての変数・リスト（リストは最初の10個）:', ...r.all.map(x => '  ' + dataItem(x)));
     if (r.gpu) o.push('GPU:', gpuText(r.gpu, at));
     const spd = sp && sp.short ? '、' + sp.short : ''; fin(r.errors.length ? `動かした結果: エラー${r.errors.length}個` : r.nx ? (r.ng ? `動かした結果: ${r.nx}個のうち${r.ng}個が不合格` : `動かした結果: ${r.nx}個すべて合格`) : '動かした結果: エラーなし' + spd, r.errors.length || r.ng ? 0 : 1);
@@ -1144,7 +1152,7 @@ export async function runTool(host, name, a) {
       const un = ['variables', 'lists'].flatMap(k => Object.entries(t[k] || {}).filter(([id]) => !used.has(id)).map(([, x]) => x[0])); if (un.length) o.push('そのうち、どこでも使っていないもの（delete_data の unused: true で消せる）: ' + un.join(', '));
       o.push('コスチューム: ' + t.costumes.map(c => c.name).slice(0, 30).join(', ') + (t.sounds.length ? ' / 音: ' + t.sounds.map(c => c.name).slice(0, 30).join(', ') : ''));
       if (big) { const c = new Map(); for (const s of all) { const k = headName(s); c.set(k, (c.get(k) || 0) + 1); } o.push('スクリプト: ' + [...c].map(([k, n]) => k + (n > 1 ? `×${n}` : '')).join(', ')); }
-      else for (const s of all) o.push(`${title(s)}  #${s.id} ${lines(s.chain).length}行`);
+      else for (const s of all) o.push(`${title(s)}${tagId(s, all)} ${lines(s.chain).length}行`);
       for (const c of Object.values(t.comments || {})) if (!c.blockId) o.push('メモ: ' + String(c.text).slice(0, 200).replace(/\n/g, ' '));
       o.push('');
     }
@@ -1159,10 +1167,10 @@ export async function runTool(host, name, a) {
     const V = a.variable != null ? String(a.variable) : null, q = V != null ? nm(V) : String(a.text || ''), o = []; let n = 0; if (!q) throw new CodeError('text か variable に、探すものを入れてください');
     const esc = q.replace(/[.*+?^${}()|[\]\\\/-]/g, '\\$&'), use = new RegExp(`(?<![\\p{L}\\p{N}_\`@])${esc}(?![\\p{L}\\p{N}_\`(])`, 'u'), wr = new RegExp(`^\\s*(${esc}(\\s*[-+]?=(?!=)|\\[.*\\]\\s*=(?!=)|\\.(push|insert|delete|clear)\\()|for \\(${esc} in )`, 'u');
     const re = V == null && a.regex ? matcher(q) : null, low = q.toLowerCase();
-    for (const t of a.sprite ? [findSprite(json, a.sprite)] : json.targets) for (const s of scripts(cxOf(t))) {
+    for (const t of a.sprite ? [findSprite(json, a.sprite)] : json.targets) { const all = scripts(cxOf(t)); for (const s of all) {
       const L = print(s.chain).split('\n'), hit = re ? JSON.parse(re(L)) : L.map(x => V != null ? use.test(x.replace(/"(\\.|[^"\\])*"/g, '""')) : x.toLowerCase().includes(low)); let h = 0;
-      L.forEach((x, i) => { if (!hit[i] || ++n > 80) return; if (!h++) o.push(`[${t.isStage ? 'Stage' : t.name}] ${title(s)}  #${s.id}`); o.push(`  ${i + 1}: ${V != null ? (wr.test(x) ? '書く ' : '読む ') : ''}${x.trim().slice(0, 200)}`); });
-    }
+      L.forEach((x, i) => { if (!hit[i] || ++n > 80) return; if (!h++) o.push(`[${t.isStage ? 'Stage' : t.name}] ${title(s)}${tagId(s, all)}`); o.push(`  ${i + 1}: ${V != null ? (wr.test(x) ? '書く ' : '読む ') : ''}${x.trim().slice(0, 200)}`); });
+    } }
     return N + (n ? `${n}件${n > 80 ? '（最初の80件。sprite や言葉でしぼれます）' : ''}\n${o.join('\n')}` : '見つかりませんでした');
   }
   if (name === 'get_data') {
@@ -1177,10 +1185,10 @@ export async function runTool(host, name, a) {
     if (!every && Array.isArray(a.scripts) && a.scripts.length) act(`${short(want.map(headName))} を読んでいます`, { nm: 1 });
     if (!every && a.offset == null && want === all) {   // 長いスプライトを丸ごと返すと、AIの使用量を大きく使うので、目次だけにする
       const n = all.map(s => print(s.chain)), sum = n.reduce((x, y) => x + y.length, 0);
-      if (all.length > 1 && sum > 12000) return N + page(`長いので（全部で${sum}文字）、目次だけです。必要なものを scripts で選んでください（全部なら scripts: ["*"]）\n` + all.map((s, i) => `${title(s)}  #${s.id} ${n[i].split('\n').length}行`).join('\n'));
+      if (all.length > 1 && sum > 12000) return N + page(`長いので（全部で${sum}文字）、目次だけです。必要なものを scripts で選んでください（全部なら scripts: ["*"]）\n` + all.map((s, i) => `${title(s)}${tagId(s, all)} ${n[i].split('\n').length}行`).join('\n'));
     }
     for (const w of want) host.seen.set(w.id, print(w.chain));
-    return N + (want.length ? page(want.map(s => `#${s.id}\n${print(s.chain)}`).join('\n\n'), a.offset) : 'スクリプトはありません');
+    return N + (want.length ? page(want.map(s => { const g = tagId(s, all).trim(); return (g ? g + '\n' : '') + print(s.chain); }).join('\n\n'), a.offset) : 'スクリプトはありません');
   }
   // ---- 書き込み ----
   if (note) throw new CodeError('いまは編集できません。' + note);
@@ -1202,7 +1210,7 @@ export async function runTool(host, name, a) {
     return `${no ? `編集番号 [${no}]\n` : ''}${xsText(ch).join('\n')}${await same(t, ch)()}`;
   };
   if (name === 'write_code') { const t = findSprite(json, a.sprite), cx = cxOf(t), items = String(a.code || '').split(/^\s*separate\s*$/m).flatMap(c => parse(c)); if (!items.length) throw new CodeError('コードが空です');
-    const all = scripts(cx);   // AIが読んだあとに、人が直したスクリプトを、知らずに上書きしない
+    const all = scripts(cx); for (const it of items) if (it.id) it.id = full(all, it.id);   // AIが読んだあとに、人が直したスクリプトを、知らずに上書きしない
     for (const it of items) {
       const d = it.chain[0], k = d.op === 'procedures_definition' ? d.proc || d.short : null, cur = it.id ? all.find(x => x.id === it.id) : k && all.find(x => x.chain[0].proc != null && x.chain[0].op === 'procedures_definition' && (x.chain[0].proc === k || simpleProc(x.chain[0].proc) === k)); if (!cur) continue;
       const seen = host.seen.get(cur.id), text = print(cur.chain); if (seen == null || seen === text) continue;

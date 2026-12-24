@@ -53883,7 +53883,8 @@ html body #tw-kb .kb-key{background:var(--surface)!important;box-shadow:0 1px 0 
 html body #tw-kb .kb-key.fn{background:var(--tint2)!important;color:var(--ink)!important}
 html body #tw-kb .kb-key:is(:active,.on,.down,.pressed,.held,.is-down){background:var(--brand)!important;color:#fff!important}
 /* 横向き: 操作列はステージより狭くならない(ボタンを重ねない) */
-html body .stage-controlbar{min-width:min(100%,330px)}
+html body .stage-controlbar{min-width:min(100%,376px)}
+html body .stage-controlbar .stage-controls-left{flex:none!important}
 @media (orientation:landscape) and (max-height:520px){
  html body.tw-kbmode .topbar{display:none!important}
  html body.tw-kbmode #twc-info{display:none!important}

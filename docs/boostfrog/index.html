@@ -44227,6 +44227,8 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       }
       const base = String(ui.name.textContent || 'ScratchProject').replace(/[\\/:*?"<>|]/g, '_').trim() || 'ScratchProject';
       const canPick = typeof window.showSaveFilePicker === 'function';
+      let stuck = '';   // 選んだファイルに書き込めなかったとき、そのファイルの名前（下でダウンロードに切り替える）
+      const limit = (p, ms) => { let t; return Promise.race([p, new Promise((_, ng) => { t = setTimeout(() => ng(new Error('書き込みが終わりません')), ms); })]).finally(() => clearTimeout(t)); };
       try {
         setStatus('SB3を作成中…');
         let blob = await vm.saveProjectSb3();
@@ -44258,12 +44260,22 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
             }
           }
           if (h) {
-            const w = await h.createWritable();
-            await w.write(blob);
-            await w.close();
-            window.__twSaveHandle = h;
-            setStatus(`「${h.name}」に保存しました。`); try { window.__bfSaved && window.__bfSaved(); } catch (_) {}
-            return;
+            let w = null;
+            try {
+              // 上書きの許可を聞く画面が出ることがあるので、ここは待つ。書き込みが止まったままになる環境があるので、そこからは時間を区切る
+              if (h === window.__twSaveHandle && h.requestPermission && await h.requestPermission({ mode: 'readwrite' }) !== 'granted') throw new Error('許可されませんでした');
+              setStatus(`「${h.name}」に保存しています…`);
+              w = await limit(h.createWritable(), 10000);
+              await limit(w.write(blob), 60000);
+              await limit(w.close(), 60000);
+              window.__twSaveHandle = h;
+              setStatus(`「${h.name}」に保存しました。` + (/\.sb3$/i.test(h.name) ? '' : '名前の最後に .sb3 が付いていないので、開くときは付けてください。')); try { window.__bfSaved && window.__bfSaved(); } catch (_) {}
+              return;
+            } catch (e) {
+              console.warn('[save] 選んだファイルに書き込めないので、ダウンロードにします:', e);
+              if (w) { try { Promise.resolve(w.abort()).catch(() => {}); } catch (_) {} }
+              stuck = h.name || 'ファイル'; window.__twSaveHandle = null;
+            }
           }
         }
         const url = URL.createObjectURL(blob);
@@ -44275,7 +44287,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1500);
         try { window.__bfSaved && window.__bfSaved(); } catch (_) {}
-        setStatus(canPick ? 'SB3をダウンロードしました。' : 'SB3をダウンロードしました（このブラウザは、同じファイルへの上書きに対応していません）。');
+        setStatus(stuck ? `「${stuck}」に書き込めなかったので、「${link.download}」としてダウンロードしました。` : canPick ? 'SB3をダウンロードしました。' : 'SB3をダウンロードしました（このブラウザは、同じファイルへの上書きに対応していません）。');
       } catch (error) {
         setStatus(`SB3保存に失敗しました: ${error && error.message ? error.message : error}`, true);
       }
@@ -53778,7 +53790,7 @@ html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!impor
 <script src="pad.js?v=1"></script>
 <script src="backpack.js?v=2"></script>
 <script src="tools.js?v=5"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 <script id="tw-new">(function(){
  var B='UEsDBBQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAcHJvamVjdC5qc29uxZPNjtMwFIVfxfK6VEmbNCHbkUZCQmLRWYAQixv7NkTjn8q+CS1VN9MNb8ALsOEReJ6+CLKTdjIIiZkVq+gc51wf+0sOnMA1SJ5X7OOBt35N0CCvGLkOZ4wb0EHxwZ4x3oNroVYYAofjjHHVerqK2lmQAqaOsuL+qoTVGs3jquicQ0M31lMXN0riS1GNlcB7pDcylNiIusyzlcgTTFOZLRZ1UW5knuMykwUWsd+lcA3iXjq7TYOpZY47es6Iue+bkJBAcGudhpgaTWcJqLXmBg2hez/Wfep+CO7x04xxbzsj4yGC6q0aTpgmIaRgj+6dk+jGKYR6a3nFVkH0rUR758D4LTg0Ys8rll8X1gQUz2gNj8kd3dn1FlF8fgum6QaAplPqOGNTphtQfgr1/PDrfPp+Pv08P/w4n76l/5vvApKslKnAYrWp6yVsClGIpMRVWpSFwHrKdxzyB95/TXgh3qz8K9+sfCHgNKLzba0mv9ZuvI79+PTt18e4bB2KsCuv2OtoOGgaGAZcOF6arWkffQ5KMXChFo8NtTUtWXftiDtC41trro5GggCLe9R97MqX82SexE9BB5nMF4OEBk28LvoiXgmrFNT8ePwNUEsDBBQAAAAIAKaFkV3PFW0magAAAJAAAAAkAAAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnbYsxDsMgDAC/YnkPxnQiChn6liKwmkIVEOb5VaOO3U66u62NBCOeTWoJyIYRVB49B3QIOUrK/cIhUe91BlwYFgYHDmG+jtIC5t7fK5GqGr2ZeiZy1lpqI/2SdR5Snv9C9t7TZXHfvsf+AVBLAwQUAAAACACmhZFdV/Hea9UAAABvAQAAJAAAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z32Qy27DIBBFf2U0WdcQQ7FdhSyy76KfEGGwUShYQI3z95XrJH0suhp0dTlzNIc0DzDrmGzwEvfVHqHYPo8SO4EwajuMeXvPVpdTWCRSoNAJWLPl3fkkccx5eiGklFIVVoU4kJpSStI84PGgbFROg1ok8hZBXbcZJXKOYKxzEndcdY0xCCnHcNESd4w1TKl78HRz4kh+ARm/AekXUDx4xpg/VVH/X53OeYRe4iujIGp44y00LQgB68et6oPXPxTNt/Dd7/kROOu1Ok8SY/jw/bpgPcfxE1BLAQIUAxQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAAAAAAAAAAACAAQAAAABwcm9qZWN0Lmpzb25QSwECFAMUAAAACACmhZFdzxVtJmoAAACQAAAAJAAAAAAAAAAAAAAAgAH1AQAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnUEsBAhQDFAAAAAgApoWRXVfx3mvVAAAAbwEAACQAAAAAAAAAAAAAAIABoQIAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z1BLBQYAAAAAAwADAN4AAAC4AwAAAAA=';
  function bytes(){var bin=atob(B),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer}

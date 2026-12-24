@@ -465,7 +465,7 @@
       out = Object.assign({ done: done, stop: stop, runs: runs, rep: rep, watch: logs, during: during.map(function (k) { return [k, hits[k]]; }), prof: p.profile ? Object.keys(prof).map(function (k) { return prof[k]; }).sort(function (a, b) { return b.self - a.self; }).slice(0, 60) : [], ms: Math.round(ms * 10) / 10, frames: frames, errors: errs, says: says, asked: asked, threads: rt.threads.filter(function (t) { return !t.updateMonitor && t.status !== 4; }).length,
         sprites: originals().filter(function (t) { return !t.isStage; }).slice(0, 40).map(function (t) { var c = costumesOf(t)[t.currentCostume]; return [t.sprite.name, Math.round(t.x * 100) / 100, Math.round(t.y * 100) / 100, t.direction, t.size, !!t.visible, c ? c.name : '', t.sprite.clones.length - 1]; }) }, held || collect());
       if (p.report) out.gpu = aiGpu({});
-      if (p.screenshot) try { out.image = await aiShot(rt); } catch (_) {}
+      if (p.screenshot || p.screen_text) try { var shot = await aiShot(rt); if (p.screenshot) out.image = shot.toDataURL('image/jpeg', 0.85).split(',')[1]; if (p.screen_text) out.screenText = aiScreenText(rt, shot, p.screen_area); } catch (e) { out.shotErr = String(e && e.message || '画面を取れませんでした'); }
     } finally {
       cleanup.splice(0).forEach(function (f) { try { f(); } catch (_) {} });
       key(false); console.error = oe; console.warn = ow; window.removeEventListener('error', onErr);
@@ -499,10 +499,89 @@
   }
   function aiShot(rt) {
     return new Promise(function (ok, ng) {
-      setTimeout(ng, 3000);
-      rt.renderer.requestSnapshot(function (u) { var im = new Image(); im.onload = function () { var k = Math.min(1, 480 / im.width), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.85).split(',')[1]); }; im.onerror = ng; im.src = u; });
+      setTimeout(function () { ng(new Error('画面を取れませんでした')); }, 3000);
+      rt.renderer.requestSnapshot(function (u) { var im = new Image(); im.onload = function () { var k = Math.min(1, 480 / im.width), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); ok(c); }; im.onerror = ng; im.src = u; });
       rt.renderer.draw();
     });
+  }
+  // 画面を、文字で説明する。画像を受け取れないAI（Web版のGeminiなど）のためのもの。
+  // 細かいマス目に分けて、各マスの主な色を記号で並べ、色ごとのかたまりと、見えているスプライトの範囲も付ける。座標はScratchの座標
+  function aiColorName(c) {
+    var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2, h = 0;
+    if (mx < 0.09) return '黒'; if (mn > 0.94) return '白';
+    if (d < 0.07) return l < 0.35 ? '暗い灰' : l < 0.7 ? '灰' : '明るい灰';
+    if (mx === r) h = ((g - b) / d + 6) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4;
+    h *= 60;
+    var n = h < 15 || h >= 345 ? '赤' : h < 42 ? (l < 0.42 ? '茶' : 'オレンジ') : h < 68 ? '黄' : h < 95 ? '黄緑' : h < 165 ? '緑' : h < 200 ? '水色' : h < 255 ? '青' : h < 290 ? '紫' : 'ピンク';
+    return (l < 0.28 && n !== '茶' ? '暗い' : l > 0.78 ? '薄い' : '') + n + (d < 0.18 ? '（くすみ）' : '');
+  }
+  function aiScreenText(rt, cv, area) {
+    var SW = rt.stageWidth || 480, SH = rt.stageHeight || 360, X0 = -SW / 2, X1 = SW / 2, Y0 = -SH / 2, Y1 = SH / 2, i, j, o = [];
+    if (Array.isArray(area) && area.length === 4 && area.every(function (v) { return isFinite(v); })) {
+      var a = area.map(Number), ax = Math.max(X0, Math.min(a[0], a[2])), bx = Math.min(X1, Math.max(a[0], a[2])), ay = Math.max(Y0, Math.min(a[1], a[3])), by = Math.min(Y1, Math.max(a[1], a[3]));
+      if (bx - ax >= 8 && by - ay >= 8) { X0 = ax; X1 = bx; Y0 = ay; Y1 = by; }
+    }
+    var ks = cv.width / SW, W = Math.max(8, Math.round((X1 - X0) * ks)), H = Math.max(8, Math.round((Y1 - Y0) * ks));
+    var d = cv.getContext('2d').getImageData(Math.round((X0 + SW / 2) * ks), Math.round((SH / 2 - Y1) * ks), W, H).data;
+    var NX = 32, NY = Math.max(4, Math.min(40, Math.round(32 * (Y1 - Y0) / (X1 - X0))));
+    if (NY === 40) NX = Math.max(8, Math.round(40 * (X1 - X0) / (Y1 - Y0))); NX = Math.min(NX, W); NY = Math.min(NY, H);
+    var bin = function (q) { return (d[q] >> 4) << 8 | (d[q + 1] >> 4) << 4 | d[q + 2] >> 4; }, all = new Map(), edge = 0, px = W * H;
+    for (i = 0; i < px; i++) { var b0 = bin(i * 4); all.set(b0, (all.get(b0) || 0) + 1); if (i % W && i >= W) { var q1 = i * 4, e1 = 0; for (j = 0; j < 3; j++) e1 += Math.abs(d[q1 + j] - d[q1 - 4 + j]) + Math.abs(d[q1 + j] - d[q1 - W * 4 + j]); if (e1 > 60) edge++; } }
+    var bg = -1, bn = 0; all.forEach(function (n, k) { if (n > bn) { bn = n; bg = k; } }); if (bn < px * 0.3) bg = -1;
+    var cells = [];
+    for (j = 0; j < NY; j++) for (i = 0; i < NX; i++) {   // マスの主な色。背景の上に小さい物があるときは、物のほうの色にする
+      var x0 = Math.floor(i * W / NX), x1 = Math.max(x0 + 1, Math.floor((i + 1) * W / NX)), y0 = Math.floor(j * H / NY), y1 = Math.max(y0 + 1, Math.floor((j + 1) * H / NY)), m = new Map(), n = 0;
+      for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) { var q = (y * W + x) * 4, k = bin(q), v = m.get(k); if (!v) m.set(k, v = [0, 0, 0, 0]); v[0]++; v[1] += d[q]; v[2] += d[q + 1]; v[3] += d[q + 2]; n++; }
+      var best = null, sub = null; m.forEach(function (v, k) { if (!best || v[0] > best[0]) best = v; if (k !== bg && (!sub || v[0] > sub[0])) sub = v; });
+      if (bg >= 0 && sub && sub[0] >= n * 0.2) best = sub;
+      cells.push([best[1] / best[0], best[2] / best[0], best[3] / best[0]]);
+    }
+    var dist = function (a, b) { return Math.sqrt((a[0] - b[0]) * (a[0] - b[0]) * 0.8 + (a[1] - b[1]) * (a[1] - b[1]) * 1.3 + (a[2] - b[2]) * (a[2] - b[2]) * 0.9); }, pal, idx, th;
+    for (th = 26; th < 200; th *= 1.25) {
+      pal = []; idx = cells.map(function (c) {
+        var bi = -1, bd = th; pal.forEach(function (p, i) { var e = dist(p.c, c); if (e < bd) { bd = e; bi = i; } });
+        if (bi < 0) { pal.push({ c: c.slice(), n: 1 }); return pal.length - 1; }
+        var p = pal[bi]; p.n++; for (var t = 0; t < 3; t++) p.c[t] += (c[t] - p.c[t]) / p.n; return bi;
+      });
+      if (pal.length <= 12) break;
+    }
+    pal.forEach(function (p, i) {   // 輪郭のにじみ（ほかの2色を混ぜた色で、少ししかないもの）は、近いほうの色に入れる
+      if (p.n > cells.length * 0.04) return;
+      for (var a = 0; a < pal.length; a++) for (var b = a + 1; b < pal.length; b++) {
+        var A = pal[a], B = pal[b]; if (a === i || b === i || A.n <= p.n || B.n <= p.n) continue;
+        var ab = 0, ap = 0; for (var t = 0; t < 3; t++) { ab += (B.c[t] - A.c[t]) * (B.c[t] - A.c[t]); ap += (p.c[t] - A.c[t]) * (B.c[t] - A.c[t]); }
+        var k = ap / ab; if (!(k > 0.04 && k < 0.96)) continue;
+        if (dist([0, 1, 2].map(function (t) { return A.c[t] + (B.c[t] - A.c[t]) * k; }), p.c) > 16) continue;
+        var to = k < 0.5 ? a : b; pal[to].n += p.n; p.n = 0; idx = idx.map(function (v) { return v === i ? to : v; }); return;
+      }
+    });
+    var ord = pal.map(function (_, i) { return i; }).filter(function (i) { return pal[i].n; }).sort(function (a, b) { return pal[b].n - pal[a].n; }), CH = '.ABCDEFGHIJKLMNO', ch = []; ord.forEach(function (p, i) { ch[p] = CH[i]; });
+    var hex = function (c) { return '#' + c.map(function (v) { return ('0' + Math.round(v).toString(16)).slice(-2); }).join(''); }, R = Math.round;
+    var cx = function (i) { return X0 + (X1 - X0) * i / NX; }, cy = function (j) { return Y1 - (Y1 - Y0) * j / NY; };
+    o.push('画面（文字で表したもの。' + (X0 === -SW / 2 && X1 === SW / 2 && Y0 === -SH / 2 && Y1 === SH / 2 ? '全体' : '一部') + '。左端 x=' + R(X0) + '、右端 x=' + R(X1) + '、上端 y=' + R(Y1) + '、下端 y=' + R(Y0) + '。1マスは横' + R((X1 - X0) / NX * 10) / 10 + '×縦' + R((Y1 - Y0) / NY * 10) / 10 + '）');
+    var top = 0; all.forEach(function (n) { if (n > top) top = n; });
+    o.push(top > px * 0.995 ? '全面が、ほぼ1色です（' + aiColorName(pal[ord[0]].c) + '）。何も描かれていないかもしれません' : '細かさ（色が変わる境目の割合）: ' + (edge / px * 100).toFixed(1) + '%');
+    o.push('記号と色:', ord.map(function (p) { return '  ' + ch[p] + ' ' + aiColorName(pal[p].c) + ' ' + hex(pal[p].c) + ' ' + R(pal[p].n / cells.length * 1000) / 10 + '%'; }).join('\n'));
+    for (j = 0; j < NY; j++) { var line = ''; for (i = 0; i < NX; i++) line += ch[idx[j * NX + i]]; o.push('  ' + line + '  y=' + R((cy(j) + cy(j + 1)) / 2)); }
+    var seen = [], blobs = [];   // 同じ色がつながったかたまり（いちばん多い色は背景とみなして除く）
+    for (i = 0; i < cells.length; i++) {
+      if (seen[i] || idx[i] === ord[0]) continue;
+      var st = [i], c0 = idx[i], bb = [1e9, 1e9, -1, -1, 0]; seen[i] = 1;
+      while (st.length) { var z = st.pop(), zx = z % NX, zy = (z - zx) / NX; bb[0] = Math.min(bb[0], zx); bb[1] = Math.min(bb[1], zy); bb[2] = Math.max(bb[2], zx); bb[3] = Math.max(bb[3], zy); bb[4]++;
+        [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (v) { var nx = zx + v[0], ny = zy + v[1], w = ny * NX + nx; if (nx >= 0 && ny >= 0 && nx < NX && ny < NY && !seen[w] && idx[w] === c0) { seen[w] = 1; st.push(w); } }); }
+      blobs.push([c0, bb]);
+    }
+    blobs.sort(function (a, b) { return b[1][4] - a[1][4]; });
+    if (blobs.length) o.push('色のかたまり（大きい順。「' + aiColorName(pal[ord[0]].c) + '」は背景とみなして除く。全部で' + blobs.length + '個）:', blobs.slice(0, 12).map(function (b) { var q = b[1]; return '  ' + ch[b[0]] + ' ' + aiColorName(pal[b[0]].c) + ': x ' + R(cx(q[0])) + '〜' + R(cx(q[2] + 1)) + '、y ' + R(cy(q[3] + 1)) + '〜' + R(cy(q[1])) + '（' + q[4] + 'マス）'; }).join('\n'));
+    var sp = [], hid = 0; rt.targets.forEach(function (t) {
+      if (t.isStage) return; if (!t.visible) { hid++; return; }
+      var b = null; try { b = rt.renderer.getBounds(t.drawableID); } catch (_) {} if (!b) return;
+      var out = b.right < -SW / 2 || b.left > SW / 2 || b.top < -SH / 2 || b.bottom > SH / 2;
+      sp.push('  ' + t.sprite.name + (t.isOriginal ? '' : '（クローン）') + ': x ' + R(b.left) + '〜' + R(b.right) + '、y ' + R(b.bottom) + '〜' + R(b.top) + (out ? '（画面の外）' : ''));
+    });
+    o.push('見えているスプライトの範囲:' + (sp.length ? '' : ' なし' + (hid ? '（非表示が' + hid + '個。ペンだけの作品なら、これで正常です）' : '')));
+    if (sp.length) o.push(sp.slice(0, 40).join('\n') + (sp.length > 40 ? '\n  …ほか' + (sp.length - 40) + '個' : ''));
+    return o.join('\n');
   }
   async function aiAsset(p) {
     var vm = vmRef(), rt = vm.runtime, stage = /^(stage|ステージ)$/i.test(p.sprite || ''), tg = p.sprite ? findByKey(stage ? '*' : ':' + p.sprite) : null, prev = vm.editingTarget, a = p.action, msg = '';

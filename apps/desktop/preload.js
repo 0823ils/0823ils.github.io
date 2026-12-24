@@ -9,6 +9,7 @@ if (process.isMainFrame && location.protocol === 'boostfrog:') {
     read: (token) => ipcRenderer.invoke('bf-read', token),
     write: (token, data) => ipcRenderer.invoke('bf-write', token, data),
     launch: () => ipcRenderer.invoke('bf-launch'),
+    newWindow: () => ipcRenderer.invoke('bf-window'),
     onFile: (f) => { ipcRenderer.on('bf-file', (_e, t) => f(t)); }
   });
 }

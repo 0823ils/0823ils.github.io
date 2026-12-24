@@ -685,6 +685,20 @@
     if (!ws || !window.__twxTarget || window.__twxTarget() !== tg) return false;
     return !(ws.listeners_ && vm && ws.listeners_.indexOf(vm.blockListener) >= 0);
   }
+  // 届いたブロックの拡張機能が、この画面に入っていなければ、先に入れる(入れずに置くと、真っ赤な、形のないブロックになる)
+  async function needExt(e) {
+    if (!e || e.type !== 'create' || typeof e.xml !== 'string') return;
+    var em = vmRef().extensionManager, m, rx = /type="(pen|music|text2speech|translate|videoSensing|makeymakey)_/g, seen = {};
+    while ((m = rx.exec(e.xml))) if (!seen[m[1]]) { seen[m[1]] = 1; if (!em.isExtensionLoaded(m[1])) await applyExt({ id: m[1] }, vmRef()); }
+  }
+  // スプライトごと届いたときや、中身をそろえたあとも、足りない拡張機能がないか見る
+  async function scanExt(e) {
+    if (e && !/^spr/.test(e.k || '')) return;
+    var em = vmRef().extensionManager, need = {};
+    originals().forEach(function (t) { var B = t.blocks._blocks; for (var i in B) { var m = /^(pen|music|text2speech|translate|videoSensing|makeymakey)_/.exec(B[i].opcode); if (m && !em.isExtensionLoaded(m[1])) need[m[1]] = 1; } });
+    for (var x in need) await applyExt({ id: x }, vmRef());
+    if (Object.keys(need).length) uiRefresh();
+  }
   async function drain() {
     if (draining) return;
     draining = true;
@@ -696,13 +710,14 @@
           if (window.__twcDebug) console.log('[collab] vm', JSON.stringify(rec.e));
           if (rec.e.k === 'chk') { try { onChk(rec); } catch (e) { console.warn(e); } continue; }
           lastAct = Date.now();
-          if (rec.e.k === 'fix') { try { await applyFix(rec); } catch (e) { console.warn('[collab] 中身をそろえられませんでした', e); } continue; }
-          try { await applyVm(rec.e); varBase = varNow(); } catch (e) { console.warn('[collab] 操作を再生できませんでした', e, rec); }
+          if (rec.e.k === 'fix') { try { await applyFix(rec); } catch (e) { console.warn('[collab] 中身をそろえられませんでした', e); } await scanExt(); continue; }
+          try { await applyVm(rec.e); varBase = varNow(); if (rec.e.k !== 'ext_add') await scanExt(rec.e); } catch (e) { console.warn('[collab] 操作を再生できませんでした', e, rec); }
           continue;
         }
         var tg = findTarget(rec.t);
         if (tg && wsBusy(tg)) { await sleep(120); continue; }
         applyQ.shift();
+        try { await needExt(rec.e); } catch (e) { console.warn('[collab] 拡張機能', e); }
         if (window.__twcDebug) console.log('[collab] op', JSON.stringify(rec));
         lastAct = Date.now();
         try { applyOp(rec); } catch (e) { console.warn('[collab] 操作を再生できませんでした', e, rec); }

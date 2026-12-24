@@ -81,7 +81,7 @@ html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-sc
     var back = el('div'), sb = el('nav');
     back.id = 'sb-back'; sb.id = 'sb'; sb.setAttribute('aria-label', 'メニュー');
     sb.appendChild(el('b', '', 'scratch-TWC'));
-    [['ホーム', '/'], ['見る・探す', '/?m=b'], ['話す', '/?m=c'], ['作り方・解説', '/?m=g'], ['Scratch連携', '/?m=l'], ['BoostFrog', '/?m=x'], ['収録ユーザー一覧', '/authors.html']].forEach(function (x) {
+    [['ホーム', '/'], ['見る・探す', '/?m=b'], ['話す', '/?m=c'], ['作り方・解説', '/?m=g'], ['Scratch連携', '/?m=l'], ['BoostFrog', '/?m=x'], ['収録ユーザー一覧', '/authors.html'], ['BoostFrogをダウンロード', '/app/']].forEach(function (x) {
       var a = el('a', '', x[0]);
       a.href = x[1];
       sb.appendChild(a);

@@ -87,6 +87,12 @@
         .drawer-category-btn { display: block; width: 100%; padding: 15px 12px; margin: 3px 0; border: 0; border-radius: 9px; background: transparent; color: var(--ink); text-align: left; font-size: 15px; font-weight: 700; cursor: pointer; }
         .drawer-category-btn.active { color: var(--brand-ink); background: var(--tint); }
         .drawer-category-btn:hover { background: var(--tint); }
+        .drawer-app-link { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; padding: 14px 12px; border-top: 1px solid var(--line); color: var(--ink); font-size: 14px; font-weight: 700; text-decoration: none; }
+        .drawer-app-link:hover { color: var(--brand-ink); }
+        .home-app { display: flex; align-items: center; gap: 12px; margin: 10px 0 4px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+        .home-app:hover { background: var(--tint); }
+        .home-app img { flex: none; } .home-app span { flex: 1; min-width: 0; } .home-app b, .home-app small { display: block; } .home-app b { font-size: 14px; } .home-app small { margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--ink2); } .home-app svg { flex: none; color: var(--mute); }
+        .home-app:focus-visible, .drawer-app-link:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
         @media (max-width: 480px) {
             body { padding-top: 106px; }
             .header-mode-nav .header-mode-tab { padding-left: 11px; padding-right: 11px; }
@@ -1792,6 +1798,7 @@
     <button type="button" class="drawer-category-btn" onclick="selectDrawerCategory('guide')" data-i18n="navGuideGroup">作り方・解説</button>
     <button type="button" class="drawer-category-btn" id="drawer-link-btn" onclick="selectDrawerCategory('link')" data-i18n="navLinkGroup">Scratch連携</button>
     <button type="button" class="drawer-category-btn" id="drawer-boost-btn" onclick="selectDrawerCategory('boost')">BoostFrog</button>
+    <a class="drawer-app-link" href="/app/"><img src="/app/icon.svg?v=2" width="26" height="26" alt=""><span data-i18n="appDl">BoostFrogをダウンロード</span></a>
 </nav>
 
 <!-- サイトを開いてすぐ出す「通知をオンにしますか？」（ログイン中で、まだ設定していない端末だけ） -->
@@ -1824,6 +1831,7 @@
                 </form>
             </div>
             <div class="home-tiles" id="home-tiles"></div>
+            <a class="home-app" href="/app/"><img src="/app/icon.svg?v=2" width="36" height="36" alt=""><span><b data-i18n="appDl">BoostFrogをダウンロード</b><small data-i18n="appDlSub">作品を速く動かせるアプリ。Windows・Mac・Android、無料</small></span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></a>
             <div id="home-rows"></div>
         </div>
 
@@ -2052,7 +2060,7 @@ const LANG = {
         twToggleLabel: 'TurboWarp で開く',
         trAutoLabel: 'チャットを自動翻訳',
         soundLabel: '通知音（新着・通話）', themeLabel: 'テーマ', themeLight: '明るい', themeDark: '暗い', themeAuto: '自動', onlineLabel: 'オンライン', onlineNone: 'いまオンラインの人はいません', dropHere: 'ここにドロップして添付', dropOne: '添付は、1つずつです。最初の1つだけ入れました',
-        navExploreGroup: '見る・探す', navTalkGroup: '話す', navGuideGroup: '作り方・解説', navLinkGroup: 'Scratch連携',
+        navExploreGroup: '見る・探す', navTalkGroup: '話す', navGuideGroup: '作り方・解説', navLinkGroup: 'Scratch連携', appDl: 'BoostFrogをダウンロード', appDlSub: '作品を速く動かせるアプリ。Windows・Mac・Android、無料',
         modeSearch: '検索',
         modeHome: 'ホーム', homeTitle: 'Technical Works Collection', homeSub: 'スクラッチ技術作品集',
         homeRated: '技術力が高い作品', homeLoved: 'いいねの多い作品', homeNew: '新しい作品', homeRandom: 'ランダムおすすめ', homeShuffle: '🔄 入れ替え', homeMore: 'もっと見る ›',
@@ -2177,7 +2185,7 @@ const LANG = {
         twToggleLabel: 'Open in TurboWarp',
         trAutoLabel: 'Auto-translate chat',
         soundLabel: 'Notification sounds', themeLabel: 'Theme', themeLight: 'Light', themeDark: 'Dark', themeAuto: 'Auto', onlineLabel: 'Online', onlineNone: 'Nobody is online right now', dropHere: 'Drop here to attach', dropOne: 'One attachment at a time. Only the first file was added',
-        navExploreGroup: 'Explore & Discover', navTalkGroup: 'Talk', navGuideGroup: 'How-tos & Guides', navLinkGroup: 'Scratch link',
+        navExploreGroup: 'Explore & Discover', navTalkGroup: 'Talk', navGuideGroup: 'How-tos & Guides', navLinkGroup: 'Scratch link', appDl: 'Download BoostFrog', appDlSub: 'Runs projects fast. Free for Windows, Mac and Android',
         modeSearch: 'Search',
         modeHome: 'Home', homeTitle: 'Technical Works Collection', homeSub: 'A collection of technical Scratch projects',
         homeRated: 'Top-rated for skill', homeLoved: 'Most loved', homeNew: 'Newest', homeRandom: 'Random picks', homeShuffle: '🔄 Shuffle', homeMore: 'See more ›',

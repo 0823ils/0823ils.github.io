@@ -8461,7 +8461,7 @@ function coPaint() {
             '<label class="co-ai"><input type="checkbox" id="co-new-ai"><span><b>AIとの共同開発を使う</b><small>合言葉は、部屋の設定に出ます</small></span></label>' +
             '<div class="co-two"><button type="button" class="co-btn" onclick="coCreate(\'blank\')">空の作品で作る</button><button type="button" class="co-btn line" onclick="coCreate(\'pick\')">作品を選んで作る</button></div></div>' +
             '<form id="co-link" class="co-box" hidden onsubmit="coByLink(event)"><label class="co-f"><b>部屋のリンク</b><input id="co-link-t" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…"></label><button class="co-btn">入る</button></form>' +
-            '<div class="co-rooms-h"><span>部屋</span><button type="button" onclick="coAiCopy()">AIとつなぐURLをコピー</button></div>' +
+            '<div class="co-rooms-h"><span>部屋</span><button type="button" onclick="coAiCopy()">AIとつなぐコネクタURLをコピー</button></div>' +
             '<div class="co-find"><input id="co-q" type="search" maxlength="40" placeholder="部屋を検索" aria-label="部屋を検索" autocomplete="off" value="' + esc(coQ) + '" oninput="coQ=this.value;coPaintRooms()">' +
             '<div class="co-sort" role="group" aria-label="並び順">' + [['updated', '更新順'], ['created', '新しい順']].map(function(x) { return '<button type="button" data-sort="' + x[0] + '" aria-pressed="' + (coSort() === x[0]) + '" onclick="coSortSet(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div></div>' +
             '<div id="co-rooms"></div>' +

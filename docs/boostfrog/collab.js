@@ -224,7 +224,12 @@
       return r.ok ? r : r.clone().json().catch(function () { return {}; }).then(function (d) { return d && d.error === 'no_room' ? r : old(); });
     }, old);
   }
-  function setRight(d) { IS_OWNER = !!(d && d.owner); IS_ADMIN = IS_OWNER || !!(d && d.admin); setBtn.style.display = IS_ADMIN ? '' : 'none'; }
+  function setRight(d) { IS_OWNER = !!(d && d.owner); IS_ADMIN = IS_OWNER || !!(d && d.admin); setBtn.style.display = IS_ADMIN || canTake() ? '' : 'none'; }
+  function canTake() { return SAFE && !OKEY && !!window.TwcCoKey && !!TwcCoKey.any(ROOM) && !!tok(); }   // この端末で作った部屋なのに、今のアカウントが、作った人になっていない
+  function takeRoom() {
+    if (!confirm('この部屋は、この端末で作られました。\n作った人を、今のアカウント「' + USER + '」に変えますか？')) return;
+    OKEY = TwcCoKey.take(ROOM, USER); location.reload();
+  }
   function leave() {
     // ページを閉じる/再読み込みする直前に、まだ送っていない操作があれば、先に送る(取りこぼし防止)
     try {
@@ -2333,7 +2338,7 @@
   setBtn.style.display = 'none';
   (function () { var lk = bar.querySelector('#twc-co-link'); if (lk) bar.insertBefore(setBtn, lk); else bar.appendChild(setBtn); })();
   setBtn.addEventListener('click', function () { openSettings(); });
-  window.addEventListener('message', function (e) { if (e.source === parent && e.data && e.data.twc === 'co-settings' && IS_ADMIN && !panel) openSettings(); });
+  window.addEventListener('message', function (e) { if (e.source === parent && e.data && e.data.twc === 'co-settings' && !panel) openSettings(); });
 
   function precheck() {   // 入る前に、部屋があるか・入れるか・自分が作った人か、を調べる
     return Promise.resolve(OKEY || !SAFE || !window.TwcCoKey ? OKEY : TwcCoKey.resolve(ROOM, USER, API)).then(function (k) { OKEY = k || ''; return roomInfo(); }).then(function (r) {
@@ -2368,6 +2373,7 @@
     '#twc-st .ft{flex:none;padding:10px 20px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}#twc-st .ms{min-height:0;font-size:14px;font-weight:600;color:var(--brand-ink);margin-bottom:8px}#twc-st .ms:empty{display:none}#twc-st .ms.bad{color:var(--t-b42318)}#twc-st .rw{display:flex;gap:8px;align-items:center}#twc-st .rw .del{margin-left:auto;padding:0 4px}' +
     '@media (max-width:560px){#twc-st{padding:0;align-items:flex-end}#twc-st .w{width:100%;max-height:94%;border-radius:16px 16px 0 0}#twc-st .bd{padding:14px 16px 18px}#twc-st .hd{padding-left:16px}#twc-st .ft{padding-left:16px;padding-right:16px}}';
   function openSettings() {
+    if (!IS_ADMIN) { if (canTake()) takeRoom(); return; }
     if (panel) { closeSettings(); return; }
     if (!document.getElementById('twc-st-css')) { var cs = document.createElement('style'); cs.id = 'twc-st-css'; cs.textContent = ST_CSS; document.head.appendChild(cs); }
     var op = function (v, t, n) { return '<label class="op"><input type="radio" name="twc-st-a" value="' + v + '"><span>' + t + '<small>' + n + '</small></span></label>'; };

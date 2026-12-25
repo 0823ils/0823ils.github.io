@@ -2307,7 +2307,7 @@
       '<section><h3>入れる人</h3>' + op('open', 'だれでも編集できる', '一覧に出ます') + op('view', 'だれでも見られる', '一覧に出ます。編集はメンバーだけ') + op('private', 'メンバーだけ入れる', '一覧に出ません') + '</section>' +
       '<section><h3><label for="twc-st-n">メンバー</label></h3><form class="ad"><input class="i" id="twc-st-n" maxlength="20" placeholder="ログイン名" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="b">追加</button></form><ul id="twc-st-m"></ul><p class="n" id="twc-st-h"></p></section>' +
       '<section><h3>AIとの共同開発</h3><label class="op"><input type="checkbox" id="twc-st-ai" disabled><span id="twc-st-al">AIがこの部屋を読んで、編集できるようにする</span></label><div id="twc-st-ab" hidden>' +
-      kv('twc-st-k', '合言葉（人に見せない）') + kv('twc-st-u', '部屋専用のURL（人に見せない）') +
+      kv('twc-st-k', '合言葉') + kv('twc-st-u', '部屋専用のURL') +
       '</div></section>' +
       '</div><div class="ft"><div class="ms" role="status"></div><div class="rw"><button type="button" class="b go">保存</button><button type="button" class="b cl">閉じる</button><button type="button" class="b del" hidden>部屋を削除</button></div></div></div>';
     document.body.appendChild(panel);

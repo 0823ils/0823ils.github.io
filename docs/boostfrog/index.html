@@ -9508,12 +9508,13 @@ var require_irgen = __commonJS({
           if (block.opcode === "control_forVarRepeat") {
             loop = new IntermediateStackBlock(StackOpcode.CONTROL_REPEAT, {
               times: this.descendInputOfBlock(block, "COUNT").toType(InputType.NUMBER),
-              do: body
-            }, this.analyzeLoop());
+              do: body,
+              warpTimer: this.mayBeEndless(block)
+            }, this.analyzeLoop() || this.mayBeEndless(block));
           } else {
             this.usesTimer = false;
             const condition = this.descendInputOfBlock(block, "COND").toType(InputType.BOOLEAN);
-            const needsWarpTimer = this.usesTimer;
+            const needsWarpTimer = this.usesTimer || this.mayBeEndless(block);
             loop = new IntermediateStackBlock(StackOpcode.CONTROL_WHILE, {
               condition: condition,
               do: body,
@@ -9576,14 +9577,16 @@ var require_irgen = __commonJS({
           case "control_forever":
             return new IntermediateStackBlock(StackOpcode.CONTROL_WHILE, {
               condition: this.createConstantInput(true).toType(InputType.BOOLEAN),
-              do: this.descendSubstack(block, "SUBSTACK")
-            }, this.analyzeLoop());
+              do: this.descendSubstack(block, "SUBSTACK"),
+              warpTimer: this.mayBeEndless(block)
+            }, this.analyzeLoop() || this.mayBeEndless(block));
           case "control_for_each":
             return new IntermediateStackBlock(StackOpcode.CONTROL_FOR, {
               variable: this.descendVariable(block, "VARIABLE", SCALAR_TYPE),
               count: this.descendInputOfBlock(block, "VALUE").toType(InputType.NUMBER),
-              do: this.descendSubstack(block, "SUBSTACK")
-            }, this.analyzeLoop());
+              do: this.descendSubstack(block, "SUBSTACK"),
+              warpTimer: this.mayBeEndless(block)
+            }, this.analyzeLoop() || this.mayBeEndless(block));
           case "control_if":
             return new IntermediateStackBlock(StackOpcode.CONTROL_IF_ELSE, {
               condition: this.descendInputOfBlock(block, "CONDITION").toType(InputType.BOOLEAN),
@@ -9599,12 +9602,13 @@ var require_irgen = __commonJS({
           case "control_repeat":
             return new IntermediateStackBlock(StackOpcode.CONTROL_REPEAT, {
               times: this.descendInputOfBlock(block, "TIMES").toType(InputType.NUMBER),
-              do: this.descendSubstack(block, "SUBSTACK")
-            }, this.analyzeLoop());
+              do: this.descendSubstack(block, "SUBSTACK"),
+              warpTimer: this.mayBeEndless(block)
+            }, this.analyzeLoop() || this.mayBeEndless(block));
           case "control_repeat_until": {
             this.usesTimer = false;
             const condition = this.descendInputOfBlock(block, "CONDITION").toType(InputType.BOOLEAN);
-            const needsWarpTimer = this.usesTimer;
+            const needsWarpTimer = this.usesTimer || this.mayBeEndless(block);
             return new IntermediateStackBlock(StackOpcode.CONTROL_WHILE, {
               condition: new IntermediateInput(InputOpcode.OP_NOT, InputType.BOOLEAN, {
                 operand: condition
@@ -9637,8 +9641,8 @@ var require_irgen = __commonJS({
               condition: this.descendInputOfBlock(block, "CONDITION").toType(InputType.BOOLEAN),
               do: this.descendSubstack(block, "SUBSTACK"),
               // We should consider analyzing this like we do for control_repeat_until
-              warpTimer: false
-            }, this.analyzeLoop());
+              warpTimer: this.mayBeEndless(block)
+            }, this.analyzeLoop() || this.mayBeEndless(block));
           case "control_switch":
             return new IntermediateStackBlock(StackOpcode.CONTROL_SWITCH, {
               value: this.descendSwitchValue(block),
@@ -10547,6 +10551,78 @@ var require_irgen = __commonJS({
       }
       analyzeLoop() {
         return !this.script.isWarp || this.script.warpTimer;
+      }
+      /**
+       * エディタを開いている間(guardEndless)だけ: 終わらないかもしれないループかどうか。
+       * 必ず終わるループは時間を確かめず、前と同じ速さで動かす。終わらないかもしれないものだけ、0.5秒ごとに息継ぎをさせる
+       */
+      mayBeEndless(block) {
+        if (!this.runtime.compilerOptions.guardEndless || !this.script.isWarp || this.script.warpTimer) return false;
+        try {
+          return !this.surelyEnds(block);
+        } catch (e) {
+          return true;
+        }
+      }
+      surelyEnds(block) {
+        const get = (b, name) => b && b.inputs[name] && b.inputs[name].block ? this.getBlockById(b.inputs[name].block) : null;
+        const literal = (b) => {
+          const field = b && (b.fields.NUM || b.fields.TEXT);
+          if (!field || String(field.value).trim() === "") return null;
+          const n = Number(field.value);
+          return Number.isFinite(n) ? n : null;
+        };
+        const op = block.opcode;
+        if (op === "control_forever") return false;
+        if (op === "control_repeat" || op === "control_forVarRepeat" || op === "control_for_each") {
+          const times = get(block, op === "control_repeat" ? "TIMES" : op === "control_for_each" ? "VALUE" : "COUNT");
+          if (!times || !(times.fields.NUM || times.fields.TEXT)) return true;
+          const n = Number((times.fields.NUM || times.fields.TEXT).value);
+          return !(n > 1e8);
+        }
+        /* 数える変数が1回ごとに決まった量だけ動き、比べる相手が中で変わらない数なら、必ず終わる */
+        const writes = new Map(), grows = new Set(), top = new Map();
+        const SAFE = /^(operator_|math_|text$|colour_|matrix$|note$|argument_|motion_|looks_|pen_|sound_|sensing_(?!ask)|control_(if|if_else|repeat|repeat_until|while|for_each|forVar|forVarRepeat)$|data_(variable|setvariableto|changevariableby|showvariable|hidevariable|listcontents|addtolist|deleteoflist|deletealloflist|insertatlist|replaceitemoflist|itemoflist|itemnumoflist|lengthoflist|listcontainsitem|showlist|hidelist)$)/;
+        const write = (id) => writes.set(id, (writes.get(id) || 0) + 1);
+        const walk = (b, level) => {
+          for (; b; b = b.next ? this.getBlockById(b.next) : null) {
+            if (!SAFE.test(b.opcode)) return false;
+            if (b.opcode === "data_setvariableto" || b.opcode === "data_changevariableby" || b.opcode === "control_for_each") write(b.fields.VARIABLE.id);
+            if (/^control_forVar/.test(b.opcode)) write(b.fields.VAR.id);
+            if (/^data_(addtolist|insertatlist)$/.test(b.opcode)) grows.add(b.fields.LIST.id);
+            if (level === 0 && b.opcode === "data_changevariableby") top.set(b.fields.VARIABLE.id, literal(get(b, "VALUE")));
+            for (const name of Object.keys(b.inputs)) {
+              const child = get(b, name);
+              if (child && !walk(child, level + 1)) return false;
+            }
+          }
+          return true;
+        };
+        if (!walk(get(block, "SUBSTACK"), 0)) return false;
+        if (op === "control_forVar") {
+          write(block.fields.VAR.id);
+          top.set(block.fields.VAR.id, literal(get(block, "STEP")));
+        }
+        const fixed = (b) => {
+          if (!b) return false;
+          if (literal(b) !== null) return true;
+          if (b.opcode === "data_lengthoflist") return !grows.has(b.fields.LIST.id);
+          if (/^operator_(add|subtract|multiply)$/.test(b.opcode)) return part(get(b, "NUM1")) && part(get(b, "NUM2"));
+          return false;
+        };
+        const part = (b) => fixed(b) || !!b && (/^argument_reporter_/.test(b.opcode) || b.opcode === "data_variable" && !writes.has(b.fields.VARIABLE.id));
+        const step = (b) => b && b.opcode === "data_variable" && writes.get(b.fields.VARIABLE.id) === 1 && top.get(b.fields.VARIABLE.id) || 0;
+        /* この条件が、いつかは want になるか */
+        const reaches = (b, want) => {
+          if (!b) return false;
+          if (b.opcode === "operator_not") return reaches(get(b, "OPERAND"), !want);
+          const left = get(b, "OPERAND1"), right = get(b, "OPERAND2");
+          if (b.opcode === (want ? "operator_or" : "operator_and")) return reaches(left, want) || reaches(right, want);
+          if (b.opcode !== "operator_gt" && b.opcode !== "operator_lt") return false;
+          const up = (b.opcode === "operator_gt") === want;
+          return fixed(right) && (up ? step(left) > 0 : step(left) < 0) || fixed(left) && (up ? step(right) < 0 : step(right) > 0);
+        };
+        return reaches(get(block, op === "control_forVar" ? "COND" : "CONDITION"), op === "control_repeat_until");
       }
       readTopBlockComment(commentId) {
         const comment = this.target.comments[commentId];
@@ -13820,7 +13896,7 @@ ${this.variableValue(node.variable)} = ${index};
 `;
             this.descendStack(node.do, new Frame(true));
             this.storePromotedVariables(block);
-            this.yieldLoop();
+            if (node.warpTimer) this.yieldStuckOrNotWarp(); else this.yieldLoop();
             this.source += "}\n";
             break;
           }
@@ -13897,7 +13973,7 @@ ${this.variableValue(node.variable)} = ${index};
             }
             this.descendStack(node.do, new Frame(true));
             this.storePromotedVariables(block);
-            this.yieldLoop();
+            if (node.warpTimer) this.yieldStuckOrNotWarp(); else this.yieldLoop();
             this.source += `}
 `;
             break;
@@ -42923,7 +42999,8 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         ? Infinity : Math.max(1, Number(ui.settings.maxClones.value) || 300);
       vm.setCompilerOptions({
         enabled: ui.settings.compiler.checked,
-        warpTimer: ui.settings.warpTimer.checked || !ui.inspectorBackdrop.classList.contains('hidden')
+        warpTimer: ui.settings.warpTimer.checked,
+        guardEndless: !ui.inspectorBackdrop.classList.contains('hidden')
       });
       vm.setTurboMode(ui.settings.turbo.checked);
       vm.setFramerate(Number(ui.settings.framerate.value));
@@ -45054,8 +45131,8 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
     /* エディタを開いている間は、終わらない定義でも0.5秒ごとに息継ぎをさせる(本家と同じ)。画面ごと固まって、止めることも直すこともできなくなるのを防ぐ */
     function guardWarp() {
       const vm = scaffolding && scaffolding.vm; if (!vm) return;
-      const want = ui.settings.warpTimer.checked || !ui.inspectorBackdrop.classList.contains('hidden');
-      if (vm.runtime.compilerOptions.warpTimer !== want) vm.setCompilerOptions({ warpTimer: want });
+      const want = !ui.inspectorBackdrop.classList.contains('hidden');
+      if (!!vm.runtime.compilerOptions.guardEndless !== want) vm.setCompilerOptions({ guardEndless: want });
     }
 
     function openInspector() {

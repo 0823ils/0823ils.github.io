@@ -51,7 +51,7 @@ window.__twParseDOM=function(x){
 };
 </script>
 <script>window.__twPlain=/[?&]plainjs/.test(location.search);(function(){
-var canon=function(s){if(s===''||s.length>16)return s;var n=+s;return (n===n&&isFinite(n)&&String(n)===s)?n:s;};
+var canon=function(s){if(s===''||s.length>25)return s;var n=+s;return (n===n&&isFinite(n)&&String(n)===s)?n:s;};
 window.__nn=canon;
 window.__normLists=function(rt){var cnt=0,t0=performance.now();for(var i=0;i<rt.targets.length;i++){var vs=rt.targets[i].variables;for(var id in vs){var v=vs[id];if(v.type!=='list')continue;var a=v.value;for(var k=0;k<a.length;k++){var x=a[k];if(typeof x==='string'){var y=canon(x);if(y!==x){a[k]=y;cnt++;}}}}}console.log('[normLists] converted',cnt,'in',(performance.now()-t0).toFixed(0)+'ms');};
 var FILL=!/[?&]nofill/.test(location.search);
@@ -51513,7 +51513,7 @@ put('__CS_DOC',csCss+IC+csPhone+'<script>('+csTouch+')()<\/script>');
 /* twopt: 生成JSのリスト補助関数の汎用高速化(特定プロジェクト専用ではない) */
 (function(){
 var DIS=/[?&]noopt/.test(location.search);
-var canon=window.__nn||function(s){if(s===''||s.length>16)return s;var n=+s;return (n===n&&isFinite(n)&&String(n)===s)?n:s;};
+var canon=window.__nn||function(s){if(s===''||s.length>25)return s;var n=+s;return (n===n&&isFinite(n)&&String(n)===s)?n:s;};
 /* 文字列→数値の正規形(往復で同じ文字列になるものだけ) */
 window.__nnv=function(x){return typeof x==='string'?canon(x):x;};
 window.__optStat={idx:0,get:0,push:0,ins:0};

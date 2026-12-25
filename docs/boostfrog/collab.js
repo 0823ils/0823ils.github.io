@@ -371,9 +371,15 @@
     if (loading) { lateSnap = d; return; }
     loading = true; status('プロジェクトを読み込んでいます…');
     try {
-      var r = await fetch(url('snapshot', 'req=' + d.req));
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      var buf = await r.arrayBuffer();
+      var buf = null, want = Number(d.bytes) || 0;
+      for (var tr = 0; ; tr++) {   // 中身が空・途中までしか届かないことがある。サーバーが持っている間（30秒）は、もらい直す
+        var why = null; try {
+          var r = await fetch(url('snapshot', 'req=' + d.req), { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status);
+          buf = await r.arrayBuffer(); if (!buf.byteLength || want && buf.byteLength !== want) throw new Error('作品が途中までしか届きませんでした（' + buf.byteLength + ' / ' + (want || '?') + ' バイト）');
+        } catch (e) { why = e; }
+        if (!why) break; if (tr >= 4 || closedByUs) throw why;
+        console.warn('[collab] もらい直します', why); status('もう一度、受け取っています…'); await new Promise(function (ok) { setTimeout(ok, 700 * (tr + 1)); });
+      }
       donor = d.donor; donorOwn = Number(d.own) || 0;
       appliedSeq = Number(d.seq) || 0;
       if (await window.__twLoadProject(buf, '共同編集') === false) throw new Error(window.__twLastLoadError || '');   // 読み込めていないのに参加すると、空の画面が、みんなの作品として保存されてしまう

@@ -46,6 +46,7 @@
     </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.2/sql-wasm.js"></script>
     <script src="/assets/chat-kb.js?v=1"></script>
+    <script src="/boostfrog/cokey.js?v=1"></script>
     <style>
         /* ===== 色の一覧 =====
            ここを変えるとサイト全体の色が変わる。上が明るいテーマ、下が暗いテーマ */
@@ -6205,6 +6206,12 @@ async function verifyLogin() {
     btn.disabled = false;
 }
 
+// 別のタブで、アカウントを切り替えた・ログアウトしたとき。前のアカウントのまま動かないように、読み込み直す
+window.addEventListener('storage', function(e) {
+    if (e.key !== 'twc_user' && e.key !== null) return;
+    var u = null; try { u = JSON.parse(localStorage.getItem('twc_user') || 'null'); } catch (x) {}
+    if (((u && u.username) || '') !== ((loginUser && loginUser.username) || '')) location.reload();
+});
 function clearLogin() {
     loginUser = null;
     try { localStorage.removeItem('twc_user'); } catch(e) {}
@@ -8432,8 +8439,7 @@ async function coLoad() {
     if (chatRoom === 'collab' && loginUser && !document.getElementById('co-name-in')) { coPaint(); if (coPending) { var pid = coPending; coPending = ''; coOpen(pid, 'blank'); } }
     try {
         // 「特定の人だけ」の部屋は、名前が入れる人に入っている人と、作った人（鍵を持つ人）にだけ出る
-        var okq = [];
-        try { for (var ki = 0; ki < localStorage.length; ki++) { var kn = localStorage.key(ki) || ''; if (kn.indexOf('twc_co_key_') === 0) { var kv = (localStorage.getItem(kn) || '').replace(/[^a-z0-9]/g, ''); if (kv) okq.push(kn.slice(11) + ':' + kv); } } } catch (e) {}
+        var okq = TwcCoKey.list(coUser());
         var r = await fetch(TWC_CHAT_API + '/api/collab/rooms?name=' + encodeURIComponent(coUser()) + '&user=' + encodeURIComponent(coUser()) + (okq.length ? '&ok=' + encodeURIComponent(okq.join(',')) : ''), { cache: 'no-store' });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         var d = await r.json();
@@ -8539,7 +8545,7 @@ async function coCreate(mode) {
             var sr = null; try { sr = await post('settings', { room: d.id, key: d.key, access: acc, allow: allow, viewers: viewers }); } catch (e) {}
             if (!sr || !sr.ok) { try { await post('delete', { room: d.id, key: d.key }); } catch (e) {} throw new Error('settings'); }
         }
-        try { localStorage.setItem('twc_co_key_' + d.id, d.key || ''); } catch (e) {}
+        TwcCoKey.save(d.id, d.key, coUser());
         if (ai) { var ar = null; try { ar = await post('ai', { room: d.id, key: d.key, on: true }); } catch (e) {} showToast(ar && ar.ok ? 'AIの合言葉は、部屋の設定に出ています' : 'AIとの共同開発は、オンにできませんでした（サーバーの更新が必要です）'); }
         document.getElementById('co-new').hidden = true; document.getElementById('co-new-t').value = '';
         coOpen(d.id, mode);
@@ -8551,13 +8557,13 @@ async function coOpen(id, mode) {
     var name = coName();
     if (!loginUser) { coPending = id; showToast('共同開発は、ログインが必要です'); coPaint(); return; }
     if (!name) { coPending = id; showToast('先に、名前を入れてください'); coPaint(); var i = document.getElementById('co-name-in'); if (i) i.focus(); return; }
-    var key = coKey(id), info = null;
+    var key = await TwcCoKey.resolve(id, coUser(), TWC_CHAT_API), info = null;
     try { var ir = await fetch(TWC_CHAT_API + '/api/collab/room-info?room=' + id + '&name=' + encodeURIComponent(coUser()) + '&user=' + encodeURIComponent(coUser()) + (key ? '&ok=' + key : ''), { cache: 'no-store' }); if (ir.ok) info = await ir.json(); else if (ir.status === 404) { showToast('この部屋は、もうありません'); coVisit(id, { on: false }); return; } } catch (e) {}
     if (info && !info.allowed) { coVisit(id, { on: false }); showToast('この部屋は、入れる人が決まっています。部屋を作った人に、「' + coUser() + '」を追加してもらってください'); return; }
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=165&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=166&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coVisit(id, { title: (info && info.title) || '' });
@@ -8576,7 +8582,7 @@ function coClose() {
     coLoad();
 }
 var coInfo = null;
-function coKey(id) { try { return (localStorage.getItem('twc_co_key_' + id) || '').replace(/[^a-z0-9]/g, ''); } catch (e) { return ''; } }
+function coKey(id) { return TwcCoKey.get(id, coUser()); }
 // 部屋の設定は、編集画面の中のものを開く
 function coSetOpen() { var f = document.getElementById('co-frame'); if (f && f.contentWindow) f.contentWindow.postMessage({ twc: 'co-settings' }, location.origin); }
 var coChat = { on: false, unread: 0, room: '', ids: ['chat-search', 'chat-list', 'chat-msg', 'chat-reply-bar', 'chat-attach-bar', 'chat-typing', 'chat-input-wrap'] };
@@ -10802,7 +10808,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=165&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=166&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

@@ -313,7 +313,8 @@ export function createCollabHub(deps = {}) {
           const room = roomOf(g('room'));
           if (!room) return json(404, { error: 'no_room' });
           const tok = b ? b.tok : '', right = rightOf(room, g('key'), tok), owner = right === 'owner';
-          if (owner && !room.ownerUser && g('key') === room.ownerKey) { const me = whoIs(tok); if (me) { room.ownerUser = me; saveMeta(room); } }   // 前からある部屋は、鍵を持つ人のログインを、作った人として覚える
+          // 鍵を持つ人が「自分が作った」と答えたときだけ（claim）、そのログインを、作った人として覚える。入っただけでは、変えない
+          if (owner && b && b.claim === true && g('key') === room.ownerKey) { const me = whoIs(tok); if (me && me !== room.ownerUser) { room.ownerUser = me; room.admins = room.admins.filter(x => x !== me); saveMeta(room); } }
           const nm = clean(g('user') || g('name'), 20).toLowerCase(), role = roleFor(room, nm, !!right);
           return json(200, { title: room.title, access: room.access, owner, admin: !!right, can_admin: !!secret, role, allowed: role !== 'none',
             ...(right ? { allow: room.allow, viewers: room.viewers, admins: room.admins, owner_user: room.ownerUser } : {}) });

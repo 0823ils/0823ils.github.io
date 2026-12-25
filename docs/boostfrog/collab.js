@@ -8,11 +8,14 @@
   var ROOM = P.get('collab');
   if (!ROOM || !/^[a-z0-9]{6,16}$/.test(ROOM)) return;
   var API = String(P.get('api') || '').replace(/\/+$/, '');
+  var SAFE = /^(https:\/\/macbook-pro\.tail11d08f\.ts\.net|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(API);   // ログインの署名や、部屋の鍵を渡してよいサーバー
   var NAME = String(P.get('name') || 'ゲスト').slice(0, 20);      // 画面に出る名前
   var USER = String(P.get('user') || NAME).slice(0, 20);           // ログイン名。編集できる人かどうかは、こちらで決まる
-  var OK = String(P.get('ok') || '').replace(/[^a-z0-9]/g, '');
+  function loginName() { try { var u = JSON.parse(localStorage.getItem('twc_user') || 'null'); return u && u.token && u.expires_at > Date.now() ? String(u.username || '').slice(0, 20) : ''; } catch (_) { return ''; } }
+  (function () { var u = loginName(); if (!u || u === USER) return; if (NAME === USER) NAME = u; USER = u; })();   // 前のアカウントの名前が、アドレスに残っていても、今ログインしている人として入る
+  window.addEventListener('storage', function (e) { if (e.key === 'twc_user' && parent === window && loginName() && loginName() !== USER) location.reload(); });   // 別のタブで切り替えたとき（サイトの中では、外側のページが読み込み直す）
   var NEWMODE = P.get('new') === 'pick' ? 'pick' : 'blank';
-  var OKEY = (function () { var k = P.get('ok') || ''; if (!k) { try { k = localStorage.getItem('twc_co_key_' + ROOM) || ''; } catch (_) {} } return /^[a-f0-9]{8,64}$/.test(k) ? k : ''; })();   // 部屋を作った人の合言葉（作った人のブラウザにだけ、保存されている）
+  var OKEY = (function () { var k = P.get('ok') || ''; if (!SAFE) return ''; var o = window.TwcCoKey ? TwcCoKey.own(ROOM) : ''; if (o) k = TwcCoKey.get(ROOM, USER); return /^[a-f0-9]{8,64}$/.test(k) ? k : ''; })();   // 部屋を作った人の合言葉（作った人のブラウザにだけ、保存されている）
   var ROOMTITLE = '', ACCESS = 'open', IS_OWNER = false, IS_ADMIN = false, ROLE = 'edit';
   var CID = 'c' + Array.from(crypto.getRandomValues(new Uint8Array(9))).map(function (b) { return b.toString(36).padStart(2, '0'); }).join('');
   var MARK = 'twc-collab';                       // リモートの操作を再生している間の、印（自分の操作と区別して、送り返さない）
@@ -211,13 +214,13 @@
   }
   // ログインの署名。管理者かどうかを、サーバーに確かめてもらうときだけ送る（決まったサーバー以外には、渡さない）
   function tok() {
-    if (!/^(https:\/\/macbook-pro\.tail11d08f\.ts\.net|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(API)) return '';
+    if (!SAFE) return '';
     try { var u = JSON.parse(localStorage.getItem('twc_user') || 'null'); return u && u.token && u.expires_at > Date.now() ? String(u.token) : ''; } catch (_) { return ''; }
   }
   // 部屋の情報。古いサーバー（POST がない）には、今までどおり GET で聞く
   function roomInfo() {
     var old = function () { return fetch(url('room-info', 'room=' + ROOM + '&name=' + encodeURIComponent(NAME) + '&user=' + encodeURIComponent(USER) + (OKEY ? '&ok=' + encodeURIComponent(OKEY) : '')), { cache: 'no-store' }); };
-    return jpost('room-info', { room: ROOM, name: NAME, user: USER, key: OKEY, tok: tok() }).then(function (r) {
+    return jpost('room-info', { room: ROOM, name: NAME, user: USER, key: OKEY, tok: tok(), claim: !!OKEY && !!window.TwcCoKey && TwcCoKey.get(ROOM, USER) === OKEY }).then(function (r) {
       return r.ok ? r : r.clone().json().catch(function () { return {}; }).then(function (d) { return d && d.error === 'no_room' ? r : old(); });
     }, old);
   }
@@ -245,7 +248,7 @@
   function connect() {
     if (closedByUs) return;
     if (!checked) { checked = true; precheck().then(function (ok) { if (ok) connect(); }); return; }   // 先に、部屋があるか・入れるかを調べる
-    var q = 'room=' + ROOM + '&cid=' + CID + '&name=' + encodeURIComponent(NAME) + '&user=' + encodeURIComponent(USER) + (OK ? '&ok=' + OK : '') + (ready ? '&since=' + appliedSeq : '') + (OKEY ? '&ok=' + encodeURIComponent(OKEY) : '');
+    var q = 'room=' + ROOM + '&cid=' + CID + '&name=' + encodeURIComponent(NAME) + '&user=' + encodeURIComponent(USER) + (ready ? '&since=' + appliedSeq : '') + (OKEY ? '&ok=' + encodeURIComponent(OKEY) : '');
     es = new EventSource(url('stream', q));
     es.addEventListener('open', function () { failures = 0; });
     if (hbT) clearInterval(hbT); hbT = setInterval(function () { if (!closedByUs) jpost('ping', { room: ROOM, cid: CID }).catch(function () {}); }, 15000);
@@ -2333,7 +2336,7 @@
   window.addEventListener('message', function (e) { if (e.source === parent && e.data && e.data.twc === 'co-settings' && IS_ADMIN && !panel) openSettings(); });
 
   function precheck() {   // 入る前に、部屋があるか・入れるか・自分が作った人か、を調べる
-    return roomInfo().then(function (r) {
+    return Promise.resolve(OKEY || !SAFE || !window.TwcCoKey ? OKEY : TwcCoKey.resolve(ROOM, USER, API)).then(function (k) { OKEY = k || ''; return roomInfo(); }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (d) {
         if (r.status === 404 && d && d.error === 'no_room') { closedByUs = true; status('この部屋は、見つかりません（削除されたかもしれません）'); return false; }
         if (r.ok) {

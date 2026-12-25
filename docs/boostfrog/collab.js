@@ -13,7 +13,7 @@
   var OK = String(P.get('ok') || '').replace(/[^a-z0-9]/g, '');
   var NEWMODE = P.get('new') === 'pick' ? 'pick' : 'blank';
   var OKEY = (function () { var k = P.get('ok') || ''; if (!k) { try { k = localStorage.getItem('twc_co_key_' + ROOM) || ''; } catch (_) {} } return /^[a-f0-9]{8,64}$/.test(k) ? k : ''; })();   // 部屋を作った人の合言葉（作った人のブラウザにだけ、保存されている）
-  var ROOMTITLE = '', ACCESS = 'open', IS_OWNER = false, ROLE = 'edit';
+  var ROOMTITLE = '', ACCESS = 'open', IS_OWNER = false, IS_ADMIN = false, ROLE = 'edit';
   var CID = 'c' + Array.from(crypto.getRandomValues(new Uint8Array(9))).map(function (b) { return b.toString(36).padStart(2, '0'); }).join('');
   var MARK = 'twc-collab';                       // リモートの操作を再生している間の、印（自分の操作と区別して、送り返さない）
   var WHITELIST = { create: 1, delete: 1, change: 1, move: 1, var_create: 1, var_delete: 1, var_rename: 1, comment_create: 1, comment_change: 1, comment_move: 1, comment_delete: 1 };
@@ -207,6 +207,19 @@
   function jpost(p, obj) {
     return fetch(url(p), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) });
   }
+  // ログインの署名。管理者かどうかを、サーバーに確かめてもらうときだけ送る（決まったサーバー以外には、渡さない）
+  function tok() {
+    if (!/^(https:\/\/macbook-pro\.tail11d08f\.ts\.net|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(API)) return '';
+    try { var u = JSON.parse(localStorage.getItem('twc_user') || 'null'); return u && u.token && u.expires_at > Date.now() ? String(u.token) : ''; } catch (_) { return ''; }
+  }
+  // 部屋の情報。古いサーバー（POST がない）には、今までどおり GET で聞く
+  function roomInfo() {
+    var old = function () { return fetch(url('room-info', 'room=' + ROOM + '&name=' + encodeURIComponent(NAME) + '&user=' + encodeURIComponent(USER) + (OKEY ? '&ok=' + encodeURIComponent(OKEY) : '')), { cache: 'no-store' }); };
+    return jpost('room-info', { room: ROOM, name: NAME, user: USER, key: OKEY, tok: tok() }).then(function (r) {
+      return r.ok ? r : r.clone().json().catch(function () { return {}; }).then(function (d) { return d && d.error === 'no_room' ? r : old(); });
+    }, old);
+  }
+  function setRight(d) { IS_OWNER = !!(d && d.owner); IS_ADMIN = IS_OWNER || !!(d && d.admin); setBtn.style.display = IS_ADMIN ? '' : 'none'; }
   function leave() {
     // ページを閉じる/再読み込みする直前に、まだ送っていない操作があれば、先に送る(取りこぼし防止)
     try {
@@ -242,7 +255,8 @@
     es.addEventListener('op', function (ev) { onOp(JSON.parse(ev.data)); });
     es.addEventListener('saved', function (ev) { try { markSaved(JSON.parse(ev.data).at); } catch (_) {} });
     es.addEventListener('role', function (ev) { var d = JSON.parse(ev.data); setRole(d.role); });
-    es.addEventListener('meta', function (ev) { var d = JSON.parse(ev.data); if (d.title) ROOMTITLE = d.title; if (d.access) ACCESS = d.access; paint(); });
+    es.addEventListener('meta', function (ev) { var d = JSON.parse(ev.data); if (d.title) ROOMTITLE = d.title; if (d.access) ACCESS = d.access; paint();
+      setTimeout(function () { roomInfo().then(function (r) { return r.json(); }).then(function (x) { if (x && 'owner' in x) { setRight(x); if (panel && !IS_ADMIN) closeSettings(); } }).catch(function () {}); }, 300); });   // 管理者になった・外れたとき
     es.addEventListener('closed', function () { gone('この部屋は、作った人が削除しました'); });
     es.addEventListener('kicked', function () { gone('この部屋は、入れる人が限られました。作った人に、あなたの名前を許可してもらってください'); });
     es.addEventListener('memo', function () { if (pn && pn.tab === 'memo') memoLoad(); });
@@ -2241,23 +2255,23 @@
     (function go() { if (!ready) { if (++n < 120) setTimeout(go, 500); return; } var tg = findTarget(d.sprite ? { s: 0, n: String(d.sprite) } : { s: 1 }); if (tg) setTimeout(function () { goBlockAt(tg, String(d.block || '')); }, n ? 1200 : 0); else tell('そのスプライトは、もうありません'); })();
   });
 
-  // ---------- 部屋の設定（作った人だけ） ----------
+  // ---------- 部屋の設定（作った人と、管理者） ----------
   var checked = false, panel = null;
   var setBtn = document.createElement('button');
   setBtn.id = 'twc-co-set'; setBtn.type = 'button'; setBtn.className = 'gear'; setBtn.title = '部屋の設定'; setBtn.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
   setBtn.style.display = 'none';
   (function () { var lk = bar.querySelector('#twc-co-link'); if (lk) bar.insertBefore(setBtn, lk); else bar.appendChild(setBtn); })();
   setBtn.addEventListener('click', function () { openSettings(); });
+  window.addEventListener('message', function (e) { if (e.source === parent && e.data && e.data.twc === 'co-settings' && IS_ADMIN && !panel) openSettings(); });
 
   function precheck() {   // 入る前に、部屋があるか・入れるか・自分が作った人か、を調べる
-    var q = 'room=' + ROOM + '&name=' + encodeURIComponent(NAME) + '&user=' + encodeURIComponent(USER) + (OKEY ? '&ok=' + encodeURIComponent(OKEY) : '');
-    return fetch(url('room-info', q), { cache: 'no-store' }).then(function (r) {
+    return roomInfo().then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (d) {
         if (r.status === 404 && d && d.error === 'no_room') { closedByUs = true; status('この部屋は、見つかりません（削除されたかもしれません）'); return false; }
         if (r.ok) {
           if (d.title) ROOMTITLE = d.title;
           if (d.access) ACCESS = d.access;
-          IS_OWNER = !!d.owner; setBtn.style.display = IS_OWNER ? '' : 'none';
+          setRight(d);
           if (d.allowed === false) { closedByUs = true; status('この部屋は、入れる人が決まっています。作った人に、「' + USER + '」を許可してもらってください'); return false; }
         }
         return true;
@@ -2265,116 +2279,112 @@
     }, function () { return true; });
   }
   function gone(msg) {   // 部屋が消えた / 外された
-    leave(); status(msg); IS_OWNER = false; setBtn.style.display = 'none'; closeSettings();
+    leave(); status(msg); setRight(null); closeSettings();
     setTimeout(function () { try { parent.postMessage({ twc: 'collab-exit' }, '*'); } catch (_) {} }, 6000);
   }
   function closeSettings() { if (panel && panel.parentNode) panel.parentNode.removeChild(panel); panel = null; }
-  function el(tag, css, text) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; return e; }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  var ST_CSS = '#twc-st{position:fixed;inset:0;z-index:2147483100;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(10,25,18,.5);font:15px/1.55 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink)}' +
+    '#twc-st *{box-sizing:border-box}#twc-st [hidden]{display:none!important}#twc-st button,#twc-st input,#twc-st select{font:inherit;color:inherit}#twc-st button{cursor:pointer}#twc-st :focus-visible{outline:2px solid var(--brand);outline-offset:2px}' +
+    '#twc-st .w{width:min(100%,500px);max-height:min(760px,100%);display:flex;flex-direction:column;background:var(--surface);border-radius:16px;overflow:hidden;box-shadow:0 16px 50px rgba(0,0,0,.35)}' +
+    '#twc-st .hd{flex:none;display:flex;align-items:center;padding:12px 10px 12px 20px;border-bottom:1px solid var(--line)}#twc-st .hd b{flex:1;font-size:17px}#twc-st .x{width:40px;height:40px;border:0;border-radius:10px;background:transparent;display:grid;place-items:center;color:var(--ink2)}#twc-st .x:hover{background:var(--fill)}' +
+    '#twc-st .bd{flex:1;min-height:0;overflow:auto;padding:16px 20px 20px}#twc-st section+section{margin-top:22px;padding-top:20px;border-top:1px solid var(--line)}#twc-st h3{margin:0 0 8px;font-size:15px;font-weight:700}#twc-st .n{margin:6px 0 0;font-size:13px;color:var(--mute)}' +
+    '#twc-st .i{width:100%;min-width:0;height:44px;padding:0 12px;border:1px solid var(--line2);border-radius:10px;background:var(--surface);font-size:16px}' +
+    '#twc-st .op{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-top:6px;cursor:pointer}#twc-st .op:has(:checked){border-color:var(--brand);background:var(--tint)}#twc-st .op input{flex:none;width:17px;height:17px;margin:3px 0 0;accent-color:var(--brand)}#twc-st .op small{display:block;font-size:13px;color:var(--mute);line-height:1.45}' +
+    '#twc-st .ad{display:flex;gap:8px}#twc-st .ad .i{flex:1}#twc-st .b{flex:none;height:44px;padding:0 16px;border:1px solid var(--line2);border-radius:10px;background:var(--surface);font-weight:700;font-size:14px;white-space:nowrap}#twc-st .b:hover{background:var(--fill)}#twc-st .b:disabled{opacity:.55;cursor:default}#twc-st .b.go{background:var(--brand);border-color:var(--brand);color:#fff}#twc-st .b.go:hover{background:var(--brand2)}#twc-st .b.del{border-color:transparent;background:transparent;color:var(--t-b42318)}' +
+    '#twc-st ul{list-style:none;margin:8px 0 0;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}#twc-st li{display:flex;align-items:center;gap:8px;min-height:48px;padding:4px 6px 4px 12px}#twc-st li+li{border-top:1px solid var(--line)}#twc-st li b{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#twc-st li em{font-style:normal;font-size:13px;color:var(--mute);padding-right:8px}#twc-st select{height:36px;padding:0 6px;border:1px solid var(--line2);border-radius:8px;background:var(--surface);font-size:14px}#twc-st select:disabled{opacity:.7}' +
+    '#twc-st .kv{margin-top:12px}#twc-st .kv span{display:block;font-size:14px;font-weight:600;margin-bottom:4px}#twc-st .kv .i{font:14px ui-monospace,Menlo,Consolas,monospace;background:var(--surface2)}' +
+    '#twc-st .ft{flex:none;padding:10px 20px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}#twc-st .ms{min-height:0;font-size:14px;font-weight:600;color:var(--brand-ink);margin-bottom:8px}#twc-st .ms:empty{display:none}#twc-st .ms.bad{color:var(--t-b42318)}#twc-st .rw{display:flex;gap:8px;align-items:center}#twc-st .rw .del{margin-left:auto;padding:0 4px}' +
+    '@media (max-width:560px){#twc-st{padding:0;align-items:flex-end}#twc-st .w{width:100%;max-height:94%;border-radius:16px 16px 0 0}#twc-st .bd{padding:14px 16px 18px}#twc-st .hd{padding-left:16px}#twc-st .ft{padding-left:16px;padding-right:16px}}';
   function openSettings() {
     if (panel) { closeSettings(); return; }
-    var BTN = 'border:0;border-radius:999px;padding:8px 16px;font:700 13px system-ui;cursor:pointer;';
-    panel = el('div', 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483100;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);font:14px/1.5 system-ui,sans-serif');
-    var box = el('div', 'width:min(92vw,430px);max-height:88vh;overflow:auto;box-sizing:border-box;background:var(--surface);color:var(--ink);border-radius:14px;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.4)');
-    panel.appendChild(box);
-    box.appendChild(el('div', 'font-weight:800;font-size:16px;margin-bottom:10px', '部屋の設定'));
-
-    box.appendChild(el('label', 'display:block;font-weight:700;margin:8px 0 4px', '部屋の名前'));
-    var tin = el('input', 'width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line2);border-radius:8px;font:inherit');
-    tin.maxLength = 40; tin.value = ROOMTITLE; box.appendChild(tin);
-
-    box.appendChild(el('div', 'font-weight:700;margin:14px 0 4px', '入れる人・編集できる人'));
-    var rOpen = document.createElement('input'), rView = document.createElement('input'), rPriv = document.createElement('input');
-    rOpen.type = rView.type = rPriv.type = 'radio'; rOpen.name = rView.name = rPriv.name = 'twc-co-access';
-    var l1 = el('label', 'display:block;margin:3px 0'), l3 = el('label', 'display:block;margin:3px 0'), l2 = el('label', 'display:block;margin:3px 0');
-    l1.appendChild(rOpen); l1.appendChild(document.createTextNode(' 誰でも入れて、編集もできる（一覧に出ます）'));
-    l3.appendChild(rView); l3.appendChild(document.createTextNode(' 誰でも見られる。編集は、指定した人だけ（一覧に出ます）'));
-    l2.appendChild(rPriv); l2.appendChild(document.createTextNode(' 指定した人だけ入れる。編集か、見るだけかを選べる（一覧に出ません）'));
-    box.appendChild(l1); box.appendChild(l3); box.appendChild(l2);
-    var lab1 = el('div', 'font-weight:700;margin:10px 0 2px;font-size:13px', '編集できる人（1行に1人）');
-    var ta = el('textarea', 'width:100%;box-sizing:border-box;min-height:72px;padding:8px 10px;border:1px solid var(--line2);border-radius:8px;font:inherit;resize:vertical');
-    ta.placeholder = 'ログイン名';
-    var lab2 = el('div', 'font-weight:700;margin:10px 0 2px;font-size:13px', '見るだけの人（1行に1人）');
-    var tv = el('textarea', 'width:100%;box-sizing:border-box;min-height:72px;padding:8px 10px;border:1px solid var(--line2);border-radius:8px;font:inherit;resize:vertical');
-    tv.placeholder = 'ログイン名';
-    box.appendChild(lab1); box.appendChild(ta); box.appendChild(lab2); box.appendChild(tv);
-    var hint = el('div', 'font-size:12px;color:var(--ink2);margin-top:6px', '名前は、その人のログイン名を書いてください（大文字・小文字は区別しません）。あなた（部屋を作った人）は、いつでも編集できます。');
-    box.appendChild(hint);
-    var accNow = function () { return rPriv.checked ? 'private' : rView.checked ? 'view' : 'open'; };
-    var sync = function () { var a = accNow(); var showA = a !== 'open', showV = a === 'private'; lab1.style.display = ta.style.display = showA ? '' : 'none'; lab2.style.display = tv.style.display = showV ? '' : 'none'; hint.style.display = showA ? '' : 'none'; };
-    rOpen.addEventListener('change', sync); rView.addEventListener('change', sync); rPriv.addEventListener('change', sync);
-    var setAcc = function (a) { rOpen.checked = a !== 'private' && a !== 'view'; rView.checked = a === 'view'; rPriv.checked = a === 'private'; sync(); };
-    setAcc(ACCESS);
+    if (!document.getElementById('twc-st-css')) { var cs = document.createElement('style'); cs.id = 'twc-st-css'; cs.textContent = ST_CSS; document.head.appendChild(cs); }
+    var op = function (v, t, n) { return '<label class="op"><input type="radio" name="twc-st-a" value="' + v + '"><span>' + t + '<small>' + n + '</small></span></label>'; };
+    var kv = function (id, t, n) { return '<div class="kv"><span>' + t + '</span><div class="ad"><input class="i" id="' + id + '" readonly aria-label="' + t + '"><button type="button" class="b" data-copy="' + id + '">コピー</button></div><p class="n">' + n + '</p></div>'; };
+    panel = document.createElement('div'); panel.id = 'twc-st'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-label', '部屋の設定');
+    panel.innerHTML = '<div class="w"><div class="hd"><b>部屋の設定</b><button type="button" class="x" aria-label="閉じる"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="bd">' +
+      '<section><h3><label for="twc-st-t">部屋の名前</label></h3><input class="i" id="twc-st-t" maxlength="40"></section>' +
+      '<section><h3>入れる人</h3>' + op('open', 'だれでも編集できる', '一覧に出ます') + op('view', 'だれでも見られる', '一覧に出ます。編集できるのは、下のメンバーだけ') + op('private', 'メンバーだけ入れる', '一覧に出ません') + '</section>' +
+      '<section><h3><label for="twc-st-n">メンバー</label></h3><form class="ad"><input class="i" id="twc-st-n" maxlength="20" placeholder="ログイン名" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="b">追加</button></form><ul id="twc-st-m"></ul><p class="n" id="twc-st-h"></p></section>' +
+      '<section><h3>AIとの共同開発</h3><label class="op"><input type="checkbox" id="twc-st-ai" disabled><span id="twc-st-al">AIがこの部屋を読んで、編集できるようにする</span></label><div id="twc-st-ab" hidden>' +
+      kv('twc-st-k', 'この部屋の合言葉', 'AIのチャットに貼ります。知っている人はこの部屋を編集できるので、人には見せないでください。') + kv('twc-st-u', 'この部屋専用のURL', 'コネクタに登録すると、合言葉を伝えなくても、AIがこの部屋を使えます。これも人には見せないでください。') +
+      '<p class="n">はじめて使うAIは、先に、共同編集の画面の「BoostFrogとAIをつなぐ」で登録してください。</p></div></section>' +
+      '</div><div class="ft"><div class="ms" role="status"></div><div class="rw"><button type="button" class="b go">保存</button><button type="button" class="b cl">閉じる</button><button type="button" class="b del" hidden>部屋を削除</button></div></div></div>';
+    document.body.appendChild(panel);
+    var me = panel, $ = function (q) { return me.querySelector(q); }, tin = $('#twc-st-t'), nin = $('#twc-st-n'), ul = $('#twc-st-m'), msg = $('.ms'), save = $('.go'), del = $('.del'), aiC = $('#twc-st-ai'), members = [], ownerUser = '', canAdmin = false, loaded = false;
+    var say = function (t, bad) { msg.textContent = t; msg.className = 'ms' + (bad ? ' bad' : ''); };
+    var accNow = function () { var c = $('[name=twc-st-a]:checked'); return c ? c.value : 'open'; };
+    var setAcc = function (a) { $('[name=twc-st-a][value=' + (a === 'private' || a === 'view' ? a : 'open') + ']').checked = true; };
+    tin.value = ROOMTITLE; setAcc(ACCESS);
+    // 1人1行。役割は、管理者・編集できる・見るだけ。管理者を決められるのは、作った人だけ
+    var paintM = function () {
+      var a = accNow();
+      ul.innerHTML = '<li><b>' + esc(ownerUser || (IS_OWNER ? USER : '部屋を作った人')) + '</b><em>作った人（管理者）</em></li>' + members.map(function (m, i) {
+        var lock = m.r === 'admin' && !IS_OWNER, o = function (v, t) { return '<option value="' + v + '"' + (m.r === v ? ' selected' : '') + '>' + t + '</option>'; };
+        return '<li><b title="' + esc(m.n) + '">' + esc(m.n) + '</b><select data-i="' + i + '" aria-label="' + esc(m.n) + 'の役割"' + (lock ? ' disabled' : '') + '>' + (IS_OWNER && canAdmin || m.r === 'admin' ? o('admin', '管理者') : '') + o('edit', '編集できる') + o('view', '見るだけ') + '</select><button type="button" class="x" data-i="' + i + '" aria-label="' + esc(m.n) + 'を外す"' + (lock ? ' style="visibility:hidden"' : '') + '><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>';
+      }).join('');
+      $('#twc-st-h').textContent = (loaded && !canAdmin ? '管理者を決めるには、サーバーの更新が必要です。' : '管理者は、この設定を変えられます（管理者を決めることと、部屋の削除は、作った人だけ）。') + (a === 'open' ? '「だれでも編集できる」の間は、「見るだけ」にした人も編集できます。' : '');
+    };
+    var add = function () {
+      var bad = '', list = nin.value.split(/[\s,、]+/).filter(Boolean);
+      list.forEach(function (n) { n = n.replace(/^@/, '').toLowerCase(); if (!/^[a-z0-9_-]{3,20}$/.test(n)) { bad = '「' + n + '」は、ログイン名として使えません'; return; } if (n === ownerUser || members.some(function (m) { return m.n === n; })) return; members.push({ n: n, r: 'edit' }); });
+      say(bad, true); if (!bad) nin.value = ''; paintM(); return !bad;
+    };
+    $('form').addEventListener('submit', function (e) { e.preventDefault(); add(); nin.focus(); });
+    ul.addEventListener('change', function (e) { if (e.target.dataset.i) { members[e.target.dataset.i].r = e.target.value; say(''); } });
+    ul.addEventListener('click', function (e) { var b = e.target.closest('button[data-i]'); if (b) { members.splice(+b.dataset.i, 1); paintM(); } });
+    Array.prototype.forEach.call(me.querySelectorAll('[name=twc-st-a]'), function (r) { r.addEventListener('change', paintM); });
+    paintM(); save.disabled = true;
+    roomInfo().then(function (r) { return r.json(); }).then(function (d) {
+      if (panel !== me || !d) return; if (!d.owner && !d.admin) throw 0;
+      setRight(d); loaded = true; canAdmin = !!d.can_admin; ownerUser = d.owner_user || ''; if (d.title) tin.value = d.title; if (d.access) setAcc(d.access);
+      var put = function (l, r) { (l || []).forEach(function (n) { if (n !== ownerUser && !members.some(function (m) { return m.n === n; })) members.push({ n: n, r: r }); }); };
+      members = []; put(d.admins, 'admin'); put(d.allow, 'edit'); put(d.viewers, 'view'); del.hidden = !IS_OWNER; save.disabled = false; paintM();
+    }).catch(function () { say('設定を読めませんでした。閉じて、もう一度開いてください', true); });
 
     // AI（Claudeなどのコネクタ）に、この部屋の作品を読み書きさせる
-    box.appendChild(el('div', 'font-weight:700;margin:14px 0 4px', 'AIとの共同開発'));
-    var aiL = el('label', 'display:block;margin:3px 0'), aiC = document.createElement('input'); aiC.type = 'checkbox'; aiC.disabled = true;
-    aiL.appendChild(aiC); aiL.appendChild(document.createTextNode(' AIがこの部屋を読んだり編集したりできるようにする')); box.appendChild(aiL);
-    var aiBox = el('div', 'display:none;margin-top:4px'); box.appendChild(aiBox);
-    var aiRow = function (label, value) {
-      aiBox.appendChild(el('div', 'font-size:12px;color:var(--ink2);margin-top:6px', label));
-      var r = el('div', 'display:flex;gap:6px'), i = el('input', 'flex:1;min-width:0;padding:6px 8px;border:1px solid var(--line2);border-radius:8px;font:12px ui-monospace,monospace'), c = el('button', BTN + 'background:var(--fill);color:var(--ink)', 'コピー');
-      i.readOnly = true; i.value = value; c.type = 'button';
-      c.addEventListener('click', function () { i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(function () { document.execCommand('copy'); }); c.textContent = 'コピー済み'; setTimeout(function () { c.textContent = 'コピー'; }, 1500); });
-      r.appendChild(i); r.appendChild(c); aiBox.appendChild(r); return i;
-    };
-    var aiUrl = aiRow('コネクタのURL（AIの設定に1回だけ登録）', url('mcp')), aiKey = aiRow('この部屋の合言葉（AIに伝える。知っている人は編集できます）', ''), aiUrl2 = aiRow('この部屋専用のURL（これを登録すると、合言葉をAIに伝えなくて済む。人に見せない）', '');
     var aiSet = function (on) {
       aiC.disabled = true;
-      jpost('ai', { room: ROOM, key: OKEY, on: on }).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (d) {
-        aiC.disabled = false; aiC.checked = !!d.on; aiKey.value = d.roomKey || ''; aiUrl2.value = d.roomKey ? url('mcp/' + d.roomKey) : ''; aiBox.style.display = d.on ? '' : 'none';
-      }).catch(function () { aiC.checked = false; aiBox.style.display = 'none'; aiL.lastChild.textContent = ' AI連携を使うには、サーバーの更新が必要です'; });
+      jpost('ai', { room: ROOM, key: OKEY, tok: tok(), on: on }).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (d) {
+        aiC.disabled = false; aiC.checked = !!d.on; $('#twc-st-k').value = d.roomKey || ''; $('#twc-st-u').value = d.roomKey ? url('mcp/' + d.roomKey) : ''; $('#twc-st-ab').hidden = !d.on;
+      }).catch(function () { aiC.checked = false; $('#twc-st-ab').hidden = true; $('#twc-st-al').textContent = 'AI連携を使うには、サーバーの更新が必要です'; });
     };
     aiC.addEventListener('change', function () { aiSet(aiC.checked); });
     aiSet(undefined);
-
-    var msg = el('div', 'min-height:20px;margin-top:10px;font-weight:700;color:var(--brand-ink)');
-    box.appendChild(msg);
-    var row = el('div', 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px');
-    var save = el('button', BTN + 'background:var(--brand);color:#fff', '保存'), close = el('button', BTN + 'background:var(--fill);color:var(--ink)', '閉じる');
-    var del = el('button', BTN + 'background:var(--surface);color:var(--t-dd3333);border:1px solid #d33;margin-left:auto', '部屋を削除');
-    save.type = close.type = del.type = 'button';
-    row.appendChild(save); row.appendChild(close); row.appendChild(del); box.appendChild(row);
-    document.body.appendChild(panel);
-    panel.addEventListener('click', function (e) { if (e.target === panel) closeSettings(); });
-    close.addEventListener('click', closeSettings);
-
-    var say = function (t, bad) { msg.textContent = t; msg.style.color = bad ? '#d33' : '#1a7f37'; };
-    fetch(url('room-info', 'room=' + ROOM + '&name=' + encodeURIComponent(NAME) + '&user=' + encodeURIComponent(USER) + '&ok=' + encodeURIComponent(OKEY)), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
-      if (!panel || !d) return;
-      if (d.title) tin.value = d.title;
-      if (d.access) setAcc(d.access);
-      if (Array.isArray(d.allow)) ta.value = d.allow.join('\n');
-      if (Array.isArray(d.viewers)) tv.value = d.viewers.join('\n');
-    }).catch(function () {});
+    me.addEventListener('click', function (e) {
+      if (e.target === me || e.target.closest('.hd .x,.cl')) { closeSettings(); return; }
+      var c = e.target.closest('[data-copy]'); if (!c) return; var i = me.querySelector('#' + c.dataset.copy); i.select();
+      (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(function () { document.execCommand('copy'); }); c.textContent = 'コピー済み'; setTimeout(function () { c.textContent = 'コピー'; }, 1500);
+    });
+    me.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') closeSettings(); });
 
     var warned = '';
     save.addEventListener('click', function () {
-      var allow = ta.value.split(/[\n,、]+/).map(function (s) { return s.trim(); }).filter(Boolean), acc = accNow();
-      var viewers = tv.value.split(/[\n,、]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+      if (nin.value.trim() && !add()) return;   // 「追加」を押し忘れた名前も入れる
+      var by = function (r) { return members.filter(function (m) { return m.r === r; }).map(function (m) { return m.n; }); }, acc = accNow();
       if (acc === 'private') {   // いま入っている人で、外れる人がいるときは、一度、知らせる
-        var low = allow.concat(viewers).map(function (s) { return s.toLowerCase(); });
-        var out = peers.filter(function (p) { return p.cid !== CID && low.indexOf(String(p.user || p.name || '').toLowerCase()) < 0; }).map(function (p) { return p.name; });
-        var sig = out.join('\u0001');
+        var low = members.map(function (m) { return m.n; }).concat(ownerUser);
+        var out = peers.filter(function (p) { return p.cid !== CID && low.indexOf(String(p.user || p.name || '').toLowerCase()) < 0; }).map(function (p) { return p.name; }), sig = out.join('\u0001');
         if (out.length && warned !== sig) { warned = sig; say(out.join('、') + ' さんが、部屋から外れます。よければ、もう一度「保存」を押してください', true); return; }
       }
       save.disabled = true; say('保存しています…');
-      jpost('settings', { room: ROOM, key: OKEY, title: tin.value.trim(), access: acc, allow: allow, viewers: viewers }).then(function (r) { return r.json().then(function (d) { return { r: r, d: d }; }); }).then(function (x) {
+      var body = { room: ROOM, key: OKEY, tok: tok(), title: tin.value.trim(), access: acc, allow: by('edit'), viewers: by('view') }; if (IS_OWNER && canAdmin) body.admins = by('admin');
+      jpost('settings', body).then(function (r) { return r.json().then(function (d) { return { r: r, d: d }; }); }).then(function (x) {
         save.disabled = false;
-        if (!x.r.ok) { say(x.d && x.d.error === 'not_owner' ? 'この部屋を作った人だけが、変えられます' : '保存できませんでした', true); return; }
-        ROOMTITLE = x.d.title || ROOMTITLE; ACCESS = x.d.access || ACCESS; paint(); warned = '';
-        say('保存しました');
-      }).catch(function () { save.disabled = false; say('サーバーにつなげません', true); });
+        if (!x.r.ok) { say(x.d && x.d.error === 'not_owner' ? '設定を変えられるのは、部屋を作った人と管理者だけです' : '保存できませんでした', true); return; }
+        ROOMTITLE = x.d.title || ROOMTITLE; ACCESS = x.d.access || ACCESS; paint(); warned = ''; say('保存しました');
+      }).catch(function () { save.disabled = false; say('サーバーにつながりません', true); });
     });
     var armed = 0;
     del.addEventListener('click', function () {
-      if (!armed) { armed = setTimeout(function () { armed = 0; del.textContent = '部屋を削除'; }, 5000); del.textContent = 'もう一度押すと、部屋と作品が消えます'; return; }
+      if (!armed) { armed = setTimeout(function () { armed = 0; del.textContent = '部屋を削除'; say(''); }, 5000); del.textContent = '本当に削除'; say('もう一度押すと、部屋と作品が消えます。元に戻せません', true); return; }
       clearTimeout(armed); armed = 0; del.disabled = true; say('削除しています…');
-      jpost('delete', { room: ROOM, key: OKEY }).then(function (r) {
+      jpost('delete', { room: ROOM, key: OKEY, tok: tok() }).then(function (r) {
         if (!r.ok) { del.disabled = false; del.textContent = '部屋を削除'; say('削除できませんでした', true); return; }
         try { localStorage.removeItem('twc_co_key_' + ROOM); } catch (_) {}
         gone('部屋を削除しました');
         try { parent.postMessage({ twc: 'collab-exit' }, '*'); } catch (_) {}
-      }).catch(function () { del.disabled = false; del.textContent = '部屋を削除'; say('サーバーにつなげません', true); });
+      }).catch(function () { del.disabled = false; del.textContent = '部屋を削除'; say('サーバーにつながりません', true); });
     });
   }
 

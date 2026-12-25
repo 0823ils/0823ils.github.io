@@ -618,6 +618,13 @@
         .co-lobby .co-acc label:has(input:checked), .co-lobby .co-ai:has(input:checked) { background: var(--tint); box-shadow: none; }
         .co-lobby input[type=radio], .co-lobby input[type=checkbox] { flex: none; width: 16px; height: 16px; margin: 4px 0 0; accent-color: var(--brand); }
         .co-lobby .co-ai { margin-bottom: 14px; }
+        .co-link-ai h3 { margin: 0 0 4px; font-size: 16px; }
+        .co-link-ai p { margin: 0 0 12px; font-size: 14px; color: var(--mute); line-height: 1.6; }
+        .co-cp { display: flex; gap: 8px; }
+        .co-cp input { flex: 1; min-width: 0; height: 46px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; font: 14px ui-monospace, Menlo, Consolas, monospace; color: var(--ink); background: var(--surface2, var(--surface)); }
+        .co-link-ai details { margin-top: 10px; font-size: 14px; }
+        .co-link-ai summary { cursor: pointer; font-weight: 700; color: var(--brand-ink); padding: 4px 0; }
+        .co-link-ai ol { margin: 6px 0 0; padding-left: 22px; line-height: 1.7; }
         .co-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .co-lobby .co-two .co-btn { padding: 10px 4px; font-size: 14px; }
         .co-lobby .co-rooms-h { margin: 24px 0 8px; font-size: 16px; color: inherit; }
@@ -633,9 +640,6 @@
         .co-dk-h .sp { flex: 1; }
         .co-dk-h > span:first-child { white-space: nowrap; font-size: 15px; }
         .co-dk-h button { white-space: nowrap; padding: 6px 10px !important; font-size: 12px !important; }
-        #co-dk-set { padding: 12px; background: var(--surface); border-bottom: 1px solid var(--line); font-size: 13px; max-height: 60%; overflow-y: auto; }
-        #co-dk-set label { display: block; font-weight: 700; margin-top: 8px; color: var(--ink2); }
-        #co-dk-set input[type=text], #co-dk-set input:not([type]), #co-dk-set textarea { width: 100%; box-sizing: border-box; margin-top: 4px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; }
         .co-st-r label { font-weight: 500; margin-top: 4px; }
         .co-st-r input { width: auto !important; margin-right: 6px; }
         .co-st-b { display: flex; gap: 8px; margin-top: 10px; }
@@ -2041,7 +2045,7 @@
         <!-- 作り方・解説 -->
         <div id="guide-section" style="display:none"><div id="gd-body"></div></div>
         <div id="link-section" style="display:none"><div id="sl-ov"></div></div>
-        <div id="co-overlay" style="display:none"><iframe id="co-frame" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe><div id="co-dock"><div class="co-dk-h"><span>チャット</span><span class="sp"></span><button onclick="chatSearchToggle()" title="投稿を検索" aria-label="投稿を検索" class="co-dk-s"><svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4"/></svg></button><button onclick="coSetOpen()" id="co-dk-setb" style="display:none">部屋の設定</button><button onclick="coGoHome()">ホームへ</button><button onclick="coChatToggle(false)">隠す</button></div><div id="co-dk-set" style="display:none"></div><div class="co-dk-call" id="co-dk-call"></div><div id="co-dk-chat"></div></div><i id="co-dk-badge" style="display:none">0</i></div>
+        <div id="co-overlay" style="display:none"><iframe id="co-frame" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe><div id="co-dock"><div class="co-dk-h"><span>チャット</span><span class="sp"></span><button onclick="chatSearchToggle()" title="投稿を検索" aria-label="投稿を検索" class="co-dk-s"><svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4"/></svg></button><button onclick="coSetOpen()" id="co-dk-setb" style="display:none">部屋の設定</button><button onclick="coGoHome()">ホームへ</button><button onclick="coChatToggle(false)">隠す</button></div><div class="co-dk-call" id="co-dk-call"></div><div id="co-dk-chat"></div></div><i id="co-dk-badge" style="display:none">0</i></div>
         <div id="boost-section" style="display:none"><iframe id="boost-frame" title="BoostFrog" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope" allowfullscreen></iframe></div>
 
         <!-- 作品ページ -->
@@ -8462,6 +8466,9 @@ function coPaint() {
             '<label class="co-ai"><input type="checkbox" id="co-new-ai"><span><b>AIとの共同開発を使う</b><small>合言葉は、部屋の設定に出ます</small></span></label>' +
             '<div class="co-two"><button type="button" class="co-btn" onclick="coCreate(\'blank\')">空の作品で作る</button><button type="button" class="co-btn line" onclick="coCreate(\'pick\')">作品を選んで作る</button></div></div>' +
             '<form id="co-link" class="co-box" hidden onsubmit="coByLink(event)"><label class="co-f"><b>部屋のリンク</b><input id="co-link-t" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…"></label><button class="co-btn">入る</button></form>' +
+            '<section class="co-box co-link-ai"><h3>BoostFrogとAIをつなぐ</h3><p>ClaudeなどのAIと一緒に、部屋の作品を作れます。登録は、AIごとに1回だけです。</p>' +
+            '<div class="co-cp"><input id="co-ai-u" readonly aria-label="コネクタのURL" value="' + esc(coAiUrl()) + '" onclick="this.select()"><button type="button" class="co-btn" onclick="coAiCopy()">コピー</button></div>' +
+            '<details><summary>つなぎ方</summary><ol><li>AIの設定の「コネクタ」に、上のURLを追加する</li><li>部屋に入り、部屋の設定で「AIとの共同開発」をオンにして、合言葉をコピーする</li><li>AIのチャットで「合言葉は○○です」と伝えて、作りたいものを頼む</li></ol></details></section>' +
             '<div class="co-rooms-h">部屋</div>' +
             '<div class="co-find"><input id="co-q" type="search" maxlength="40" placeholder="部屋を検索" aria-label="部屋を検索" autocomplete="off" value="' + esc(coQ) + '" oninput="coQ=this.value;coPaintRooms()">' +
             '<div class="co-sort" role="group" aria-label="並び順">' + [['updated', '更新順'], ['created', '新しい順']].map(function(x) { return '<button type="button" data-sort="' + x[0] + '" aria-pressed="' + (coSort() === x[0]) + '" onclick="coSortSet(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div></div>' +
@@ -8533,7 +8540,7 @@ async function coCreate(mode) {
     var post = function(p, b) { return fetch(TWC_CHAT_API + '/api/collab/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); };
     coBusy = true;
     try {
-        var r = await post('create', { title: title });
+        var r = await post('create', { title: title, tok: loginUser.token });
         var d = await r.json();
         if (!r.ok || !d.id) throw new Error(d && d.error || ('HTTP ' + r.status));
         if (acc !== 'open') {   // 人を限る設定ができなかったら、だれでも入れる部屋のまま残さない
@@ -8558,7 +8565,7 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=153&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=154&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coVisit(id, { title: (info && info.title) || '' });
@@ -8578,37 +8585,13 @@ function coClose() {
 }
 var coInfo = null;
 function coKey(id) { try { return (localStorage.getItem('twc_co_key_' + id) || '').replace(/[^a-z0-9]/g, ''); } catch (e) { return ''; } }
-async function coSetOpen() {
-    var box = document.getElementById('co-dk-set');
-    if (!box) return;
-    if (box.style.display === 'block') { box.style.display = 'none'; return; }
-    var key = coKey(coJoin), nm = coUser(), d = null;
-    try { var r = await fetch(TWC_CHAT_API + '/api/collab/room-info?room=' + coJoin + '&name=' + encodeURIComponent(nm) + '&ok=' + key, { cache: 'no-store' }); d = await r.json(); } catch (e) {}
-    if (!d || !d.owner) { showToast('設定できるのは、部屋を作った人だけです'); return; }
-    box.innerHTML = '<label>部屋の名前<input id="co-st-t" maxlength="40" value="' + esc(d.title) + '"></label>' +
-        '<label>入れる人・編集できる人</label><div class="co-st-r"><label><input type="radio" name="co-st-a" value="open"' + (d.access !== 'private' && d.access !== 'view' ? ' checked' : '') + ' onchange="coSetSync()"> 誰でも入れて、編集もできる（一覧に出る）</label>' +
-        '<label><input type="radio" name="co-st-a" value="view"' + (d.access === 'view' ? ' checked' : '') + ' onchange="coSetSync()"> 誰でも見られる。編集は、指定した人だけ（一覧に出る）</label>' +
-        '<label><input type="radio" name="co-st-a" value="private"' + (d.access === 'private' ? ' checked' : '') + ' onchange="coSetSync()"> 指定した人だけ入れる。編集か見るだけかを選べる（一覧に出ない）</label></div>' +
-        '<label id="co-st-lw">編集できる人のログイン名（カンマか改行で区切る。自分は常に編集できます）<textarea id="co-st-l" rows="3">' + esc((d.allow || []).join('\n')) + '</textarea></label>' +
-        '<label id="co-st-vw">見るだけの人のログイン名<textarea id="co-st-v" rows="3">' + esc((d.viewers || []).join('\n')) + '</textarea></label>' +
-        '<div class="co-st-b"><button onclick="coSetSave()" class="go">保存</button><button onclick="coSetOpen()">閉じる</button></div>';
-    box.style.display = 'block';
-    coSetSync();
-}
-function coSetSync() {
-    var a = (document.querySelector('input[name="co-st-a"]:checked') || {}).value || 'open';
-    var lw = document.getElementById('co-st-lw'), vw = document.getElementById('co-st-vw');
-    if (lw) lw.style.display = a === 'open' ? 'none' : ''; if (vw) vw.style.display = a === 'private' ? '' : 'none';
-}
-async function coSetSave() {
-    var t = document.getElementById('co-st-t').value, a = (document.querySelector('input[name="co-st-a"]:checked') || {}).value || 'open';
-    var l = document.getElementById('co-st-l').value.split(/[,\n、]/).map(function(x) { return x.trim(); }).filter(Boolean);
-    var vv = document.getElementById('co-st-v').value.split(/[,\n、]/).map(function(x) { return x.trim(); }).filter(Boolean);
-    try {
-        var r = await fetch(TWC_CHAT_API + '/api/collab/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: coJoin, key: coKey(coJoin), title: t, access: a, allow: l, viewers: vv }) });
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        showToast('保存しました'); document.getElementById('co-dk-set').style.display = 'none'; coLoad();
-    } catch (e) { showToast('保存できませんでした（サーバーを更新してください）'); }
+// 部屋の設定は、編集画面の中のものを開く
+function coSetOpen() { var f = document.getElementById('co-frame'); if (f && f.contentWindow) f.contentWindow.postMessage({ twc: 'co-settings' }, location.origin); }
+// AIの設定に登録するURL（全部の部屋で同じ。部屋に入るには、合言葉も要る）
+function coAiUrl() { return TWC_CHAT_API + '/api/collab/mcp'; }
+function coAiCopy() {
+    var i = document.getElementById('co-ai-u'), done = function() { showToast('コピーしました'); };
+    i.select(); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(i.value).then(done, function() { showToast(i.value); }); else { document.execCommand('copy'); done(); }
 }
 var coChat = { on: false, unread: 0, room: '', ids: ['chat-search', 'chat-list', 'chat-msg', 'chat-reply-bar', 'chat-attach-bar', 'chat-typing', 'chat-input-wrap'] };
 function coCallRoom() { return document.body.classList.contains('co-open') && coJoin ? 'co' + coJoin : ''; }
@@ -8641,7 +8624,6 @@ function coChatInit() {
     try { saved = localStorage.getItem('twc_co_chat'); } catch (e) {}
     coChatToggle(saved === null ? wide : saved === '1');
     var sb = document.getElementById('co-dk-setb'); if (sb) sb.style.display = coKey(coJoin) ? '' : 'none';
-    document.getElementById('co-dk-set').style.display = 'none';
     coChatPaintCall();
     loadChat(true);
     chatDelay = 5000; chatSchedule(); chatStreamOpen();
@@ -10834,7 +10816,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=153&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=154&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

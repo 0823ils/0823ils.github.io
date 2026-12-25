@@ -12,11 +12,15 @@
 //     GET  asset?room&key                 -> 素材のバイト列
 //     POST presence { room, cid, p }      -> { ok }   （カーソル・いま見ているスプライト・選択中のブロック。保存せず、他の全員に event: pres で配るだけ）
 //     POST leave { room, cid }            -> { ok }
+//   部屋での権限: 作った人（部屋の鍵 key か、作った人のログイン）> 管理者（ログイン）> 編集できる人 > 見るだけの人
+//     作った人・管理者かどうかは、名前ではなく、ログインの署名（tok）を確かめて決める。.env の SESSION_SECRET（ログインと同じもの）が要る
+//     POST room-info { room, name, user, key, tok } -> GET と同じ中身と、admin / can_admin / owner_user / admins
+//     POST settings  { room, key, tok, title?, access?, allow?, viewers?, admins?（作った人だけ） }
 //   部屋と作品は、パソコン（このサーバー）のフォルダ data-collab/ に、ずっと保存される（再起動しても消えない）。
 //     data-collab/<部屋ID>/meta.json  部屋の名前など / snap.sb3  最新の保存 / log.jsonl  保存のあとの操作 / assets/  素材
 //   誰かが編集すると、20秒後に、部屋の誰かから、いまのプロジェクトを受け取って保存する。受け取る前でも、操作は log.jsonl に残るので失われない。
 //   全員がいなくなっても、部屋は残る。次に入った人は、保存された作品から始まる。
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,7 +48,7 @@ export function createCollabHub(deps = {}) {
   const saveDelayMs = Number(deps.saveDelayMs) || 20 * 1000;
   const rdir = (id) => path.join(dir, id);
   const writeAtomic = (file, buf) => { const t = file + '.tmp'; fs.writeFileSync(t, buf); fs.renameSync(t, file); };
-  const metaOf = (r) => ({ id: r.id, title: r.title, created: r.created, seq: r.seq, snapSeq: r.snapSeq, snapDonor: r.snapDonor, snapOwn: r.snapOwn, hasSnap: !!r.hasSnap, ownerKey: r.ownerKey || '', access: r.access || 'open', allow: r.allow || [], viewers: r.viewers || [], aiKey: r.aiKey || '', memo: r.memo || null, updated: r.updated || r.created });
+  const metaOf = (r) => ({ id: r.id, title: r.title, created: r.created, seq: r.seq, snapSeq: r.snapSeq, snapDonor: r.snapDonor, snapOwn: r.snapOwn, hasSnap: !!r.hasSnap, ownerKey: r.ownerKey || '', access: r.access || 'open', allow: r.allow || [], viewers: r.viewers || [], admins: r.admins || [], ownerUser: r.ownerUser || '', aiKey: r.aiKey || '', memo: r.memo || null, updated: r.updated || r.created });
   const saveMeta = (r) => { if (r.deleted) return; try { fs.mkdirSync(path.join(rdir(r.id), 'assets'), { recursive: true }); writeAtomic(path.join(rdir(r.id), 'meta.json'), JSON.stringify(metaOf(r))); } catch (e) { console.warn('[collab] 保存できません', e.message); } };
   const idleMs = Number(deps.idleMs) || 30 * 60 * 1000;
   const graceMs = Number(deps.graceMs) || 20 * 1000;
@@ -116,13 +120,32 @@ export function createCollabHub(deps = {}) {
   const roleFor = (r, name, owner) => {
     if (owner) return 'edit';
     const nm = clean(name, 20).toLowerCase();
+    if (nm && (r.admins.includes(nm) || r.ownerUser === nm)) return 'edit';
     if (r.access === 'open') return 'edit';
     if (nm && r.allow.includes(nm)) return 'edit';
     if (r.access === 'view') return 'view';
     if (nm && r.viewers.includes(nm)) return 'view';
     return 'none';
   };
-  const mkRoom = (m) => ({ id: m.id, title: m.title, ownerKey: m.ownerKey || '', aiKey: m.aiKey || '', memo: m.memo && typeof m.memo.text === 'string' ? m.memo : null, access: m.access === 'private' || m.access === 'view' ? m.access : 'open', allow: Array.isArray(m.allow) ? m.allow : [], viewers: Array.isArray(m.viewers) ? m.viewers : [], created: m.created, updated: m.updated || m.created, emptyAt: now(), seq: m.seq || 0, logStart: 1, log: [], lastLn: new Map(), peers: new Map(),
+  // ログインの署名（worker の signToken と同じ形）を確かめて、ログイン名を返す。確かめられなければ ''
+  const secret = String(env.SESSION_SECRET || '');
+  const whoIs = (tok) => {
+    const p = String(tok || '').split('.');
+    if (!secret || p.length !== 2 || tok.length > 2000) return '';
+    try {
+      const a = createHmac('sha256', secret).update(p[0]).digest(), b = Buffer.from(p[1], 'base64url');
+      if (a.length !== b.length || !timingSafeEqual(a, b)) return '';
+      const d = JSON.parse(Buffer.from(p[0], 'base64url').toString());
+      return d && d.uid && typeof d.u === 'string' && d.exp > Date.now() ? clean(d.u, 20).toLowerCase() : '';
+    } catch { return ''; }
+  };
+  const rightOf = (r, key, tok) => {   // 'owner' / 'admin' / ''
+    if (r.ownerKey && key === r.ownerKey) return 'owner';
+    const me = whoIs(tok);
+    return !me ? '' : r.ownerUser === me ? 'owner' : r.admins.includes(me) ? 'admin' : '';
+  };
+  const names20 = (a) => [...new Set(a.map(x => clean(x, 20).toLowerCase()).filter(Boolean))].slice(0, 100);
+  const mkRoom = (m) => ({ id: m.id, title: m.title, ownerKey: m.ownerKey || '', aiKey: m.aiKey || '', memo: m.memo && typeof m.memo.text === 'string' ? m.memo : null, access: m.access === 'private' || m.access === 'view' ? m.access : 'open', allow: Array.isArray(m.allow) ? m.allow : [], viewers: Array.isArray(m.viewers) ? m.viewers : [], admins: Array.isArray(m.admins) ? m.admins : [], ownerUser: typeof m.ownerUser === 'string' ? m.ownerUser : '', created: m.created, updated: m.updated || m.created, emptyAt: now(), seq: m.seq || 0, logStart: 1, log: [], lastLn: new Map(), peers: new Map(),
     assets: new Map(), assetBytes: 0, snapSeq: m.snapSeq || 0, snapDonor: m.snapDonor || '', snapOwn: m.snapOwn || 0, hasSnap: !!m.hasSnap, dirty: false, saveReq: null, saveAt: 0, saveTimer: null, tries: 0 });
 
   // ---- 保存 ----
@@ -193,17 +216,17 @@ export function createCollabHub(deps = {}) {
     // who = { name, keys:{部屋ID:作成者の鍵} }。「特定の人だけ」の部屋は、作った人と、入れる人に決めた人にだけ、一覧に出す
     list(who) {
       const nm = clean(who && who.name, 20).toLowerCase(), keys = (who && who.keys) || {};
-      const visible = (r) => r.access !== 'private' || (!!r.ownerKey && keys[r.id] === r.ownerKey) || (!!nm && (r.allow.includes(nm) || r.viewers.includes(nm)));
+      const visible = (r) => r.access !== 'private' || (!!r.ownerKey && keys[r.id] === r.ownerKey) || (!!nm && (r.allow.includes(nm) || r.viewers.includes(nm) || r.admins.includes(nm) || r.ownerUser === nm));
       return [...rooms.values()].filter(visible).map(r => ({ id: r.id, title: r.title, access: r.access, role: roleFor(r, nm, !!r.ownerKey && keys[r.id] === r.ownerKey), saved: !!r.hasSnap, count: live(r).length, names: live(r).map(p => p.name).slice(0, 8), at: r.created, updated: r.updated || r.created }))
         .sort((a, b) => b.count - a.count || b.at - a.at);
     },
-    create(title) {
+    create(title, user) {
       if (rooms.size >= maxRooms) {
         const e = new Error('too_many_rooms'); e.status = 429; throw e;   // 部屋は、ずっと残るので、自動では片付けない（フォルダ data-collab/ の部屋を消すと、減らせる）
       }
       let id; do { id = randomBytes(5).toString('hex'); } while (rooms.has(id));
       const room = mkRoom({ id, title: clean(title, 40) || '共同編集', created: now() });
-      room.ownerKey = randomBytes(12).toString('hex');
+      room.ownerKey = randomBytes(12).toString('hex'); room.ownerUser = user || '';
       rooms.set(id, room); saveMeta(room);
       return { id, key: room.ownerKey };
     },
@@ -264,7 +287,7 @@ export function createCollabHub(deps = {}) {
           let b = {}; try { b = JSON.parse((await body(2048)).toString() || '{}'); } catch {}
           const room = roomOf(b.room);
           if (!room) return json(404, { error: 'no_room' });
-          if (!room.ownerKey || b.key !== room.ownerKey) return json(403, { error: 'not_owner' });
+          if (!rightOf(room, b.key, b.tok)) return json(403, { error: 'not_owner' });
           if (b.on === true && !room.aiKey) room.aiKey = randomBytes(12).toString('hex');
           if (b.on === false) room.aiKey = '';
           saveMeta(room);
@@ -279,26 +302,32 @@ export function createCollabHub(deps = {}) {
 
         if (sub === 'create' && req.method === 'POST') {
           let b = {}; try { b = JSON.parse((await body(4096)).toString() || '{}'); } catch {}
-          return json(200, hub.create(b.title));
+          return json(200, hub.create(b.title, whoIs(b.tok)));
         }
 
-        if (sub === 'room-info' && req.method === 'GET') {
-          const room = roomOf(url.searchParams.get('room'));
+        if (sub === 'room-info' && (req.method === 'GET' || req.method === 'POST')) {
+          let b = null;
+          if (req.method === 'POST') { try { b = JSON.parse((await body(8192)).toString() || '{}'); } catch { b = {}; } }
+          const g = (k) => b ? b[k] : url.searchParams.get(k === 'key' ? 'ok' : k);
+          const room = roomOf(g('room'));
           if (!room) return json(404, { error: 'no_room' });
-          const owner = !!room.ownerKey && url.searchParams.get('ok') === room.ownerKey;
-          const nm = clean(url.searchParams.get('user') || url.searchParams.get('name'), 20).toLowerCase();
-          const role = roleFor(room, nm, owner);
-          return json(200, { title: room.title, access: room.access, owner, role, allowed: role !== 'none', allow: owner ? room.allow : undefined, viewers: owner ? room.viewers : undefined });
+          const tok = b ? b.tok : '', right = rightOf(room, g('key'), tok), owner = right === 'owner';
+          if (owner && !room.ownerUser && g('key') === room.ownerKey) { const me = whoIs(tok); if (me) { room.ownerUser = me; saveMeta(room); } }   // 前からある部屋は、鍵を持つ人のログインを、作った人として覚える
+          const nm = clean(g('user') || g('name'), 20).toLowerCase(), role = roleFor(room, nm, !!right);
+          return json(200, { title: room.title, access: room.access, owner, admin: !!right, can_admin: !!secret, role, allowed: role !== 'none',
+            ...(right ? { allow: room.allow, viewers: room.viewers, admins: room.admins, owner_user: room.ownerUser } : {}) });
         }
         if (sub === 'settings' && req.method === 'POST') {
           let b = {}; try { b = JSON.parse((await body(8192)).toString() || '{}'); } catch {}
           const room = roomOf(b.room);
           if (!room) return json(404, { error: 'no_room' });
-          if (!room.ownerKey || b.key !== room.ownerKey) return json(403, { error: 'not_owner' });
+          const right = rightOf(room, b.key, b.tok);
+          if (!right) return json(403, { error: 'not_owner' });
           if (typeof b.title === 'string') { const t = clean(b.title, 40); if (t) room.title = t; }
           if (b.access === 'open' || b.access === 'private' || b.access === 'view') room.access = b.access;
-          if (Array.isArray(b.allow)) room.allow = [...new Set(b.allow.map(x => clean(x, 20).toLowerCase()).filter(Boolean))].slice(0, 100);
-          if (Array.isArray(b.viewers)) room.viewers = [...new Set(b.viewers.map(x => clean(x, 20).toLowerCase()).filter(Boolean))].slice(0, 100);
+          if (Array.isArray(b.allow)) room.allow = names20(b.allow);
+          if (Array.isArray(b.viewers)) room.viewers = names20(b.viewers);
+          if (Array.isArray(b.admins) && right === 'owner') room.admins = names20(b.admins).filter(x => x !== room.ownerUser);   // 管理者を決められるのは、作った人だけ
           saveMeta(room);
           for (const p of [...room.peers.values()]) {   // いま入っている人の役割を、新しい決まりに合わせる
             const role = roleFor(room, p.user || p.name, !!p.owner);
@@ -306,14 +335,14 @@ export function createCollabHub(deps = {}) {
             if (role !== p.role) { p.role = role; send(p, 'role', { role }); }
           }
           toAll(room, 'meta', { title: room.title, access: room.access });
-          return json(200, { title: room.title, access: room.access, allow: room.allow, viewers: room.viewers });
+          return json(200, { title: room.title, access: room.access, allow: room.allow, viewers: room.viewers, admins: room.admins });
         }
 
         if (sub === 'delete' && req.method === 'POST') {
           let b = {}; try { b = JSON.parse((await body(2048)).toString() || '{}'); } catch {}
           const room = roomOf(b.room);
           if (!room) return json(404, { error: 'no_room' });
-          if (!room.ownerKey || b.key !== room.ownerKey) return json(403, { error: 'not_owner' });
+          if (rightOf(room, b.key, b.tok) !== 'owner') return json(403, { error: 'not_owner' });
           room.deleted = true; room.dirty = false;
           toAll(room, 'closed', { reason: 'deleted' });
           for (const p of room.peers.values()) { if (p.timer) clearTimeout(p.timer); if (p.wait) clearTimeout(p.wait); try { p.res && p.res.end(); } catch {} p.res = null; }

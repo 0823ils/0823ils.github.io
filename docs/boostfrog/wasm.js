@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   var Q = typeof location !== 'undefined' ? location.search : '';
-  if (!/[?&]wasm/.test(Q)) return;
+  var ON = false; try { ON = localStorage.getItem('tw_wasm') === '1'; } catch (e) { } if (!ON && !/[?&]wasm/.test(Q)) return; // 「高度な設定」で入れたときだけ
   if (/[?&](nowasm|plainjs)\b/.test(Q) || typeof WebAssembly !== 'object' || !window.__acorn) return;
   var FORCE = /[?&]wasmtest\b/.test(Q), KEEP = /[?&]wasmkeep\b/.test(Q), PROF = /[?&]wasmprof\b/.test(Q), LOG = /[?&]wasmlog\b/.test(Q);
   var TAG = 0x7FFCA5A5, I32 = 0x7f, F64 = 0x7c, VOID = 0x40;
@@ -538,9 +538,9 @@
       try {
         if (FORCE) { if (!make()) return js.apply(null, arguments); st = 3; busy = false; return W.apply(null, arguments); }
         var t, v;
-        if (st === 0) { // はじめはJSで動かして、時間を覚える(最初の20回は数えない)
-          t = now(); v = js.apply(null, arguments); t = now() - t; all += t; if (++cnt > 20) { sum += t; n++; }
-          if (n >= 40 && all > 30 || n >= 8 && all > 1500) { jt = sum / n; if (jt < 0.12) done(false, '軽い'); else if (make()) { st = 1; sum = cnt = 0; } } return v;
+        if (st === 0) { // はじめはJSで動かして、時間を覚える(最初の80回は数えない)
+          t = now(); v = js.apply(null, arguments); t = now() - t; all += t; if (++cnt > 80 || all > 1500) { sum += t; n++; }
+          if (n >= 60 && all > 30 || n >= 8 && all > 2500) { jt = sum / n; if (jt < 0.12) done(false, '軽い'); else if (make()) { st = 1; sum = cnt = 0; } } return v;
         }
         /* 1: 慣らし(ブラウザが最適化するまで) 2: 測る */
         t = now(); v = wasm.apply(null, arguments); t = now() - t; if (v === DEAD || v === SKIP) { if (v === DEAD || ++skip > 60) { wasm.off(); done(false, v === DEAD ? '終了' : '文字の変数'); } return js.apply(null, arguments); }

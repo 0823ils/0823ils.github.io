@@ -1029,7 +1029,7 @@ ${AI_TOOLS.filter(t => /^(guide|run|get_data|set_data|delete_data|view_costume|g
 
 const todoText = (l) => { l = l.filter(x => x.st !== 2); return l.slice(0, 40).map(x => `${x.id}: ${x.t}${x.st === 1 ? `（${x.sby || '？'}が作業中）` : ''}${x.who ? `（担当 ${x.who}）` : ''}`).join('\n') + (l.length > 40 ? `\nほか${l.length - 40}個` : ''); };
 // 拡張機能の「◯が届いたとき」のようなブロック（twcp2p_whenMessage など）は、新しいスクリプトの始まり。前のスクリプトの下に、つなげない
-const splitHats = (it) => { const r = [{ ...it, chain: [] }]; it.chain.forEach((b, i) => { if (i && /^[A-Za-z0-9]+_when[A-Z]/.test(b.op || '')) r.push({ chain: [] }); r[r.length - 1].chain.push(b); }); return r; };
+const splitHats = (it) => { const r = [{ ...it, chain: [] }]; it.chain.forEach((b, i) => { if (i && /^[A-Za-z0-9]+_when[A-Z]/.test(b.k === 'call' && b.n || b.op || '')) r.push({ chain: [], ln: b.ln }); r[r.length - 1].chain.push(b); }); return r; };
 // ブロック・モニター・「◯の△」で使われている変数・リストのID
 function usedIds(json) {
   const u = new Set(), names = new Set();

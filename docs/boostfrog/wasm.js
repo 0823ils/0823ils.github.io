@@ -34,7 +34,7 @@
   Mgr.prototype.get = function (a) { var v = this.F[a >> 3]; return v === v ? v : this.U[(a >> 2) + 1] === TAG ? this.strs[this.U[a >> 2]] : NaN; };
   Mgr.prototype.varAt = function (o) { var a = this.vars.get(o); if (!a) { if (!this.vp || this.vp >= this.ve) { this.vp = this.alloc(8192); this.ve = this.vp + 8192; } a = this.vp; this.vp += 8; this.vars.set(o, a); } return a; };
   /* リストの写し。見出し: [中身の場所, 長さ, 入る数, 変わった所の印の場所, 変わったか(1=書いた 2=空にした 4=長さ)] */
-  function List(g, o) { this.g = g; this.o = o; this.h = g.alloc(64); this.ok = false; this.arr = null; this.len = 0; this.stale = false; this.mode = 0; this.seen = 0; this.int = false; g.view(); g.I.fill(0, this.h >> 2, (this.h >> 2) + 8); try { Object.defineProperty(o, '__wm', { value: this, writable: true, configurable: true, enumerable: false }); } catch (e) { no('リスト'); } }
+  function List(g, o) { this.g = g; this.o = o; this.h = g.alloc(64); this.ok = false; this.arr = null; this.len = 0; this.stale = false; this.mode = 0; this.seen = 0; this.eager = 0; this.tries = 0; this.int = false; g.view(); g.I.fill(0, this.h >> 2, (this.h >> 2) + 8); try { Object.defineProperty(o, '__wm', { value: this, writable: true, configurable: true, enumerable: false }); } catch (e) { no('リスト'); } }
   List.prototype.valid = function () {
     if (!this.ok) return false; if (this.stale) return this.o._monitorUpToDate !== false; var a = this.mode === 1 ? this.arr : this.o.value; return this.o._monitorUpToDate !== false && a === this.arr && a.length === this.len;
   };
@@ -66,12 +66,12 @@
   };
   /* WebAssemblyが書いたリストは、JSが中身を見たときに初めて写す(見張り)。何度も見られるリストは見張りをやめて、毎回、変わった所(256個ずつ)を写す */
   List.prototype.watch = function () {
-    var L = this; if (L.mode) return; if (!L.ok) L.arr = L.o.value; L.mode = 1; Object.defineProperty(L.o, 'value', { enumerable: true, configurable: true, get: function () { if (L.stale) { if (++L.seen > 2) L.unwatch(); L.pull(); } return L.arr; }, set: function (x) { L.unwatch(); L.stale = false; L.ok = false; L.o.value = x; } });
+    var L = this; if (L.mode) return; if (!L.ok) L.arr = L.o.value; L.mode = 1; Object.defineProperty(L.o, 'value', { enumerable: true, configurable: true, get: function () { if (L.stale) { L.pull(); if (++L.seen > 2) L.unwatch(); } return L.arr; }, set: function (x) { L.unwatch(); L.stale = false; L.ok = false; L.o.value = x; } });
   };
   List.prototype.unwatch = function () { if (this.mode !== 1) return; this.mode = 2; Object.defineProperty(this.o, 'value', { value: this.arr, writable: true, enumerable: true, configurable: true }); };
   List.prototype.wrote = function () {
     var g = this.g; var f = this.h >> 2; if (!g.I[f + 4] && !g.I[f + 5]) return; g.I[f + 5] = 0; this.o._monitorUpToDate = 0; this.o._searchIndex = null;
-    if (this.mode === 1) { this.stale = true; this.len = g.I[(this.h >> 2) + 1]; } else this.pull();
+    if (this.mode === 1) { this.stale = true; this.len = g.I[(this.h >> 2) + 1]; } else { this.pull(); if (++this.eager > 150 && this.tries < 4) { this.tries++; this.eager = this.seen = this.mode = 0; this.watch(); } }
   };
   Mgr.prototype.listOf = function (o) { var l = this.lists.get(o); if (!l) { l = new List(this, o); this.lists.set(o, l); } return l; };
   function newMgr(stage) { if (mgr) mgr.lists.forEach(function (l) { if (l.stale) l.pull(); l.unwatch(); l.o.__wm = null; }); var g = new Mgr0(stage); return g; }
@@ -462,7 +462,7 @@
       call: function (k) { flush(); var o = outs[k], A = []; g.view(); for (var i = 0; i < o[1]; i++) A.push(g.get(SCRATCH + i * 8)); outt(); var r = procs[o[0]].apply(null, A); inn(true); g.put(SCRATCH, r === undefined ? '' : r); }
     };
     /* ためたペンの命令を、順番どおりに実行する */
-    function flush() { g.view(); var n = g.I[CMD >> 2]; if (!n) return; g.I[CMD >> 2] = 0; var F = g.F, pen = target.runtime.ext_pen; for (var i = 512, e = 512 + n * 3; i < e; i += 3) if (F[i] === 1) pen._setPenColorToColor(F[i + 1], target); else target.setXY(F[i + 1], F[i + 2]); }
+    function flush() { g.view(); var n = g.I[CMD >> 2]; if (!n) return; g.I[CMD >> 2] = 0; penBatch(target, g.F, 512, 512 + n * 3); }
     var ps = [], pt = stat.prof || (stat.prof = {}), pl = 0; e.prof = function (k) { var t = performance.now(), n = order[(ps.length ? ps[ps.length - 1] : base) - base], q = pt[n] || (pt[n] = [0, 0]); if (pl) q[0] += t - pl; if (k >= 0) { ps.push(k); n = order[k - base]; (pt[n] || (pt[n] = [0, 0]))[1]++; } else ps.pop(); pl = performance.now(); if (!ps.length && k < 0) pl = t; };
     F1.concat(F2, F0).forEach(function (n) { e[n] = /^Math\./.test(n) ? Math[n.slice(5)] : C[n]; });
     LW.forEach(function (l) { l.watch(); });
@@ -471,6 +471,40 @@
     var na = facs[root].__wm.args;
     var R = function () { if (mgr !== g) return DEAD; var t0 = LOG && performance.now(); if (!inn()) return SKIP; for (var i = 0; i < na; i++) g.put(SCRATCH + i * 8, i < arguments.length ? arguments[i] : ''); var t1 = LOG && performance.now(); pl = t1; run(); flush(); var t2 = LOG && performance.now(); outt(); if (LOG) { var T = stat.time || (stat.time = [0, 0, 0, 0]); T[0]++; T[1] += t1 - t0; T[2] += t2 - t1; T[3] += performance.now() - t2; } return g.get(SCRATCH); };
     R.off = function () { if (mgr === g) LW.forEach(function (l) { if (l.stale) l.pull(); l.unwatch(); }); }; return R;
+  }
+  /* ためたペンの命令(1=色 2=動く)を実行する。画面の端に当たらず、色が覚えてあるものは、線のデータを直接書く。それ以外はいつもの関数で動かす */
+  function penBatch(t, F, i, e) {
+    var rt = t.runtime, pen = rt.ext_pen, R = t.renderer, st = pen._getPenState(t), D = R && R._allDrawables[t.drawableID], id = pen._getPenLayerID(), sk = R && id >= 0 && R._allSkins[id], P = R && Object.getPrototypeOf(R), at = st.penAttributes;
+    var fast = !!(D && D._fb !== undefined && sk && sk.instancedRendering && sk.attribute_data && !t.visible && !t.dragging && !t.isStage && !Object.prototype.hasOwnProperty.call(R, 'penLine') && P.penLine && pen.__ck && (!t.onTargetMoved || t.onTargetMoved === pen._onTargetMoved));
+    function slow(j) { if (F[j] === 1) pen._setPenColorToColor(F[j + 1], t); else t.setXY(F[j + 1], F[j + 2]); }
+    if (!fast) { for (; i < e; i += 3) slow(i); return; }
+    var down = !!t.onTargetMoved, ck = pen.__ck, cs = pen.__cs, d = sk.attribute_data, max = d.length, q = null, x = t.x, y = t.y, moved = false, b = D._fb, dia = at.diameter || 1, o = dia <= 1 || dia === 3 ? 0.5 : 0, Q = sk.renderQuality, w = dia * Q, wa = w < 1 ? w : 1, ww = w < 1 ? 1 : w, c4 = at.color4f, a3 = c4[3] * wa, r = c4[0] * a3, g = c4[1] * a3, bl = c4[2] * a3, ix = 0, on = false, x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+    function box() { b = D._fb; if (b && b[4] === R._xRight && b[5] === R._yTop) { x0 = b[0]; x1 = b[1]; y0 = b[2]; y1 = b[3]; } else { x0 = y0 = Infinity; x1 = y1 = -Infinity; } }
+    function sync() { // ここまでの結果を、スプライトとペンに戻す
+      if (q) { st.transparency = q[0]; st.color = q[1]; st.saturation = q[2]; st.brightness = q[3]; st._shade = q[4]; c4[0] = q[5]; c4[1] = q[6]; c4[2] = q[7]; c4[3] = q[8]; q = null; }
+      if (moved) { moved = false; t.x = x; t.y = y; var p = D._position; if (p[0] !== x || p[1] !== y) { if (D._highQuality) { p[0] = x; p[1] = y; } else { p[0] = Math.round(x); p[1] = Math.round(y); } R.dirty = true; D._sb = null; D._aabbV = null; D._transformDirty = true; D._inverseTransformDirty = true; D._transformedHullDirty = true; } if (t.isOriginal) rt._refreshTargets = true; }
+      if (on) { on = false; sk.attribute_index = ix; R.dirty = true; sk._silhouetteDirty = true; rt.requestRedraw(); }
+    }
+    function load() { x = t.x; y = t.y; a3 = c4[3] * wa; r = c4[0] * a3; g = c4[1] * a3; bl = c4[2] * a3; box(); }
+    box();
+    for (; i < e; i += 3) {
+      if (F[i] === 1) {
+        var c = F[i + 1], ci = c | 0, h = 8191 & (ci ^ ci >>> 11);
+        if (ci === c && ci !== -1 && ck[h] === ci) { q = cs[h]; a3 = q[8] * wa; r = q[5] * a3; g = q[6] * a3; bl = q[7] * a3; } else { sync(); slow(i); load(); }
+      } else {
+        var X = F[i + 1], Y = F[i + 2];
+        if (X > x0 && X < x1 && Y > y0 && Y < y1) {
+          if (down) {
+            if (!on) { on = true; if (R._regionId !== sk._lineOnBufferDrawRegionId) R.enterDrawRegion(sk._lineOnBufferDrawRegionId); ix = sk.attribute_index; }
+            if (ix + 10 > max) { sk.attribute_index = ix; sk._flushLines(); ix = sk.attribute_index; }
+            var ax = (x + o) * Q, ay = (y + o) * Q, l = (X + o) * Q - ax, m = (Y + o) * Q - ay;
+            d[ix] = r; d[ix + 1] = g; d[ix + 2] = bl; d[ix + 3] = a3; d[ix + 4] = ww; d[ix + 5] = Math.sqrt(l * l + m * m); d[ix + 6] = ax; d[ix + 7] = -ay; d[ix + 8] = l; d[ix + 9] = -m; ix += 10;
+          }
+          x = X; y = Y; moved = true;
+        } else { sync(); slow(i); load(); }
+      }
+    }
+    sync();
   }
   var DEAD = {}, SKIP = {};
 

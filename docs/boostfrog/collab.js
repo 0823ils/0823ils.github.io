@@ -762,10 +762,10 @@
       if (/^(all around|left-right|don't rotate)$/.test(v.rotationStyle || '')) P2.rotationStyle = v.rotationStyle; if (v.costume != null) P2.cc = idx(costumesOf(tg), v.costume);
       depth++; try { applyProps(tg, P2); } finally { depth--; } sendProps(tg); await sleep(300); msg = '変えました';
     } else if (a === 'add_extension') {
-      var em = vm.extensionManager, x = String(p.name || '');
+      var em = vm.extensionManager, x = String(p.name || ''), own = { twcp2p: 'p2p', twcpixel: 'pixel' }[x]; if (own && !em.isExtensionLoaded(x)) x = 'https://0823ils.github.io/boostfrog/ext/' + own + '.js';
       if (em.isExtensionLoaded(x)) msg = 'すでに入っています';
-      else if (/^(pen|music|text2speech|translate|videoSensing|makeymakey|tw)$/.test(x) || /^https:\/\/extensions\.turbowarp\.org\/[A-Za-z0-9_\-\/.]+\.js$/.test(x)) { await em.loadExtensionURL(x); setTimeout(sendExt, 0); await sleep(600); msg = '追加しました'; }
-      else throw new Error('追加できるのは、pen / music / text2speech / translate などの標準の拡張か、https://extensions.turbowarp.org/ の拡張だけです');
+      else if (/^(pen|music|text2speech|translate|videoSensing|makeymakey|tw)$/.test(x) || /^https:\/\/(extensions\.turbowarp\.org\/[A-Za-z0-9_\-\/.]+|0823ils\.github\.io\/boostfrog\/ext\/[a-z0-9]+)\.js$/.test(x)) { await em.loadExtensionURL(x); setTimeout(sendExt, 0); await sleep(600); msg = '追加しました'; }
+      else throw new Error('追加できるのは、pen / music / text2speech / translate などの標準の拡張、twcp2p（P2P通信）、twcpixel（ピクセル）、https://extensions.turbowarp.org/ の拡張だけです');
     } else throw new Error('その操作はありません: ' + a);
     try { vm.emitTargetsUpdate(false); uiRefresh(); } catch (_) {}
     for (var w = 0; w < 100 && (queue.length || sending); w++) await sleep(100);

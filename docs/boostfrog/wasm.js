@@ -34,9 +34,9 @@
   Mgr.prototype.get = function (a) { var v = this.F[a >> 3]; return v === v ? v : this.U[(a >> 2) + 1] === TAG ? this.strs[this.U[a >> 2]] : NaN; };
   Mgr.prototype.varAt = function (o) { var a = this.vars.get(o); if (!a) { if (!this.vp || this.vp >= this.ve) { this.vp = this.alloc(8192); this.ve = this.vp + 8192; } a = this.vp; this.vp += 8; this.vars.set(o, a); } return a; };
   /* リストの写し。見出し: [中身の場所, 長さ, 入る数, 変わった所の印の場所, 変わったか(1=書いた 2=空にした 4=長さ)] */
-  function List(g, o) { this.g = g; this.o = o; this.h = g.alloc(64); this.ok = false; this.arr = null; this.len = 0; g.view(); g.I.fill(0, this.h >> 2, (this.h >> 2) + 8); try { Object.defineProperty(o, '__wm', { value: this, writable: true, configurable: true, enumerable: false }); } catch (e) { no('リスト'); } }
+  function List(g, o) { this.g = g; this.o = o; this.h = g.alloc(64); this.ok = false; this.arr = null; this.len = 0; this.stale = false; this.mode = 0; this.seen = 0; this.int = false; g.view(); g.I.fill(0, this.h >> 2, (this.h >> 2) + 8); try { Object.defineProperty(o, '__wm', { value: this, writable: true, configurable: true, enumerable: false }); } catch (e) { no('リスト'); } }
   List.prototype.valid = function () {
-    if (!this.ok) return false; var a = this.o.value; return this.o._monitorUpToDate !== false && a === this.arr && a.length === this.len;
+    if (!this.ok) return false; if (this.stale) return this.o._monitorUpToDate !== false; var a = this.mode === 1 ? this.arr : this.o.value; return this.o._monitorUpToDate !== false && a === this.arr && a.length === this.len;
   };
   List.prototype.room = function (n) {
     var g = this.g, h = this.h >> 2, cap = g.I[h + 2]; if (n <= cap) return;
@@ -46,26 +46,35 @@
   };
   List.prototype.push = function () {
     var g = this.g, h = this.h >> 2, a = this.o.value, n = a.length; if (!Array.isArray(a)) no('リスト');
-    this.ok = false; g.I[h + 1] = 0; this.room(n); var F = g.F, p = g.I[h] >> 3, bad = 0;
-    for (var i = 0; i < n; i++) { var x = a[i]; if (typeof x === 'number') F[p + i] = x; else { if (++bad > 60000) no('文字のリスト'); g.put((p + i) * 8, x); } }
+    this.ok = false; g.I[h + 1] = 0; this.room(n); var F = g.F, p = g.I[h] >> 3, bad = 0, int = true;
+    for (var i = 0; i < n; i++) { var x = a[i]; if (typeof x === 'number') { F[p + i] = x; if (int && (x | 0) !== x) int = false; } else { int = false; if (++bad > 60000) no('文字のリスト'); g.put((p + i) * 8, x); } }
     g.I[h + 1] = n; g.I[h + 4] = 0; g.B.fill(0, g.I[h + 3], g.I[h + 3] + (n >> 8) + 1);
-    this.arr = a; this.len = n; this.ok = true; if (this.o._monitorUpToDate === false) this.o._monitorUpToDate = 0; stat.copied = (stat.copied || 0) + n; if (LOG) { var q = stat.push || (stat.push = {}); q[this.o.name] = (q[this.o.name] || 0) + 1; }
+    this.int = int; this.arr = a; this.len = n; this.stale = false; this.ok = true; if (this.o._monitorUpToDate === false) this.o._monitorUpToDate = 0; stat.copied = (stat.copied || 0) + n; if (LOG) { var q = stat.push || (stat.push = {}); q[this.o.name] = (q[this.o.name] || 0) + 1; }
   };
+  /* 配列の種類(整数だけ・小数)を変えないように写す */
+  function ints(a, F, i, e, p) { for (; i < e; i++) { var v = F[p + i], w = v | 0; if (w !== v || w === 0 && 1 / v < 0) return i; a[i] = w; } return i; }
+  function dbls(a, F, i, e, p) { for (; i < e; i++) { var v = F[p + i]; if (v !== v) return i; a[i] = v; } return i; }
   List.prototype.pull = function () {
-    var g = this.g; g.view(); var h = this.h >> 2, fl = g.I[h + 4], n = g.I[h + 1], p = g.I[h] >> 3, m = g.I[h + 3], F = g.F, U = g.U, S = g.strs, i, v, a = this.arr;
-    if (fl & 2) { a = this.arr = []; for (i = 0; i < n; i++) { v = F[p + i]; a.push((v | 0) === v && (v !== 0 || 1 / v > 0) ? v | 0 : v === v ? v : U[2 * (p + i) + 1] === TAG ? S[U[2 * (p + i)]] : NaN); } }
-    else {
-      if (a.length > n) a.length = n; var k = a.length;
-      for (var c = 0; c * 256 < k; c++) if (g.B[m + c]) for (i = c * 256, v = 0; i < k && i < c * 256 + 256; i++) { v = F[p + i]; a[i] = (v | 0) === v && (v !== 0 || 1 / v > 0) ? v | 0 : v === v ? v : U[2 * (p + i) + 1] === TAG ? S[U[2 * (p + i)]] : NaN; }
-      for (i = k; i < n; i++) { v = F[p + i]; a.push((v | 0) === v && (v !== 0 || 1 / v > 0) ? v | 0 : v === v ? v : U[2 * (p + i) + 1] === TAG ? S[U[2 * (p + i)]] : NaN); }
-    }
+    this.stale = false; var g = this.g; g.view(); var h = this.h >> 2, fl = g.I[h + 4], n = g.I[h + 1], p = g.I[h] >> 3, m = g.I[h + 3], F = g.F, U = g.U, S = g.strs, i, v, a = this.arr;
+    var val = function (j) { v = F[j]; return v === v ? v : U[2 * j + 1] === TAG ? S[U[2 * j]] : NaN; };
+    if (fl & 2) { a = this.arr = []; if (this.mode !== 1) this.o.value = a; }
+    if (a.length > n) a.length = n; var k = a.length;
+    for (var c = 0; c * 256 < k; c++) if (g.B[m + c]) { var e = Math.min(k, c * 256 + 256); i = c * 256; if (this.int) { i = ints(a, F, i, e, p); if (i < e) this.int = false; } if (i < e) for (i = dbls(a, F, i, e, p); i < e; i = dbls(a, F, i + 1, e, p)) a[i] = val(p + i); }
+    for (i = k; i < n; i++) { v = val(p + i); a.push((v | 0) === v && (v !== 0 || 1 / v > 0) ? v | 0 : v); }
     if (LOG) { var q = stat.pull || (stat.pull = {}), r = 0; for (c = 0; c * 256 < n; c++) r += g.B[m + c]; q[this.o.name] = [(q[this.o.name] || [0])[0] + 1, fl, r * 256, n]; }
     g.B.fill(0, m, m + (g.I[h + 2] >> 8) + 1); g.I[h + 4] = 0; this.len = n;
   };
-  /* WebAssemblyが書いたリストは、変わった所(256個ずつ)だけをJSの配列に写す */
-  List.prototype.wrote = function () { var f = this.g.I[(this.h >> 2) + 4]; if (!f) return; this.pull(); if (this.o.value !== this.arr) this.o.value = this.arr; this.o._monitorUpToDate = 0; this.o._searchIndex = null; };
+  /* WebAssemblyが書いたリストは、JSが中身を見たときに初めて写す(見張り)。何度も見られるリストは見張りをやめて、毎回、変わった所(256個ずつ)を写す */
+  List.prototype.watch = function () {
+    var L = this; if (L.mode) return; if (!L.ok) L.arr = L.o.value; L.mode = 1; Object.defineProperty(L.o, 'value', { enumerable: true, configurable: true, get: function () { if (L.stale) { if (++L.seen > 2) L.unwatch(); L.pull(); } return L.arr; }, set: function (x) { L.unwatch(); L.stale = false; L.ok = false; L.o.value = x; } });
+  };
+  List.prototype.unwatch = function () { if (this.mode !== 1) return; this.mode = 2; Object.defineProperty(this.o, 'value', { value: this.arr, writable: true, enumerable: true, configurable: true }); };
+  List.prototype.wrote = function () {
+    var g = this.g; if (!g.I[(this.h >> 2) + 4]) return; this.o._monitorUpToDate = 0; this.o._searchIndex = null;
+    if (this.mode === 1) { this.stale = true; this.len = g.I[(this.h >> 2) + 1]; } else this.pull();
+  };
   Mgr.prototype.listOf = function (o) { var l = this.lists.get(o); if (!l) { l = new List(this, o); this.lists.set(o, l); } return l; };
-  function newMgr(stage) { if (mgr) mgr.lists.forEach(function (l) { l.o.__wm = null; }); var g = new Mgr0(stage); return g; }
+  function newMgr(stage) { if (mgr) mgr.lists.forEach(function (l) { if (l.stale) l.pull(); l.unwatch(); l.o.__wm = null; }); var g = new Mgr0(stage); return g; }
   function Mgr0(stage) { this.size = new Map(); Mgr.call(this, stage); } Mgr0.prototype = Mgr.prototype;
   var mgr = null;
 
@@ -437,6 +446,7 @@
       call: function (k) { var o = outs[k], A = []; g.view(); for (var i = 0; i < o[1]; i++) A.push(g.get(SCRATCH + i * 8)); outt(); var r = procs[o[0]].apply(null, A); inn(true); g.put(SCRATCH, r === undefined ? '' : r); }
     };
     F1.concat(F2, F0).forEach(function (n) { e[n] = /^Math\./.test(n) ? Math[n.slice(5)] : C[n]; });
+    LW.forEach(function (l) { l.watch(); });
     var inst = new WebAssembly.Instance(new WebAssembly.Module(new Uint8Array(bin)), { e: e }), run = inst.exports.run; stat.built++;
     log('作成', facs[root].__wm.name, order.length + '個', bin.length + 'B', 'JSを呼ぶ:', outs.map(function (o) { return o[0]; }).join(' '));
     var na = facs[root].__wm.args;
@@ -468,10 +478,10 @@
     W.__js = js; return W;
   }
   /* スクリプトを組み立てたあと、手が空いたときに入口を探す */
-  var queue = [], idle = window.requestIdleCallback && !FORCE ? function (f) { requestIdleCallback(f, { timeout: 3000 }); } : function (f) { setTimeout(f, 0); };
+  var queue = [], idle = !FORCE ? function (f) { setTimeout(f, 40); } : function (f) { setTimeout(f, 0); };
   function work(dl) {
     var j = queue[0]; if (!j) return; var t = performance.now();
-    while (j.todo.length) { check(j.facs[j.todo.pop()].__wm); if (performance.now() - t > 7) { idle(work); return; } }
+    while (j.todo.length) { check(j.facs[j.todo.pop()].__wm); if (performance.now() - t > 5) { idle(work); return; } }
     queue.shift(); var F = j.facs, called = {}, heavy = {}; (j.start ? j.start.match(/procedures\["(?:[^"\\]|\\.)*"\]/g) || [] : []).forEach(function (s) { called[JSON.parse(s.slice(11, -1))] = 1; });
     for (var c in F) if (F[c].__wm && !F[c].__wm.ok) (F[c].__wm.src.match(/procedures\["(?:[^"\\]|\\.)*"\]/g) || []).forEach(function (s) { called[JSON.parse(s.slice(11, -1))] = 1; });
     function hv(c, seen) { if (seen[c]) return false; seen[c] = 1; var m = F[c] && F[c].__wm; if (!m || !m.ok) return false; if (m.loop) return true; for (var d in m.calls) if (hv(d, seen)) return true; return false; }

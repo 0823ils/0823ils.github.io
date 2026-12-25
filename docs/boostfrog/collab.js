@@ -36,6 +36,7 @@
   bar.innerHTML = '<span id="twc-co-dot" class="dot"></span><span id="twc-co-text"></span><span class="sep"></span>' +
     '<button id="twc-co-save" type="button" title="いますぐサーバーに保存"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg></button>' +
     '<button id="twc-co-chat" type="button" title="チャット・通話を開く／隠す"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><i id="twc-co-badge"></i></button>' +
+    '<button id="twc-co-todo" type="button" title="ToDo" aria-label="ToDo"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l1.5 1.5L7 5"/><path d="M3 13l1.5 1.5L7 12"/><path d="M11 6h10M11 13h10M11 20h10M4 20h2"/></svg><i class="bdg"></i></button>' +
     '<button id="twc-co-link" type="button" title="この部屋のリンクをコピー"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></button>' +
     '<button id="twc-co-exit" type="button" title="この部屋から退出"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/></svg></button>';
   // 左下に置く小さな「部屋のカプセル」: 参加者のアイコン｜チャット・リンク・設定・退出（アイコンだけ。説明は、マウスを乗せると出る）
@@ -182,6 +183,7 @@
     if (b.id === 'twc-co-link') {
       try { parent.postMessage({ twc: 'collab-link' }, '*'); } catch (_) {}
       b.title = 'コピーしました'; b.style.color = '#7dffa8'; setTimeout(function () { b.title = 'この部屋のリンクをコピー'; b.style.color = ''; }, 1500);
+    } else if (b.id === 'twc-co-todo') { if (ready) panelOpen('todo');
     } else if (b.id === 'twc-co-save') { saveNow(b);
     } else if (b.id === 'twc-co-chat') {
       try { parent.postMessage({ twc: 'co-chat-toggle' }, '*'); } catch (_) {}
@@ -259,6 +261,7 @@
       setTimeout(function () { roomInfo().then(function (r) { return r.json(); }).then(function (x) { if (x && 'owner' in x) { setRight(x); if (panel && !IS_ADMIN) closeSettings(); } }).catch(function () {}); }, 300); });   // 管理者になった・外れたとき
     es.addEventListener('closed', function () { gone('この部屋は、作った人が削除しました'); });
     es.addEventListener('kicked', function () { gone('この部屋は、入れる人が限られました。作った人に、あなたの名前を許可してもらってください'); });
+    es.addEventListener('todo', function (ev) { todoBadge(JSON.parse(ev.data).left); if (pn && pn.tab === 'todo') todoLoad(); });
     es.addEventListener('memo', function () { if (pn && pn.tab === 'memo') memoLoad(); });
     es.addEventListener('ai', function (ev) { onAi(JSON.parse(ev.data)); });
     es.addEventListener('ai_req', function (ev) { aiRequest(JSON.parse(ev.data)); });
@@ -310,7 +313,7 @@
     pres = {}; Object.keys(d.pres || {}).forEach(function (c) { pres[c] = { p: d.pres[c], at: Date.now() }; });
     sentP = '';                                                    // つなぎ直したら、自分の様子も送り直す
     if (!peers.some(function (p) { return p.cid === CID; })) peers.push({ cid: CID, name: NAME, user: USER });
-    paint();
+    paint(); var tn = ++todoSeq; todoGet().then(function (x) { if (tn === todoSeq) todoSet(x.items); }).catch(function () {});
     if (d.resumed) { status(''); flush(); return; }
     if (ready) {   // つなぎ直したが、サーバーは自分を覚えていない(サーバーの再起動・長いスリープのあと)。画面の中身はあるので、そのまま続ける
       status(''); flush(); return;
@@ -2136,6 +2139,13 @@
     '#twc-co-pn .it small.ok{color:var(--brand-ink,var(--brand))}#twc-co-pn .it small.ng{color:#d5473d}#twc-co-pn .rd{opacity:.62}#twc-co-pn .snd{flex:none;padding:0;width:28px;height:28px;border:0;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}' +
     '#twc-co-pn .df{padding:0 14px 12px}#twc-co-pn .df pre{margin:4px 0 0;padding:8px 10px;border-radius:8px;background:var(--fill,rgba(0,0,0,.05));font:11.5px/1.5 ui-monospace,Menlo,monospace;white-space:pre;overflow:auto;max-height:220px}#twc-co-pn .df .a{color:var(--brand-ink,var(--brand))}#twc-co-pn .df .d{color:#d5473d}#twc-co-pn .df button{border:0;background:none;color:var(--brand-ink,var(--brand));font:700 12px system-ui;padding:6px 0;cursor:pointer;text-align:left}' +
     '#twc-co-pn .mm{height:100%;display:flex;flex-direction:column;padding:12px 14px;box-sizing:border-box;gap:8px}#twc-co-pn .mm textarea{flex:1;min-height:0;resize:none;border:1px solid var(--line2,var(--line));border-radius:9px;padding:10px;font:14px/1.6 system-ui,"Hiragino Sans",sans-serif;background:var(--surface);color:var(--ink);outline:none}#twc-co-pn .mm textarea:focus{border-color:var(--brand)}#twc-co-pn .mm p{margin:0;font-size:12px;color:var(--ink2)}#twc-co-pn .mm p button{border:0;background:none;color:var(--brand-ink,var(--brand));font:700 12px system-ui;cursor:pointer;padding:2px 6px}' +
+    '#twc-co-pn .tds{height:100%;display:flex;flex-direction:column}#twc-co-pn .ls{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}#twc-co-pn .td{display:flex;align-items:center;gap:8px;padding:7px 8px 7px 14px;border-bottom:1px solid var(--line)}#twc-co-pn .td input[type=checkbox]{flex:none;width:18px;height:18px;margin:0;accent-color:var(--brand);cursor:pointer}#twc-co-pn .td .m{flex:1;min-width:0}' +
+    '#twc-co-pn .td .t{display:block;width:100%;height:auto;min-height:0;white-space:normal;line-height:1.45;padding:2px 0;border:0;background:none;color:inherit;font:inherit;font-size:14px;text-align:left;overflow-wrap:anywhere}#twc-co-pn .td button.t{cursor:text}#twc-co-pn .td.dn .t{text-decoration:line-through;color:var(--ink2)}#twc-co-pn .td small{display:block;font-size:11.5px;line-height:1.4;color:var(--ink2)}#twc-co-pn .td small.ok{color:var(--brand-ink,var(--brand));font-weight:700}' +
+    '#twc-co-pn .td .ed,#twc-co-pn .ad input{box-sizing:border-box;width:100%;min-width:0;border:1px solid var(--line2,var(--line));border-radius:8px;padding:6px 8px;font:14px system-ui,"Hiragino Sans",sans-serif;background:var(--surface);color:var(--ink);outline:none}#twc-co-pn .td .ed:focus,#twc-co-pn .ad input:focus{border-color:var(--brand)}' +
+    '#twc-co-pn .wh{appearance:none;-webkit-appearance:none;flex:none;max-width:92px;height:26px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);font:700 11.5px system-ui;text-overflow:ellipsis;cursor:pointer}#twc-co-pn .wh.no1{color:var(--ink2);font-weight:400}#twc-co-pn .dl{flex:none;width:28px;height:28px;padding:0;border:0;background:none;color:var(--ink2);display:flex;align-items:center;justify-content:center;cursor:pointer}#twc-co-pn .dl:hover{color:#d5473d}' +
+    '#twc-co-pn .dh{display:flex;justify-content:space-between;padding:4px 8px}#twc-co-pn .dh button{border:0;background:none;color:var(--ink2);font:700 12px system-ui;padding:8px 6px;cursor:pointer}#twc-co-pn .dh button:first-child::before{content:"";display:inline-block;width:6px;height:6px;margin:0 8px 2px 2px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}#twc-co-pn .dh button[aria-expanded=true]::before{transform:rotate(45deg)}' +
+    '#twc-co-pn .ad{flex:none;display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}#twc-co-pn .ad button{flex:none;border:0;border-radius:8px;background:var(--brand);color:#fff;font:700 13px system-ui;padding:0 14px;cursor:pointer}@media (max-width:700px){#twc-co-pn .td .ed,#twc-co-pn .ad input{font-size:16px}}' +
+    '#twc-co-todo .bdg{display:none;position:absolute;top:-2px;right:-2px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:var(--brand);color:#fff;font:800 10px/16px system-ui;font-style:normal}' +
     '@media (max-width:700px){#twc-co-pn{left:12px;right:12px;width:auto;height:min(400px,55vh)}#twc-co-pn .mm textarea{font-size:16px}}';
   document.head.appendChild(pnCss);
   function pnEl(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -2145,17 +2155,17 @@
   function pnOut(e) { if (pn && !pn.el.contains(e.target) && !bar.contains(e.target)) panelClose(); }
   function panelOpen(tab) {
     if (pn && pn.tab === tab) { panelClose(); return; } if (pn) { pnTab(tab); return; }
-    var e = pnEl('div'), hd = pnEl('div', 'hd'), bd = pnEl('div', 'bd'); e.id = 'twc-co-pn'; e.setAttribute('role', 'dialog'); e.setAttribute('aria-label', '変更の一覧とメモ'); hd.setAttribute('role', 'tablist');
-    [['log', '変更'], ['ai', 'AIの作業'], ['memo', 'メモ']].forEach(function (x) { var b = pnEl('button', '', x[1]); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('data-t', x[0]); b.onclick = function () { pnTab(x[0]); }; hd.appendChild(b); });
+    var e = pnEl('div'), hd = pnEl('div', 'hd'), bd = pnEl('div', 'bd'); e.id = 'twc-co-pn'; e.setAttribute('role', 'dialog'); e.setAttribute('aria-label', 'ToDoと変更の一覧'); hd.setAttribute('role', 'tablist');
+    [['todo', 'ToDo'], ['memo', 'メモ'], ['log', '変更'], ['ai', 'AIの作業']].forEach(function (x) { var b = pnEl('button', '', x[1]); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('data-t', x[0]); b.onclick = function () { pnTab(x[0]); }; hd.appendChild(b); });
     var c = pnEl('button', 'x'); c.type = 'button'; c.title = '閉じる'; c.setAttribute('aria-label', '閉じる'); c.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'; c.onclick = panelClose; hd.appendChild(c);
     e.appendChild(hd); e.appendChild(bd); document.body.appendChild(e);
-    pn = { el: e, bd: bd, tab: '', open: 0, sig: '', timer: setInterval(function () { if (pn && pn.tab !== 'memo' && !document.hidden) pnList(); }, 3000) };
+    pn = { el: e, bd: bd, tab: '', open: 0, sig: '', timer: setInterval(function () { if (pn && (pn.tab === 'log' || pn.tab === 'ai') && !document.hidden) pnList(); }, 3000) };
     e.addEventListener('keydown', function (k) { k.stopPropagation(); if (k.key === 'Escape') panelClose(); }); document.addEventListener('pointerdown', pnOut, true); pnTab(tab);
   }
   function pnTab(t) {
     if (pn.tab === 'memo' && memoT) memoSave(); pn.tab = t; pn.sig = ''; pn.open = 0;
     Array.prototype.forEach.call(pn.el.querySelectorAll('[role=tab]'), function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-t') === t)); });
-    pn.bd.replaceChildren(pnEl('div', 'no', '読み込んでいます…')); if (t === 'memo') memoLoad(); else pnList();
+    pn.bd.replaceChildren(pnEl('div', 'no', '読み込んでいます…')); if (t === 'memo') memoLoad(); else if (t === 'todo') todoLoad(); else pnList();
   }
   function pnFail(e) { if (pn && !pn.sig) pn.bd.replaceChildren(pnEl('div', 'no', e instanceof TypeError ? 'サーバーにつながりません' : e.message)); }
   function pnList() {
@@ -2201,6 +2211,58 @@
       }).catch(function (e) { df.textContent = e.message; });
     } : tg && x.kind === 'edit' && !x.snd ? function () { jump(tg); } : null;
     r = row(w + (x.n > 1 ? '（' + x.n + '回）' : ''), res.textContent ? res : null, x.at, open); if (x.kind === 'read') r.classList.add('rd'); if (x.snd) r.insertBefore(sndBtn(x.snd), r.lastChild); return r;
+  }
+  // --- ToDo ---
+  var todo = [], todoSeq = 0;
+  function todoBadge(n) { var i = document.querySelector('#twc-co-todo .bdg'); if (!i) return; i.style.display = n ? 'block' : 'none'; i.textContent = n > 99 ? '99+' : String(n || ''); }
+  function todoGet() {
+    return fetch(url('todo', 'room=' + ROOM + '&cid=' + CID), { cache: 'no-store' }).then(function (r) { if (r.status === 404) throw new Error('サーバーを新しくすると使えます'); if (!r.ok) throw new Error('読み込めませんでした'); return r.json(); });
+  }
+  function todoLoad() { var me = pn, n = ++todoSeq; todoGet().then(function (d) { if (n === todoSeq) todoSet(d.items, me); }).catch(function (e) { if (pn === me && pn && pn.tab === 'todo') pnFail(e); }); }
+  function todoSet(l, me) { todo = l; todoBadge(l.filter(function (x) { return x.st !== 2; }).length); if (pn && (!me || pn === me) && pn.tab === 'todo') todoPaint(); }
+  function todoPost(o, back) {
+    var n = ++todoSeq; o.room = ROOM; o.cid = CID;
+    return jpost('todo', o).then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(/^[\x00-\x7f]*$/.test(d.error || '') ? '保存できませんでした' : d.error); if (n === todoSeq) todoSet(d.items); }); })
+      .catch(function (e) { tell(e instanceof TypeError ? 'サーバーにつながりません' : e.message); if (back) back(); todoLoad(); });
+  }
+  function todoWho(x) {   // 担当を選ぶ。部屋にいる人と、AI
+    var s = pnEl('select', 'wh' + (x.who ? '' : ' no1')), l = ['', 'AI']; peers.forEach(function (p) { var u = p.user || p.name; if (u && l.indexOf(u) < 0) l.push(u); }); if (x.who && l.indexOf(x.who) < 0) l.push(x.who);
+    l.forEach(function (u) { var o = pnEl('option', '', u || '担当'); o.value = u; s.appendChild(o); }); s.value = x.who || ''; s.disabled = ROLE === 'view'; s.setAttribute('aria-label', '担当'); s.onchange = function () { todoPost({ act: 'set', id: x.id, who: s.value }); }; return s;
+  }
+  function todoRow(x) {
+    var ro = ROLE === 'view', r = pnEl('div', 'td' + (x.st === 2 ? ' dn' : '')), c = pnEl('input'), m = pnEl('div', 'm'), t = pnEl(ro ? 'span' : 'button', 't', x.t);
+    r.setAttribute('data-id', x.id); c.type = 'checkbox'; c.checked = x.st === 2; c.disabled = ro; c.setAttribute('aria-label', x.t); c.onchange = function () { todoPost({ act: 'set', id: x.id, st: c.checked ? 2 : 0 }); }; r.appendChild(c); m.appendChild(t);
+    var note = x.st === 1 ? (x.sby || '') + ' が作業中' : x.st === 2 && x.sby ? x.sby + ' が完了' : x.ai ? 'AI が追加' : ''; if (note) m.appendChild(pnEl('small', x.st === 1 ? 'ok' : '', note)); r.appendChild(m);
+    if (!ro) {
+      t.type = 'button'; t.title = '書き換える'; t.onclick = function () {
+        var i = pnEl('input', 'ed'), end = 0; i.maxLength = 300; i.value = x.t; i.setAttribute('aria-label', 'ToDoの内容'); t.replaceWith(i); i.focus();
+        var fin = function (ok) { if (end) return; end = 1; var v = i.value.trim(); if (ok && v && v !== x.t) { t.textContent = v; i.replaceWith(t); todoPost({ act: 'set', id: x.id, t: v }); } else { i.replaceWith(t); todoPaint(); } };
+        i.onblur = function () { fin(1); }; i.addEventListener('keydown', function (k) { if (k.isComposing || k.keyCode === 229) return; if (k.key === 'Enter') fin(1); else if (k.key === 'Escape') { k.stopPropagation(); fin(0); } });
+      };
+    }
+    if (x.st !== 2) r.appendChild(todoWho(x));
+    if (!ro) { var d = pnEl('button', 'dl'); d.type = 'button'; d.title = '消す'; d.setAttribute('aria-label', '「' + x.t + '」を消す'); d.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'; d.onclick = function () { if (x.st === 2 || confirm('「' + x.t.slice(0, 40) + '」を消しますか？')) todoPost({ act: 'del', id: x.id }); }; r.appendChild(d); }
+    return r;
+  }
+  function todoPaint() {
+    var bx = pn.bd.querySelector('.tds'), ls;
+    if (!bx) {
+      bx = pnEl('div', 'tds'); ls = pnEl('div', 'ls'); bx.appendChild(ls); pn.sig = 'todo'; pn.done = 0;
+      if (ROLE !== 'view') {
+        var f = pnEl('form', 'ad'), i = pnEl('input'), b = pnEl('button', '', '追加'); i.maxLength = 300; i.placeholder = 'やることを書く'; i.enterKeyHint = 'done'; i.setAttribute('aria-label', 'やること'); b.type = 'submit'; f.appendChild(i); f.appendChild(b); bx.appendChild(f);
+        f.onsubmit = function (e) { e.preventDefault(); var v = i.value.trim(); if (!v) return; i.value = ''; pn.end = 1; todoPost({ act: 'add', t: v }, function () { if (!i.value) i.value = v; }); };
+      }
+      pn.bd.replaceChildren(bx); if (ROLE !== 'view' && innerWidth > 700) bx.querySelector('.ad input').focus();
+    }
+    ls = bx.firstChild; var a = document.activeElement; if (a && ls.contains(a) && (a.className === 'ed' || a.tagName === 'SELECT')) { a.addEventListener('blur', function () { setTimeout(function () { if (pn && pn.tab === 'todo') todoPaint(); }, 0); }, { once: true }); return; }   // 書いている・選んでいる途中は、終わってから
+    var top = ls.scrollTop, box = document.createDocumentFragment(), on = todo.filter(function (x) { return x.st !== 2; }), dn = todo.filter(function (x) { return x.st === 2; }).sort(function (p, q) { return q.sat - p.sat; });
+    if (!on.length) box.appendChild(pnEl('div', 'no', dn.length ? '残っているToDoはありません' : 'ToDoはありません')); on.forEach(function (x) { box.appendChild(todoRow(x)); });
+    if (dn.length) {
+      var h = pnEl('div', 'dh'), o = pnEl('button', '', '完了 ' + dn.length); o.type = 'button'; o.setAttribute('aria-expanded', String(!!pn.done)); o.onclick = function () { pn.done = !pn.done; todoPaint(); }; h.appendChild(o);
+      if (pn.done && ROLE !== 'view') { var z = pnEl('button', 'cz', '完了を全部消す'); z.type = 'button'; z.onclick = function () { if (confirm('完了した' + dn.length + '個を消しますか？')) todoPost({ act: 'clear' }); }; h.appendChild(z); }
+      box.appendChild(h); if (pn.done) dn.forEach(function (x) { box.appendChild(todoRow(x)); });
+    }
+    ls.replaceChildren(box); ls.scrollTop = pn.end ? ls.scrollHeight : top; pn.end = 0;
   }
   // --- メモ ---
   function memoLoad() {

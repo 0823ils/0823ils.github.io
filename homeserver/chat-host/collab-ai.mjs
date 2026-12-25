@@ -1006,7 +1006,7 @@ const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 const todoAct = (a) => String(a && a.action || 'list');
 export const kindOf = (name, a) => name === 'run' || name === 'gpu_check' ? 'run' : a && a.dry_run || name === 'todo' && todoAct(a) === 'list' || /^(overview|guide|read_code|search|get_data|view_costume|history|list_extension_blocks)$/.test(name) ? 'read' : 'edit';
 export const undoDiff = (u) => (u.xs || []).slice(0, 40).map(x => ({ root: x.root, kind: x.after == null ? '削除' : x.before == null ? '追加' : '変更', name: String(x.after || x.before || '').split('\n')[0].replace(/ \{.*$/, '').slice(0, 60), text: (x.before == null || x.after == null ? String(x.after ?? x.before ?? '').split('\n').slice(0, 200).map(l => (x.before == null ? '+ ' : '- ') + l).join('\n') : diffText(x.before, x.after, 200)).slice(0, 20000) }));
-const VERSION = 'v7.15';
+const VERSION = 'v7.16';
 // 部屋の人のバーに出す言葉
 const ASSET_JA = { add_sprite: 'スプライトを追加', rename_sprite: 'スプライトの名前を変更', delete_sprite: 'スプライトを削除', set_sprite: 'スプライトの位置や大きさを変更', add_costume: 'コスチュームを追加', rename_costume: 'コスチュームの名前を変更', delete_costume: 'コスチュームを削除', add_sound: '音を作成', rename_sound: '音の名前を変更', delete_sound: '音を削除', add_extension: '拡張機能を追加' };
 const DOING = { guide: '書き方を確かめています', view_costume: 'コスチュームを見ています', overview: '作品を見ています', read_code: 'コードを読んでいます', search: 'コードを探しています', edit_code: 'コードを直しています', write_code: 'コードを書いています', delete_scripts: 'スクリプトを消しています', create_data: '変数を作っています', delete_data: '変数を消しています', get_data: '値を読んでいます', set_data: '値を入れています', run: '作品を動かしています', gpu_check: 'GPUを確認しています', edit_assets: '素材を変えています', history: '履歴を見ています', undo: '編集を戻しています', todo: 'ToDoを見ています', list_extension_blocks: '拡張機能を調べています' };
@@ -1028,6 +1028,8 @@ const toolArgs = () => `引数（? は省略できる）:
 ${AI_TOOLS.filter(t => /^(guide|run|get_data|set_data|delete_data|view_costume|gpu_check|history|undo|edit_assets|search|todo)$/.test(t.name)).map(t => `  ${t.name}(${Object.entries(t.inputSchema.properties).filter(([k]) => k !== 'room_key').map(([k, v]) => k + (t.inputSchema.required.includes(k) ? '' : '?') + ': ' + (v.type || '値')).join(', ')})${t.name === 'edit_assets' ? ' …' + t.description : ''}`).join('\n')}`;
 
 const todoText = (l) => { l = l.filter(x => x.st !== 2); return l.slice(0, 40).map(x => `${x.id}: ${x.t}${x.st === 1 ? `（${x.sby || '？'}が作業中）` : ''}${x.who ? `（担当 ${x.who}）` : ''}`).join('\n') + (l.length > 40 ? `\nほか${l.length - 40}個` : ''); };
+// 拡張機能の「◯が届いたとき」のようなブロック（twcp2p_whenMessage など）は、新しいスクリプトの始まり。前のスクリプトの下に、つなげない
+const splitHats = (it) => { const r = [{ ...it, chain: [] }]; it.chain.forEach((b, i) => { if (i && /^[A-Za-z0-9]+_when[A-Z]/.test(b.op || '')) r.push({ chain: [] }); r[r.length - 1].chain.push(b); }); return r; };
 // ブロック・モニター・「◯の△」で使われている変数・リストのID
 function usedIds(json) {
   const u = new Set(), names = new Set();
@@ -1229,7 +1231,7 @@ export async function runTool(host, name, a) {
     { let p = 0, m = 0; for (const x of ch) { if (x.before == null) p += x.after.split('\n').length; else if (x.after == null) m += x.before.split('\n').length; else for (const l of diffText(x.before, x.after, 1e9).split('\n')) { if (l[0] === '+') p++; else if (l[0] === '-') m++; } } fin(`${what === 'undo' ? '戻しました' : ch.every(x => x.after == null) ? '消しました' : ch.every(x => x.before == null) ? '書きました' : '直しました'} +${p}行 -${m}行`); }
     return `${no ? `編集番号 [${no}]\n` : ''}${xsText(ch).join('\n')}${await same(t, ch)()}`;
   };
-  if (name === 'write_code') { const t = findSprite(json, a.sprite), cx = cxOf(t), items = String(a.code || '').split(/^\s*separate\s*$/m).flatMap(c => parse(c)); if (!items.length) throw new CodeError('コードが空です');
+  if (name === 'write_code') { const t = findSprite(json, a.sprite), cx = cxOf(t), items = String(a.code || '').split(/^\s*separate\s*$/m).flatMap(c => parse(c)).flatMap(splitHats); if (!items.length) throw new CodeError('コードが空です');
     const all = scripts(cx); for (const it of items) if (it.id) it.id = full(all, it.id);   // AIが読んだあとに、人が直したスクリプトを、知らずに上書きしない
     for (const it of items) {
       const d = it.chain[0], k = d.op === 'procedures_definition' ? d.proc || d.short : null, cur = it.id ? all.find(x => x.id === it.id) : k && all.find(x => x.chain[0].proc != null && x.chain[0].op === 'procedures_definition' && (x.chain[0].proc === k || simpleProc(x.chain[0].proc) === k)); if (!cur) continue;

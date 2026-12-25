@@ -445,7 +445,7 @@
       del: function (h, x, i) { g.view(); h >>= 2; var I = g.I, n = I[h + 1], p = I[h]; if (i >= 0) x = S[i]; if (x === 'all') { I[h + 1] = 0; I[h + 4] |= 2; return; } var k = C.listIndex(x, n); if (k === -1) return; I[h + 1] = n - 1; if (k === n - 1) { I[h + 4] |= 4; return; } g.B.copyWithin(p + k * 8, p + k * 8 + 8, p + n * 8); I[h + 4] |= 2; }, toint: function (a) { return a | 0; },
       call: function (k) { var o = outs[k], A = []; g.view(); for (var i = 0; i < o[1]; i++) A.push(g.get(SCRATCH + i * 8)); outt(); var r = procs[o[0]].apply(null, A); inn(true); g.put(SCRATCH, r === undefined ? '' : r); }
     };
-    var ps = [], pt = stat.prof = {}, pl = 0; e.prof = function (k) { var t = performance.now(), n = order[(ps.length ? ps[ps.length - 1] : base) - base], q = pt[n] || (pt[n] = [0, 0]); q[0] += t - pl; if (k >= 0) { ps.push(k); n = order[k - base]; (pt[n] || (pt[n] = [0, 0]))[1]++; } else ps.pop(); pl = performance.now(); if (!ps.length && k < 0) pl = t; };
+    var ps = [], pt = stat.prof || (stat.prof = {}), pl = 0; e.prof = function (k) { var t = performance.now(), n = order[(ps.length ? ps[ps.length - 1] : base) - base], q = pt[n] || (pt[n] = [0, 0]); if (pl) q[0] += t - pl; if (k >= 0) { ps.push(k); n = order[k - base]; (pt[n] || (pt[n] = [0, 0]))[1]++; } else ps.pop(); pl = performance.now(); if (!ps.length && k < 0) pl = t; };
     F1.concat(F2, F0).forEach(function (n) { e[n] = /^Math\./.test(n) ? Math[n.slice(5)] : C[n]; });
     LW.forEach(function (l) { l.watch(); });
     var inst = new WebAssembly.Instance(new WebAssembly.Module(new Uint8Array(bin)), { e: e }), run = inst.exports.run; stat.built++;

@@ -805,6 +805,10 @@
       if (e.oldCoordinate) j.oldCoordinate = Math.round(e.oldCoordinate.x) + ',' + Math.round(e.oldCoordinate.y);
     }
     if (e.type === 'create' && !j.ids) j.ids = e.ids;
+    if (e.type === 'create') try {      // 独自の拡張機能のブロックは、相手の画面で動いていないことがある。値のブロックかどうかを、付けて送る
+      var xu = vmRef().extensionManager.getExtensionURLs(), xw = e.getEventWorkspace_();
+      (j.ids || []).forEach(function (id) { var bk = xw.getBlockById(id); if (bk && xu[bk.type.split('_')[0]]) (j.xs = j.xs || {})[bk.type] = bk.outputConnection ? 'o' : 'c'; });
+    } catch (_) {}
     // ブロックに付けたコメントは、Blocklyの送受信で、位置・最小化・文字が抜け落ち、変更の中身も項目名が食い違っている。ここで補う
     if (e.type === 'comment_create') {
       if (e.xy) j.xy = { x: e.xy.x, y: e.xy.y };
@@ -1077,6 +1081,7 @@
     var B = window.Blockly, re = / type="([^"]+)"/g, m, miss = false;
     while ((m = re.exec(j.xml))) if (!B.Blocks[m[1]] || (/^[A-Za-z0-9]+_/.test(m[1]) && !B.Blocks[m[1]].init)) { miss = true; break; }
     if (miss) { try { window.__twxDefine && window.__twxDefine(); } catch (_) {} }
+    try { window.__twMissBlocks && window.__twMissBlocks(j.xml, j.xs); } catch (er) { console.warn('[collab] 仮のブロック', er); }
   }
   function applyOp(rec) {
     var Blockly = window.Blockly, vm = vmRef();
@@ -1620,7 +1625,7 @@
           var already = false; try { already = n === 'loadExtensionIdSync' ? em.isExtensionLoaded(a) : em.isExtensionURLLoaded(a); } catch (_) {}
           var r = o.apply(this, arguments);
           if (!already && typeof a === 'string' && (a.length < 200000 || builtinIdOf(a))) {
-            Promise.resolve(r).then(function () { reserve(function () { var e = { type: 'vm', k: 'ext_add' }; if (n === 'loadExtensionIdSync') e.id = a; else { var bi = builtinIdOf(a); if (bi) { e.bid = bi; e.url = 'data:builtin'; } else e.url = a; } return e; }); }, function () {});
+            Promise.resolve(r).then(function () { reserve(function () { var e = { type: 'vm', k: 'ext_add' }; if (n === 'loadExtensionIdSync') e.id = a; else { var bi = builtinIdOf(a); if (bi) { e.bid = bi; e.url = 'data:builtin'; } else { e.url = a; try { var us = vmRef().extensionManager.getExtensionURLs(); for (var x in us) if (us[x] === a) e.xid = x; } catch (_) {} } } return e; }); }, function () {});
           }
           return r;
         };
@@ -1760,6 +1765,7 @@
       return m ? m[1] : '';
     } catch (_) { return ''; }
   }
+  function extIdOf(u) { try { var m = /\bid\s*:\s*['"`]([A-Za-z0-9_-]{1,60})['"`]/.exec(decodeURIComponent(escape(atob(u.slice(u.indexOf(',') + 1))))); return m ? m[1] : ''; } catch (_) { return ''; } }
   async function applyExt(e, vm) {
     var em = vm.extensionManager; if (!em) return;
     var bid = e.url ? (e.bid || builtinIdOf(e.url)) : '';
@@ -1773,8 +1779,8 @@
         if (!em.isExtensionLoaded(bid)) await ORIG.em_loadExtensionURL.call(em, window.__twExtUrlOf(bid));
       } else if (e.url) {      // 独自の拡張機能: 隔離した状態(worker)で動かす。動かないものだけ、知らせる
         if (!em.isExtensionURLLoaded(e.url)) {
-          var okx = await Promise.race([Promise.resolve(ORIG.em_loadExtensionURL.call(em, e.url)).then(function () { return true; }, function () { return false; }), sleep(8000).then(function () { return false; })]);
-          if (!okx) status('だれかが独自の拡張機能を追加しました。あなたの画面にも入れるには、「拡張機能」から、追加してください');
+          var xid = /^[\w-]{1,60}$/.test(e.xid || '') ? e.xid : extIdOf(e.url), okx = window.__twLoadExtSafe ? await window.__twLoadExtSafe(e.url, xid) : false;
+          if (!okx) { if (xid && window.__twMissingExts) window.__twMissingExts.set(xid, e.url); status('だれかが独自の拡張機能を追加しました。この画面では、動いていません'); }   // 動かなくても、作品を保存するときに、拡張機能の情報を消さない
         }
       }
     } catch (err) { console.warn('[collab] 拡張機能を追加できませんでした', err); }

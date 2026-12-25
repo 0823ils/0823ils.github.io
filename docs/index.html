@@ -621,9 +621,8 @@
         .co-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .co-lobby .co-two .co-btn { padding: 10px 4px; font-size: 14px; }
         .co-lobby .co-rooms-h { display: flex; align-items: center; justify-content: space-between; margin: 20px 0 8px; font-size: 16px; color: inherit; }
-        .co-rooms-h div { display: flex; align-items: center; gap: 14px; }
-        .co-rooms-h button, .co-rooms-h a { border: 0; background: transparent; color: var(--brand-ink); font: inherit; font-size: 13px; font-weight: 700; padding: 6px 0; cursor: pointer; text-decoration: none; }
-        .co-rooms-h button:hover, .co-rooms-h a:hover { text-decoration: underline; }
+        .co-rooms-h a { border: 1px solid var(--line); border-radius: 999px; background: transparent; color: inherit; font-size: 13px; font-weight: 700; line-height: 1; padding: 9px 14px; text-decoration: none; }
+        .co-rooms-h a:hover { border-color: var(--brand-ink); color: var(--brand-ink); }
         .co-lobby .co-room-title { white-space: normal; overflow-wrap: anywhere; }
         .co-lobby .co-me { margin-top: 20px; }
         #co-overlay { position: fixed; inset: 0; z-index: 2000; background: var(--surface); }
@@ -8462,7 +8461,7 @@ function coPaint() {
             '<label class="co-ai"><input type="checkbox" id="co-new-ai"><span><b>AIとの共同開発を使う</b><small>合言葉は、部屋の設定に出ます</small></span></label>' +
             '<div class="co-two"><button type="button" class="co-btn" onclick="coCreate(\'blank\')">空の作品で作る</button><button type="button" class="co-btn line" onclick="coCreate(\'pick\')">作品を選んで作る</button></div></div>' +
             '<form id="co-link" class="co-box" hidden onsubmit="coByLink(event)"><label class="co-f"><b>部屋のリンク</b><input id="co-link-t" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…"></label><button class="co-btn">入る</button></form>' +
-            '<div class="co-rooms-h"><span>部屋</span><div><a href="boostfrog/ai.html" target="_blank" rel="noopener">つなぎ方</a><button type="button" onclick="coAiCopy()">AIとつなぐコネクタURLをコピー</button></div></div>' +
+            '<div class="co-rooms-h"><span>部屋</span><a href="boostfrog/ai.html" target="_blank" rel="noopener">AIとつなぐ</a></div>' +
             '<div class="co-find"><input id="co-q" type="search" maxlength="40" placeholder="部屋を検索" aria-label="部屋を検索" autocomplete="off" value="' + esc(coQ) + '" oninput="coQ=this.value;coPaintRooms()">' +
             '<div class="co-sort" role="group" aria-label="並び順">' + [['updated', '更新順'], ['created', '新しい順']].map(function(x) { return '<button type="button" data-sort="' + x[0] + '" aria-pressed="' + (coSort() === x[0]) + '" onclick="coSortSet(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div></div>' +
             '<div id="co-rooms"></div>' +
@@ -8558,7 +8557,7 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=158&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=159&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coVisit(id, { title: (info && info.title) || '' });
@@ -8580,12 +8579,6 @@ var coInfo = null;
 function coKey(id) { try { return (localStorage.getItem('twc_co_key_' + id) || '').replace(/[^a-z0-9]/g, ''); } catch (e) { return ''; } }
 // 部屋の設定は、編集画面の中のものを開く
 function coSetOpen() { var f = document.getElementById('co-frame'); if (f && f.contentWindow) f.contentWindow.postMessage({ twc: 'co-settings' }, location.origin); }
-// AIの設定に登録するURL（全部の部屋で同じ。部屋に入るには、合言葉も要る）
-function coAiUrl() { return TWC_CHAT_API + '/api/collab/mcp'; }
-function coAiCopy() {
-    var u = coAiUrl(), done = function() { showToast('コピーしました'); }, no = function() { showToast(u); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u).then(done, no); else no();
-}
 var coChat = { on: false, unread: 0, room: '', ids: ['chat-search', 'chat-list', 'chat-msg', 'chat-reply-bar', 'chat-attach-bar', 'chat-typing', 'chat-input-wrap'] };
 function coCallRoom() { return document.body.classList.contains('co-open') && coJoin ? 'co' + coJoin : ''; }
 // ふつうのチャットの部品を、部屋の横の欄へ移す（on）・元へ戻す（off）。リアクション・画像・返信・編集・検索などは、同じものがそのまま動く
@@ -10809,7 +10802,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=158&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=159&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

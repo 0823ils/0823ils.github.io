@@ -44007,6 +44007,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         let loadedCount = 0;
         let skippedScripts = 0;
         let relaxedScripts = 0;
+        try { window.__twMissBlocks(); } catch (e) { console.warn('[ext]', e); }
         Blockly.Events.disable();
         // 変数を1個作るたびにパレット全体が作り直されると固まるので、読み込み中は止める。
         workspace.setToolboxRefreshEnabled(false);
@@ -45172,12 +45173,77 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
     function twSetupExtensions(vm) {
       const sm = vm.extensionManager && vm.extensionManager.securityManager; if (!sm || sm.__twBase) return; sm.__twBase = true;
       const mode = sm.getSandboxMode;
-      sm.getSandboxMode = function (u) { return twIsBuiltinUrl(u) || twIsOfficialUrl(u) ? Promise.resolve('unsandboxed') : mode.apply(this, arguments); };
+      sm.getSandboxMode = async function (u) { return twIsBuiltinUrl(u) || twIsOfficialUrl(u) || once.has(u) || await twExtOk.has(u) ? 'unsandboxed' : mode.apply(this, arguments); };
+      const asked = new Map(), once = new Set(), shortUrl = u => String(u).replace(/^data:.*/s, '（ファイルやコードから追加したもの）').slice(0, 120);
       sm.canLoadExtensionFromProject = async u => {
-        if (twIsBuiltinUrl(u) || twIsOfficialUrl(u)) return true;
-        return confirm('この作品は、独自の拡張機能を使っています。\n' + String(u).slice(0, 80) + '\n\n読み込みますか？（隔離した状態で動かします）');
+        if (twIsBuiltinUrl(u) || twIsOfficialUrl(u) || await twExtOk.has(u)) return true;
+        if (!asked.has(u)) asked.set(u, confirm('この作品は、独自の拡張機能を使っています。\n' + shortUrl(u) + '\n\n読み込みますか？（隔離した状態で動かします）\n「キャンセル」でも、作品は開けます。'));
+        return asked.get(u);
+      };
+      /* 作品の拡張機能の読み込み。1つ動かなくても、作品は必ず開く。動かせなかったものは覚えておき、保存しても消えないようにする */
+      const em = vm.extensionManager, missing = window.__twMissingExts = new Map(), all = vm._loadExtensions, urlsOf = em.getExtensionURLs, fin = em._finishedLoadingExtensionScript;
+      em.getExtensionURLs = function () { const o = {}; for (const [id, u] of missing) if (u && !em.isExtensionLoaded(id)) o[id] = u; return Object.assign(o, urlsOf.apply(this, arguments)); };
+      em._finishedLoadingExtensionScript = function () { if (this.loadingAsyncExtensions > 0) return fin.apply(this, arguments); };   // 待つのをやめたあとで、読み込みが終わったとき
+      const tryLoad = u => {
+        let timer; const wait = new Promise((ok, ng) => { timer = setTimeout(() => { em.loadingAsyncExtensions = Math.max(0, em.loadingAsyncExtensions - 1); ng(new Error('返事がありません')); }, 15000); });
+        return Promise.race([em.loadExtensionURL(u), wait]).finally(() => clearTimeout(timer));
+      };
+      /* 隔離した状態で動かなければ、制限なしで動かすかを、本人に聞く（同じものは1回だけ） */
+      const load = window.__twLoadExtSafe = async (u, id) => {
+        if (em.isExtensionURLLoaded(u)) return true;
+        const name = id ? '「' + id + '」' : '';
+        try { await tryLoad(u); return true; } catch (e) {
+          console.warn('[ext]', id || '', e);
+          if (once.has(u) || asked.get('!' + u) === false || await sm.getSandboxMode(u) === 'unsandboxed') return false;
+          const ok = confirm('拡張機能' + name + 'は、隔離した状態では動きませんでした。\n' + shortUrl(u) + '\n（' + String(e && e.message || e).slice(0, 120) + '）\n\n制限なしで動かしますか？\n制限なしの拡張機能は、ログイン情報なども読み取れます。作った人を信頼できるときだけ「OK」を押してください。\n「キャンセル」を押すと、この拡張機能なしで開きます。');
+          asked.set('!' + u, ok); if (!ok) return false;
+          once.add(u); try { await tryLoad(u); twExtOk.add(u); return true; } catch (e2) { console.warn('[ext]', id || '', e2); once.delete(u); alert('拡張機能' + name + 'を動かせませんでした。この拡張機能なしで開きます。\n' + String(e2 && e2.message || e2).slice(0, 160)); return false; }
+        }
+      };
+      vm._loadExtensions = async function (ids, urls) {
+        for (const id of Array.from(ids)) {
+          if (em.isExtensionLoaded(id)) continue;
+          const u = urls && urls.get(id);
+          if (em.isBuiltinExtension(id) || !u) { try { await all.call(this, new Set([id]), urls); } catch (e) { console.warn('[ext]', id, e); missing.set(id, ''); } continue; }
+          if (!(await sm.canLoadExtensionFromProject(u)) || !(await load(u, id)) || !em.isExtensionLoaded(id)) missing.set(id, u);
+        }
       };
     }
+    /* 制限なしで動かしてよいと、本人が決めた拡張機能（この端末だけ。中身の指紋で覚えるので、中身が変わったら、また聞く） */
+    const twExtOk = window.__twExtOk = {
+      list() { try { const a = JSON.parse(localStorage.getItem('tw_ext_ok') || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; } },
+      async sig(u) { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(u))); return Array.from(new Uint8Array(h), b => b.toString(16).padStart(2, '0')).join(''); },
+      async has(u) { const l = this.list(); if (!l.length) return false; try { return l.includes(await this.sig(u)); } catch (_) { return false; } },
+      async add(u) { try { const k = await this.sig(u); localStorage.setItem('tw_ext_ok', JSON.stringify([k].concat(this.list().filter(x => x !== k)).slice(0, 60))); } catch (_) {} },
+      async del(u) { try { const k = await this.sig(u); localStorage.setItem('tw_ext_ok', JSON.stringify(this.list().filter(x => x !== k))); } catch (_) {} }
+    };
+    /* 動かせなかった拡張機能のブロックに、仮の見た目を付ける（スクリプトごと消えて見えないように） */
+    window.__twMissBlocks = function (xml, shapes) {   // xml, shapes は、共同編集で、ほかの人が置いたブロックが届いたとき
+      const B = window.Blockly, vm = scaffolding && scaffolding.vm; if (!B || !vm || !window.__twMissingExts || !window.__twMissingExts.size) return;
+      const defs = new Map(), isMiss = op => { const id = String(op).split('_')[0]; return window.__twMissingExts.has(id) && !vm.extensionManager.isExtensionLoaded(id) && (!B.Blocks[op] || B.Blocks[op].__twMiss) ? id : ''; };
+      if (xml) {
+        for (const b of new DOMParser().parseFromString(xml, 'text/xml').querySelectorAll('block,shadow')) {
+          const op = b.getAttribute('type'), id = isMiss(op); if (!id || B.Blocks[op] && !b.children.length) continue;
+          const d = defs.get(op) || {id, inputs: new Map(), fields: new Set(), out: false}, sh = shapes && shapes[op]; defs.set(op, d);
+          for (const c of b.children) { const k = c.getAttribute('name'); if (c.tagName === 'value' || c.tagName === 'statement') d.inputs.set(k, c.tagName === 'statement'); else if (c.tagName === 'field') d.fields.add(k); }
+          if (sh === 'o' || !sh && b.parentNode.tagName === 'value') d.out = true;
+        }
+      } else for (const t of vm.runtime.targets) for (const b of Object.values(t.blocks._blocks)) {
+        const op = b && b.opcode, id = typeof op === 'string' && isMiss(op); if (!id) continue;
+        const d = defs.get(op) || {id, inputs: new Map(), fields: new Set(), out: false}; defs.set(op, d);
+        for (const k in b.inputs) d.inputs.set(k, /^SUBSTACK/.test(k)); for (const k in b.fields) d.fields.add(k);
+        const p = b.parent && t.blocks._blocks[b.parent]; if (b.shadow || p && Object.entries(p.inputs).some(([k, i]) => (i.block === b.id || i.shadow === b.id) && !/^SUBSTACK/.test(k))) d.out = true;
+      }
+      for (const [op, d] of defs) {
+        B.Blocks[op] = {__twMiss: true, init() {
+          const a = []; let m = op.slice(d.id.length + 1).slice(0, 40).replace(/%/g, '');
+          for (const f of d.fields) { a.push({type: 'field_label_serializable', name: f, text: ''}); m += ' %' + a.length; }
+          for (const [k, sub] of d.inputs) { a.push({type: sub ? 'input_statement' : 'input_value', name: k}); m += ' %' + a.length; }
+          this.jsonInit(Object.assign({message0: m || op, args0: a, colour: '#8a8f8d', colourSecondary: '#777c7a', colourTertiary: '#666b69'}, d.out ? {output: null, outputShape: B.OUTPUT_SHAPE_ROUND} : {previousStatement: null, nextStatement: null}));
+          this.setTooltip('拡張機能「' + d.id + '」が読み込まれていません');
+        }};
+      }
+    };
     /* 作品が使っている組み込みの拡張機能を、作品より先に用意する(古い版のソースが作品に入っていても、今の版を使う) */
     window.__twPreloadExts = async function (vm, pj) {
       const need = new Set(Array.isArray(pj.extensions) ? pj.extensions : []);
@@ -46368,7 +46434,7 @@ window.__twMenuizeNames=function(pj){
       var B=window.Blockly,rt=vm().runtime;
       (rt._blockInfo||[]).forEach(function(cat){
         [].concat(cat.menus||[],cat.blocks||[]).forEach(function(bi){
-          var j=bi&&bi.json; if(j&&j.type&&!B.Blocks[j.type]&&!(bi.info&&bi.info.isDynamic)){try{B.defineBlocksWithJsonArray([j])}catch(e){console.warn('twx define',j.type,e)}}
+          var j=bi&&bi.json; if(j&&j.type&&(!B.Blocks[j.type]||B.Blocks[j.type].__twMiss)&&!(bi.info&&bi.info.isDynamic)){try{B.defineBlocksWithJsonArray([j])}catch(e){console.warn('twx define',j.type,e)}}
         });
       });
     }catch(e){console.warn('twx defineBlocks',e)}
@@ -46527,7 +46593,7 @@ window.__twMenuizeNames=function(pj){
     }
     if(/^data:/.test(url)&&!window.confirm('このコードをサンドボックス外で実行しますか?\n信頼できるコードだけ「OK」にしてください。'))trusted[url]=false;else if(/^data:/.test(url))trusted[url]=true;
     say('読み込み中…');
-    Promise.resolve(vm().extensionManager.loadExtensionURL(url)).then(function(){say('');done(null);}).catch(function(e){say('読み込みに失敗: '+(e&&e.message||e))});
+    Promise.resolve(vm().extensionManager.loadExtensionURL(url)).then(function(){if(trusted[url])window.__twExtOk.add(url);else if(trusted[url]===false)window.__twExtOk.del(url);say('');done(null);}).catch(function(e){say('読み込みに失敗: '+(e&&e.message||e))});
   }
   function loadSource(src){
     var url='data:application/javascript;base64,'+btoa(unescape(encodeURIComponent(src)));
@@ -54142,7 +54208,7 @@ html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!impor
 </style>
 <script src="wasm.js?v=9"></script>
 <script src="info.js?v=1"></script>
-<script src="collab.js?v=79"></script>
+<script src="collab.js?v=80"></script>
 <script src="pad.js?v=3"></script>
 <script src="backpack.js?v=2"></script>
 <script src="tools.js?v=6"></script>

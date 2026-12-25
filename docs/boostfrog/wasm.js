@@ -15,9 +15,9 @@
   function no(m) { throw new No(m); }
 
   /* ---- メモリ ---- */
-  var LIMIT = ((navigator.deviceMemory || 4) >= 8 ? 1400 : 320) * 1048576, SCRATCH = 1024, NSCR = 128;
+  var LIMIT = ((navigator.deviceMemory || 4) >= 8 ? 1400 : 320) * 1048576, SCRATCH = 1024, NSCR = 128, CMD = 512, NCMD = 2048;
   function Mgr(stage) {
-    this.stage = stage; this.mem = new WebAssembly.Memory({ initial: 32, maximum: 65536 >> 1 }); this.top = 4096; this.free = {}; this.view();
+    this.stage = stage; this.mem = new WebAssembly.Memory({ initial: 32, maximum: 65536 >> 1 }); this.top = 4096 + NCMD * 24; this.free = {}; this.view();
     this.vars = new Map(); this.lists = new Map(); this.strs = []; this.ids = new Map();
   }
   Mgr.prototype.view = function () { var b = this.mem.buffer; if (this.buf === b) return; this.buf = b; this.F = new Float64Array(b); this.U = new Uint32Array(b); this.I = new Int32Array(b); this.B = new Uint8Array(b); };
@@ -48,7 +48,7 @@
     var g = this.g, h = this.h >> 2, a = this.o.value, n = a.length; if (!Array.isArray(a)) no('リスト');
     this.ok = false; g.I[h + 1] = 0; this.room(n); var F = g.F, p = g.I[h] >> 3, bad = 0, int = true;
     for (var i = 0; i < n; i++) { var x = a[i]; if (typeof x === 'number') { F[p + i] = x; if (int && (x | 0) !== x) int = false; } else { int = false; if (++bad > 60000) no('文字のリスト'); g.put((p + i) * 8, x); } }
-    g.I[h + 1] = n; g.I[h + 4] = 0; g.B.fill(0, g.I[h + 3], g.I[h + 3] + (n >> 8) + 1);
+    g.I[h + 1] = n; g.I[h + 4] = g.I[h + 5] = 0; g.B.fill(0, g.I[h + 3], g.I[h + 3] + (n >> 8) + 1);
     this.int = int; this.arr = a; this.len = n; this.stale = false; this.ok = true; if (this.o._monitorUpToDate === false) this.o._monitorUpToDate = 0; stat.copied = (stat.copied || 0) + n; if (LOG) { var q = stat.push || (stat.push = {}); q[this.o.name] = (q[this.o.name] || 0) + 1; }
   };
   /* 配列の種類(整数だけ・小数)を変えないように写す */
@@ -70,7 +70,7 @@
   };
   List.prototype.unwatch = function () { if (this.mode !== 1) return; this.mode = 2; Object.defineProperty(this.o, 'value', { value: this.arr, writable: true, enumerable: true, configurable: true }); };
   List.prototype.wrote = function () {
-    var g = this.g; if (!g.I[(this.h >> 2) + 4]) return; this.o._monitorUpToDate = 0; this.o._searchIndex = null;
+    var g = this.g; var f = this.h >> 2; if (!g.I[f + 4] && !g.I[f + 5]) return; g.I[f + 5] = 0; this.o._monitorUpToDate = 0; this.o._searchIndex = null;
     if (this.mode === 1) { this.stale = true; this.len = g.I[(this.h >> 2) + 1]; } else this.pull();
   };
   Mgr.prototype.listOf = function (o) { var l = this.lists.get(o); if (!l) { l = new List(this, o); this.lists.set(o, l); } return l; };
@@ -87,13 +87,13 @@
   function name(o, s) { u(o, s.length); for (var i = 0; i < s.length; i++) o.push(s.charCodeAt(i)); }
 
   /* 外(JS)の関数。引数は (数値, 番号 または -1) の組 */
-  var IMP = ['num', 'truthy', 'compareEqual', 'compareGreaterThan', 'compareLessThan', 'index', 'grow', 'fmod', 'toint', 'call', 'rem', 'del', 'prof'];
-  var F1 = ['Math.sin', 'Math.cos', 'Math.tan', 'Math.asin', 'Math.acos', 'Math.atan', 'Math.exp', 'Math.log', 'Math.log10', 'Math.log2', 'Math.round', 'Math.sign', 'Math.cbrt', 'sinDegrees', 'cosDegrees', 'tan', 'roundTrig'], F2 = ['Math.pow', 'Math.atan2', 'Math.max', 'Math.min', 'Math.hypot'], F0 = ['Math.random', 'daysSince2000'];
-  var IT = { num: [[I32], F64], truthy: [[I32], I32], compareEqual: [[F64, I32, F64, I32], I32], compareGreaterThan: [[F64, I32, F64, I32], I32], compareLessThan: [[F64, I32, F64, I32], I32], index: [[I32, I32], I32], grow: [[I32], 0], fmod: [[F64, F64], F64], toint: [[F64], I32], call: [[I32], 0], rem: [[F64, F64], F64], del: [[I32, F64, I32], 0], prof: [[I32], 0] };
+  var IMP = ['num', 'truthy', 'compareEqual', 'compareGreaterThan', 'compareLessThan', 'index', 'grow', 'fmod', 'toint', 'call', 'rem', 'del', 'prof', 'host', 'flush', 'tx', 'ty'];
+  var F1 = ['Math.sin', 'Math.cos', 'Math.tan', 'Math.asin', 'Math.acos', 'Math.atan', 'Math.exp', 'Math.log', 'Math.log10', 'Math.log2', 'Math.round', 'Math.sign', 'Math.cbrt', 'sinDegrees', 'cosDegrees', 'tan', 'roundTrig', 'limitPrecision'], F2 = ['Math.pow', 'Math.atan2', 'Math.max', 'Math.min', 'Math.hypot'], F0 = ['Math.random', 'daysSince2000'];
+  var IT = { num: [[I32], F64], truthy: [[I32], I32], compareEqual: [[F64, I32, F64, I32], I32], compareGreaterThan: [[F64, I32, F64, I32], I32], compareLessThan: [[F64, I32, F64, I32], I32], index: [[I32, I32], I32], grow: [[I32], 0], fmod: [[F64, F64], F64], toint: [[F64], I32], call: [[I32], 0], rem: [[F64, F64], F64], del: [[I32, F64, I32], 0], prof: [[I32], 0], host: [[I32], 0], flush: [[], 0], tx: [[], F64], ty: [[], F64] };
   F1.forEach(function (f) { IMP.push(f); IT[f] = [[F64], F64]; }); F2.forEach(function (f) { IMP.push(f); IT[f] = [[F64, F64], F64]; }); F0.forEach(function (f) { IMP.push(f); IT[f] = [[], F64]; });
   var IX = {}; IMP.forEach(function (n, i) { IX[n] = i; });
   /* 中に置く補助関数 */
-  var HELP = ['$num', '$num0', '$id', '$truthy', '$eq', '$gt', '$lt', '$same', '$mod', '$toint', '$push', '$rem'], HX = {}; HELP.forEach(function (n, i) { HX[n] = IMP.length + i; });
+  var HELP = ['$num', '$num0', '$id', '$truthy', '$eq', '$gt', '$lt', '$same', '$mod', '$toint', '$push', '$rem', '$cmd'], HX = {}; HELP.forEach(function (n, i) { HX[n] = IMP.length + i; });
   var get = 0x20, set = 0x21, tee = 0x22, F_EQ = 0x61, F_NE = 0x62;
   function L(op, n) { var o = [op]; u(o, n); return o; }
   function call(n) { var o = [0x10]; u(o, n in HX ? HX[n] : IX[n]); return o; }
@@ -118,14 +118,17 @@
     /* JSの % (割られる数の符号のまま) */
     var r = [].concat(L(get, 0), [0xfc, 2], L(set, 2), L(get, 1), [0xfc, 2], L(set, 3), L(get, 2), [0xb7], L(get, 0), [F_EQ], L(get, 3), [0xb7], L(get, 1), [F_EQ, 0x71], L(get, 2), [0x41, 0, 0x4a, 0x71], L(get, 3), [0x41, 0, 0x4a, 0x71, 0x04, F64], L(get, 2), L(get, 3), [0x6f, 0xb7, 0x05], L(get, 0), L(get, 1), call('rem'), [0x0b]);
     H.push([[F64, F64], F64, [[2, I32]], r]);
+    /* ペンの命令をためる: [種類, a, b] を CMD+8 の数だけ */
+    var at4 = function (o, off) { u(o, off); return o; }, B = 4096;
+    H.push([[F64, F64, F64], 0, [[1, I32]], [].concat([0x41, 0], at4([0x28, 2], CMD), [0x21, 3, 0x20, 3, 0x41, 24, 0x6c, 0x20, 0], at4([0x39, 3], B), [0x20, 3, 0x41, 24, 0x6c, 0x20, 1], at4([0x39, 3], B + 8), [0x20, 3, 0x41, 24, 0x6c, 0x20, 2], at4([0x39, 3], B + 16), [0x41, 0, 0x20, 3, 0x41, 1, 0x6a, 0x22, 3], at4([0x36, 2], CMD), [0x20, 3, 0x41], (function () { var o = []; s32(o, NCMD); return o; })(), [0x46, 0x04, VOID], call('flush'), [0x0b])]);
     return H;
   }
 
   /* ---- 1つの定義を読み取る ---- */
   function parse(meta) {
     if (meta.fn) return meta.fn; var ps = []; for (var i = 0; i < meta.args; i++) ps.push('p' + i);
-    var ast = window.__acorn.parse('(function(' + ps.join(',') + '){' + meta.src + '\n})', { ecmaVersion: 2022 });
-    return meta.fn = { ast: ast.body[0].expression, setup: meta.setup };
+    var text = '(function(' + ps.join(',') + '){' + meta.src + '\n})', ast = window.__acorn.parse(text, { ecmaVersion: 2022 });
+    return meta.fn = { ast: ast.body[0].expression, setup: meta.setup, text: text };
   }
   /* env: {varAt(name), listAt(name), fn(name)->番号 / -1, str(x), callout(name,argc)} */
   function gen(fn, nparam, env, stable) {
@@ -136,6 +139,9 @@
     function isB(x) { return x.type === 'Identifier' && /^b\d+$/.test(x.name); }
     function isVal(x) { return x.type === 'MemberExpression' && !x.computed && x.property.name === 'value' && isB(x.object); }
     function item(x) { return x.type === 'MemberExpression' && x.computed && isVal(x.object); }
+    function txy(x) { return x.type === 'MemberExpression' && !x.computed && x.object.type === 'Identifier' && x.object.name === 'target' && /^[xy]$/.test(x.property.name); }
+    function chain(x) { if (x.type === 'Identifier') return x.name; if (x.type === 'MemberExpression' && !x.computed) { var a = chain(x.object); return a && a + '.' + x.property.name; } return null; }
+    function fixed(x) { return x.type === 'Literal' || x.type === 'Identifier' && /^(target|runtime)$/.test(x.name) || x.type === 'ObjectExpression' && x.properties.every(function (p) { return p.type === 'Property' && !p.computed && fixed(p.value); }); }
     function str(x) { return x.type === 'Literal' && typeof x.value === 'string'; }
     function fname(c) { return c.type === 'Identifier' ? c.name : c.type === 'MemberExpression' && !c.computed && c.object.type === 'Identifier' && c.object.name === 'Math' ? 'Math.' + c.property.name : null; }
     function guard(x) { return x.type === 'ConditionalExpression' && x.test.type === 'BinaryExpression' && x.test.operator === '===' && x.test.left.type === 'AssignmentExpression' && x.test.left.operator === '=' && x.test.left.left.type === 'Identifier' && x.test.right.type === 'Identifier' && x.test.left.left.name === x.test.right.name && x.consequent.type === 'Identifier' && x.consequent.name === x.test.right.name && x.alternate.type === 'Literal' && x.alternate.value === 0; }
@@ -152,7 +158,7 @@
         case 'LogicalExpression': return x.operator === '??' ? 'v' : 'b';
         case 'BinaryExpression': return /^(===|!==|<|>|<=|>=)$/.test(x.operator) ? 'b' : 'n';
         case 'CallExpression': var f = fname(x.callee); return f && /^compare/.test(f) ? 'b' : f === 'listGet' ? 'v' : x.callee.type === 'MemberExpression' && x.callee.object.name === 'procedures' ? 'v' : 'n';
-        case 'MemberExpression': return !x.computed && x.property.name === 'length' ? 'n' : isVal(x) && env.vt ? env.vt(x.object.name) : 'v';
+        case 'MemberExpression': if (txy(x)) return 'n'; return !x.computed && x.property.name === 'length' ? 'n' : isVal(x) && env.vt ? env.vt(x.object.name) : 'v';
       }
       no(x.type);
     }
@@ -179,7 +185,7 @@
     /* リストの見出し。中身の場所と長さは、変わらない定義なら最初に1回だけ読む */
     function hd(name, off) { // [data,len,cap,bits,flag]
       var a = env.listAt(name);
-      if (stable && off < 8 || stable && off === 12) { var k = name + off; if (!(k in hoist)) { hoist[k] = local(I32); pre.push(0x41); s32(pre, 0); pre.push(0x28, 2); u(pre, a + off); pre.push(set); u(pre, hoist[k]); } ld(hoist[k]); }
+      if (off !== 8 && stable(name)) { var k = name + off; if (!(k in hoist)) { hoist[k] = local(I32); pre.push(0x41); s32(pre, 0); pre.push(0x28, 2); u(pre, a + off); pre.push(set); u(pre, hoist[k]); } ld(hoist[k]); }
       else { op(0x41, 0, 0x28, 2); u(out, a + off); }
     }
     function floorArg(x) { while (x.type === 'ParenthesizedExpression') x = x.expression; if (x.type === 'BinaryExpression' && x.operator === '-' && x.right.type === 'Literal' && x.right.value === 1) { var l = x.left; if (l.type === 'CallExpression' && fname(l.callee) === 'Math.floor') l = l.arguments[0]; return l; } return null; }
@@ -199,7 +205,7 @@
       else { ex(x, 'n'); op(0xfc, 2, 0x41, 1, 0x6b); }
     }
     function readAt(name, x) { var i = local(I32); index(x, name); te(i); hd(name, 4); op(0x49, 0x04, F64); hd(name, 0); ld(i); op(0x41, 3, 0x74, 0x6a, 0x2b, 3, 0, 0x05); box(out, env.str('')); op(0x0b); }
-    function flag(name, bit) { var a = env.listAt(name); wrote[name] = 1; op(0x41, 0); if (bit > 1) { op(0x41, 0, 0x28, 2); u(out, a + 16); op(0x41, bit, 0x72); } else { op(0x41, 0, 0x28, 2); u(out, a + 16); op(0x41, 1, 0x72); } op(0x36, 2); u(out, a + 16); }
+    function flag(name, bit) { var a = env.listAt(name); wrote[name] = 1; op(0x41, 0); if (bit > 1) { op(0x41, 0, 0x28, 2); u(out, a + 16); op(0x41, bit, 0x72); } else { op(0x41, 1, 0x36, 2); u(out, a + 20); return; } op(0x36, 2); u(out, a + 16); }
     /* NaNは計算を続けても消えない。だから途中の確認を省いて計算し、最後がNaNのときだけ、確認つきでやり直す */
     var slow = false, STK = { 'Math.floor': 0x9c, 'Math.ceil': 0x9b, 'Math.abs': 0x99, 'Math.sqrt': 0x9f, 'Math.trunc': 0x9d }, AR = { '+': 0xa0, '-': 0xa1, '*': 0xa2, '/': 0xa3 };
     function un(x) { while (x.type === 'ParenthesizedExpression') x = x.expression; return x; }
@@ -321,9 +327,10 @@
           if (a) { ex(x.left, 'n'); add(call('$toint')); ex(x.right, 'n'); add(call('$toint')); op(a, a === 0x76 ? 0xb8 : 0xb7); return 'n'; }
           return no(x.operator);
         case 'MemberExpression':
+          if (txy(x)) { add(call('t' + x.property.name)); return 'n'; }
           if (!x.computed && x.property.name === 'length' && isVal(x.object)) { hd(x.object.object.name, 4); op(0xb7); return 'n'; }
           if (isVal(x)) { a = env.varAt(x.object.name, false); op(0x41, 0, 0x2b, 3); u(out, a); return T(x); }
-          return no('参照');
+          return no('参照 ' + chain(x));
         case 'CallExpression':
           var c = x.callee, A = x.arguments; f = fname(c);
           if (f) {
@@ -336,7 +343,7 @@
             if (f === 'mod' || f === 'modP2') { ex(A[0], 'n'); ex(A[1], 'n'); if (f === 'mod') add(call('$mod')); else { a = local(F64); b = local(F64); st(b); te(a); ld(a); ld(b); op(0xa3, 0x9c); ld(b); op(0xa2, 0xa1); } return 'n'; }
             if (/^compare(Equal|GreaterThan|LessThan)$/.test(f)) { ex(A[0], 'v'); ex(A[1], 'v'); add(call({ compareEqual: '$eq', compareGreaterThan: '$gt', compareLessThan: '$lt' }[f])); return 'b'; }
             a = { 'Math.floor': 0x9c, 'Math.ceil': 0x9b, 'Math.abs': 0x99, 'Math.sqrt': 0x9f, 'Math.trunc': 0x9d }[f]; if (a && A.length === 1) { ex(A[0], 'n'); op(a); return 'n'; }
-            if (IT[f] && IX[f] >= 13 && IT[f][0].length === A.length) { A.forEach(function (y) { ex(y, 'n'); }); add(call(f)); return 'n'; }
+            if (IT[f] && IX[f] >= 17 && IT[f][0].length === A.length) { A.forEach(function (y) { ex(y, 'n'); }); add(call(f)); return 'n'; }
             return no('関数 ' + f);
           }
           if (c.type === 'MemberExpression' && c.computed && c.object.name === 'procedures' && str(c.property)) {
@@ -350,7 +357,14 @@
             if (c.property.name === 'push' && A.length === 1) { wrote[c.object.object.name] = 1; t = local(F64); b = T(A[0]) === 'n' ? 'n' : 'v'; ex(A[0], b); st(t); op(0x41); s32(out, a); ld(t); add(call('$push')); return 'x'; }
             if (c.property.name === 'pop' && !A.length) { hd(c.object.object.name, 4); op(0x04, VOID, 0x41, 0); hd(c.object.object.name, 4); op(0x41, 1, 0x6b, 0x36, 2); u(out, a + 4); flag(c.object.object.name, 4); op(0x0b); return 'x'; }
           }
-          return no('呼び出し');
+          var ch = want === 'x' && chain(c);
+          if (ch === 'target.setXY' && A.length === 2 && T(A[0]) === 'n' && T(A[1]) === 'n') { f64(out, 2); ex(A[0], 'n'); ex(A[1], 'n'); add(call('$cmd')); return 'x'; }
+          if (ch === 'runtime.ext_pen._setPenColorToColor' && A.length === 2 && T(A[0]) === 'n' && A[1].name === 'target') { f64(out, 1); ex(A[0], 'n'); f64(out, 0); add(call('$cmd')); return 'x'; }
+          if (ch && /^(runtime\.ext_pen\.\w+|target\.setXY|runtime\.monitorBlocks\.changeBlock)$/.test(ch)) {
+            var hv = [], hp = A.map(function (y) { if (fixed(y)) return fn.text.slice(y.start, y.end); var t = local(F64); ex(y, 'v'); st(t); hv.push(t); return 'g.get(' + (SCRATCH + (hv.length - 1) * 8) + ')'; });
+            hv.forEach(function (t, i) { op(0x41, 0); ld(t); op(0x39, 3); u(out, SCRATCH + i * 8); }); op(0x41); s32(out, env.host(ch + '(' + hp.join(', ') + ')')); add(call('host')); return 'x';
+          }
+          return no('呼び出し ' + (chain(c) || ''));
         case 'UpdateExpression':
           if (want !== 'x' || x.argument.type !== 'Identifier' || !/^a\d+$/.test(x.argument.name)) no('++'); ex(x.argument, 'n'); f64(out, 1); op(x.operator === '++' ? 0xa0 : 0xa1); st(idx[x.argument.name]); mod(x.argument.name); return 'x';
       }
@@ -359,6 +373,7 @@
     var ctl = [];
     function br(kind, label) { for (var i = ctl.length - 1, d = 0; i >= 0; i--, d++) if (label ? ctl[i].label === label && ctl[i].k === kind : ctl[i].k === kind && ctl[i].loop) return d; no('break'); }
     function stm(x, label) {
+      var tx = /^(Expression|If)Statement$/.test(x.type) && x.end - x.start < 90 && fn.text.slice(x.start, x.end); if (tx && /^(if \(target\.interpolationData\) )?\{?\s*target\.interpolationData = null;?\s*\}?$/.test(tx)) { op(0x41); s32(out, env.host(tx)); add(call('host')); return; }
       switch (x.type) {
         case 'EmptyStatement': return;
         case 'ExpressionStatement': ex(x.expression, 'x'); return;
@@ -386,12 +401,12 @@
   /* ---- 使えるかを調べる(1定義につき1回) ---- */
   function check(meta) {
     if (meta.ok !== undefined) return meta.ok;
-    meta.calls = {}; meta.vars = {}; meta.lists = {}; meta.vw = {}; meta.grow = false; var lw = {};
+    meta.calls = {}; meta.vars = {}; meta.lists = {}; meta.vw = {}; var lw = {};
     try {
       if (/\b(yield|thread|isStuck)\b/.test(meta.src)) no('待ち');
-      gen(parse(meta), meta.args, { wrote: lw, str: function () { return 0; }, varAt: function (n, w) { meta.vars[n] = 1; if (w) meta.vw[n] = 1; return 0; }, listAt: function (n) { meta.lists[n] = 1; return 0; }, fn: function (n) { meta.calls[n] = 1; return { at: -1 }; }, callout: function () { return 0; } }, false);
+      gen(parse(meta), meta.args, { wrote: lw, str: function () { return 0; }, varAt: function (n, w) { meta.vars[n] = 1; if (w) meta.vw[n] = 1; return 0; }, listAt: function (n) { meta.lists[n] = 1; return 0; }, fn: function (n) { meta.calls[n] = 1; return { at: -1 }; }, callout: function () { return 0; }, host: function () { return 0; } }, function () { return false; });
       for (var k in meta.vars) if (meta.lists[k]) no('変数とリスト');
-      meta.lw = lw; meta.grow = /\.value = \[\]|\.value\.(push|pop)\(|listDelete\(/.test(meta.src); meta.loop = /\b(while|for) \(/.test(meta.src); meta.ok = true;
+      meta.lw = lw; meta.gl = {}; (meta.src.match(/\bb\d+(?=\.value = \[\]|\.value\.(?:push|pop)\()|listDelete\(b\d+/g) || []).forEach(function (x) { meta.gl[x.replace('listDelete(', '')] = 1; }); meta.loop = /\b(while|for) \(/.test(meta.src); meta.ok = true;
     } catch (e) { if (!(e instanceof No)) log('error', meta.name, e); meta.ok = false; meta.why = e.message; }
     if (!meta.ok) stat.no.push(meta.name + ': ' + meta.why);
     return meta.ok;
@@ -405,25 +420,25 @@
     var v = f(target, target.runtime, target.runtime.getTargetForStage()), r = {}; names.forEach(function (n, i) { if (!v[i] || typeof v[i] !== 'object' || v[i].isCloud) no('変数'); r[n] = v[i]; }); return r;
   }
   var libs = null;
-  function lib() { return libs || (libs = window.__twScoped('({compareEqual, compareGreaterThan, compareLessThan, mod, tan, roundTrig, sinDegrees, cosDegrees, daysSince2000, listIndex})')); }
+  function lib() { return libs || (libs = window.__twScoped('({compareEqual, compareGreaterThan, compareLessThan, mod, tan, roundTrig, sinDegrees, cosDegrees, daysSince2000, listIndex, limitPrecision})')); }
   function build(root, facs, target, procs) {
     var stage = target.runtime.getTargetForStage(); if (!mgr || mgr.stage !== stage) mgr = newMgr(stage); var g = mgr, base = IMP.length + HELP.length;
-    var order = [], at = {}, outs = [], outIx = {};
+    var order = [], at = {}, outs = [], outIx = {}, hosts = [], hostIx = {};
     (function visit(c) { if (c in at) return; at[c] = base + order.length; order.push(c); for (var d in facs[c].__wm.calls) if (facs[d] && facs[d].__wm && check(facs[d].__wm)) visit(d); })(root);
-    /* 自分か呼び先が、リストの長さを変えるかJSを呼ぶなら、毎回見出しを読む */
-    var loose = {}, ch = true; order.forEach(function (c) { var m = facs[c].__wm; loose[c] = m.grow; for (var d in m.calls) if (!(d in at)) loose[c] = true; });
-    while (ch) { ch = false; order.forEach(function (c) { if (!loose[c]) for (var d in facs[c].__wm.calls) if (loose[d]) { loose[c] = true; ch = true; break; } }); }
+    /* 長さが変わるリスト(まとまり全体で)と、JSを呼ぶときは、毎回見出しを読む */
+    var grown = new Set();
     var rd = new Map(), wr = new Map(), ls = new Map(), lw = new Map(), fns = [];
     /* 必ず数値になる変数を調べる。JSを呼ぶ先が書く変数は、数値と決めない */
     var ro = new Set(), str = new Set(), OB = {}, more = true, anyOut = false; order.forEach(function (c) { OB[c] = objs(facs[c].__wm, target); });
     (function out(cs, seen) { cs.forEach(function (c) { var m = facs[c].__wm; for (var d in m.calls) if (!(d in at)) js(d, seen); }); function js(d, seen) { if (seen[d]) return; seen[d] = 1; anyOut = true; var m = facs[d] && facs[d].__wm; if (!m || /executeIn|startHats|yield/.test(m.src)) { str = null; return; } (m.src.match(/\bb\d+(?=\.value = )/g) || []).forEach(function (n) { for (var e in m.setup) if (m.setup[e] === n) { try { var o = new Function('target', 'runtime', 'stage', 'return ' + e)(target, target.runtime, stage); if (str) str.add(o); } catch (_) { str = null; } } }); (m.src.match(/procedures\["(?:[^"\\]|\\.)*"\]/g) || []).forEach(function (s) { js(JSON.parse(s.slice(11, -1)), seen); }); } })(order, {});
     /* 読むだけの変数は「0.8」のような文字の数字が多いので、数値と決めずに中で変換する */
     if (str) order.forEach(function (c) { var m = facs[c].__wm; for (var k in m.vars) ro.add(OB[c][k]); }); order.forEach(function (c) { var m = facs[c].__wm; for (var k in m.vw) ro.delete(OB[c][k]); }); if (str) ro.forEach(function (o) { str.add(o); });
-    while (more && str) { more = false; order.forEach(function (c) { var o = OB[c]; gen(parse(facs[c].__wm), facs[c].__wm.args, { vt: function (n) { return str.has(o[n]) ? 'v' : 'n'; }, probe: function (n) { if (!str.has(o[n])) { str.add(o[n]); more = true; } } }, false); }); }
+    order.forEach(function (c) { var m = facs[c].__wm; for (var k in m.gl) grown.add(OB[c][k]); });
+    while (more && str) { more = false; order.forEach(function (c) { var o = OB[c]; gen(parse(facs[c].__wm), facs[c].__wm.args, { vt: function (n) { return str.has(o[n]) ? 'v' : 'n'; }, probe: function (n) { if (!str.has(o[n])) { str.add(o[n]); more = true; } } }, null); }); }
     order.forEach(function (c) {
       var m = facs[c].__wm, o = OB[c]; for (var k in m.vars) { if (Array.isArray(o[k].value)) no('変数'); rd.set(o[k], g.varAt(o[k])); if (m.vw[k]) wr.set(o[k], g.varAt(o[k])); }
       for (k in m.lists) { var l = g.listOf(o[k]); ls.set(o[k], l); if (m.lw[k]) lw.set(o[k], l); }
-      fns.push([m, gen(parse(m), m.args, { vt: function (n) { return str && !str.has(o[n]) ? 'n' : 'v'; }, str: function (x) { return g.id(x); }, varAt: function (n) { return g.vars.get(o[n]); }, listAt: function (n) { return g.lists.get(o[n]).h; }, fn: function (d) { return d in at ? { at: at[d], args: facs[d].__wm.args } : { at: -1 }; }, callout: function (d, n) { var k = d + '\n' + n; if (!(k in outIx)) { outIx[k] = outs.length; outs.push([d, n]); } return outIx[k]; } }, !loose[c])]);
+      fns.push([m, gen(parse(m), m.args, { vt: function (n) { return str && !str.has(o[n]) ? 'n' : 'v'; }, str: function (x) { return g.id(x); }, varAt: function (n) { return g.vars.get(o[n]); }, listAt: function (n) { return g.lists.get(o[n]).h; }, fn: function (d) { return d in at ? { at: at[d], args: facs[d].__wm.args } : { at: -1 }; }, host: function (t) { if (!(t in hostIx)) { hostIx[t] = hosts.length; hosts.push(new Function('g', 'target', 'runtime', t).bind(null, g, target, target.runtime)); } return hostIx[t]; }, callout: function (d, n) { var k = d + '\n' + n; if (!(k in outIx)) { outIx[k] = outs.length; outs.push([d, n]); } return outIx[k]; } }, function (n) { return !anyOut && !grown.has(o[n]); })]);
     });
     var types = [], tk = {}, ty = function (ps, r) { var k = ps + ':' + r; if (!(k in tk)) { tk[k] = types.length; types.push([ps, r]); } return tk[k]; };
     var H = helpers(), sec = function (id, body) { bin.push(id); u(bin, body.length); for (var i = 0; i < body.length; i++) bin.push(body[i]); }, bin = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0], b, fsig = [];
@@ -443,15 +458,18 @@
       mem: g.mem, num: function (i) { return +S[i]; }, truthy: function (i) { return S[i] ? 1 : 0; }, compareEqual: function (a, i, b, j) { return C.compareEqual(un(a, i), un(b, j)) ? 1 : 0; }, compareGreaterThan: function (a, i, b, j) { return C.compareGreaterThan(un(a, i), un(b, j)) ? 1 : 0; }, compareLessThan: function (a, i, b, j) { return C.compareLessThan(un(a, i), un(b, j)) ? 1 : 0; },
       index: function (i, n) { return C.listIndex(i < 0 ? NaN : S[i], n); }, grow: function (h) { g.view(); var l = byH.get(h); l.room(g.I[(h >> 2) + 1] + 1); }, fmod: function (a, b) { return C.mod(a, b); }, rem: function (a, b) { return a % b; },
       del: function (h, x, i) { g.view(); h >>= 2; var I = g.I, n = I[h + 1], p = I[h]; if (i >= 0) x = S[i]; if (x === 'all') { I[h + 1] = 0; I[h + 4] |= 2; return; } var k = C.listIndex(x, n); if (k === -1) return; I[h + 1] = n - 1; if (k === n - 1) { I[h + 4] |= 4; return; } g.B.copyWithin(p + k * 8, p + k * 8 + 8, p + n * 8); I[h + 4] |= 2; }, toint: function (a) { return a | 0; },
-      call: function (k) { var o = outs[k], A = []; g.view(); for (var i = 0; i < o[1]; i++) A.push(g.get(SCRATCH + i * 8)); outt(); var r = procs[o[0]].apply(null, A); inn(true); g.put(SCRATCH, r === undefined ? '' : r); }
+      host: function (k) { flush(); g.view(); hosts[k](); }, flush: function () { flush(); }, tx: function () { flush(); return target.x; }, ty: function () { flush(); return target.y; },
+      call: function (k) { flush(); var o = outs[k], A = []; g.view(); for (var i = 0; i < o[1]; i++) A.push(g.get(SCRATCH + i * 8)); outt(); var r = procs[o[0]].apply(null, A); inn(true); g.put(SCRATCH, r === undefined ? '' : r); }
     };
+    /* ためたペンの命令を、順番どおりに実行する */
+    function flush() { g.view(); var n = g.I[CMD >> 2]; if (!n) return; g.I[CMD >> 2] = 0; var F = g.F, pen = target.runtime.ext_pen; for (var i = 512, e = 512 + n * 3; i < e; i += 3) if (F[i] === 1) pen._setPenColorToColor(F[i + 1], target); else target.setXY(F[i + 1], F[i + 2]); }
     var ps = [], pt = stat.prof || (stat.prof = {}), pl = 0; e.prof = function (k) { var t = performance.now(), n = order[(ps.length ? ps[ps.length - 1] : base) - base], q = pt[n] || (pt[n] = [0, 0]); if (pl) q[0] += t - pl; if (k >= 0) { ps.push(k); n = order[k - base]; (pt[n] || (pt[n] = [0, 0]))[1]++; } else ps.pop(); pl = performance.now(); if (!ps.length && k < 0) pl = t; };
     F1.concat(F2, F0).forEach(function (n) { e[n] = /^Math\./.test(n) ? Math[n.slice(5)] : C[n]; });
     LW.forEach(function (l) { l.watch(); });
     var inst = new WebAssembly.Instance(new WebAssembly.Module(new Uint8Array(bin)), { e: e }), run = inst.exports.run; stat.built++;
     log('作成', facs[root].__wm.name, order.length + '個', bin.length + 'B', 'JSを呼ぶ:', outs.map(function (o) { return o[0]; }).join(' '));
     var na = facs[root].__wm.args;
-    var R = function () { if (mgr !== g) return DEAD; var t0 = LOG && performance.now(); if (!inn()) return SKIP; for (var i = 0; i < na; i++) g.put(SCRATCH + i * 8, i < arguments.length ? arguments[i] : ''); var t1 = LOG && performance.now(); pl = t1; run(); var t2 = LOG && performance.now(); outt(); if (LOG) { var T = stat.time || (stat.time = [0, 0, 0, 0]); T[0]++; T[1] += t1 - t0; T[2] += t2 - t1; T[3] += performance.now() - t2; } return g.get(SCRATCH); };
+    var R = function () { if (mgr !== g) return DEAD; var t0 = LOG && performance.now(); if (!inn()) return SKIP; for (var i = 0; i < na; i++) g.put(SCRATCH + i * 8, i < arguments.length ? arguments[i] : ''); var t1 = LOG && performance.now(); pl = t1; run(); flush(); var t2 = LOG && performance.now(); outt(); if (LOG) { var T = stat.time || (stat.time = [0, 0, 0, 0]); T[0]++; T[1] += t1 - t0; T[2] += t2 - t1; T[3] += performance.now() - t2; } return g.get(SCRATCH); };
     R.off = function () { if (mgr === g) LW.forEach(function (l) { if (l.stale) l.pull(); l.unwatch(); }); }; return R;
   }
   var DEAD = {}, SKIP = {};

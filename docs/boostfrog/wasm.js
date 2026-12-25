@@ -7,7 +7,7 @@
   var Q = typeof location !== 'undefined' ? location.search : '';
   if (!/[?&]wasm/.test(Q)) return;
   if (/[?&](nowasm|plainjs)\b/.test(Q) || typeof WebAssembly !== 'object' || !window.__acorn) return;
-  var FORCE = /[?&]wasmtest\b/.test(Q), LOG = /[?&]wasmlog\b/.test(Q);
+  var FORCE = /[?&]wasmtest\b/.test(Q), KEEP = /[?&]wasmkeep\b/.test(Q), LOG = /[?&]wasmlog\b/.test(Q);
   var TAG = 0x7FFCA5A5, I32 = 0x7f, F64 = 0x7c, VOID = 0x40;
   var stat = window.__twWasmStat = { built: 0, use: [], no: [] };
   function log() { if (LOG) console.log.apply(console, ['[wasm]'].concat([].slice.call(arguments))); }
@@ -49,16 +49,17 @@
     this.ok = false; g.I[h + 1] = 0; this.room(n); var F = g.F, p = g.I[h] >> 3, bad = 0;
     for (var i = 0; i < n; i++) { var x = a[i]; if (typeof x === 'number') F[p + i] = x; else { if (++bad > 60000) no('文字のリスト'); g.put((p + i) * 8, x); } }
     g.I[h + 1] = n; g.I[h + 4] = 0; g.B.fill(0, g.I[h + 3], g.I[h + 3] + (n >> 8) + 1);
-    this.arr = a; this.len = n; this.ok = true; if (this.o._monitorUpToDate === false) this.o._monitorUpToDate = 0; stat.copied = (stat.copied || 0) + n;
+    this.arr = a; this.len = n; this.ok = true; if (this.o._monitorUpToDate === false) this.o._monitorUpToDate = 0; stat.copied = (stat.copied || 0) + n; if (LOG) { var q = stat.push || (stat.push = {}); q[this.o.name] = (q[this.o.name] || 0) + 1; }
   };
   List.prototype.pull = function () {
     var g = this.g; g.view(); var h = this.h >> 2, fl = g.I[h + 4], n = g.I[h + 1], p = g.I[h] >> 3, m = g.I[h + 3], F = g.F, U = g.U, S = g.strs, i, v, a = this.arr;
-    if (fl & 2) { a = this.arr = []; for (i = 0; i < n; i++) { v = F[p + i]; a.push(v === v ? v : U[2 * (p + i) + 1] === TAG ? S[U[2 * (p + i)]] : NaN); } }
+    if (fl & 2) { a = this.arr = []; for (i = 0; i < n; i++) { v = F[p + i]; a.push((v | 0) === v && (v !== 0 || 1 / v > 0) ? v | 0 : v === v ? v : U[2 * (p + i) + 1] === TAG ? S[U[2 * (p + i)]] : NaN); } }
     else {
       if (a.length > n) a.length = n; var k = a.length;
-      for (var c = 0; c * 256 < k; c++) if (g.B[m + c]) for (i = c * 256, v = 0; i < k && i < c * 256 + 256; i++) { v = F[p + i]; a[i] = v === v ? v : U[2 * (p + i) + 1] === TAG ? S[U[2 * (p + i)]] : NaN; }
-      for (i = k; i < n; i++) { v = F[p + i]; a.push(v === v ? v : U[2 * (p + i) + 1] === TAG ? S[U[2 * (p + i)]] : NaN); }
+      for (var c = 0; c * 256 < k; c++) if (g.B[m + c]) for (i = c * 256, v = 0; i < k && i < c * 256 + 256; i++) { v = F[p + i]; a[i] = (v | 0) === v && (v !== 0 || 1 / v > 0) ? v | 0 : v === v ? v : U[2 * (p + i) + 1] === TAG ? S[U[2 * (p + i)]] : NaN; }
+      for (i = k; i < n; i++) { v = F[p + i]; a.push((v | 0) === v && (v !== 0 || 1 / v > 0) ? v | 0 : v === v ? v : U[2 * (p + i) + 1] === TAG ? S[U[2 * (p + i)]] : NaN); }
     }
+    if (LOG) { var q = stat.pull || (stat.pull = {}), r = 0; for (c = 0; c * 256 < n; c++) r += g.B[m + c]; q[this.o.name] = [(q[this.o.name] || [0])[0] + 1, fl, r * 256, n]; }
     g.B.fill(0, m, m + (g.I[h + 2] >> 8) + 1); g.I[h + 4] = 0; this.len = n;
   };
   /* WebAssemblyが書いたリストは、変わった所(256個ずつ)だけをJSの配列に写す */
@@ -439,7 +440,7 @@
     var inst = new WebAssembly.Instance(new WebAssembly.Module(new Uint8Array(bin)), { e: e }), run = inst.exports.run; stat.built++;
     log('作成', facs[root].__wm.name, order.length + '個', bin.length + 'B', 'JSを呼ぶ:', outs.map(function (o) { return o[0]; }).join(' '));
     var na = facs[root].__wm.args;
-    return function () { if (mgr !== g) return DEAD; if (!inn()) return SKIP; for (var i = 0; i < na; i++) g.put(SCRATCH + i * 8, i < arguments.length ? arguments[i] : ''); run(); outt(); return g.get(SCRATCH); };
+    return function () { if (mgr !== g) return DEAD; var t0 = LOG && performance.now(); if (!inn()) return SKIP; for (var i = 0; i < na; i++) g.put(SCRATCH + i * 8, i < arguments.length ? arguments[i] : ''); var t1 = LOG && performance.now(); run(); var t2 = LOG && performance.now(); outt(); if (LOG) { var T = stat.time || (stat.time = [0, 0, 0, 0]); T[0]++; T[1] += t1 - t0; T[2] += t2 - t1; T[3] += performance.now() - t2; } return g.get(SCRATCH); };
   }
   var DEAD = {}, SKIP = {};
 
@@ -447,7 +448,7 @@
   var busy = false;
   function wrap(c, js, facs, target, procs) {
     var st = 0, sum = 0, cnt = 0, wasm = null, block = 0, tw = [], tj = [], skip = 0, now = function () { return performance.now(); }, meta = facs[c].__wm;
-    function done(use, why) { st = use ? 3 : 4; var s = meta.name + (use ? '' : ' → JS') + ' ' + (why || ''); stat.use.push(s); log(s); if (!use) procs[c] = js; }
+    function done(use, why) { if (KEEP && wasm && /js/.test(why)) use = true; st = use ? 3 : 4; var s = meta.name + (use ? '' : ' → JS') + ' ' + (why || ''); stat.use.push(s); log(s); if (!use) procs[c] = js; }
     function make() { try { wasm = build(c, facs, target, procs); return true; } catch (e) { if (!(e instanceof No)) log('error', e); done(false, e.message); return false; } }
     var W = function () {
       if (st === 3) { var r = wasm.apply(null, arguments); if (r === SKIP) { if (++skip > 300) done(false, '文字の変数'); return js.apply(null, arguments); } if (r !== DEAD) return r; done(false, '終了'); return js.apply(null, arguments); }

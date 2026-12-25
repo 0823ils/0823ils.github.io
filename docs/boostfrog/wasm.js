@@ -7,7 +7,7 @@
   var Q = typeof location !== 'undefined' ? location.search : '';
   if (!/[?&]wasm/.test(Q)) return;
   if (/[?&](nowasm|plainjs)\b/.test(Q) || typeof WebAssembly !== 'object' || !window.__acorn) return;
-  var FORCE = /[?&]wasmtest\b/.test(Q), KEEP = /[?&]wasmkeep\b/.test(Q), LOG = /[?&]wasmlog\b/.test(Q);
+  var FORCE = /[?&]wasmtest\b/.test(Q), KEEP = /[?&]wasmkeep\b/.test(Q), PROF = /[?&]wasmprof\b/.test(Q), LOG = /[?&]wasmlog\b/.test(Q);
   var TAG = 0x7FFCA5A5, I32 = 0x7f, F64 = 0x7c, VOID = 0x40;
   var stat = window.__twWasmStat = { built: 0, use: [], no: [] };
   function log() { if (LOG) console.log.apply(console, ['[wasm]'].concat([].slice.call(arguments))); }
@@ -87,9 +87,9 @@
   function name(o, s) { u(o, s.length); for (var i = 0; i < s.length; i++) o.push(s.charCodeAt(i)); }
 
   /* 外(JS)の関数。引数は (数値, 番号 または -1) の組 */
-  var IMP = ['num', 'truthy', 'compareEqual', 'compareGreaterThan', 'compareLessThan', 'index', 'grow', 'fmod', 'toint', 'call', 'rem', 'del'];
+  var IMP = ['num', 'truthy', 'compareEqual', 'compareGreaterThan', 'compareLessThan', 'index', 'grow', 'fmod', 'toint', 'call', 'rem', 'del', 'prof'];
   var F1 = ['Math.sin', 'Math.cos', 'Math.tan', 'Math.asin', 'Math.acos', 'Math.atan', 'Math.exp', 'Math.log', 'Math.log10', 'Math.log2', 'Math.round', 'Math.sign', 'Math.cbrt', 'sinDegrees', 'cosDegrees', 'tan', 'roundTrig'], F2 = ['Math.pow', 'Math.atan2', 'Math.max', 'Math.min', 'Math.hypot'], F0 = ['Math.random', 'daysSince2000'];
-  var IT = { num: [[I32], F64], truthy: [[I32], I32], compareEqual: [[F64, I32, F64, I32], I32], compareGreaterThan: [[F64, I32, F64, I32], I32], compareLessThan: [[F64, I32, F64, I32], I32], index: [[I32, I32], I32], grow: [[I32], 0], fmod: [[F64, F64], F64], toint: [[F64], I32], call: [[I32], 0], rem: [[F64, F64], F64], del: [[I32, F64, I32], 0] };
+  var IT = { num: [[I32], F64], truthy: [[I32], I32], compareEqual: [[F64, I32, F64, I32], I32], compareGreaterThan: [[F64, I32, F64, I32], I32], compareLessThan: [[F64, I32, F64, I32], I32], index: [[I32, I32], I32], grow: [[I32], 0], fmod: [[F64, F64], F64], toint: [[F64], I32], call: [[I32], 0], rem: [[F64, F64], F64], del: [[I32, F64, I32], 0], prof: [[I32], 0] };
   F1.forEach(function (f) { IMP.push(f); IT[f] = [[F64], F64]; }); F2.forEach(function (f) { IMP.push(f); IT[f] = [[F64, F64], F64]; }); F0.forEach(function (f) { IMP.push(f); IT[f] = [[], F64]; });
   var IX = {}; IMP.forEach(function (n, i) { IX[n] = i; });
   /* 中に置く補助関数 */
@@ -336,12 +336,12 @@
             if (f === 'mod' || f === 'modP2') { ex(A[0], 'n'); ex(A[1], 'n'); if (f === 'mod') add(call('$mod')); else { a = local(F64); b = local(F64); st(b); te(a); ld(a); ld(b); op(0xa3, 0x9c); ld(b); op(0xa2, 0xa1); } return 'n'; }
             if (/^compare(Equal|GreaterThan|LessThan)$/.test(f)) { ex(A[0], 'v'); ex(A[1], 'v'); add(call({ compareEqual: '$eq', compareGreaterThan: '$gt', compareLessThan: '$lt' }[f])); return 'b'; }
             a = { 'Math.floor': 0x9c, 'Math.ceil': 0x9b, 'Math.abs': 0x99, 'Math.sqrt': 0x9f, 'Math.trunc': 0x9d }[f]; if (a && A.length === 1) { ex(A[0], 'n'); op(a); return 'n'; }
-            if (IT[f] && IX[f] >= 12 && IT[f][0].length === A.length) { A.forEach(function (y) { ex(y, 'n'); }); add(call(f)); return 'n'; }
+            if (IT[f] && IX[f] >= 13 && IT[f][0].length === A.length) { A.forEach(function (y) { ex(y, 'n'); }); add(call(f)); return 'n'; }
             return no('関数 ' + f);
           }
           if (c.type === 'MemberExpression' && c.computed && c.object.name === 'procedures' && str(c.property)) {
             var P = env.fn(c.property.value), ar = P.args; if (ar === undefined) ar = A.length; if (A.length > NSCR) no('引数');
-            if (P.at >= 0) { for (a = 0; a < ar; a++) if (a < A.length) ex(A[a], 'v'); else box(out, env.str('')); for (; a < A.length; a++) ex(A[a], 'x'); op(0x10); u(out, P.at); return 'v'; }
+            if (P.at >= 0) { for (a = 0; a < ar; a++) if (a < A.length) ex(A[a], 'v'); else box(out, env.str('')); for (; a < A.length; a++) ex(A[a], 'x'); if (PROF) { op(0x41); s32(out, P.at); add(call('prof')); } op(0x10); u(out, P.at); if (PROF) { op(0x41, 0x7f); add(call('prof')); } return 'v'; }
             var tm = A.map(function (y) { var t = local(F64); ex(y, 'v'); st(t); return t; }); tm.forEach(function (t, i) { op(0x41, 0); ld(t); op(0x39, 3); u(out, SCRATCH + i * 8); });
             op(0x41); s32(out, env.callout(c.property.value, A.length)); add(call('call')); op(0x41, 0, 0x2b, 3); u(out, SCRATCH); return 'v';
           }
@@ -445,19 +445,21 @@
       del: function (h, x, i) { g.view(); h >>= 2; var I = g.I, n = I[h + 1], p = I[h]; if (i >= 0) x = S[i]; if (x === 'all') { I[h + 1] = 0; I[h + 4] |= 2; return; } var k = C.listIndex(x, n); if (k === -1) return; I[h + 1] = n - 1; if (k === n - 1) { I[h + 4] |= 4; return; } g.B.copyWithin(p + k * 8, p + k * 8 + 8, p + n * 8); I[h + 4] |= 2; }, toint: function (a) { return a | 0; },
       call: function (k) { var o = outs[k], A = []; g.view(); for (var i = 0; i < o[1]; i++) A.push(g.get(SCRATCH + i * 8)); outt(); var r = procs[o[0]].apply(null, A); inn(true); g.put(SCRATCH, r === undefined ? '' : r); }
     };
+    var ps = [], pt = stat.prof = {}, pl = 0; e.prof = function (k) { var t = performance.now(), n = order[(ps.length ? ps[ps.length - 1] : base) - base], q = pt[n] || (pt[n] = [0, 0]); q[0] += t - pl; if (k >= 0) { ps.push(k); n = order[k - base]; (pt[n] || (pt[n] = [0, 0]))[1]++; } else ps.pop(); pl = performance.now(); if (!ps.length && k < 0) pl = t; };
     F1.concat(F2, F0).forEach(function (n) { e[n] = /^Math\./.test(n) ? Math[n.slice(5)] : C[n]; });
     LW.forEach(function (l) { l.watch(); });
     var inst = new WebAssembly.Instance(new WebAssembly.Module(new Uint8Array(bin)), { e: e }), run = inst.exports.run; stat.built++;
     log('作成', facs[root].__wm.name, order.length + '個', bin.length + 'B', 'JSを呼ぶ:', outs.map(function (o) { return o[0]; }).join(' '));
     var na = facs[root].__wm.args;
-    return function () { if (mgr !== g) return DEAD; var t0 = LOG && performance.now(); if (!inn()) return SKIP; for (var i = 0; i < na; i++) g.put(SCRATCH + i * 8, i < arguments.length ? arguments[i] : ''); var t1 = LOG && performance.now(); run(); var t2 = LOG && performance.now(); outt(); if (LOG) { var T = stat.time || (stat.time = [0, 0, 0, 0]); T[0]++; T[1] += t1 - t0; T[2] += t2 - t1; T[3] += performance.now() - t2; } return g.get(SCRATCH); };
+    var R = function () { if (mgr !== g) return DEAD; var t0 = LOG && performance.now(); if (!inn()) return SKIP; for (var i = 0; i < na; i++) g.put(SCRATCH + i * 8, i < arguments.length ? arguments[i] : ''); var t1 = LOG && performance.now(); pl = t1; run(); var t2 = LOG && performance.now(); outt(); if (LOG) { var T = stat.time || (stat.time = [0, 0, 0, 0]); T[0]++; T[1] += t1 - t0; T[2] += t2 - t1; T[3] += performance.now() - t2; } return g.get(SCRATCH); };
+    R.off = function () { if (mgr === g) LW.forEach(function (l) { if (l.stale) l.pull(); l.unwatch(); }); }; return R;
   }
   var DEAD = {}, SKIP = {};
 
   /* ---- 入口: 時間を測って、速いほうを使う ---- */
   var busy = false;
   function wrap(c, js, facs, target, procs) {
-    var st = 0, sum = 0, cnt = 0, wasm = null, block = 0, tw = [], tj = [], skip = 0, now = function () { return performance.now(); }, meta = facs[c].__wm;
+    var st = 0, sum = 0, cnt = 0, wasm = null, all = 0, n = 0, jt = 0, skip = 0, now = function () { return performance.now(); }, meta = facs[c].__wm;
     function done(use, why) { if (KEEP && wasm && /js/.test(why)) use = true; st = use ? 3 : 4; var s = meta.name + (use ? '' : ' → JS') + ' ' + (why || ''); stat.use.push(s); log(s); if (!use) procs[c] = js; }
     function make() { try { wasm = build(c, facs, target, procs); return true; } catch (e) { if (!(e instanceof No)) log('error', e); done(false, e.message); return false; } }
     var W = function () {
@@ -467,11 +469,13 @@
       try {
         if (FORCE) { if (!make()) return js.apply(null, arguments); st = 3; busy = false; return W.apply(null, arguments); }
         var t, v;
-        if (st === 0) { t = now(); v = js.apply(null, arguments); sum += now() - t; cnt++; if (sum > 25 && cnt >= 15 && sum / cnt > 0.15) { if (make()) { st = 1; sum = cnt = 0; } } else if (cnt > 600 && sum / cnt < 0.1) done(false, '軽い'); return v; }
-        /* 1: 慣らし 2: 交互に比べる */
-        var use = st === 1 || !(block & 1); t = now(); v = use ? wasm.apply(null, arguments) : js.apply(null, arguments); if (v === DEAD || v === SKIP) { if (v === DEAD || ++skip > 60) done(false, v === DEAD ? '終了' : '文字の変数'); return js.apply(null, arguments); } t = now() - t;
-        if (st === 1) { sum += t; if (++cnt >= 40 || sum > 600) { st = 2; cnt = sum = 0; } return v; }
-        if (++cnt > 3) sum += t; if (cnt >= 15) { (use ? tw : tj).push(sum / 12); sum = cnt = 0; if (++block >= 8) { tw.sort(function (a, b) { return a - b; }); tj.sort(function (a, b) { return a - b; }); done((tw[1] + tw[2]) < (tj[1] + tj[2]) * 0.93, 'wasm ' + ((tw[1] + tw[2]) / 2).toFixed(2) + 'ms / js ' + ((tj[1] + tj[2]) / 2).toFixed(2) + 'ms'); } }
+        if (st === 0) { // はじめはJSで動かして、時間を覚える(最初の20回は数えない)
+          t = now(); v = js.apply(null, arguments); t = now() - t; all += t; if (++cnt > 20) { sum += t; n++; }
+          if (n >= 40 && all > 30 || n >= 8 && all > 1500) { jt = sum / n; if (jt < 0.12) done(false, '軽い'); else if (make()) { st = 1; sum = cnt = 0; } } return v;
+        }
+        /* 1: 慣らし(ブラウザが最適化するまで) 2: 測る */
+        t = now(); v = wasm.apply(null, arguments); t = now() - t; if (v === DEAD || v === SKIP) { if (v === DEAD || ++skip > 60) { wasm.off(); done(false, v === DEAD ? '終了' : '文字の変数'); } return js.apply(null, arguments); }
+        sum += t; if (++cnt >= (st === 1 ? 60 : 40) || sum > 800 && cnt >= 8) { if (st === 1) st = 2; else { var use = sum / cnt < jt * 0.93; if (!use && !KEEP) wasm.off(); done(use, 'wasm ' + (sum / cnt).toFixed(2) + 'ms / js ' + jt.toFixed(2) + 'ms'); } sum = cnt = 0; }
         return v;
       } catch (e) { if (!(e instanceof No)) throw e; wasm = null; done(false, e.message); return js.apply(null, arguments); } finally { busy = false; }
     };

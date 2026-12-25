@@ -1,4 +1,4 @@
-// 拡張機能「通信（P2P）」。同じ部屋に入った人どうしを直接つなぐ。
+// 拡張機能「P2P通信」。同じ部屋に入った人どうしを直接つなぐ。
 // 相手を見つけるのは Trystero（MIT、https://github.com/dmotz/trystero）と、だれでも使える公開サーバー（Nostr）。自前のサーバーは使わない。
 // 作り直し方: npm i trystero@0.27.0 esbuild のあと、npx esbuild ext-src/p2p.mjs --bundle --minify --format=iife --charset=utf8 --legal-comments=none --outfile=docs/boostfrog/ext/p2p.js（先頭の説明は build-p2p.sh が付ける）
 import { joinRoom, scale } from 'trystero';
@@ -90,7 +90,7 @@ import { joinRoom, scale } from 'trystero';
     getInfo() {
       const S = (d, m) => Object.assign({ type: A.STRING, defaultValue: d }, m ? { menu: m } : {}), N = { type: A.NUMBER, defaultValue: 1 };
       return {
-        id: 'twcp2p', name: '通信（P2P）', color1: '#2f7f86', color2: '#276b71', color3: '#1f575c',
+        id: 'twcp2p', name: 'P2P通信', color1: '#2f7f86', color2: '#276b71', color3: '#1f575c',
         blocks: [
           { opcode: 'join', blockType: B.COMMAND, text: '部屋 [ROOM] に入る', arguments: { ROOM: S('へや-' + rnd) } },   // ほかの作品と、部屋の名前が重ならないように
           { opcode: 'leave', blockType: B.COMMAND, text: '部屋から出る' },
@@ -100,8 +100,8 @@ import { joinRoom, scale } from 'trystero';
           { opcode: 'count', blockType: B.REPORTER, text: '部屋の人数' },
           { opcode: 'lastNumber', blockType: B.REPORTER, text: '一番大きい番号' },
           { opcode: 'has', blockType: B.BOOLEAN, text: '[N] 番の人がいる', arguments: { N } },
-          { opcode: 'isHost', blockType: B.BOOLEAN, text: '自分が親（一番小さい番号）' },
-          { opcode: 'delay', blockType: B.REPORTER, text: '[N] 番の人との遅れ（ミリ秒）', arguments: { N } },
+          { opcode: 'isHost', blockType: B.BOOLEAN, text: '自分が親' },
+          { opcode: 'delay', blockType: B.REPORTER, text: '[N] 番の人との遅れ', arguments: { N } },
           '---',
           { opcode: 'share', blockType: B.COMMAND, text: '自分の [KEY] を [VALUE] にして共有する', arguments: { KEY: S('x'), VALUE: S('0') } },
           { opcode: 'peerValue', blockType: B.REPORTER, text: '[N] 番の人の [KEY]', arguments: { N, KEY: S('x') } },

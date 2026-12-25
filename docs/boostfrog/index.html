@@ -45338,7 +45338,27 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       return scaffolding;
     }
 
-    async function loadProjectData(data, name) {
+    // 選んだファイルを読む。保存やダウンロードの途中だと、空・途中までの中身が返ることがあるので、そろうまで読み直す
+    async function twReadFile(file, handle) {
+      let buf = null, err = null;
+      for (let i = 0; i < 6; i++) {
+        if (i) {
+          setStatus('ファイルをもう一度読んでいます…');
+          await new Promise(ok => setTimeout(ok, 300 * i));
+          if (handle) { try { file = await handle.getFile(); } catch (_) {} }
+        }
+        try {
+          buf = i % 2 ? await new Promise((ok, ng) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ng(fr.error); fr.readAsArrayBuffer(file); }) : await file.arrayBuffer();
+          err = null;
+          if (buf.byteLength && buf.byteLength === file.size) return buf;
+        } catch (e) { err = e; }
+      }
+      if (err) throw new Error('ファイルを読めませんでした。もう一度選んでください');
+      if (buf.byteLength) throw new Error('ファイルが途中までしか読めませんでした。もう一度選んでください');
+      return buf;
+    }
+
+    async function loadProjectData(data, name, again) {
         if (window.__twLoadGuard && window.__twLoadGuard(name)) return false;
         let loadedOK = false;
       setBusy(true);
@@ -45358,7 +45378,13 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
           runner.stopAll();
         }
         if (typeof window.__twLocalVarsBeforeLoad === 'function') { data = await window.__twLocalVarsBeforeLoad(runner.vm, data); }
-        await runner.loadProject(data); try{window.__normLists&&!window.__NONORM&&window.__normLists(window.__scaf.vm.runtime)}catch(e){console.warn(e)}
+        try { await runner.loadProject(data); } catch (e) {
+          if (!again || !/Unexpected end of JSON/.test(String(e && e.message || e))) throw e;
+          console.warn('[open] 中身が空で渡ったので、読み直します', e);
+          data = await again(); if (window.__twLocalVarsBeforeLoad) data = await window.__twLocalVarsBeforeLoad(runner.vm, data);
+          await runner.loadProject(data);
+        }
+        try{window.__normLists&&!window.__NONORM&&window.__normLists(window.__scaf.vm.runtime)}catch(e){console.warn(e)}
         // Keep project-stored TurboWarp options instead of overwriting them
         // with the player UI defaults. This is important for projects that
         // request a higher framerate or turbo mode.
@@ -45517,7 +45543,8 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
           try {
             setBusy(true);
             setStatus('ファイルを読み込み中…');
-            await loadProjectData(await file.arrayBuffer(), file.name);
+            const read = () => twReadFile(file, handles[0]);
+            await loadProjectData(await read(), file.name, read);
           } catch (error) {
             setStatus(error && error.message ? error.message : String(error), true);
           } finally {
@@ -45537,8 +45564,8 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       try {
         setBusy(true);
         setStatus('ファイルを読み込み中…');
-        const data = await file.arrayBuffer();
-        await loadProjectData(data, file.name);
+        const read = () => twReadFile(file);
+        await loadProjectData(await read(), file.name, read);
       } catch (error) {
         setStatus(error && error.message ? error.message : String(error), true);
       } finally {
@@ -45713,7 +45740,10 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         setStatus('SB3 / SB2ファイルをドロップしてください。', true);
         return;
       }
-      await loadProjectData(await file.arrayBuffer(), file.name);
+      try {
+        const read = () => twReadFile(file);
+        await loadProjectData(await read(), file.name, read);
+      } catch (error) { setStatus(error && error.message ? error.message : String(error), true); }
     });
 
     applyVolume();

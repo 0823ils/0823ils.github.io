@@ -964,6 +964,7 @@ const AI_TOOLS = [
   tool('view_costume', '今あるコスチュームの絵を見る。画像・大きさ・中心・主な色と、SVGの文字を返す。直したSVGは edit_assets の add_costume（target に今の名前）で入れ替える。', { sprite: SP, name: S('コスチュームの名前。省略すると一覧（1つだけのときは、その絵）') }, ['sprite'], true),
   tool('history', 'いつ・だれが・どこを変えたかの一覧。AIの編集には番号が付き、undo の to に使える。', { number: { type: 'number', description: 'この番号のAIの編集で、変わった行を見る' } }, [], true),
   tool('undo', 'AIの編集を元に戻す。省略すると最後の1回分。to に番号（history）を入れると、その編集より前の状態まで、AIの編集をまとめて戻す。人が同じスクリプトを直したあとは、上書きせずに止まって、違う行を見せる。', { to: { type: 'number' } }, [], false),
+  tool('todo', '部屋のToDoリスト（部屋の人と共有）。残りは overview にも出る。頼まれた作業がToDoにあるときは、始めるときに start、run などで確かめてから done にする。見つけた別の問題は、勝手に直さず add で残す。action を省略すると一覧。', { action: { type: 'string', enum: ['list', 'add', 'start', 'done', 'reopen'] }, ids: { type: 'array', items: { type: 'number' }, description: 'start / done / reopen する番号' }, items: { type: 'array', items: { type: 'string' }, description: 'add する内容。1つに1文で短く' }, who: S('add のときの担当の人（省略できる。AI も可）') }, [], false),
   tool('list_extension_blocks', '拡張機能で使えるブロックと、欄・メニューの選択肢を調べる。', { extension: S('拡張機能のID。省略すると一覧') }, [], true),
 ];
 
@@ -1002,12 +1003,13 @@ const page = (s, off) => {
 const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 
 // host: { load() -> {json, note}, push(t, events), ext() , undoList, saveUndo() }
-export const kindOf = (name, a) => name === 'run' || name === 'gpu_check' ? 'run' : a && a.dry_run || /^(overview|guide|read_code|search|get_data|view_costume|history|list_extension_blocks)$/.test(name) ? 'read' : 'edit';
+const todoAct = (a) => String(a && a.action || 'list');
+export const kindOf = (name, a) => name === 'run' || name === 'gpu_check' ? 'run' : a && a.dry_run || name === 'todo' && todoAct(a) === 'list' || /^(overview|guide|read_code|search|get_data|view_costume|history|list_extension_blocks)$/.test(name) ? 'read' : 'edit';
 export const undoDiff = (u) => (u.xs || []).slice(0, 40).map(x => ({ root: x.root, kind: x.after == null ? '削除' : x.before == null ? '追加' : '変更', name: String(x.after || x.before || '').split('\n')[0].replace(/ \{.*$/, '').slice(0, 60), text: (x.before == null || x.after == null ? String(x.after ?? x.before ?? '').split('\n').slice(0, 200).map(l => (x.before == null ? '+ ' : '- ') + l).join('\n') : diffText(x.before, x.after, 200)).slice(0, 20000) }));
-const VERSION = 'v7.14';
+const VERSION = 'v7.15';
 // 部屋の人のバーに出す言葉
 const ASSET_JA = { add_sprite: 'スプライトを追加', rename_sprite: 'スプライトの名前を変更', delete_sprite: 'スプライトを削除', set_sprite: 'スプライトの位置や大きさを変更', add_costume: 'コスチュームを追加', rename_costume: 'コスチュームの名前を変更', delete_costume: 'コスチュームを削除', add_sound: '音を作成', rename_sound: '音の名前を変更', delete_sound: '音を削除', add_extension: '拡張機能を追加' };
-const DOING = { guide: '書き方を確かめています', view_costume: 'コスチュームを見ています', overview: '作品を見ています', read_code: 'コードを読んでいます', search: 'コードを探しています', edit_code: 'コードを直しています', write_code: 'コードを書いています', delete_scripts: 'スクリプトを消しています', create_data: '変数を作っています', delete_data: '変数を消しています', get_data: '値を読んでいます', set_data: '値を入れています', run: '作品を動かしています', gpu_check: 'GPUを確認しています', edit_assets: '素材を変えています', history: '履歴を見ています', undo: '編集を戻しています', list_extension_blocks: '拡張機能を調べています' };
+const DOING = { guide: '書き方を確かめています', view_costume: 'コスチュームを見ています', overview: '作品を見ています', read_code: 'コードを読んでいます', search: 'コードを探しています', edit_code: 'コードを直しています', write_code: 'コードを書いています', delete_scripts: 'スクリプトを消しています', create_data: '変数を作っています', delete_data: '変数を消しています', get_data: '値を読んでいます', set_data: '値を入れています', run: '作品を動かしています', gpu_check: 'GPUを確認しています', edit_assets: '素材を変えています', history: '履歴を見ています', undo: '編集を戻しています', todo: 'ToDoを見ています', list_extension_blocks: '拡張機能を調べています' };
 // AI側に古い道具の一覧しか見えていなくても、新しい道具を使えるようにする: code や scripts に「!道具の名前 {引数}」と書く。
 // 消す・壊すおそれのある道具は、同じ注意が付いている delete_scripts からだけ呼べる
 function viaOld(name, a) {
@@ -1023,8 +1025,9 @@ function viaOld(name, a) {
 const toolHelp = () => `サーバー: BoostFrog ${VERSION}、道具は${AI_TOOLS.length}個: ${AI_TOOLS.map(t => t.name).join(', ')}
 見えない道具があるとき（一覧が古い）は、write_code の code に「!道具の名前 {引数のJSON}」だけを書くと呼べる（sprite は Stage でよい。例: !run {"seconds": 3, "read": ["x"]}）。何行か並べると、上から順に実行する。${AI_TOOLS.filter(t => t.annotations.destructiveHint && t.name !== 'delete_scripts').map(t => t.name).join(' / ')} は、delete_scripts の scripts に ["!edit_assets {...}"] のように書く。引数は !guide {"topic": "tools"} で見られる`;
 const toolArgs = () => `引数（? は省略できる）:
-${AI_TOOLS.filter(t => /^(guide|run|get_data|set_data|delete_data|view_costume|gpu_check|history|undo|edit_assets|search)$/.test(t.name)).map(t => `  ${t.name}(${Object.entries(t.inputSchema.properties).filter(([k]) => k !== 'room_key').map(([k, v]) => k + (t.inputSchema.required.includes(k) ? '' : '?') + ': ' + (v.type || '値')).join(', ')})${t.name === 'edit_assets' ? ' …' + t.description : ''}`).join('\n')}`;
+${AI_TOOLS.filter(t => /^(guide|run|get_data|set_data|delete_data|view_costume|gpu_check|history|undo|edit_assets|search|todo)$/.test(t.name)).map(t => `  ${t.name}(${Object.entries(t.inputSchema.properties).filter(([k]) => k !== 'room_key').map(([k, v]) => k + (t.inputSchema.required.includes(k) ? '' : '?') + ': ' + (v.type || '値')).join(', ')})${t.name === 'edit_assets' ? ' …' + t.description : ''}`).join('\n')}`;
 
+const todoText = (l) => { l = l.filter(x => x.st !== 2); return l.slice(0, 40).map(x => `${x.id}: ${x.t}${x.st === 1 ? `（${x.sby || '？'}が作業中）` : ''}${x.who ? `（担当 ${x.who}）` : ''}`).join('\n') + (l.length > 40 ? `\nほか${l.length - 40}個` : ''); };
 // ブロック・モニター・「◯の△」で使われている変数・リストのID
 function usedIds(json) {
   const u = new Set(), names = new Set();
@@ -1042,6 +1045,7 @@ function doing(name, a) {   // 引数だけから分かる、いましている�
   if (name === 'create_data') { const n = [...(Array.isArray(a.variables) ? a.variables : []), ...(Array.isArray(a.lists) ? a.lists : [])]; if (n.length) return [n.length > 2 ? `変数を${n.length}個作っています` : `${short(n)} を作っています`, 1]; }
   if (name === 'get_data' && Array.isArray(a.names) && a.names.length) return [`${short(a.names)} の値を読んでいます`, 1];
   if (name === 'set_data' && a.name) return [`${short([a.name])} に値を入れています`, 1];
+  if (name === 'todo' && todoAct(a) !== 'list') return [{ add: 'ToDoを追加しています', start: 'ToDoを始めています', done: 'ToDoを完了にしています', reopen: 'ToDoを戻しています' }[todoAct(a)] || 'ToDoを変えています', 0];
   if (name === 'edit_assets' && a.action === 'add_sound') return ['音「' + String(a.name || a.target || '').slice(0, 20) + '」を作っています', 0];
   return [a.dry_run ? 'コードを確認しています' : DOING[name], 0];
 }
@@ -1058,6 +1062,21 @@ export async function runTool(host, name, a) {
   }
   const sp = a.sprite ? String(a.sprite).slice(0, 40) : '', act = (what, x) => { if (host.act) host.act(what, sp, x); }, fin = (t, ok = 1, x) => { if (host.fin) host.fin(t, ok, x); };
   if (Object.hasOwn(DOING, name)) { const [t, nm] = doing(name, a); act(t, nm ? { nm: 1 } : {}); }
+  if (name === 'todo') {
+    if (!host.todo) throw new CodeError('サーバーの collab.mjs が古いので、ToDoは使えません');
+    const k = todoAct(a), done = [];
+    if (k === 'add') {
+      const l = (Array.isArray(a.items) ? a.items : [a.items]).map(x => String(x == null ? '' : x).trim()).filter(Boolean).slice(0, 30); if (!l.length) throw new CodeError('items に、追加する内容を入れてください');
+      for (const t of l) done.push(host.todo({ act: 'add', t, who: a.who }).id);
+    } else if (k !== 'list') {
+      const st = { start: 1, done: 2, reopen: 0 }[k]; if (st == null) throw new CodeError('action は list / add / start / done / reopen です');
+      const ids = [...new Set((Array.isArray(a.ids) ? a.ids : [a.ids]).map(Number).filter(Boolean))]; if (!ids.length) throw new CodeError('ids に、ToDoの番号を入れてください');
+      const no = ids.filter(id => !host.todos().some(x => x.id === id)); if (no.length) throw new CodeError(`ToDo ${no.join(', ')} はありません（消されたかもしれません）。どれも変えていません\n${todoText(host.todos())}`);
+      for (const id of ids) { host.todo({ act: 'set', id, st }); done.push(id); }
+    }
+    if (k !== 'list') fin(`ToDoを${done.length}個、${{ add: '追加しました', start: '始めました', done: '完了にしました', reopen: '戻しました' }[k]}`);
+    return (k === 'list' ? '' : `${done.join(', ')} を${{ add: '追加', start: '作業中に', done: '完了に', reopen: 'まだの状態に' }[k]}しました\n`) + (todoText(host.todos()) || 'ToDoはありません') + (k === 'list' ? '\n' + host.todos().filter(x => x.st === 2).slice(-10).map(x => `済 ${x.id}: ${x.t}`).join('\n') : '');
+  }
   if (name === 'list_extension_blocks') {
     const ext = host.ext(), list = Object.values(ext);
     if (!a.extension) {
@@ -1160,6 +1179,7 @@ export async function runTool(host, name, a) {
     o.push('拡張機能: ' + ([...new Set([...(json.extensions || []), ...e.map(x => x.id)])].join(', ') || 'なし'), ...(only ? [] : ['', GUIDE]));
     const pp = host.people(), ed = pp.filter(x => x.edit && x.ready);
     let st = `部屋にいる人: ${pp.length ? pp.map(x => x.name + (x.edit ? '' : '（閲覧のみ）')).join('、') : 'いません'}\nいまできること: 読む ○ / 書く ${note ? '×（' + note + '）' : '○' + (ed.length ? '' : '（次に部屋を開いた人の画面に反映）')} / run・gpu_check・edit_assets ${ed.length ? '○' : '×（編集できる人が部屋を開くと使えます）'}\n`;
+    const td = host.todos ? todoText(host.todos()) : ''; if (td) st = `【ToDo】残っている作業。番号は todo で使う。頼まれていないものは、始めない\n${td}\n\n` + st;
     const memo = host.memo ? host.memo() : ''; if (memo) st = `【部屋のメモ】部屋の人が書いた決まりや目標。作業の間は、これに合わせる\n${memo}\n【メモここまで】\n\n` + st;
     return page(st + (only ? '' : toolHelp()) + '\n\n' + o.join('\n'), a.offset);
   }

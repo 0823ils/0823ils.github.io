@@ -12,6 +12,7 @@
 //     GET  asset?room&key                 -> 素材のバイト列
 //     POST presence { room, cid, p }      -> { ok }   （カーソル・いま見ているスプライト・選択中のブロック。保存せず、他の全員に event: pres で配るだけ）
 //     POST leave { room, cid }            -> { ok }
+//     GET  todo?room&cid / POST todo { room, cid, act: add|set|del|clear, id?, t?, st?, who? } -> { items }   （部屋のToDo。todo.json に保存。変わると event: todo）
 //   部屋での権限: 作った人（部屋の鍵 key か、作った人のログイン）> 管理者（ログイン）> 編集できる人 > 見るだけの人
 //     作った人・管理者かどうかは、名前ではなく、ログインの署名（tok）を確かめて決める。.env の SESSION_SECRET（ログインと同じもの）が要る
 //     POST room-info { room, name, user, key, tok } -> GET と同じ中身と、admin / can_admin / owner_user / admins
@@ -545,6 +546,16 @@ export function createCollabHub(deps = {}) {
           saveMeta(room); toAll(room, 'memo', { rev: room.memo.rev, by: room.memo.by }, peer.cid);
           return json(200, room.memo);
         }
+        // 部屋のToDo。GET で一覧、POST で1つずつ変える（add / set / del / clear）。どちらも、いまの一覧を返す
+        if (sub === 'todo') {
+          let b = {}; if (req.method === 'POST') { try { b = JSON.parse((await body(8192)).toString()) || {}; } catch { return json(400, { error: 'bad_json' }); } }
+          const g = (k) => String((req.method === 'POST' ? b[k] : url.searchParams.get(k)) || ''), room = roomOf(g('room')); if (!room) return json(404, { error: 'no_room' });
+          const peer = room.peers.get(g('cid')); if (!peer) return json(403, { error: 'not_in_room' });
+          if (req.method === 'GET') return json(200, { items: todos(room).items });
+          if (peer.role === 'view') return json(403, { error: 'read_only' });
+          try { todoDo(room, b, peer.user || peer.name, false); } catch (e) { return json(400, { error: e.message }); }
+          return json(200, { items: todos(room).items });
+        }
         if (sub === 'ping' && req.method === 'POST') {
           let b; try { b = JSON.parse((await body(512)).toString()); } catch { return json(400, { error: 'bad_json' }); }
           const room = roomOf(b && b.room);
@@ -619,6 +630,26 @@ export function createCollabHub(deps = {}) {
     }
     throw new Error(old ? '部屋を開いている人のページが、返事をしません。ページを再読み込みしてもらってください。' : 'いま頼める人がいません（部屋を開いている人の準備ができていません）。少し待って、もう一度ためしてください。');
   }
+  // ToDo。部屋ごとに todo.json へ保存する。st: 0=まだ 1=作業中 2=完了
+  const TODO_MAX = 200;
+  const todos = (room) => { if (!room.todo) { const d = readJson(aiFile(room, 'todo.json'), null); room.todo = d && Array.isArray(d.items) ? d : { n: 0, items: [] }; } return room.todo; };
+  function todoDo(room, b, by, ai) {
+    const d = todos(room), text = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 300);
+    const it = b.act === 'set' || b.act === 'del' ? d.items.find(x => x.id === Number(b.id)) : null; let out = null;
+    if ((b.act === 'set' || b.act === 'del') && !it) throw new Error(`ToDo ${Number(b.id) || ''} はありません`);
+    if (b.act === 'add') {
+      const t = text(b.t); if (!t) throw new Error('内容がありません'); if (d.items.length >= TODO_MAX) throw new Error(`ToDoは${TODO_MAX}個までです。完了したものを消してください`);
+      out = { id: ++d.n, t, st: 0, who: text(b.who).slice(0, 40), by, at: now(), ...(ai ? { ai: 1 } : {}) }; d.items.push(out);
+    } else if (b.act === 'set') {
+      out = it; if (b.t != null && text(b.t)) it.t = text(b.t); if (b.who != null) it.who = text(b.who).slice(0, 40);
+      if (b.st != null) { it.st = [0, 1, 2].includes(Number(b.st)) ? Number(b.st) : it.st; it.sby = by; it.sat = now(); if (ai) it.sai = 1; else delete it.sai; }
+    } else if (b.act === 'del') d.items.splice(d.items.indexOf(it), 1);
+    else if (b.act === 'clear') d.items = d.items.filter(x => x.st !== 2);
+    else throw new Error('その操作はありません');
+    try { writeAtomic(aiFile(room, 'todo.json'), JSON.stringify(d)); } catch (e) { console.warn('[collab] ToDoを保存できません', e.message); }
+    toAll(room, 'todo', { left: d.items.filter(x => x.st !== 2).length });
+    return out;
+  }
   // AIがしたことの一覧。続けて同じことをしたら1つにまとめる
   const aiActs = (room) => room.aiActs || (room.aiActs = readJson(aiFile(room, 'ai-acts.json'), []));
   function actDone(room, x) {
@@ -671,7 +702,7 @@ export function createCollabHub(deps = {}) {
     // いま何をしているかを、部屋の人のバーに出す
     const act = (on, what, sprite, x) => { room.aiNow = { on, what: what || (room.aiNow && room.aiNow.what) || '', sprite: sprite || '', ...(x || {}), at: now() }; toAll(room, 'ai', { ...room.aiNow, ago: 0 }); };
     let end = null;   // 終わったときに出す、結果の短い文
-    const host = { act: (what, sprite, x) => act(1, what, sprite, x), speed: (s, how) => speedAdd(room, s, how), speeds: () => speedText(room), memo: () => room.memo && room.memo.text || '', fin: (t, ok, x) => { end = { done: String(t).slice(0, 80), ok: ok ? 1 : 0, ...(x || {}) }; }, load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, people: () => live(room).map(x => ({ name: x.user || x.name, edit: x.role !== 'view', ready: !x.needsSnap })), ask: (k, p, ms) => { if (k !== 'asset') return aiAsk(room, k, p, ms); room.aiAsset = 1; return aiAsk(room, k, p, ms).finally(() => { room.aiAsset = 0; }); }, seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
+    const host = { act: (what, sprite, x) => act(1, what, sprite, x), speed: (s, how) => speedAdd(room, s, how), speeds: () => speedText(room), memo: () => room.memo && room.memo.text || '', todos: () => todos(room).items, todo: (b) => todoDo(room, b, 'AI', true), fin: (t, ok, x) => { end = { done: String(t).slice(0, 80), ok: ok ? 1 : 0, ...(x || {}) }; }, load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, people: () => live(room).map(x => ({ name: x.user || x.name, edit: x.role !== 'view', ready: !x.needsSnap })), ask: (k, p, ms) => { if (k !== 'asset') return aiAsk(room, k, p, ms); room.aiAsset = 1; return aiAsk(room, k, p, ms).finally(() => { room.aiAsset = 0; }); }, seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
     let n0 = 0, bad = ''; const maxN = () => Math.max(0, ...room.aiUndo.map(x => x.n || 0));
     const run = (room.aiQueue || Promise.resolve()).then(() => { n0 = maxN(); return AI.runTool(host, name, a); });
     room.aiQueue = run.catch((e) => { bad = String((e && e.message) || e).slice(0, 200); end = { done: /ブラウザが必要|いまは編集できません/.test(String(e && e.message)) ? '部屋に人がいないので、できませんでした' : 'うまくいかなかったので、やり直します', ok: 0 }; }).then(() => {

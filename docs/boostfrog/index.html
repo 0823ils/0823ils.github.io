@@ -42923,7 +42923,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         ? Infinity : Math.max(1, Number(ui.settings.maxClones.value) || 300);
       vm.setCompilerOptions({
         enabled: ui.settings.compiler.checked,
-        warpTimer: ui.settings.warpTimer.checked
+        warpTimer: ui.settings.warpTimer.checked || !ui.inspectorBackdrop.classList.contains('hidden')
       });
       vm.setTurboMode(ui.settings.turbo.checked);
       vm.setFramerate(Number(ui.settings.framerate.value));
@@ -45051,12 +45051,20 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       else if (inspectorState.tab === 'sounds') renderInspectorAssets(target, 'sounds');
     }
 
+    /* エディタを開いている間は、終わらない定義でも0.5秒ごとに息継ぎをさせる(本家と同じ)。画面ごと固まって、止めることも直すこともできなくなるのを防ぐ */
+    function guardWarp() {
+      const vm = scaffolding && scaffolding.vm; if (!vm) return;
+      const want = ui.settings.warpTimer.checked || !ui.inspectorBackdrop.classList.contains('hidden');
+      if (vm.runtime.compilerOptions.warpTimer !== want) vm.setCompilerOptions({ warpTimer: want });
+    }
+
     function openInspector() {
       if (!projectLoaded || !scaffolding) return;
       inspectorState.search = '';
       ui.inspectorSearch.value = '';
       ui.inspectorBackdrop.classList.remove('hidden');
       ui.inspectorBackdrop.setAttribute('aria-hidden', 'false');
+      guardWarp();
       document.body.style.overflow = 'hidden';
       renderInspector();
       ui.closeInspector.focus();
@@ -45069,6 +45077,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       try { if (twWS && twWS.host) twWS.host.remove(); } catch (_) {}
       ui.inspectorBackdrop.classList.add('hidden');
       ui.inspectorBackdrop.setAttribute('aria-hidden', 'true');
+      guardWarp();
       document.body.style.overflow = '';
       ui.inspect.focus();
     }
@@ -51825,6 +51834,8 @@ function translate(target,proc){
   /* リストの置き場は2つ。足し込み・最大値更新(排他が要る)に使うリストだけ H、ほかは G。
      G はふつうの配列として読み書きするので、GPUのキャッシュが効く(全部を排他アクセスにすると、読むだけでも遅い) */
   var AL=R.atomL||(R.atomL=new Set()),hasAt=false;lists.forEach(function(l,i){if(atm[i]){hasAt=true;if(!AL.has(key(l))){AL.add(key(l));R.gen=(R.gen||0)+1;}}});
+  /* GPUの中で書いた変数は外に残らない。リストにもペンにも書かないなら、結果は変数だけなので、GPUで動かすと答えが消える。通常実行にする */
+  if(!usesPen&&!lists.some(function(l,i){return wl[i]||atm[i];}))throw Error('結果が変数だけなので、GPUだと答えが残りません。GPUで合計するときは、リストの1番目に足してください');
   var place=lists.map(function(l){return AL.has(key(l));}),useG=place.indexOf(false)>=0,useH=place.indexOf(true)>=0,PN=Math.ceil((8+vars.length+2*lists.length)/4),PE=3+vars.length+2*lists.length;   // PE から5つは、繰り返しに入る前のペンの太さ・色・鮮やかさ・明るさ・濃さ
   if(ord&&lists.some(function(l,i){return wl[i];}))throw Error('「三角形を塗りつぶす」と、リストへの書き込みは、同じGPUの繰り返しに入れられません。繰り返しを2つに分けてください');
   var CA=usesPen&&(penA||!!R.penA);   // 半透明は、ほかのスレッドと同じマスに塗っても混ざり方が落ちないように、排他で書く

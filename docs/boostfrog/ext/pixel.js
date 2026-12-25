@@ -15,7 +15,7 @@
     const w = Math.round(r._nativeSize[0]), h = Math.round(r._nativeSize[1]); if (fresh && !r.dirty && w === W && h === H) return true;
     r._doExitDrawRegion(); if (gl.isContextLost()) return false;
     if (!fb || w !== W || h !== H) {
-      if (fb) { gl.deleteFramebuffer(fb); gl.deleteTexture(tex); } fb = gl.createFramebuffer(); tex = gl.createTexture(); W = w; H = h; px = new Uint8Array(w * h * 4); const old = gl.getParameter(gl.TEXTURE_BINDING_2D);
+      if (fb) { gl.deleteFramebuffer(fb); gl.deleteTexture(tex); } fb = gl.createFramebuffer(); tex = gl.createTexture(); W = w; H = h; hw = w / 2; hh = h / 2; px = new Uint8Array(w * h * 4); const old = gl.getParameter(gl.TEXTURE_BINDING_2D);
       gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.bindTexture(gl.TEXTURE_2D, old);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     }
@@ -25,10 +25,18 @@
     r._drawThese(r._drawList, 'default', r._projection, { framebufferWidth: w, framebufferHeight: h }); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (r.dirty) owed = true; r.dirty = false; fresh = true; return true;
   }
-  function at(a) {   // 控えの中の位置。画面の外は -1
-    if (!read()) return -1; let x = Math.floor((Number(a.X) || 0) + W / 2), y = Math.floor((Number(a.Y) || 0) + H / 2);
-    if (x === W) x--; if (y === H) y--; return x < 0 || y < 0 || x >= W || y >= H ? -1 : (y * W + x) * 4;
+  let hw = 0, hh = 0;
+  function at(x, y) {   // 控えの中の位置。画面の外は -1
+    if (!(fresh && R === rt.renderer && !R.dirty && R._nativeSize[0] === W && R._nativeSize[1] === H) && !read()) return -1;
+    x += hw; y += hh; if (!(x >= 0 && y >= 0 && x <= W && y <= H)) return -1;
+    return ((y === H ? H - 1 : y | 0) * W + (x === W ? W - 1 : x | 0)) << 2;
   }
+  const color = (x, y) => { const i = at(x, y); return i < 0 ? '' : '#' + HEX[px[i]] + HEX[px[i + 1]] + HEX[px[i + 2]]; }, part = (x, y, k) => { const i = at(x, y); return i < 0 ? '' : px[i + k]; }, CH = { r: 0, g: 1, b: 2 };
+  /* BoostFrogのコンパイラには、ブロックの呼び出しの手間を省いて、関数を直接呼ぶコードを渡す */
+  rt.__twcpixel = { color, part };
+  const comp = rt.compilerExtensions || (rt.compilerExtensions = new Map());
+  comp.set('twcpixel_color', { type: 'string', pure: true, compile: u => `runtime.__twcpixel.color(${u.input.number('X')}, ${u.input.number('Y')})` });
+  comp.set('twcpixel_part', { type: 'any', pure: true, compile: u => `runtime.__twcpixel.part(${u.input.number('X')}, ${u.input.number('Y')}, ${CH[JSON.parse(u.field('PART'))] || 0})` });
   class Pixel {
     getInfo() {
       const B = Scratch.BlockType, a = { X: N(0), Y: N(0) };
@@ -41,8 +49,8 @@
         menus: { part: { acceptReporters: false, items: [{ text: '赤', value: 'r' }, { text: '緑', value: 'g' }, { text: '青', value: 'b' }] } }
       };
     }
-    color(a) { const i = at(a); return i < 0 ? '' : '#' + HEX[px[i]] + HEX[px[i + 1]] + HEX[px[i + 2]]; }
-    part(a) { const i = at(a); return i < 0 ? '' : px[i + (a.PART === 'g' ? 1 : a.PART === 'b' ? 2 : 0)]; }
+    color(a) { return color(Number(a.X) || 0, Number(a.Y) || 0); }
+    part(a) { return part(Number(a.X) || 0, Number(a.Y) || 0, CH[a.PART] || 0); }
   }
   Scratch.extensions.register(new Pixel());
 })(Scratch);

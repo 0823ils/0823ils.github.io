@@ -13390,7 +13390,7 @@ var require_jsgen = __commonJS({
           case InputOpcode.OLD_COMPILER_COMPATIBILITY_LAYER:
             return foreign(`(globalState.listsMayHaveChanged(), ${this.oldCompilerStub.descendInputFromNewCompiler(block)})`);
           case InputOpcode.EXTENSION:
-            return foreign(`(globalState.listsMayHaveChanged(), ${this.generateExtensionCompilerSource(node)})`);
+            return foreign(node.compiler.pure ? `(${this.generateExtensionCompilerSource(node)})` : `(globalState.listsMayHaveChanged(), ${this.generateExtensionCompilerSource(node)})`);
           case InputOpcode.RAW_SOURCE: {
             const source = this.generateRawSource(node.fragments);
             return primary(source === "" ? source : `(${source})`);

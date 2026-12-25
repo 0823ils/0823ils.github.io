@@ -16670,6 +16670,7 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
           <button id="loadUrlButton" type="button">読み込む</button>
         </div>
         <input id="fileInput" type="file">
+        <script>/* Android の Chrome は、この方式で開くと中身が空になったり、保存で0バイトのファイルが残ったりする。ふつうの選択とダウンロードを使う */if(/Android/i.test(navigator.userAgent)){try{window.showOpenFilePicker=undefined;window.showSaveFilePicker=undefined}catch(_){}}</script>
         <script id="tw-open-overlay">
         /* 「SB3を開く」の上に透明なファイル入力を重ねる。押した操作がそのままファイル選択に届くので、ブラウザ側の制限を受けにくい */
         (function () {
@@ -44399,6 +44400,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
             } catch (e) {
               console.warn('[save] 選んだファイルに書き込めないので、ダウンロードにします:', e);
               if (w) { try { Promise.resolve(w.abort()).catch(() => {}); } catch (_) {} }
+              if (h !== window.__twSaveHandle && h.remove) { try { if (!(await h.getFile()).size) await h.remove(); } catch (_) {} }   // 作っただけの空のファイルを残さない
               stuck = h.name || 'ファイル'; window.__twSaveHandle = null;
             }
           }
@@ -45353,7 +45355,17 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
           if (buf.byteLength && buf.byteLength === file.size) return buf;
         } catch (e) { err = e; }
       }
+      // サイズが0と伝わっていても、中身はあることがある（スマホのファイル）。別の経路でも読んでみる
+      if (!buf || !buf.byteLength) {
+        const ways = [
+          () => new Response(file.stream()).arrayBuffer(),
+          () => { const fd = new FormData(); fd.append('f', file); return new Response(fd).formData().then(d => d.get('f').arrayBuffer()); },
+          () => { const u = URL.createObjectURL(file); return fetch(u).then(x => x.arrayBuffer()).finally(() => URL.revokeObjectURL(u)); }
+        ];
+        for (const w of ways) { try { const b = await w(); if (b && b.byteLength) return b; } catch (_) {} }
+      }
       if (err) throw new Error('ファイルを読めませんでした。もう一度選んでください');
+      if (!buf.byteLength) throw new Error('「' + file.name + '」は0バイトで、中身がありません。似た名前のファイル（「(1)」付きなど）がないか見てください');
       if (buf.byteLength) throw new Error('ファイルが途中までしか読めませんでした。もう一度選んでください');
       return buf;
     }

@@ -2300,15 +2300,15 @@
     if (panel) { closeSettings(); return; }
     if (!document.getElementById('twc-st-css')) { var cs = document.createElement('style'); cs.id = 'twc-st-css'; cs.textContent = ST_CSS; document.head.appendChild(cs); }
     var op = function (v, t, n) { return '<label class="op"><input type="radio" name="twc-st-a" value="' + v + '"><span>' + t + '<small>' + n + '</small></span></label>'; };
-    var kv = function (id, t, n) { return '<div class="kv"><span>' + t + '</span><div class="ad"><input class="i" id="' + id + '" readonly aria-label="' + t + '"><button type="button" class="b" data-copy="' + id + '">コピー</button></div><p class="n">' + n + '</p></div>'; };
+    var kv = function (id, t) { return '<div class="kv"><span>' + t + '</span><div class="ad"><input class="i" id="' + id + '" readonly aria-label="' + t + '"><button type="button" class="b" data-copy="' + id + '">コピー</button></div></div>'; };
     panel = document.createElement('div'); panel.id = 'twc-st'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-label', '部屋の設定');
     panel.innerHTML = '<div class="w"><div class="hd"><b>部屋の設定</b><button type="button" class="x" aria-label="閉じる"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="bd">' +
       '<section><h3><label for="twc-st-t">部屋の名前</label></h3><input class="i" id="twc-st-t" maxlength="40"></section>' +
-      '<section><h3>入れる人</h3>' + op('open', 'だれでも編集できる', '一覧に出ます') + op('view', 'だれでも見られる', '一覧に出ます。編集できるのは、下のメンバーだけ') + op('private', 'メンバーだけ入れる', '一覧に出ません') + '</section>' +
+      '<section><h3>入れる人</h3>' + op('open', 'だれでも編集できる', '一覧に出ます') + op('view', 'だれでも見られる', '一覧に出ます。編集はメンバーだけ') + op('private', 'メンバーだけ入れる', '一覧に出ません') + '</section>' +
       '<section><h3><label for="twc-st-n">メンバー</label></h3><form class="ad"><input class="i" id="twc-st-n" maxlength="20" placeholder="ログイン名" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="b">追加</button></form><ul id="twc-st-m"></ul><p class="n" id="twc-st-h"></p></section>' +
       '<section><h3>AIとの共同開発</h3><label class="op"><input type="checkbox" id="twc-st-ai" disabled><span id="twc-st-al">AIがこの部屋を読んで、編集できるようにする</span></label><div id="twc-st-ab" hidden>' +
-      kv('twc-st-k', 'この部屋の合言葉', 'AIのチャットに貼ります。知っている人はこの部屋を編集できるので、人には見せないでください。') + kv('twc-st-u', 'この部屋専用のURL', 'コネクタに登録すると、合言葉を伝えなくても、AIがこの部屋を使えます。これも人には見せないでください。') +
-      '<p class="n">はじめて使うAIは、先に、共同編集の画面の「BoostFrogとAIをつなぐ」で登録してください。</p></div></section>' +
+      kv('twc-st-k', '合言葉（人に見せない）') + kv('twc-st-u', '部屋専用のURL（人に見せない）') +
+      '</div></section>' +
       '</div><div class="ft"><div class="ms" role="status"></div><div class="rw"><button type="button" class="b go">保存</button><button type="button" class="b cl">閉じる</button><button type="button" class="b del" hidden>部屋を削除</button></div></div></div>';
     document.body.appendChild(panel);
     var me = panel, $ = function (q) { return me.querySelector(q); }, tin = $('#twc-st-t'), nin = $('#twc-st-n'), ul = $('#twc-st-m'), msg = $('.ms'), save = $('.go'), del = $('.del'), aiC = $('#twc-st-ai'), members = [], ownerUser = '', canAdmin = false, loaded = false;
@@ -2318,12 +2318,11 @@
     tin.value = ROOMTITLE; setAcc(ACCESS);
     // 1人1行。役割は、管理者・編集できる・見るだけ。管理者を決められるのは、作った人だけ
     var paintM = function () {
-      var a = accNow();
       ul.innerHTML = '<li><b>' + esc(ownerUser || (IS_OWNER ? USER : '部屋を作った人')) + '</b><em>作った人（管理者）</em></li>' + members.map(function (m, i) {
         var lock = m.r === 'admin' && !IS_OWNER, o = function (v, t) { return '<option value="' + v + '"' + (m.r === v ? ' selected' : '') + '>' + t + '</option>'; };
         return '<li><b title="' + esc(m.n) + '">' + esc(m.n) + '</b><select data-i="' + i + '" aria-label="' + esc(m.n) + 'の役割"' + (lock ? ' disabled' : '') + '>' + (IS_OWNER && canAdmin || m.r === 'admin' ? o('admin', '管理者') : '') + o('edit', '編集できる') + o('view', '見るだけ') + '</select><button type="button" class="x" data-i="' + i + '" aria-label="' + esc(m.n) + 'を外す"' + (lock ? ' style="visibility:hidden"' : '') + '><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>';
       }).join('');
-      $('#twc-st-h').textContent = (loaded && !canAdmin ? '管理者を決めるには、サーバーの更新が必要です。' : '管理者は、この設定を変えられます（管理者を決めることと、部屋の削除は、作った人だけ）。') + (a === 'open' ? '「だれでも編集できる」の間は、「見るだけ」にした人も編集できます。' : '');
+      var h = $('#twc-st-h'); h.hidden = !loaded || canAdmin; h.textContent = '管理者を決めるには、サーバーの更新が必要です';
     };
     var add = function () {
       var bad = '', list = nin.value.split(/[\s,、]+/).filter(Boolean);

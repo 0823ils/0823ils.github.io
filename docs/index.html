@@ -618,16 +618,11 @@
         .co-lobby .co-acc label:has(input:checked), .co-lobby .co-ai:has(input:checked) { background: var(--tint); box-shadow: none; }
         .co-lobby input[type=radio], .co-lobby input[type=checkbox] { flex: none; width: 16px; height: 16px; margin: 4px 0 0; accent-color: var(--brand); }
         .co-lobby .co-ai { margin-bottom: 14px; }
-        .co-link-ai h3 { margin: 0 0 4px; font-size: 16px; }
-        .co-link-ai p { margin: 0 0 12px; font-size: 14px; color: var(--mute); line-height: 1.6; }
-        .co-cp { display: flex; gap: 8px; }
-        .co-cp input { flex: 1; min-width: 0; height: 46px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; font: 14px ui-monospace, Menlo, Consolas, monospace; color: var(--ink); background: var(--surface2, var(--surface)); }
-        .co-link-ai details { margin-top: 10px; font-size: 14px; }
-        .co-link-ai summary { cursor: pointer; font-weight: 700; color: var(--brand-ink); padding: 4px 0; }
-        .co-link-ai ol { margin: 6px 0 0; padding-left: 22px; line-height: 1.7; }
         .co-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .co-lobby .co-two .co-btn { padding: 10px 4px; font-size: 14px; }
-        .co-lobby .co-rooms-h { margin: 24px 0 8px; font-size: 16px; color: inherit; }
+        .co-lobby .co-rooms-h { display: flex; align-items: center; justify-content: space-between; margin: 20px 0 8px; font-size: 16px; color: inherit; }
+        .co-rooms-h button { border: 0; background: transparent; color: var(--brand-ink); font: inherit; font-size: 13px; font-weight: 700; padding: 6px 0; cursor: pointer; }
+        .co-rooms-h button:hover { text-decoration: underline; }
         .co-lobby .co-room-title { white-space: normal; overflow-wrap: anywhere; }
         .co-lobby .co-me { margin-top: 20px; }
         #co-overlay { position: fixed; inset: 0; z-index: 2000; background: var(--surface); }
@@ -8466,10 +8461,7 @@ function coPaint() {
             '<label class="co-ai"><input type="checkbox" id="co-new-ai"><span><b>AIとの共同開発を使う</b><small>合言葉は、部屋の設定に出ます</small></span></label>' +
             '<div class="co-two"><button type="button" class="co-btn" onclick="coCreate(\'blank\')">空の作品で作る</button><button type="button" class="co-btn line" onclick="coCreate(\'pick\')">作品を選んで作る</button></div></div>' +
             '<form id="co-link" class="co-box" hidden onsubmit="coByLink(event)"><label class="co-f"><b>部屋のリンク</b><input id="co-link-t" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…"></label><button class="co-btn">入る</button></form>' +
-            '<section class="co-box co-link-ai"><h3>BoostFrogとAIをつなぐ</h3><p>ClaudeなどのAIと一緒に、部屋の作品を作れます。登録は、AIごとに1回だけです。</p>' +
-            '<div class="co-cp"><input id="co-ai-u" readonly aria-label="コネクタのURL" value="' + esc(coAiUrl()) + '" onclick="this.select()"><button type="button" class="co-btn" onclick="coAiCopy()">コピー</button></div>' +
-            '<details><summary>つなぎ方</summary><ol><li>AIの設定の「コネクタ」に、上のURLを追加する</li><li>部屋に入り、部屋の設定で「AIとの共同開発」をオンにして、合言葉をコピーする</li><li>AIのチャットで「合言葉は○○です」と伝えて、作りたいものを頼む</li></ol></details></section>' +
-            '<div class="co-rooms-h">部屋</div>' +
+            '<div class="co-rooms-h"><span>部屋</span><button type="button" onclick="coAiCopy()">AIとつなぐURLをコピー</button></div>' +
             '<div class="co-find"><input id="co-q" type="search" maxlength="40" placeholder="部屋を検索" aria-label="部屋を検索" autocomplete="off" value="' + esc(coQ) + '" oninput="coQ=this.value;coPaintRooms()">' +
             '<div class="co-sort" role="group" aria-label="並び順">' + [['updated', '更新順'], ['created', '新しい順']].map(function(x) { return '<button type="button" data-sort="' + x[0] + '" aria-pressed="' + (coSort() === x[0]) + '" onclick="coSortSet(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div></div>' +
             '<div id="co-rooms"></div>' +
@@ -8565,7 +8557,7 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=154&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=155&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coVisit(id, { title: (info && info.title) || '' });
@@ -8590,8 +8582,8 @@ function coSetOpen() { var f = document.getElementById('co-frame'); if (f && f.c
 // AIの設定に登録するURL（全部の部屋で同じ。部屋に入るには、合言葉も要る）
 function coAiUrl() { return TWC_CHAT_API + '/api/collab/mcp'; }
 function coAiCopy() {
-    var i = document.getElementById('co-ai-u'), done = function() { showToast('コピーしました'); };
-    i.select(); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(i.value).then(done, function() { showToast(i.value); }); else { document.execCommand('copy'); done(); }
+    var u = coAiUrl(), done = function() { showToast('コピーしました'); }, no = function() { showToast(u); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u).then(done, no); else no();
 }
 var coChat = { on: false, unread: 0, room: '', ids: ['chat-search', 'chat-list', 'chat-msg', 'chat-reply-bar', 'chat-attach-bar', 'chat-typing', 'chat-input-wrap'] };
 function coCallRoom() { return document.body.classList.contains('co-open') && coJoin ? 'co' + coJoin : ''; }
@@ -10816,7 +10808,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=154&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=155&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

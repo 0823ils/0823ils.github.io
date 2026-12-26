@@ -715,7 +715,7 @@
   function mdOpen() {
     if (mdl) { mdl.el.hidden = false; return mdl.ready; }
     if (!document.getElementById('twc-md-css')) { var st = document.createElement('style'); st.id = 'twc-md-css'; st.textContent = '#twc-md{position:fixed;right:12px;bottom:68px;width:min(440px,calc(100vw - 24px));height:min(420px,52vh);z-index:2147483000;display:flex;flex-direction:column;border:1px solid var(--line2,#c9d6ce);border-radius:14px;overflow:hidden;background:var(--panel,#fff);color:var(--text,#16241d);box-shadow:0 10px 34px rgba(0,0,0,.28)}#twc-md[hidden]{display:none}#twc-md .h{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 14px;font:600 14px/1.3 system-ui,sans-serif}#twc-md .h span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#twc-md .h button{flex:none;height:40px;min-width:40px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:inherit;font:600 13px/1 system-ui,sans-serif;cursor:pointer}#twc-md iframe{flex:1;width:100%;border:0;min-height:0}#twc-md.big{inset:0;width:auto;height:auto;border-radius:0}'; document.head.appendChild(st); }
-    var el = document.createElement('div'), h = document.createElement('div'), t = document.createElement('span'), f = document.createElement('iframe'); el.id = 'twc-md'; h.className = 'h'; t.textContent = '3Dモデル'; f.title = '3Dモデル'; f.src = 'model.html?embed=1&v=5';
+    var el = document.createElement('div'), h = document.createElement('div'), t = document.createElement('span'), f = document.createElement('iframe'); el.id = 'twc-md'; h.className = 'h'; t.textContent = '3Dモデル'; f.title = '3Dモデル'; f.src = 'model.html?embed=1&v=6';
     h.appendChild(t); [['拡大', function (b) { b.textContent = el.classList.toggle('big') ? '縮小' : '拡大'; }], ['閉じる', function () { el.hidden = true; }]].forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.textContent = x[0]; b.onclick = function () { x[1](b); }; h.appendChild(b); });
     el.appendChild(h); el.appendChild(f); document.body.appendChild(el);
     mdl = { el: el, f: f, t: t }; mdl.ready = new Promise(function (ok, no) { var n = 0, i = setInterval(function () { var c = null; try { c = f.contentWindow.craft; } catch (_) {} if (c) { clearInterval(i); ok(c); } else if (++n > 200) { clearInterval(i); el.remove(); mdl = null; no(new Error('3Dモデルの画面を開けませんでした')); } }, 100); });
@@ -809,9 +809,10 @@
       depth++; try { applyProps(tg, P2); } finally { depth--; } sendProps(tg); await sleep(300); msg = '変えました';
     } else if (a === 'add_extension') {
       var em = vm.extensionManager, x = String(p.name || ''), own = { twcp2p: 'p2p', twcpixel: 'pixel' }[x]; if (own && !em.isExtensionLoaded(x)) x = 'https://0823ils.github.io/boostfrog/ext/' + own + '.js';
-      if (em.isExtensionLoaded(x)) msg = 'すでに入っています';
+      if (x === 'obj' || x === 'OBJ') x = 'twcobj'; if (em.isExtensionLoaded(x)) msg = 'すでに入っています';
+      else if (x === 'twcobj') { await em.loadExtensionURL(window.__twExtUrlOf(x)); setTimeout(sendExt, 0); await sleep(600); msg = '追加しました'; }
       else if (/^(pen|music|text2speech|translate|videoSensing|makeymakey|tw)$/.test(x) || /^https:\/\/(extensions\.turbowarp\.org\/[A-Za-z0-9_\-\/.]+|0823ils\.github\.io\/boostfrog\/ext\/[a-z0-9]+)\.js$/.test(x)) { await em.loadExtensionURL(x); setTimeout(sendExt, 0); await sleep(600); msg = '追加しました'; }
-      else throw new Error('追加できるのは、pen / music / text2speech / translate などの標準の拡張、twcp2p（P2P通信）、twcpixel（ピクセル）、https://extensions.turbowarp.org/ の拡張だけです');
+      else throw new Error('追加できるのは、pen / music / text2speech / translate などの標準の拡張、twcp2p（P2P通信）、twcpixel（ピクセル）、twcobj（OBJの読み込み）、https://extensions.turbowarp.org/ の拡張だけです');
     } else throw new Error('その操作はありません: ' + a);
     try { vm.emitTargetsUpdate(false); uiRefresh(); } catch (_) {}
     for (var w = 0; w < 100 && (queue.length || sending); w++) await sleep(100);
@@ -1532,6 +1533,13 @@
     if (!items.length) return;
     reserve(function () { return { type: 'vm', k: 'var_val', items: items }; });
   }
+  /* OBJファイルのような大きいリストの中身は、素材と同じ道で、圧縮して送る */
+  window.__twSendList = function (tg, v) {
+    if (!ready || ROLE === 'view' || !tg || !v) return;
+    pollDirect();
+    var str = JSON.stringify(v.value), tk = targetKey(tg);
+    reserve(async function () { var k = 'list-' + rand() + '.gz'; await putAsset(k, await zip1(str)); return { type: 'vm', k: 'list_gz', t: tk, id: v.id, n: v.name, key: k }; });
+  };
   function hookRuntimeValues() {
     var vm = vmRef(); if (!vm || !vm.runtime || vm.runtime.__twcVals) return;
     vm.runtime.__twcVals = true;
@@ -1810,7 +1818,7 @@
     if (!/^data:application\/javascript;base64,/.test(url || '')) return '';
     if (window.__twIsBuiltinExtUrl && window.__twIsBuiltinExtUrl(url)) return (window.__twExtIds || []).filter(function (id) { return window.__twExtUrlOf(id) === url; })[0] || '';
     try {
-      var m = /\bid:\s*['"](localVars|localLists|extraMath|compress)['"]/.exec(decodeURIComponent(escape(atob(url.slice(url.indexOf(',') + 1)))));
+      var m = /\bid:\s*['"](localVars|localLists|extraMath|compress|twcobj)['"]/.exec(decodeURIComponent(escape(atob(url.slice(url.indexOf(',') + 1)))));
       return m ? m[1] : '';
     } catch (_) { return ''; }
   }
@@ -1845,6 +1853,7 @@
     var vm = vmRef(), rt = vm.runtime, prev = vm.editingTarget, tg;
     if (e.k === 'ext_add') return applyExt(e, vm);
     if (e.k === 'var_val') return applyVarVals(e, vm);
+    if (e.k === 'list_gz') { try { applyVarVals({ items: [{ t: e.t, id: e.id, n: e.n, ty: 'list', v: JSON.parse(await unzip1(await getAsset(e.key))) }] }, vm); delete assetCache[e.key]; vm.extensionManager.refreshBlocks(); } catch (er) { console.warn('[collab] リストの中身を受け取れませんでした', er); } return; }
     if (e.k === 'mon') { applyMon(e); monBase = null; return; }
     if (e.k === 'props') { tg = findTarget(e.t); if (tg) { depth++; try { applyProps(tg, e.p || {}); } finally { depth--; } if (vm.editingTarget === tg) paintInfo(tg); } return; }
     if (e.t) { tg = findTarget(e.t); if (!tg) return; }

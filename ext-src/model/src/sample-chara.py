@@ -5,11 +5,12 @@ iris(b,'#3f8f6a',color2='#b6e08a')
 brow(b,'#a5763f')
 gold='#e9bd63'
 hair('髪',b,[
- dict(num=8,az=(-46,46),el=66,len=(.195,.172,.16,.172,.195),width=.042,lift=.012,turn=(12,0,-12)),
- dict(num=2,az=(-64,64),el=60,len=.33,width=(.02,.036,.03,.0),lift=.014,out=.08),
- dict(num=13,az=(92,268),el=(35,30,35),len=(.42,.55,.42),width=.06,lift=.012,out=.1),
- dict(num=12,az=(95,265),el=5,len=(.36,.42,.36),width=.05,lift=.006,out=.08),
- dict(num=14,az=(90,270),el=72,len=(.5,.66,.5),width=.06,lift=.016,out=.12,wave=.008,waves=2),
+ dict(num=7,az=(-40,40),el=68,len=(.165,.15,.14,.15,.165),width=.046,lift=.012),
+ dict(num=2,az=(-56,56),el=64,len=.2,width=.042,lift=.013),
+ dict(num=2,az=(-72,72),el=60,len=.27,width=(.03,.04,.03,.0),lift=.013,wave=.006,waves=1),
+ dict(num=13,az=(82,278),el=(35,30,35),len=(.46,.56,.46),width=.06,lift=.008),
+ dict(num=10,az=(95,265),el=5,len=(.38,.44,.38),width=.05,lift=.004),
+ dict(num=14,az=(80,280),el=74,len=(.56,.68,.56),width=.062,lift=.015,out=.15,wave=.006,waves=2),
 ],color=gold,tip='#f3d28a')
 m=marks(b)
 wrap('ブラウス',b,'torso arms','#fbfaf6',gap=.008,arm=(0,.3),bottom=.93,loose=.5,neck=(.02,.05))

@@ -39,7 +39,7 @@ html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-sc
   document.addEventListener('DOMContentLoaded', function () {
     if (document.title === 'scratch TWC') document.title = 'BoostFrog - ' + id;
     var f = el('iframe');
-    f.src = '/boostfrog/?v=190' + location.search.replace(/^\?/, '&') + '#' + id;
+    f.src = '/boostfrog/?v=191' + location.search.replace(/^\?/, '&') + '#' + id;
     f.title = 'BoostFrog';
     f.allow = 'fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope';
     f.allowFullscreen = true;

@@ -390,6 +390,21 @@
   var replaying = false;
   // 読み込んである拡張機能のブロック一覧を、サーバーに渡す（AIが「使えるブロック」を調べるため）。変わったときだけ送る
   var extSig = '', extBusy = false;
+  /* 拡張機能の一覧を見ただけのAIが、「3Dモデルを作る道具」と「OBJの読み込み」に気づけるように、使い方も並べる(ブロックではなく、案内) */
+  function extGuide() {
+    var A = function (n, d) { return { n: n, t: 'string', d: d }; }, B = function (op, text, args) { return { op: op, text: text, bt: '道具の使い方', sub: 0, dyn: false, args: args }; }, M = A('action', 'model');
+    return [{ id: '3d-model-maker', name: '3Dモデルを作る道具。人、アニメの女の子、動物、建物、物。OBJを自分で書かずにこれを使う', menus: {}, blocks: [
+      B('edit_assets', '1. 最初に action だけで呼ぶ。モデルの書き方（人やアニメの顔・髪・服、動物、建物の命令）が全部返る。部屋を開いている人が必要', [M]),
+      B('edit_assets', '2. svg に書き方どおりのコードを入れて作る。props の obj は三角形の最大の数で、付けると、作ったモデルが画像と色も一緒に、リスト「名前.obj」として作品に入る。OBJの文章を set_data で送る必要はない', [M, A('name', 'モデルの名前'), A('svg', 'コード全部'), A('props', '{"obj": 5000}')]),
+      B('view_costume', '3. 作ったモデルを、前・後ろなど4方向から見る。変なら edit_assets の props の edits で直す。顔のアップは name に 顔', [A('sprite', '3Dモデル')])
+    ] }, { id: 'obj-loader', name: 'OBJファイルを読み込む拡張機能（IDは twcobj）。読み込みのコードを自分で書かずにこれを使う', menus: {}, blocks: [
+      B('edit_assets', '1. 拡張機能を入れる（人に頼まなくてよい。モデルを props の obj で入れた時は、もう入っている）', [A('action', 'add_extension'), A('name', 'twcobj')]),
+      B('write_code', '2. 読み込むブロック。WHAT は geo（点・三角形・色）、uv、tex（画像の色）。MODE は new（入れ直す）、add（後ろに足す）。保存するとScratchの普通のブロックに変わる', [A('code', 'twcobj_load(LIST: "名前.obj", WHAT: "geo", MODE: "new")')]),
+      B('read_list', 'geo でできるリスト: OBJ 点x、OBJ 点y、OBJ 点z（上が y、手前が z）、OBJ 三角形1〜3（点の番号。1から）、OBJ 色（三角形ごと。赤*65536+緑*256+青）', []),
+      B('read_list', 'uv でできるリスト: OBJ u、OBJ v、OBJ 三角形uv1〜3（0は無し）。tex: OBJ 画像の色（左下から右へ、上へ。透明は-1）、OBJ 画像の幅、OBJ 画像の高さ、OBJ 画像の始まり（画像ごと）、OBJ 三角形の画像（0は無し）。色は 画像の色[始まり + floor(v*高さ)*幅 + floor(u*幅)]。u と v は先に % 1', []),
+      B('draw', '3. 描くコードは自分で書く（回転、投影、奥行き。gpu の繰り返しが速い）', [])
+    ] }];
+  }
   function extList() {
     var rt = vmRef().runtime, T = function (t) { return typeof t === 'string' ? t : t && t.default || ''; };
     return (rt._blockInfo || []).map(function (c) {
@@ -407,7 +422,7 @@
           return o;
         }) };
       }) };
-    });
+    }).concat(extGuide());
   }
   function sendExt() {
     if (!ready || extBusy || ROLE === 'view' || closedByUs || extSig === null) return;

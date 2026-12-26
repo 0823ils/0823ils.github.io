@@ -715,7 +715,7 @@
   function mdOpen() {
     if (mdl) { mdl.el.hidden = false; return mdl.ready; }
     if (!document.getElementById('twc-md-css')) { var st = document.createElement('style'); st.id = 'twc-md-css'; st.textContent = '#twc-md{position:fixed;right:12px;bottom:68px;width:min(440px,calc(100vw - 24px));height:min(420px,52vh);z-index:2147483000;display:flex;flex-direction:column;border:1px solid var(--line2,#c9d6ce);border-radius:14px;overflow:hidden;background:var(--panel,#fff);color:var(--text,#16241d);box-shadow:0 10px 34px rgba(0,0,0,.28)}#twc-md[hidden]{display:none}#twc-md .h{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 14px;font:600 14px/1.3 system-ui,sans-serif}#twc-md .h span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#twc-md .h button{flex:none;height:40px;min-width:40px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:inherit;font:600 13px/1 system-ui,sans-serif;cursor:pointer}#twc-md iframe{flex:1;width:100%;border:0;min-height:0}#twc-md.big{inset:0;width:auto;height:auto;border-radius:0}'; document.head.appendChild(st); }
-    var el = document.createElement('div'), h = document.createElement('div'), t = document.createElement('span'), f = document.createElement('iframe'); el.id = 'twc-md'; h.className = 'h'; t.textContent = '3Dモデル'; f.title = '3Dモデル'; f.src = 'model.html?embed=1&v=6';
+    var el = document.createElement('div'), h = document.createElement('div'), t = document.createElement('span'), f = document.createElement('iframe'); el.id = 'twc-md'; h.className = 'h'; t.textContent = '3Dモデル'; f.title = '3Dモデル'; f.src = 'model.html?embed=1&v=7';
     h.appendChild(t); [['拡大', function (b) { b.textContent = el.classList.toggle('big') ? '縮小' : '拡大'; }], ['閉じる', function () { el.hidden = true; }]].forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.textContent = x[0]; b.onclick = function () { x[1](b); }; h.appendChild(b); });
     el.appendChild(h); el.appendChild(f); document.body.appendChild(el);
     mdl = { el: el, f: f, t: t }; mdl.ready = new Promise(function (ok, no) { var n = 0, i = setInterval(function () { var c = null; try { c = f.contentWindow.craft; } catch (_) {} if (c) { clearInterval(i); ok(c); } else if (++n > 200) { clearInterval(i); el.remove(); mdl = null; no(new Error('3Dモデルの画面を開けませんでした')); } }, 100); });
@@ -723,13 +723,18 @@
   }
   async function aiModel(p) {
     var all = mdStore(), nm = String(p.name || p.target || 'モデル').slice(0, 60), pr = p.props || {}, code = p.svg != null ? p.svg : pr.code, ed = p.edits || pr.edits;
-    if (code == null && !ed && !mdJob && !(p.name && all[nm])) { var g = await mdOpen(); return g.guide.replace(/^.*\n/, '').trim() + '\n\n使い方: edit_assets の action: "model", name: モデルの名前, svg: コード全部 → 作って結果を返す。一部だけ直すときは svg の代わりに props: {"edits": [{"old": "今の文字", "new": "新しい文字"}]}（old は1か所だけにあること。短く済むので、直しはこちら）。name だけで今のコードを読む。\n見た目は view_costume の sprite: "3Dモデル" で、斜め・前・後ろ・上の4枚が返る。人の顔は name: "顔" でアップが返る。view() で作った視点は name: 視点の名前 で見られる。作ったら必ず見て、直す。コードはこの画面の端末に保存される。' + (Object.keys(all).length ? '\n今あるモデル: ' + Object.keys(all).join('、') : ''); }
+    if (code == null && !ed && !mdJob && !(p.name && all[nm])) { var g = await mdOpen(); return g.guide.replace(/^.*\n/, '').trim() + '\n\n使い方: edit_assets の action: "model", name: モデルの名前, svg: コード全部 → 作って結果を返す。一部だけ直すときは svg の代わりに props: {"edits": [{"old": "今の文字", "new": "新しい文字"}]}（old は1か所だけにあること。短く済むので、直しはこちら）。name だけで今のコードを読む。\n見た目は view_costume の sprite: "3Dモデル" で、斜め・前・後ろ・上の4枚が返る。人の顔は name: "顔" でアップが返る。view() で作った視点は name: 視点の名前 で見られる。作ったら必ず見て、直す。コードはこの画面の端末に保存される。\n作品に入れる: props: {"obj": 5000}（三角形の最大の数。0 でへらさない。ペンで描くなら 1000 くらい）。拡張機能「OBJ」が入り、リスト「名前.obj」ができる。twcobj_load のブロックで、点・三角形・色・UV・画像のリストに分ける。描く処理は自分で作る。' + (Object.keys(all).length ? '\n今あるモデル: ' + Object.keys(all).join('、') : ''); }
     if (ed) { if (!all[nm]) throw new Error('モデル「' + nm + '」がありません'); code = all[nm]; (Array.isArray(ed) ? ed : [ed]).forEach(function (e, i) { var n = e && e.old ? code.split(e.old).length - 1 : 0; if (n !== 1) throw new Error((i + 1) + '番目の old が、コードの中に' + (n ? n + 'か所あります' : 'ありません') + '。何も変えていません'); code = code.split(e.old).join(String(e.new == null ? '' : e.new)); }); }
+    var putIt = async function (c) { var q = await c.put(nm, Math.max(0, Number(pr.obj) || 0), true); setTimeout(sendExt, 0); return '\n作品に入れました: リスト「' + nm.replace(/(\.obj)?$/i, '.obj') + '」、三角形 ' + q.tris + '、画像 ' + q.images + '枚' + (q.items > 200000 ? '。項目が ' + q.items + ' 個あり、Scratchの上限20万個を超えています' : ''); };
+    if (pr.obj != null && code == null && !mdJob) {
+      if (mdl && mdl.t.textContent === nm) return putIt(await mdOpen()).then(function (x) { return x.trim(); });
+      code = all[nm];
+    }
     if (code == null && !mdJob) return '```python\n' + all[nm] + '\n```';
     if (code != null) {
       if (mdJob && !mdJob.end) throw new Error('前のモデルを作っている途中です。少し待ってから、もう一度ためしてください');
       var c = await mdOpen(); all[nm] = code = String(code); mdStore(all); mdl.t.textContent = nm;
-      var j = mdJob = { end: false }; j.p = c.make(code, nm).then(function (r) { j.end = true; return c.brief(r) + (r.out ? '\nprint の結果:\n' + r.out : ''); }, function (e) { j.end = true; return 'エラー ' + (e && e.message || e); });
+      var j = mdJob = { end: false }; j.p = c.make(code, nm).then(async function (r) { var ad = r.ok && pr.obj != null ? await putIt(c) : ''; j.end = true; return c.brief(r) + ad + (r.out ? '\nprint の結果:\n' + r.out : ''); }, function (e) { j.end = true; return 'エラー ' + (e && e.message || e); });
     }
     var job = mdJob, r = await Promise.race([job.p, sleep(33000)]); if (r == null) return 'まだ途中です（' + (await mdOpen()).state() + '）。初めてのときは、Blenderの読み込みに時間がかかります。action: "model" だけでもう一度呼ぶと、続きを待ちます';
     if (mdJob === job) mdJob = null; return '「' + nm + '」: ' + r;

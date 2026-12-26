@@ -137,10 +137,27 @@ def _tex(kind, base, wear, seed, n):
     return np.clip(c, 0, 1), N * .5 + .5, np.dstack([np.ones((n, n)), np.clip(R, .04, 1), np.clip(Mt, 0, 1)])
 
 
+def _asfile(im, fmt, color=True):   # 一度ファイルにしておくと、そのまま小さくGLBに入る
+    global _FN
+    _FN += 1; p = f'/tmp/t{_FN}.' + ('jpg' if fmt == 'JPEG' else 'png'); nm = im.name; im.filepath_raw = p; im.file_format = fmt; im.save(quality=90) if fmt == 'JPEG' else _png(im, p); bpy.data.images.remove(im)
+    r = bpy.data.images.load(p); r.name = nm
+    if not color: r.colorspace_settings.name = 'Non-Color'
+    r.pack(); os.unlink(p); return r
+
+
+_FN = 0
+
+
+def _png(im, p):   # この版のBlenderはPNGを書けないので、自分で書く
+    import struct, zlib
+    w, h = im.size; a = np.zeros(w * h * 4, np.float32); im.pixels.foreach_get(a); a = (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8).reshape(h, w, 4)[::-1]; raw = np.concatenate([np.zeros((h, 1), np.uint8), a.reshape(h, -1)], 1).tobytes()
+    c = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d)); open(p, 'wb').write(b'\x89PNG\r\n\x1a\n' + c(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0)) + c(b'IDAT', zlib.compress(raw, 6)) + c(b'IEND', b''))
+
+
 def _img(name, a, color):
     n = a.shape[0]; im = bpy.data.images.new(name, n, n, alpha=False)
     if not color: im.colorspace_settings.name = 'Non-Color'
-    im.pixels.foreach_set(np.dstack([a, np.ones((n, n))]).astype(np.float32).ravel()); im.update(); return im
+    im.pixels.foreach_set(np.dstack([a, np.ones((n, n))]).astype(np.float32).ravel()); im.update(); return _asfile(im, 'JPEG', color)
 
 
 def mat(kind='plain', color=None, rough=None, metal=None, wear=0., size=None, glow=0., alpha=1., seed=0, res=512):
@@ -260,11 +277,19 @@ def mesh(name, verts, faces, at=(0, 0, 0), mat=None, rot=(0, 0, 0), smooth=38):
     me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.update(); return _obj(name, me, at, rot, mat, 'box', smooth)
 
 
-def text(name, words, size=.3, at=(0, 0, 0), mat=None, rot=(90, 0, 0), depth=.02):
-    """立体の文字（英数字）。at は下の中央、手前(-y)向き"""
-    if not str(words).isascii(): raise ValueError('text は英数字だけ。日本語の文字は使えない')
-    c = bpy.data.curves.new(name, 'FONT'); c.body = str(words); c.size = size; c.extrude = depth / 2; c.align_x = 'CENTER'; o = bpy.data.objects.new(name, c); bpy.context.scene.collection.objects.link(o)
-    bpy.context.view_layer.update(); me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o); me.materials.clear(); return _obj(name, me, at, rot, mat, 'box', 30)
+FONTS = {'gothic': 'ゴシック', 'heavy': '極太', 'hand': '手書き', 'mincho': '明朝'}
+
+
+def text(name, words, size=.3, at=(0, 0, 0), mat=None, rot=(90, 0, 0), depth=.02, font=None, vertical=False, bevel=0.):
+    """立体の文字。日本語もよい。font=gothic heavy hand mincho。at は下の中央、手前(-y)向き。vertical で縦書き"""
+    words = str(words)
+    if font is None and not words.isascii(): font = 'gothic'
+    if font and font not in FONTS: raise ValueError('font は ' + ' '.join(FONTS))
+    c = bpy.data.curves.new(name, 'FONT'); c.body = '\n'.join(words) if vertical else words; c.size = size; c.extrude = max(0, depth / 2 - bevel); c.bevel_depth = bevel; c.align_x = 'CENTER'; c.space_line = .95 if vertical else 1.
+    if font: p = _need(f'/assets/{font}.ttf', font); c.font = next((f for f in bpy.data.fonts if f.filepath == p), None) or bpy.data.fonts.load(p)
+    o = bpy.data.objects.new(name, c); bpy.context.scene.collection.objects.link(o); bpy.context.view_layer.update(); me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o); me.materials.clear()
+    if vertical and len(me.vertices): z = min(v.co.y for v in me.vertices); me.transform(Matrix.Translation((0, -z, 0)))
+    return _obj(name, me, at, rot, mat, 'box', 30)
 
 
 # ---- 直す・並べる ----
@@ -457,6 +482,7 @@ def clear():
 
 API = {k: globals()[k] for k in 'mat box cyl lathe ball prism tube mesh text get cut rough bend mirror copies group join move grid clear noise'.split()}
 API.update(smooth=round_, bpy=bpy, bmesh=bmesh, math=math, np=np, Vector=Vector, Matrix=Matrix, pi=math.pi, sin=lambda d: math.sin(math.radians(d)), cos=lambda d: math.cos(math.radians(d)))
+#HUMAN#
 G = {}
 
 
@@ -471,9 +497,10 @@ def handle(req):
         t1 = time.perf_counter(); _finish(); rep.update(_report()); t2 = time.perf_counter()
         os.makedirs('/out', exist_ok=True)
         if rep['tris']:
-            bpy.ops.export_scene.gltf(filepath='/out/model.glb', export_format='GLB', export_image_format='JPEG', export_jpeg_quality=85, export_apply=False, export_animations=False, export_cameras=False, export_lights=False, export_yup=True, use_visible=False)
+            bpy.ops.export_scene.gltf(filepath='/out/model.glb', export_format='GLB', export_image_format='AUTO', export_jpeg_quality=88, export_apply=False, export_animations=False, export_cameras=False, export_lights=False, export_yup=True, use_visible=False)
         if req['job'].get('blend'): bpy.ops.wm.save_as_mainfile(filepath='/out/model.blend', copy=True, compress=True)
         rep['ms'] = [round((b - a) * 1000) for a, b in ((t, t1), (t1, t2), (t2, time.perf_counter()))]
+    except NeedFile as e: rep = {'ok': False, 'need': str(e), 'error': 'データを読み込み中'}
     except BaseException as e:
         tb = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == 'model.py']; line = tb[-1].lineno if tb else getattr(e, 'lineno', None); src = code.split('\n'); rep = {'ok': False, 'line': line, 'code': src[line - 1].strip() if line and line <= len(src) else '', 'error': f'{type(e).__name__}: {e}'}
         if not tb and not isinstance(e, SyntaxError): rep['trace'] = traceback.format_exc()[-900:]

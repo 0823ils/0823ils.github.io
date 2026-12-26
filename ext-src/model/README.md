@@ -3,6 +3,10 @@
 `docs/boostfrog/model.html` のソース。Blender の WebAssembly 版（[@knervous/blender-web](https://github.com/knervous/blender-wasm) 0.0.5）を、画面なしで動かす。
 Blender の本体は jsDelivr の npm 配布から読み込み、このリポジトリには入れていない。
 
-作り直し方: このフォルダで `npm i three@0.188.0 esbuild @knervous/blender-web@0.0.5` のあと `node build.mjs`
+作り直し方: このフォルダで `npm i three@0.180.0 three-gpu-pathtracer@0.0.24 three-mesh-bvh@0.9.2 esbuild @knervous/blender-web@0.0.5 --legacy-peer-deps` のあと `node build.mjs`
 
 ライセンス: このフォルダと `model.html` は GPL-3.0-or-later（Blender と blender-web に合わせる）。three.js は MIT。作ったモデルは対象外。
+
+人の体（`docs/boostfrog/human.bin`）: [MakeHuman](https://github.com/makehumancommunity/makehuman) の素体・変形・骨（CC0 1.0）を `pack-human.py` で詰め直したもの。MakeHuman のプログラムは使っていない。
+髪・肌・服は `src/human.py` で計算して作る。
+高画質の画像: three-gpu-pathtracer、three-mesh-bvh（MIT）。日本語の文字: Noto Sans JP、Dela Gothic One、Yusei Magic、Shippori Mincho（SIL OFL 1.1）を jsDelivr から読み込む。

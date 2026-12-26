@@ -4,12 +4,19 @@
 形（どれも最初が名前、戻り値は物）
 box(名前,(幅x,奥行y,高さz),at,mat,rot,bevel=.01)  cyl(名前,r,h,at,mat,r2=上の半径,rot,sides=28)  ball(名前,r または (x,y,z),at,mat)
 lathe(名前,[(半径,高さ),...],at,mat) 回転体  prism(名前,[(x,y),...],h,at,mat,rot) 輪郭を伸ばす  tube(名前,[点,...],r,mat,curve=True) 管、電線、枝
-mesh(名前,頂点,面,at,mat)  text(名前,"ABC",大きさ,at,mat) 英数字だけ
+mesh(名前,頂点,面,at,mat)  text(名前,"喫茶みどり",大きさ,at,mat,font=gothic|heavy|hand|mincho,vertical=縦書き,depth=厚み) 看板の文字
 
 直す・並べる
 cut(物,型,...) くり抜く（窓や穴。型は壁より厚く）  smooth(物,2) 粘土のように丸く  rough(物,でこぼこの深さ,粗さの大きさ,細かさ2)  bend(物,角度)
 mirror(物,'x') 反対側に写す  copies(物,[位置,...],[回転,...]) 並べる  group(名前,[物,...],[位置,...]) まとめて並べる  join(名前,[物,...])
 grid(横の数,縦の数,横の間,縦の間,z=0,plane='xy'|'xz'|'yz',at) 格子の位置。壁の窓は 'xz'
+
+人 human(名前,'female'|'male',年齢,height=m,weight=太さ0〜1,muscle=0〜1,race='asian'|'european'|'african',skin=pale|light|medium|tan|brown|dark か色,seed=顔の個人差,expression,pose,hair,hair_color,beard=0〜1,clothes,shoes=色,at,rot,detail=1)
+ 人は必ずこれで作る（形を自分で組まない）。at は足元、rot=0 で手前向き。大勢並べる時は detail=.5。
+ pose: stand relax tpose walk run sit wave point hips cheer fight。細かく変える時は {'base':'stand','arm_R':(前に上げる,横に開く),'elbow_R':曲げ,'leg_L':(前,横),'knee_L':曲げ,'hand_R':握り0〜1,'head':(下を向く,左を向く,傾ける),'bend':前かがみ,'turn':ひねり}。sit の座面の高さは身長の約.27倍
+ expression: neutral smile laugh angry sad surprise sleep wink   hair: bald buzz crew short messy bob medium long wavy curly afro ponytail bun twintails   hair_color: black dark brown chestnut blonde red gray white か色
+ clothes={'top':('tshirt',色),'bottom':('jeans',色),'outer':('jacket',色)} top: tank tshirt shirt sweater hoodie jacket coat / bottom: shorts pants jeans leggings skirt longskirt / 'dress':('longskirt',色)
+ face={'nose-width2':-.4,'chin-width':.3} で顔を細かく（項目は print(human_faces())）
 
 質感 mat(種類,色='#rrggbb',wear=汚れ0〜1,rough,metal,glow=光る強さ,seed)
 種類: brick concrete plaster stone wood planks tile asphalt metal painted rust corrugated fabric leather roof grass dirt bark rubber plain glass water

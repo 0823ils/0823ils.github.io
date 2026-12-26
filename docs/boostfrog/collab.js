@@ -391,9 +391,21 @@
   // 読み込んである拡張機能のブロック一覧を、サーバーに渡す（AIが「使えるブロック」を調べるため）。変わったときだけ送る
   var extSig = '', extBusy = false;
   /* 拡張機能の一覧を見ただけのAIが、「3Dモデルを作る道具」と「OBJの読み込み」に気づけるように、使い方も並べる(ブロックではなく、案内) */
+  function extOn(id) { try { return /^(structs|localStructs)$/.test(id) ? !!window.__twStructExt.on(id) : vmRef().extensionManager.isExtensionLoaded(id); } catch (_) { return false; } }
+  function extCatalog() { return (window.__twExtCatalog || []).filter(function (x) { return !x.custom; }).map(function (x) { return { id: x.id, name: x.name, desc: x.desc + (/^(structs|localStructs)$/.test(x.id) ? ' 表示はできるが、AIからはブロックを書けない。代わりに、項目ごとのリストを使う。' : ''), tags: x.tags || '', no: x.no, on: extOn(x.id) }; }); }
+  async function extFind(q) {
+    var gl = [], er = ''; try { gl = await window.__twExtGallery(); } catch (e) { er = '\n（TurboWarpの一覧は、今は読み込めませんでした）'; }
+    var w = String(q || '').toLowerCase().split(/\s+/).filter(Boolean), hit = function (t) { t = t.toLowerCase(); return w.every(function (k) { return t.indexOf(k) >= 0; }); };
+    var a = extCatalog().filter(function (x) { return hit(x.id + ' ' + x.name + ' ' + x.desc + ' ' + x.tags); }), b = gl.filter(function (x) { return hit(x.slug + ' ' + x.name + ' ' + x.desc + ' ' + (x.tags || '')); });
+    return '追加するには edit_assets の action: "add_extension", name: IDかURL。追加した後のブロックは list_extension_blocks で見る\n' + (a.length ? '\n# 標準（ID）\n' + a.map(function (x) { return x.id + (x.on ? '【もう入っている】' : '') + '（' + x.name + '）: ' + x.desc + (x.no ? ' Scratchでは動かない' : ''); }).join('\n') : '') +
+      (b.length ? '\n\n# TurboWarp（Scratchでは動かない）\n' + b.map(function (x) { return 'https://extensions.turbowarp.org/' + x.slug + '.js（' + x.name + '）' + (w.length ? ': ' + x.desc : ''); }).join('\n') : '') + (a.length || b.length ? '' : '\n「' + q + '」に合うものはありません。name を省略すると全部見られます') + er;
+  }
   function extGuide() {
     var A = function (n, d) { return { n: n, t: 'string', d: d }; }, B = function (op, text, args) { return { op: op, text: text, bt: '道具の使い方', sub: 0, dyn: false, args: args }; }, M = A('action', 'model');
-    return [{ id: '3d-model-maker', name: '3Dモデルを作る道具。人、アニメの女の子、動物、建物、物。OBJを自分で書かずにこれを使う', menus: {}, blocks: [
+    var rest = extCatalog().filter(function (x) { return !x.on; });
+    return [{ id: 'addable-extensions', name: 'まだ入っていない、追加できる拡張機能の一覧。人に頼まず自分で追加できる', menus: {}, blocks: [
+      B('edit_assets', 'TurboWarpの拡張機能もふくめて、全部から探す。name は探す言葉（省略すると全部）。IDかURLと説明が返る', [A('action', 'list_extensions'), A('name', '')])
+    ].concat(rest.map(function (x) { return B('edit_assets', x.name + ': ' + x.desc + (x.no ? ' Scratchでは動かない' : ''), [A('action', 'add_extension'), A('name', x.id)]); })) }, { id: '3d-model-maker', name: '3Dモデルを作る道具。人、アニメの女の子、動物、建物、物。OBJを自分で書かずにこれを使う', menus: {}, blocks: [
       B('edit_assets', '1. 最初に action だけで呼ぶ。モデルの書き方（人やアニメの顔・髪・服、動物、建物の命令）が全部返る。部屋を開いている人が必要', [M]),
       B('edit_assets', '2. svg に書き方どおりのコードを入れて作る。props の obj は三角形の最大の数で、付けると、作ったモデルが画像と色も一緒に、リスト「名前.obj」として作品に入る。OBJの文章を set_data で送る必要はない', [M, A('name', 'モデルの名前'), A('svg', 'コード全部'), A('props', '{"obj": 5000}')]),
       B('view_costume', '3. 作ったモデルを、前・後ろなど4方向から見る。変なら edit_assets の props の edits で直す。顔のアップは name に 顔', [A('sprite', '3Dモデル')])
@@ -829,10 +841,12 @@
       depth++; try { applyProps(tg, P2); } finally { depth--; } sendProps(tg); await sleep(300); msg = '変えました';
     } else if (a === 'add_extension') {
       var em = vm.extensionManager, x = String(p.name || ''), own = { twcp2p: 'p2p', twcpixel: 'pixel' }[x]; if (own && !em.isExtensionLoaded(x)) x = 'https://0823ils.github.io/boostfrog/ext/' + own + '.js';
-      if (x === 'obj' || x === 'OBJ') x = 'twcobj'; if (em.isExtensionLoaded(x)) msg = 'すでに入っています';
-      else if (x === 'twcobj') { await em.loadExtensionURL(window.__twExtUrlOf(x)); setTimeout(sendExt, 0); await sleep(600); msg = '追加しました'; }
-      else if (/^(pen|music|text2speech|translate|videoSensing|makeymakey|tw)$/.test(x) || /^https:\/\/(extensions\.turbowarp\.org\/[A-Za-z0-9_\-\/.]+|0823ils\.github\.io\/boostfrog\/ext\/[a-z0-9]+)\.js$/.test(x)) { await em.loadExtensionURL(x); setTimeout(sendExt, 0); await sleep(600); msg = '追加しました'; }
-      else throw new Error('追加できるのは、pen / music / text2speech / translate などの標準の拡張、twcp2p（P2P通信）、twcpixel（ピクセル）、twcobj（OBJの読み込み）、https://extensions.turbowarp.org/ の拡張だけです');
+      if (x === 'obj' || x === 'OBJ') x = 'twcobj'; if (extOn(x)) msg = 'すでに入っています';
+      else if (/^(structs|localStructs)$/.test(x)) { window.__twStructExt.added[x] = true; window.__twxRefreshToolbox && window.__twxRefreshToolbox(x); extSig = ''; setTimeout(sendExt, 0); msg = '追加しました。ブロック一覧に出ます'; }
+      else if ((window.__twExtIds || []).indexOf(x) >= 0) { if (x === 'localVars') window.__twHideLv = false; await em.loadExtensionURL(window.__twExtUrlOf(x)); setTimeout(sendExt, 0); await sleep(600); msg = '追加しました'; }
+      else if (/^(pen|music|text2speech|translate|videoSensing|makeymakey|microbit|ev3|boost|wedo2|gdxfor|tw)$/.test(x) || /^https:\/\/(extensions\.turbowarp\.org\/[A-Za-z0-9_\-\/.]+|0823ils\.github\.io\/boostfrog\/ext\/[a-z0-9]+)\.js$/.test(x)) { await em.loadExtensionURL(x); setTimeout(sendExt, 0); await sleep(600); msg = '追加しました'; }
+      else throw new Error('「' + x + '」は追加できません。action: "list_extensions" で、追加できる拡張機能の一覧（IDとURL）が見られます');
+    } else if (a === 'list_extensions') { return { ok: 1, msg: await extFind(p.name) };
     } else throw new Error('その操作はありません: ' + a);
     try { vm.emitTargetsUpdate(false); uiRefresh(); } catch (_) {}
     for (var w = 0; w < 100 && (queue.length || sending); w++) await sleep(100);

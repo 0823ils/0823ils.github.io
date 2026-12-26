@@ -212,7 +212,7 @@
     if (pg) { pg.hidden = false; return; }
     pg = document.createElement('div'); pg.style.cssText = 'position:fixed;inset:0;z-index:2147483200;display:flex;flex-direction:column;background:var(--surface,#fff);color:var(--ink,#16241d)'; var st = document.createElement('style'); st.textContent = '#twObjM[hidden]{display:none!important}'; document.head.appendChild(st); pg.id = 'twObjM';
     var h = document.createElement('div'), t = document.createElement('b'), b = document.createElement('button'), f = document.createElement('iframe'); h.style.cssText = 'display:flex;align-items:center;padding:4px 6px 4px 14px;font:600 15px/1.3 system-ui,sans-serif'; t.textContent = 'AIモデリング'; t.style.flex = '1'; b.type = 'button'; b.textContent = '閉じる'; b.style.cssText = 'height:42px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:inherit;font:inherit;cursor:pointer'; b.onclick = function () { pg.hidden = true; };
-    f.title = 'AIモデリング'; f.src = 'model.html?v=15'; f.allow = 'clipboard-read; clipboard-write'; f.style.cssText = 'flex:1;width:100%;border:0;min-height:0'; h.append(t, b); pg.append(h, f); document.body.appendChild(pg);
+    f.title = 'AIモデリング'; f.src = 'model.html?v=16'; f.allow = 'clipboard-read; clipboard-write'; f.style.cssText = 'flex:1;width:100%;border:0;min-height:0'; h.append(t, b); pg.append(h, f); document.body.appendChild(pg);
   };
   root.__twObjPick = function () {
     var f = document.createElement('input'); f.type = 'file'; f.multiple = true; if (!/Android/i.test(navigator.userAgent)) f.accept = '.obj,.mtl,.png,.jpg,.jpeg,.webp,.bmp,.gif,.zip';

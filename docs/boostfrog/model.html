@@ -11635,7 +11635,7 @@ def hair(name, b=None, locks=(), color='#6b4a3a', tip=None, inner=None, shine='#
         k = np.tile(np.arange(m - 1), n - 1); dk = bool(L.get('under', L.get('el', 60) < 22 and 'points' not in L)); IN += [2 if x >= 4 and inner else 1 if dk else 0 for x in k]; F = F[:, ::-1] if a < 0 else F; FF += (F + off).tolist(); VV.append(V); off += len(V)
     if getattr(b, 'real', False): return _real_hair(name, b, RP, color, bone)
     if cap:
-        def hl(x, y, z): d = np.stack([x, y, z], -1) - hc; az = np.degrees(np.arctan2(np.abs(d[..., 0]), -d[..., 1])); el = np.degrees(np.arctan2(d[..., 2], np.hypot(d[..., 0], d[..., 1]))); return np.minimum((_hr(b)[0] + .006 * b.k - np.abs(x)), (el - np.interp(az, [0, 35, 62, 85, 105, 130, 180], [38, 33, 14, 8, -8, -34, -42])) * .0017)
+        def hl(x, y, z): d = np.stack([x, y, z], -1) - hc; az = np.degrees(np.arctan2(np.abs(d[..., 0]), -d[..., 1])); el = np.degrees(np.arctan2(d[..., 2], np.hypot(d[..., 0], d[..., 1]))); return np.minimum((_hr(b)[0] + .006 * b.k - np.abs(x)), (el - (np.interp(az, [0, 35, 62, 85, 105, 130, 180], [38, 33, 14, 8, -8, -34, -42]) if line is None else np.interp(np.degrees(np.arctan2(d[..., 0], -d[..., 1])), *zip(*sorted(line))))) * .0017)
         q = _parts(b)['head'] > .3; F = b.F[(b.G < 2) & q[b.F].all(1)]; N = _vn(b.V, F); V, F, A = _clip(b.V, F, N, hl(*b.V.T)); V = V + _nz(A) * .0025 * b.k; an = np.arctan2(V[:, 0] - hc[0], V[:, 1] - hc[1]); UU.append(np.stack([an * .1 / .12 * b.k, V[:, 2]], 1)); VV.append(V); FF += (F + off).tolist(); IN += [0] * len(F)
     V, U = np.concatenate(VV), np.concatenate(UU); zt, zb = V[:, 2].max(), min(V[:, 2].min(), V[:, 2].max() - .16 * b.k); U[:, 1] = (U[:, 1] - zb) / (zt - zb) * .98 + .01; H = 512; WW = 512; C = _hex(color); tp = _hex(tip) if tip else C * np.array([1.03, 1.0, 1.02]); y = np.linspace(0, 1, H)[:, None, None]; x = (np.arange(WW) + .5) / WW; hz = zb + (zt - zb) * (np.arange(H) + .5) / H
     I = tp + (C - tp) * _sm(y, .02, .62 if tip else .3); I = np.repeat(I, WW, 1); rr = _RNG(5); st = np.zeros(WW)
@@ -11933,6 +11933,7 @@ def _shorts(b, I, pm):   # スカートの下は、いつも濃い色のスパ�
 
 
 def _shadow(b, g, I, pm, m):   # アニメの決まった影: 前髪の下、あごの下
+    if getattr(b, 'clear', False): return
     s = b.k; P, N, M = pm; sk = _hex(b.skin); sh = np.clip(sk * (.965, .80, .755), 0, 1)
     if g == 0:
         nz, cz = b.J[b.jx['neck'], 2], m['chin'][2]; e = np.minimum.reduce([P[..., 2] - (nz + .30 * (cz - nz)) - np.abs(P[..., 0]) * .55, cz + .012 * s - P[..., 2] + np.maximum(0, P[..., 1] - m['chin'][1]) * .55, .062 * s - np.abs(P[..., 0]), b.J[b.jx['neck'], 1] + .018 * s - P[..., 1]]); a = np.clip(e / (.0012 * s) + .5, 0, 1) * M

@@ -15,3 +15,4 @@ Blender の本体は jsDelivr の npm 配布から読み込み、このリポジ
 `src/sculpt.py`。体と顔の土台(`docs/boostfrog/body_f.npz` `body_m.npz`、CC0、`pack-base.py` で作る)から、顔の形・毛束・服・絵・ポーズを命令で作る。三角形を減らすのは meshoptimizer(MIT)。
 現実風の体は `src/real.py`（MakeHuman の CC0 データを、同じ命令で使える土台にする）。
 髪型 `hairdo` と服の型紙 `garment` も `src/real.py`。4本足の生き物 `creature` は `src/pet.py`、建物 `build` と窓・戸・屋根は `src/build.py`。どれも寸法や形の数字から作る。
+乗り物・機械・家具（`hull` `wheel` `gear` `seat` `cabinet` など）は `src/craftwork.py`。動き（`gait` `motion` `spin`）は `src/move.py` で骨と重みを作り、書き出した GLB に足す。

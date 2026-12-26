@@ -5,30 +5,10 @@
  look('anime') アニメ(影2色と線。書かない時もこれ)  look('soft') やわらかいアニメ  look('cg') 3DCG映画風(大きな目のキャラ、つるんとした肌、映画の照明)  look('real') 現実風
  キャラ: アニメと3DCG風は body(名前)、現実の人は body(名前,style='real')。どちらも、この後の hair wrap around shoe pose などの命令は同じ。建物、乗り物、景色、道具だけの時は look('real') か look('cg')
 
-作り方の芯: できあがりの種類から選ぶ命令はない。頼まれた物の実物(や絵)を思い出し、寸法・比率・線・色を数字で書いて設計する。下の4つは、数字を書くだけで整った形まで仕上がる。書かない所はふつうの値になる
- 人 body → 髪 hairdo → 服 garment → くつ shoe → pose express
-  b=body('ミサ','female',style='real',age=22,height=1.66); iris(b,'#4a2e1c'); m=marks(b); w=m['waist'][2]; n=m['neck'][2]
-  hair('髪',b,hairdo(b,back=.46,front=.15,gap=.5,wave=.008),color='#4a2f22')
-  garment('ニット',b,'#ece4d6',bottom=w-.13,sleeve=.97,high=.055,ease=.010,weave='knit')
-  garment('スカート',b,'#7a4238',top=w,bottom=w-.41,ease=[(w,.004),(w-.23,.022),(w-.41,.045)],pleats=20,sharp=1,waist=(.035,'#5a3028'),weave=('plaid','#3a2a2c'))
-  garment('コート',b,'#b99468',bottom=.52,sleeve=.98,neck=(.10,.076),ease=[(n,.018),(w,.018),(.52,.045)],open=[(n,.075),(w,.045),(.5,.05)],collar=[(0,.055),(.6,.062),(1,.05)],lapel=w+.07,waist=(.042,'#8a6c48',.008),buttons=(.05,w+.06,w+.02,1,.011,'#3a2c22'),weave='weave')
-  shoe('ブーツ',b,toon('#33201a','leather'),height=.12,heel=.025); pose(b,'stand',look=(8,0)); express(b,'smile')
-  style='real' を書かなければアニメ風。顔は何も書かなくても整っている(現実の人は beauty makeup=0〜1)。個性は face と目の色、髪、服で出す
- hairdo(b,back=後ろの長さ,front=前髪の長さ(0でなし),side=横,part=分け目の向き度(左+右-),sweep=横へ流す0〜1,up=立ち上げる0〜1,gap=前髪のすき間0〜1,volume=0〜1,curl=内巻き,out=外はね,wave=うねりm,layer=段,messy=乱れ,tie=[(向き度,高さ度,長さm,まるめる半径m),…],tied=結ぶ割合) 長さはつむじからのm(.13短い .2耳 .28あご .36肩 .5胸 .7腰、前髪は .15 が目の上)。結ぶ例: 後ろで1つ tie=[(180,34,.45)] 左右 tie=[(118,34,.5),(-118,34,.5)] おだんご tie=[(180,48,0,.042)]。戻り値に +[dict(…)] で毛束を足せる
- garment(名前,b,色か質感,top=上のはしの高さ,bottom=すその高さ,sleeve=そで0〜1,leg=ズボンの脚0〜1,neck=(襟ぐりの深さ,首まわりの半径),high=首をおおう高さ,ease=ゆとり(数か[(高さ,m),…]),open=前の開き(幅か[(高さ,幅),…]),collar=えりの幅(数か[(0後ろ〜1前,幅),…]),lapel=折り返しの終わる高さ,stand=えりの立ち上がり,hood=フードのふくらみ,cuff=hem=waist=(幅,色[,出っぱり]),buttons=(中心からのx,上,下,数,半径,色),pleats=ひだの数,depth=ひだの深さ,sharp=折り目0〜1,weave=織りか(織り,2色目,目の大きさ),folds=しわの強さ0〜2) 現実の人では、ひじ・わき・ひざ・すそのしわと縫い目が自動で付く
-  考え方: 上着もスカートもズボンも同じ命令。top を書かなければ肩から、sleeve がなければそでなし、bottom を腰より下にするとそのままスカートやコートのすそになり、ease で広がり方を決める。首まわりの半径はアニメ .058、現実の女性 .072、男性 .078。内側に着る物から順に作る
-  小物は形から: ネクタイ sheet('ネクタイ',[[skin(b,-a,z,.006),skin(b,0,z,.012),skin(b,a,z,.006)] for z,a in ((n-.05,.010),(n-.25,.025),(n-.38,.003))],'#7a2430',bone='upperChest')。skin(b,x,z,浮かせるm,back=False) は、今着ている服の表面の場所を返す
- creature(名前,height=肩の高さ,color,under=腹と口もとの色,coat=[模様],length=胸〜しり,chest=胸の太さ,waist=腰の太さ,neck=(長さ,上向き度),neck_w=首の太さ,head=頭の幅,muzzle=(鼻先の長さ,太さ),nod=顔の下向き度,jaw=ほおの張り,legs=脚の太さ,ear=(長さ,幅),ear_to=(外,後ろ,上)耳の向き(上が負でたれ耳),ear_round=0〜1,ear_in=耳の中の色,tail=[(後ろ,上),…]通り道,tail_w=[太さ,…],tail_fur=しっぽの毛の長さ,eye=目の直径,eye_color,eye_side=0正面〜1真横,eye_slit=ひとみの細さ,nose=鼻の色かNone,nose_w=1,hoof=ひづめの色かNone,horns=[([(横,前後,上),…],太さ,色)],fur=毛の長さ,curl=巻き毛0〜1,chest_fur=1.5,mane=(長さ,色)首の上,ruff=(長さ,色)首まわり,whiskers=本数,mouth=口の開き,pose='stand'|'sit'|'lie'|'walk'|'run',stride=脚を開く度,look=(左右,上下),collar=首輪の色,style='anime'で毛なしのアニメ塗り,at,rot) 4本足の生き物は全部これ。長さはm、実物の寸法を書く
-  模様 coat は上から重ねる。(色,lambda p: 濃さ0〜1) で p.y 前後0〜1、p.z 高さ0〜1、p.x 横m、p.up 上向き、p.front 前向き、p.head 頭か、p.tail しっぽ0〜1(ほかは-1)、p.fx p.fy p.fz 頭の中(半径1、前が負)。soft(値,始め,終わり)=なめらかに0→1、np.sin でしま。('face',[('oval',(.36,.42),(.13,.09),色,.8)]) ('side',[…]) は絵で描く
-  馬の例 creature('馬',height=1.55,color='#7a4526',length=1.55,chest=.64,waist=.60,neck=(.72,50),neck_w=.24,head=.26,muzzle=(.33,.17),nod=38,jaw=1.15,legs=.105,ear=(.17,.09),ear_to=(.18,-.05,1),tail=[(.10,.02),(.20,-.25),(.22,-.70)],tail_w=[.09,.10,.07],tail_fur=.3,fur=.008,hoof='#2b2320',nose=None,eye=.055,eye_side=.9,mane=(.24,'#1c1310'),coat=[('#1c1310',lambda p:(p.tail>.02)*1.),('#1c1310',lambda p:soft(.34-p.z,0,.12)*(1-p.head))])
-  小さい犬の例 creature('犬',height=.39,color='#d2883f',under='#fbf3e6',length=.39,chest=.185,waist=.15,neck=(.078,58),head=.15,muzzle=(.058,.056),legs=.047,ear=(.08,.062),ear_to=(.27,.06,1),tail=[(.035,.10),(-.01,.185),(-.075,.2),(-.115,.14)],tail_w=[.045,.06,.05,.03],tail_fur=.034,fur=.022,mouth=.5)
- build(名前,w=横幅,d=奥行,floors=(1階の高さ,2階,…),plan=[(x,y),…]床の形を自由に,at,rot,base=土台の高さ,wall=色か質感,base_mat,windows=[…],doors=[…],bands=[…],posts=[…],decks=[…],top=dict(…),light=明かりの割合,detail=細かさ0〜1) 建物。大きさの違う箱を at でずらして組み合わせる。面は face 0手前 1右 2裏 3左、階は floor 0が1階(書かなければ全部)
-  windows dict(face,floor,n=個数|every=間隔|x=[位置],w,h,z=床からの高さ,cols,rows,arch=上の丸さ0〜1,frame=色,bar=枠の太さ,thin=桟の細さ,glass=(色,濃さ。1で鏡のような板),slats=細い縦格子の数,back=後ろの板の色(障子),sill,trim,trim_w,shutter,curtain=色)
-  doors dict(face,floor,x,w,h,color,leaves=枚数,planks=縦板の数,panels=(横,縦)飾り板,glass=ガラスの割合0〜1,slats=格子,slide=引き戸,frame)  bands (高さ,出っぱり,厚み,色) ぐるりと回る帯・のき飾り  posts dict(face,n|every|x=['corner'],w,out=出っぱり,color,z0,z1,skip=False で窓の前も) 柱・縦の線・持ち送り  decks dict(face,x,w,out,z,th,color,drop=先の下がり,legs=柱の太さ,rail=dict(h,gap,panel,color)) ベランダ・縁側・ひさし・階段
-  top=dict(pitch=かたむき度,hip=0三角〜1四方,over=のき,curve=そり,lift=すみの反り,rafters=たる木の間隔,ridge=棟の太さ,profile=[(0〜1,高さ)]途中で折れる,color,axis) か dict(wall=屋上の立ち上がり)
-  洋館の例 build('母屋',10,7.5,floors=(2.9,2.8),wall='#efe0c4',base=.45,base_mat='stone',windows=[dict(every=2.3,w=.95,h=1.55,z=.75,cols=2,rows=2,frame='#f6f3ec',trim='#f5efe2',sill='#d9cfbc',shutter='#6d8a7a',curtain='#f2e6cf')],doors=[dict(x=0,w=1.05,color='#6d8a7a',panels=(2,3))],bands=[(3.27,.07,.16,'#efe7d8')],posts=[dict(x=['corner'],w=.34,out=.05,color='stone')],decks=[dict(x=0,w=2,out=1,z=.45,th=.45,color='stone')],top=dict(pitch=44,color='#9a4f38')); 丸い塔は plan を円の点にして top=dict(pitch=60)
-  和風は wall を白、posts と bands を濃い木の色、窓は cols=12 rows=8 back='#fbf4e2'、top は hip=.8 curve=.3 lift=.25 rafters=.3。ガラスのビルは every=1.5 w=1.44 h=3.3 glass=('#54849a',1) と posts。何階もあるビルや街は detail=.4
-  部品だけなら window(名前,w,h,…) door(名前,w,h,…) rail(名前,[点,…],h,gap,bar,panel=(色,濃さ),color) roof(名前,w,d,z,pitch,hip,…) facade(名前,幅,高さ,[(中心x,下の高さ,幅,高さ,上の丸さ),…],at,rot,mat)
+作り方の芯: できあがりの種類から選ぶ命令はない。頼まれた物の実物(や絵)を思い出し、寸法・比率・線・色を数字で書いて設計する。下の命令は、数字を書くだけで整った形まで仕上がる。書かない所はふつうの値になる
+
+ 直し方: 作るたびに、結果の「見直し」に突き抜けや浮いた物、見本とのずれが数字で返る。①土台(体、hairdo、garment、ポーズ。建物や動物なら全体の寸法)を一度に作る → ②必ず絵を見る(1枚に全身4方向、顔、手、変な所のアップが入る) → ③「頼まれた物に見えるか、比率、輪郭、色、細かい所」の順に、悪い所を3つ書き出して、その数字だけを edits で直す → ④もう一度見る。「見直し」に何も出なくなり、絵で気になる所もなくなったら終わり(多くても5回)
+ 見本の絵がある時は、最初に「見本」で見て、頭身・髪型・色・服の形を言葉で書き出してから作る。直す時は「見本」の絵で、赤(足りない所)と青(はみ出した所)を減らし、高さごとの幅と色の数字に合わせる。輪郭は75%をこえれば十分で、そのあとは顔と飾りを見る
 
 形（どれも最初が名前、戻り値は物）
 box(名前,(幅x,奥行y,高さz),at,mat,rot,bevel=.01)  cyl(名前,r,h,at,mat,r2=上の半径,rot,sides=28)  ball(名前,r または (x,y,z),at,mat)
@@ -44,10 +24,31 @@ cut(物,型,...) くり抜く（窓や穴。型は壁より厚く）  smooth(物
 mirror(物,'x') 反対側に写す  copies(物,[位置,...],[回転,...]) 並べる  group(名前,[物,...],[位置,...]) まとめて並べる(車輪のように何個も置く物は、原点(0,0,0)のまわりで作ってから位置を渡す)  join(名前,[物,...])
 grid(横の数,縦の数,横の間,縦の間,z=0,plane='xy'|'xz'|'yz',at) 格子の位置。壁の窓は 'xz'
 
+ほかの生き物や、なめらかな形 clay(名前,[((x,y,z),太さ,(x,y,z),太さ,'#色'),...],blend=つなぎ目のなめらかさm,res=70,at,rot,fur=0,toon=False) 太さの変わる棒を粘土のようにつなぐ。鳥、魚、恐竜、竜、怪獣、木の幹に。手前(-y)向きに作り、目は ball で足す
+
+明かり light((x,y,z),'#ffd2a0',power=40) 14個まで。view(名前,(目の場所),(見る場所),画角60) 視点ボタンを作る。部屋の中を見せる時は必ず付け、目の高さは床+1.6。sky('day'|'evening'|'night')
+
+質感 mat(種類,色='#rrggbb',wear=汚れ0〜1,rough,metal,glow=光る強さ,seed)
+種類: brick concrete plaster stone wood planks tile asphalt metal painted rust corrugated fabric leather roof grass dirt bark rubber marble terrazzo parquet travertine plain glass water
+同じ mat は変数に入れて使い回す。bpy bmesh math np random Vector sin cos（度）も使える。
+
+本物らしくするコツ: 実物の寸法を守る。大きな形、中くらいの形（枠、段、ひさし、柱）、小さな形（ボルト、管、取っ手、配線）の3段階を必ず入れる。質感は3種類以上、色はくすませ、wear を .2〜.6 入れる。同じ物を並べる時は copies か group を使う。面は合計10万以下。物どうしは少しめり込ませ、宙に浮かせない。
+@@ 人
+ 人 body → 髪 hairdo → 服 garment → くつ shoe → pose express
+  b=body('ミサ','female',style='real',age=22,height=1.66); iris(b,'#4a2e1c'); m=marks(b); w=m['waist'][2]; n=m['neck'][2]
+  hair('髪',b,hairdo(b,back=.46,front=.15,gap=.5,wave=.008),color='#4a2f22')
+  garment('ニット',b,'#ece4d6',bottom=w-.13,sleeve=.97,high=.055,ease=.010,weave='knit')
+  garment('スカート',b,'#7a4238',top=w,bottom=w-.41,ease=[(w,.004),(w-.23,.022),(w-.41,.045)],pleats=20,sharp=1,waist=(.035,'#5a3028'),weave=('plaid','#3a2a2c'))
+  garment('コート',b,'#b99468',bottom=.52,sleeve=.98,neck=(.10,.076),ease=[(n,.018),(w,.018),(.52,.045)],open=[(n,.075),(w,.045),(.5,.05)],collar=[(0,.055),(.6,.062),(1,.05)],lapel=w+.07,waist=(.042,'#8a6c48',.008),buttons=(.05,w+.06,w+.02,1,.011,'#3a2c22'),weave='weave')
+  shoe('ブーツ',b,toon('#33201a','leather'),height=.12,heel=.025); pose(b,'stand',look=(8,0)); express(b,'smile')
+  style='real' を書かなければアニメ風。顔は何も書かなくても整っている(現実の人は beauty makeup=0〜1)。個性は face と目の色、髪、服で出す
+ hairdo(b,back=後ろの長さ,front=前髪の長さ(0でなし),side=横,part=分け目の向き度(左+右-),sweep=横へ流す0〜1,up=立ち上げる0〜1,gap=前髪のすき間0〜1,volume=0〜1,curl=内巻き,out=外はね,wave=うねりm,layer=段,messy=乱れ,tie=[(向き度,高さ度,長さm,まるめる半径m),…],tied=結ぶ割合) 長さはつむじからのm(.13短い .2耳 .28あご .36肩 .5胸 .7腰、前髪は .15 が目の上。目にかかる毛は自動でよける)。結ぶ例: 後ろで1つ tie=[(180,34,.45)] 左右 tie=[(118,34,.5),(-118,34,.5)] おだんご tie=[(180,48,0,.042)]。戻り値に +[dict(…)] で毛束を足せる
+ garment(名前,b,色か質感,top=上のはしの高さ,bottom=すその高さ,sleeve=そで0〜1,leg=ズボンの脚0〜1,neck=(襟ぐりの深さ,首まわりの半径),high=首をおおう高さ,ease=ゆとり(数か[(高さ,m),…]),open=前の開き(幅か[(高さ,幅),…]),collar=えりの幅(数か[(0後ろ〜1前,幅),…]),lapel=折り返しの終わる高さ,stand=えりの立ち上がり,hood=フードのふくらみ,cuff=hem=waist=(幅,色[,出っぱり]),buttons=(中心からのx,上,下,数,半径,色),pleats=ひだの数,depth=ひだの深さ,sharp=折り目0〜1,weave=織りか(織り,2色目,目の大きさ),folds=しわの強さ0〜2) 現実の人では、ひじ・わき・ひざ・すそのしわと縫い目が自動で付く
+  考え方: 上着もスカートもズボンも同じ命令。top を書かなければ肩から、sleeve がなければそでなし、bottom を腰より下にするとそのままスカートやコートのすそになり、ease で広がり方を決める。首まわりの半径はアニメ .058、現実の女性 .072、男性 .078。内側に着る物から順に作る
+  小物は形から: ネクタイ sheet('ネクタイ',[[skin(b,-a,z,.006),skin(b,0,z,.012),skin(b,a,z,.006)] for z,a in ((n-.05,.010),(n-.25,.025),(n-.38,.003))],'#7a2430',bone='upperChest')。skin(b,x,z,浮かせるm,back=False) は、今着ている服の表面の場所を返す
+
 キャラの細かい作り方。hairdo と garment で土台を作ってから、特徴になる所(飾り、変わった形の服、武器、羽)を下の命令で足す。
  長さはm、体は原点で手前向き、作る間はTポーズ(両腕を横に開いた形)。左が+x。最後に pose で動かすと、髪も服も付いてくる。
- 直し方: 作るたびに、結果の「見直し」に突き抜けや浮いた物、見本とのずれが数字で返る。①土台(体、hairdo、garment、ポーズ。建物や動物なら全体の寸法)を一度に作る → ②必ず絵を見る(1枚に全身4方向、顔、手、変な所のアップが入る) → ③「頼まれた物に見えるか、比率、輪郭、色、細かい所」の順に、悪い所を3つ書き出して、その数字だけを edits で直す → ④もう一度見る。「見直し」に何も出なくなり、絵で気になる所もなくなったら終わり(多くても5回)
- 見本の絵がある時は、最初に「見本」で見て、頭身・髪型・色・服の形を言葉で書き出してから作る。直す時は「見本」の絵で、赤(足りない所)と青(はみ出した所)を減らし、高さごとの幅と色の数字に合わせる。輪郭は75%をこえれば十分で、そのあとは顔と飾りを見る
 1 土台 b=body(名前,'female'|'male',height=m,head=1,legs=1,arms=1,shoulders=1,bust=1,waist=1,hips=1,thick=1,hands=1,feet=1,skin=色,inner=肌着の色,at,rot) 倍率。頭を大きく head=1.3 legs=.85 で小さい子
  現実の人は b=body(名前,'female'|'male',style='real',age=年齢,height=m,weight=0〜1,muscle=0〜1,race='asian'|'european'|'african',skin='pale'|'light'|'medium'|'tan'|'brown'|'dark',beard=0〜1,seed=顔の個人差の番号,face={'nose-width2':-.4,'chin-width':.3})(項目は print(human_faces()))。髪は同じ hair が細い毛になる。目は iris(b,色)、まゆは brow
  print(marks(b)) で場所が分かる: eye_L eye_in_L eye_out_L nose mouth chin cheek_L jaw_L forehead ear_L head_top head_back head_center neck chest bust_L waist back hip_L crotch shoulder_L elbow_L wrist_L palm_L knee_L ankle_L toe_L (_R は右)。m=marks(b); m['waist'][2] のように使い、服の高さはこれを基準に書く
@@ -77,13 +78,39 @@ garment('スカート',b,'#38508c',top=w+.004,bottom=w-.30,ease=[(w,.004),(w-.15
 m=marks(b); hx,hy,hz=m['head_center']   # 特徴を足す: 髪飾り
 sheet('かざり',[[(.075,hy-.06,hz+.075),(.09,hy-.075,hz+.095),(.115,hy-.06,hz+.09)],[(.08,hy-.065,hz+.06),(.095,hy-.08,hz+.062),(.118,hy-.066,hz+.06)]],'#d2475a',bone='head')
 pose(b,'wave',look=(-4,2)); express(b,'smile')
-
-ほかの生き物や、なめらかな形 clay(名前,[((x,y,z),太さ,(x,y,z),太さ,'#色'),...],blend=つなぎ目のなめらかさm,res=70,at,rot,fur=0,toon=False) 太さの変わる棒を粘土のようにつなぐ。鳥、魚、恐竜、竜、怪獣、木の幹に。手前(-y)向きに作り、目は ball で足す
-
-明かり light((x,y,z),'#ffd2a0',power=40) 14個まで。view(名前,(目の場所),(見る場所),画角60) 視点ボタンを作る。部屋の中を見せる時は必ず付け、目の高さは床+1.6。sky('day'|'evening'|'night')
-
-質感 mat(種類,色='#rrggbb',wear=汚れ0〜1,rough,metal,glow=光る強さ,seed)
-種類: brick concrete plaster stone wood planks tile asphalt metal painted rust corrugated fabric leather roof grass dirt bark rubber marble terrazzo parquet travertine plain glass water
-同じ mat は変数に入れて使い回す。bpy bmesh math np random Vector sin cos（度）も使える。
-
-本物らしくするコツ: 実物の寸法を守る。大きな形、中くらいの形（枠、段、ひさし、柱）、小さな形（ボルト、管、取っ手、配線）の3段階を必ず入れる。質感は3種類以上、色はくすませ、wear を .2〜.6 入れる。同じ物を並べる時は copies か group を使う。面は合計10万以下。物どうしは少しめり込ませ、宙に浮かせない。
+@@ 動物
+ creature(名前,height=肩の高さ,color,under=腹と口もとの色,coat=[模様],length=胸〜しり,chest=胸の太さ,waist=腰の太さ,neck=(長さ,上向き度),neck_w=首の太さ,head=頭の幅,muzzle=(鼻先の長さ,太さ),nod=顔の下向き度,jaw=ほおの張り,legs=脚の太さ,ear=(長さ,幅),ear_to=(外,後ろ,上)耳の向き(上が負でたれ耳),ear_round=0〜1,ear_in=耳の中の色,tail=[(後ろ,上),…]通り道,tail_w=[太さ,…],tail_fur=しっぽの毛の長さ,eye=目の直径,eye_color,eye_side=0正面〜1真横,eye_slit=ひとみの細さ,nose=鼻の色かNone,nose_w=1,hoof=ひづめの色かNone,horns=[([(横,前後,上),…],太さ,色)],fur=毛の長さ,curl=巻き毛0〜1,chest_fur=1.5,mane=(長さ,色)首の上,ruff=(長さ,色)首まわり,whiskers=本数,mouth=口の開き,pose='stand'|'sit'|'lie'|'walk'|'run',stride=脚を開く度,look=(左右,上下),collar=首輪の色,style='anime'で毛なしのアニメ塗り,at,rot) 4本足の生き物は全部これ。長さはm、実物の寸法を書く
+  模様 coat は上から重ねる。(色,lambda p: 濃さ0〜1) で p.y 前後0〜1、p.z 高さ0〜1、p.x 横m、p.up 上向き、p.front 前向き、p.head 頭か、p.tail しっぽ0〜1(ほかは-1)、p.fx p.fy p.fz 頭の中(半径1、前が負)。soft(値,始め,終わり)=なめらかに0→1、np.sin でしま。('face',[('oval',(.36,.42),(.13,.09),色,.8)]) ('side',[…]) は絵で描く
+  馬の例 creature('馬',height=1.55,color='#7a4526',length=1.55,chest=.64,waist=.60,neck=(.72,50),neck_w=.24,head=.26,muzzle=(.33,.17),nod=38,jaw=1.15,legs=.105,ear=(.17,.09),ear_to=(.18,-.05,1),tail=[(.10,.02),(.20,-.25),(.22,-.70)],tail_w=[.09,.10,.07],tail_fur=.3,fur=.008,hoof='#2b2320',nose=None,eye=.055,eye_side=.9,mane=(.24,'#1c1310'),coat=[('#1c1310',lambda p:(p.tail>.02)*1.),('#1c1310',lambda p:soft(.34-p.z,0,.12)*(1-p.head))])
+  小さい犬の例 creature('犬',height=.39,color='#d2883f',under='#fbf3e6',length=.39,chest=.185,waist=.15,neck=(.078,58),head=.15,muzzle=(.058,.056),legs=.047,ear=(.08,.062),ear_to=(.27,.06,1),tail=[(.035,.10),(-.01,.185),(-.075,.2),(-.115,.14)],tail_w=[.045,.06,.05,.03],tail_fur=.034,fur=.022,mouth=.5)
+@@ 建物
+ build(名前,w=横幅,d=奥行,floors=(1階の高さ,2階,…),plan=[(x,y),…]床の形を自由に,at,rot,base=土台の高さ,wall=色か質感,base_mat,windows=[…],doors=[…],bands=[…],posts=[…],decks=[…],top=dict(…),light=明かりの割合,detail=細かさ0〜1) 建物。大きさの違う箱を at でずらして組み合わせる。面は face 0手前 1右 2裏 3左、階は floor 0が1階(書かなければ全部)
+  windows dict(face,floor,n=個数|every=間隔|x=[位置],w,h,z=床からの高さ,cols,rows,arch=上の丸さ0〜1,frame=色,bar=枠の太さ,thin=桟の細さ,glass=(色,濃さ。1で鏡のような板),slats=細い縦格子の数,back=後ろの板の色(障子),sill,trim,trim_w,shutter,curtain=色)
+  doors dict(face,floor,x,w,h,color,leaves=枚数,planks=縦板の数,panels=(横,縦)飾り板,glass=ガラスの割合0〜1,slats=格子,slide=引き戸,frame)  bands (高さ,出っぱり,厚み,色) ぐるりと回る帯・のき飾り  posts dict(face,n|every|x=['corner'],w,out=出っぱり,color,z0,z1,skip=False で窓の前も) 柱・縦の線・持ち送り  decks dict(face,x,w,out,z,th,color,drop=先の下がり,legs=柱の太さ,rail=dict(h,gap,panel,color)) ベランダ・縁側・ひさし・階段
+  top=dict(pitch=かたむき度,hip=0三角〜1四方,over=のき,curve=そり,lift=すみの反り,rafters=たる木の間隔,ridge=棟の太さ,profile=[(0〜1,高さ)]途中で折れる,color,axis) か dict(wall=屋上の立ち上がり)
+  洋館の例 build('母屋',10,7.5,floors=(2.9,2.8),wall='#efe0c4',base=.45,base_mat='stone',windows=[dict(every=2.3,w=.95,h=1.55,z=.75,cols=2,rows=2,frame='#f6f3ec',trim='#f5efe2',sill='#d9cfbc',shutter='#6d8a7a',curtain='#f2e6cf')],doors=[dict(x=0,w=1.05,color='#6d8a7a',panels=(2,3))],bands=[(3.27,.07,.16,'#efe7d8')],posts=[dict(x=['corner'],w=.34,out=.05,color='stone')],decks=[dict(x=0,w=2,out=1,z=.45,th=.45,color='stone')],top=dict(pitch=44,color='#9a4f38')); 丸い塔は plan を円の点にして top=dict(pitch=60)
+  和風は wall を白、posts と bands を濃い木の色、窓は cols=12 rows=8 back='#fbf4e2'、top は hip=.8 curve=.3 lift=.25 rafters=.3。ガラスのビルは every=1.5 w=1.44 h=3.3 glass=('#54849a',1) と posts。何階もあるビルや街は detail=.4
+  部品だけなら window(名前,w,h,…) door(名前,w,h,…) rail(名前,[点,…],h,gap,bar,panel=(色,濃さ),color) roof(名前,w,d,z,pitch,hip,…) facade(名前,幅,高さ,[(中心x,下の高さ,幅,高さ,上の丸さ),…],at,rot,mat)
+@@ 乗り物・機械
+ hull(名前,top=[(前後y,高さz),…]横から見た上の線,bottom=[(y,z),…]下の線,width=幅か[(y,幅),…]上から見た幅,side=[(高さz,幅の倍率),…]前から見たふくらみ,color,r=上の角の丸み,r2=下の角,crown=屋根のふくらみ,nose=(前,後ろ)上から見た角の丸み,end=(前,後ろ)横から見た角の丸み,front=rear=[(高さ,引っこみ),…]前と後ろの面の形,soft=線の折れ目のなめらかさ,panels=[…],lines=[…],wheels=[…],at,rot) なめらかな板金の体。車、バス、電車、船、飛行機、ロケット、家電、ロボットの胴。手前(-y)が前
+  panels は面を切って窓・灯り・色分けにする。dict(view='side'(左右両方)|'left'|'right'|'front'|'back'|'top',pts=[(横,縦),…]か c=(中心),w=,h=,round=角の丸み,glass=(色,1で鏡のような板) か color=色,glow=光る強さ,depth=引っこみ,trim=(太さ,色)ふち,bars=(本数,'h'|'v',色)格子,bulbs=(個数,半径)中の電球,sym=True で左右に) 座標は side が (y,z)、front back が (x,z)、top が (x,y)
+  lines dict(view,pts,w=幅,h=0ですき間の線(ドアやボンネットの継ぎ目)・高さを書くと飾りの帯や取っ手,color,sym)  wheels dict(y=,r=,w=,gap,inset,ほかは wheel と同じ) 左右の車輪と、その穴
+  戻り値 c は並びで、c.body が体、c.wheels が車輪。車の例:
+  c=hull('車',top=[(-2.1,.70),(-1.95,.80),(-1.0,.98),(-.35,1.40),(.15,1.46),(.9,1.42),(1.65,1.08),(2.05,1.02)],bottom=[(-2.1,.24),(2.05,.26)],width=[(-2.1,1.6),(-1.4,1.76),(.6,1.8),(2.05,1.62)],side=[(.2,.93),(.45,.985),(.7,1),(.9,.975),(.98,.93),(1.2,.8),(1.46,.66)],color='#a5231f',r=.10,r2=.08,nose=(.55,.40),end=(.12,.12),front=[(.24,.06),(.42,0),(.62,.01),(.8,.12)],rear=[(.26,.08),(.5,0),(.8,.03),(1.02,.08)],panels=[dict(view='front',pts=[(-.56,1),(.56,1),(.47,1.365),(-.47,1.365)],round=.06,glass=('#11181c',1),trim=(.012,'#0d0e10')),dict(pts=[(-.62,.99),(.10,1),(.10,1.36),(-.17,1.36)],round=.04,glass=('#141c20',1),trim=(.012,'#0d0e10')),dict(pts=[(.18,1),(1.05,1.02),(.62,1.345),(.18,1.36)],round=.04,glass=('#141c20',1),trim=(.012,'#0d0e10')),dict(view='back',pts=[(-.52,1.12),(.52,1.12),(.44,1.36),(-.44,1.36)],glass=('#11181c',1)),dict(view='front',pts=[(.42,.60),(.74,.64),(.72,.74),(.45,.70)],sym=True,color='#d9e2e6',depth=.02,trim=(.008,'#33373a'),bulbs=(2,.032)),dict(view='front',pts=[(-.36,.36),(.36,.36),(.4,.56),(-.4,.56)],color='#0d0e10',depth=.03,bars=(5,'h','#3a3e42'),trim=(.012,'#c9cdd1')),dict(view='back',pts=[(.44,.74),(.72,.76),(.7,.88),(.46,.88)],sym=True,color='#c8201a',glow=.5)],lines=[dict(pts=[(-.66,.95),(-.6,.42),(.1,.4),(.14,.97),(.14,1.37)]),dict(pts=[(.14,.4),(.72,.42),(1,.72),(1.02,.99)]),dict(view='top',pts=[(-.66,-1.9),(-.6,-1.06),(.6,-1.06),(.66,-1.9)]),dict(pts=[(-.12,.8),(.02,.8)],w=.022,h=.018)],wheels=[dict(y=-1.32,r=.33,w=.22,spokes=5,split=.5),dict(y=1.28,r=.33,w=.22,spokes=5,split=.5)]); spin(c.wheels,'x',2,1,'走る')
+  バスや電車は top と bottom を水平に、width を一定に。船は side で底をすぼめ [(0,.45),(.5,.8),(1.2,1)]、前の width を細く。飛行機の胴は r=r2=.5 で丸く、crown=0、つばさは wing、プロペラは blades
+ wheel(名前,r,w=幅,rim=ホイールの割合,spokes=棒の数(0で板),spoke_w,split=先の分かれ0〜1,dish=へこみ,holes=板の穴,tread=みぞの数,bolts,color,tire,at=中心) x軸で回る車輪。自転車は w=.04 rim=.93 spokes=28 spoke_w=.012
+ wing(名前,span=片方の長さ,root=根元の前後の長さ,tip=先の長さ,sweep=先の下がり,thick=.12,rise=先の持ち上がり,at,stand=True で尾翼,flap=動く所の割合)  blades(名前,枚数,r,w,twist=(根元,先)度,chord=(幅の変わり方…),hub=中心の太さ,curve,at,rot) プロペラ・風車・扇風機。z軸で回る。前向きは rot=(90,0,0)
+ gear(名前,歯の数,r,w,bore,hub,holes=肉ぬき,slope=ねじれ度,inner=内歯,at,rot) 歯車。かみ合う2つは歯の数を r の比にして、r を足した分だけ離す  coil(名前,r,h,turns,wire) ばね  pipe(名前,[点,…],r,bend=曲げの丸み,flange=1.9,every=つなぎ目の間) 配管
+@@ 家具
+ table(名前,w,d,h,top=板の厚み,corner=角の丸み,over=ふちまで,legs=脚の数(1で真ん中の柱),leg=太さ,taper,splay=開き度,square,apron,bar=横棒の高さ,shelf=下の棚,drawers=引き出し,plan,color,leg_color,at,rot) 板と脚の家具
+ seat(名前,w,d,h=座る高さ,back=(高さ,倒す度)かNone,arm=(高さ,幅),thick=座面の厚み,puff=ふくらみ,cushions=横の数,base=座面の下の箱の高さ(ソファ・ベッド),slats=背の縦棒,rails=背の横板,tuft=(横,縦)くぼみ,legs,leg,splay,wheels=柱の下の車輪,soft=False で板の座面,color=布,frame=骨組み,at,rot) いす・ベンチ・ソファ・ベッド
+  ソファの例 seat('ソファ',w=1.7,d=.62,h=.42,back=(.42,12),arm=(.2,.16),thick=.16,cushions=3,base=.14,puff=.45,leg=.02,color='#5d7480')  cushion(名前,(幅,奥行,高さ),at,色,puff,piping,tuft) 枕・マット
+ cabinet(名前,w,d,h,rows=[(高さの割合,横に割る数,前板),…]下から,board=板の厚み,legs=脚の高さ,front=1で前板を外に,knob=(色,半径か(幅,太さ)),glass,color,front_color,at,rot) 箱の家具と機械。前板は 0で開いた棚、1で引き出し(.5で半分出す)、2でとびら(2.6で開く)、横ごとに変えるなら並び。本棚、たんす、冷蔵庫、ロッカー、キッチン
+@@ 動き
+動き（作った後に書く。モデルを再生でき、GLBにも、作品にも入る。1つのモデルに何個でも）
+ gait(b か生き物,'歩く',speed=m/秒,stride=歩幅,lift=足を上げる高さ,bounce=上下,swing=腕の振り,lean=前かがみ,sway=腰のゆれ,wag=しっぽを振る度) 速さから、歩き→走り(生き物は 歩き→速足→かけ足)を計算する。人は 1.3 で歩き、4 で走る。スカートのすそ、コート、長い髪は自動でゆれて、脚が突き抜けない。例 gait(b,'歩く',speed=1.3); gait(b,'走る',speed=4)
+ motion(b か生き物か物,'名前',[(秒,dict(…)),…],secs=全体の秒,loop=True,at=回る中心) その時の形を何個か書くと、間はなめらかにつながる。書かない所は元のポーズ。体は pose と同じ書き方(hand_R=(x,y,z) foot_L= look=(左右,上下) 骨の名前=(x,y,z度)) と move=(x,y,z)腰の移動 turn=体の向き度。1回だけの動き(ジャンプ、たおれる、おじぎ)は loop=False
+  手をふる motion(b,'手をふる',[(0,dict(hand_R=(-.42,-.12,1.42))),(.35,dict(hand_R=(-.24,-.16,1.48)))],secs=.7)  ジャンプ motion(b,'ジャンプ',[(0,{}),(.25,dict(move=(0,0,-.18),hand_L=(.25,.25,.8),hand_R=(-.25,.25,.8))),(.55,dict(move=(0,0,.45),foot_L=(.1,.05,.42),foot_R=(-.1,.1,.40),hand_L=(.35,-.1,1.6),hand_R=(-.35,-.1,1.6))),(.85,dict(move=(0,0,-.12))),(1.1,{})],loop=False)
+  生き物の骨: body neck head tail1〜tail4 ear_L ear_R leg_FL leg_FR leg_BL leg_BR knee_ foot_(FL など)=(x前後,yひねり,z左右 の度)。物: move=(x,y,z) turn=(x,y,z度) size=倍率。ドア motion(ドア,'開く',[(0,dict(turn=(0,0,0))),(1,dict(turn=(0,0,95)))],loop=False,at=ちょうつがいの場所)
+ spin(物か並び,軸'x'|'y'|'z',何回転,秒,'名前') 回し続ける。車輪、歯車(かみ合う相手は逆向きに歯の数の比で)、風車
+ 同じ物に同じ名前でもう一度書くと重なる(歩きながら手をふる、走る車の車体がゆれて車輪も回る)。別々の物でも同じ名前にすると、一緒に再生される

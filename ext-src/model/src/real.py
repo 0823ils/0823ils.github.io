@@ -127,10 +127,10 @@ def _cards(name, L, W, Nn, var, m, b, w):
 def _real_hair(name, b, paths, color, bone):
     """毛束の通り道を、たくさんの細い毛の板に分ける"""
     r = _RNG(len(name) * 7 + 5); c = np.clip(np.array(_hex(color), float), 0, 1); hc = _hc(b)[0]; m = _strand(c, ''); K = 18; Ls, Ws, Ns = [], [], []; b.hairc = c; t = b.tree('noarm')
-    for P, w, th in paths:
+    for P, w, th, cv in paths:
         s0 = np.linspace(0, 1, len(P)); s = np.linspace(0, 1, K); w = np.interp(s, s0, w); Q = np.stack([np.interp(s, s0, P[:, i]) for i in range(3)], 1); T = _nz(np.gradient(Q, axis=0)); h = Q - hc; h[:, 2] = np.where(h[:, 2] > 0, h[:, 2], 0); O = _nz(h + 1e-9); O = _nz(O - T * (O * T).sum(1, keepdims=True)); S = np.cross(T, O); wm = max(float(w.max()), .003); n = int(np.clip(wm * 2 / .0042, 3, 16)); prof = np.maximum(w / wm, .22) * .55 + .45
         for i in range(n):
-            a = (i + .5) / n * 2 - 1 + r.uniform(-.25, .25); d = r.uniform(-.004, .007) * b.k; e = r.uniform(.86, 1.06); ss = np.clip(s * e, 0, 1); q = np.stack([np.interp(ss, s, Q[:, k]) for k in range(3)], 1) + S * (a * wm * prof)[:, None] + O * (d + .003 * b.k + .004 * b.k * (1 - a * a)) * np.minimum(1, s * 5 + .25)[:, None]; f = r.uniform(0, 6.28); q = q + S * (np.sin(s * 5 + f) * .0025 * b.k * s)[:, None]; Ls.append(q); Ws.append(np.interp(s, [0, .15, .7, 1], [.0038, .0058, .0050, .0018]) * b.k * 1.15); Ns.append(O)
+            a = (i + .5) / n * 2 - 1 + r.uniform(-.25, .25); d = r.uniform(-.004, .007) * b.k; e = r.uniform(.86, 1.06); ss = np.clip(s * e, 0, 1); q = np.stack([np.interp(ss, s, Q[:, k]) for k in range(3)], 1) + S * (a * wm * prof)[:, None] + O * (d + .003 * b.k + .004 * b.k * (1 - a * a)) * np.minimum(1, s * 5 + .25)[:, None]; f = r.uniform(0, 6.28); q = q + S * (np.sin(s * 5 + f) * .0025 * b.k * s)[:, None]; q = q if cv else _offeye(b, q, .001, r); Ls.append(q); Ws.append(np.interp(s, [0, .15, .7, 1], [.0038, .0058, .0050, .0018]) * b.k * 1.15); Ns.append(O)
     L, W, N = np.array(Ls), np.array(Ws), np.array(Ns)
     if bone == 'head': X = np.repeat(L[:, :, None], 2, 2).reshape(-1, 3); Wt = np.zeros((len(X), len(b.jn))); nz = b.J[b.jx['neck'], 2]; k = _sm(nz + .03 - X[:, 2], 0, .3) * .65; Wt[:, b.jx['head']] = 1 - k; Wt[:, b.jx['upperChest']] = k
     else: Wt = bone
@@ -235,6 +235,26 @@ def skin(b, x, z, lift=.004, back=False):
     return (float(x), float((max(y) if back else min(y)) + g * lift) if y else 0., float(z))
 
 
+def _drops(o, b, kind='', pleats=0, k=1., mid=True):   # すその布: 縦に落ちるしわ、すその折り返しと脇の縫い目
+    paint(o, [], 'all'); key = o.name; I, pm = _CV[key]; P, N, M = pm; n = I.shape[0]; Q = P[M].astype(float); s = b.k; cy = float(np.median(Q[:, 1])); an = np.arctan2(Q[:, 0], -(Q[:, 1] - cy)); r_ = _RNG(len(key) * 5 + 2); ph = r_.uniform(0, 6.28, 9); ib = ((an + np.pi) / (2 * np.pi) * 179.99).astype(int); zb = np.full(180, 9.); np.minimum.at(zb, ib, Q[:, 2]); zb = np.where(zb > 8, zb.min(), zb); zt = Q[:, 2].max(); h = Q[:, 2] - zb[ib]; v = np.clip(h / max(zt - zb.min(), 1e-3), 0, 1); hide = {'leather': .7, 'knit': .5, 'denim': .7}.get(kind, 1.) * k; H = np.zeros(len(Q)); G = np.zeros(len(Q)); St = np.zeros(len(Q)); rr = float(np.median(np.hypot(Q[:, 0], Q[:, 1] - cy)))
+    if not pleats: w = an + .10 * np.sin(v * 5 + ph[0]) + .05 * np.sin(v * 11 + an * 3 + ph[1]); H += hide * .0075 * s * (1 - v) ** .7 * ((1 - np.abs(np.sin(w * 4.5 + ph[2]))) ** 1.6 + .6 * (1 - np.abs(np.sin(w * 7 + ph[3]))) ** 2.2 * (.5 + .5 * np.sin(an * 2 + ph[4])))
+    H += hide * .0035 * s * np.clip((v - .80) / .2, 0, 1) * (1 - np.abs(np.sin(an * 26 + 1.2 * np.sin(v * 30 + ph[5])))) ** 1.5 * (1 if not pleats else .4)
+    def sm(d, on, off=.0035): nonlocal H, G, St; d = np.where(on, d, 9.); c = np.exp(-(d / .0013) ** 2); H -= c * .0010; G += c; e = np.exp(-((np.abs(d) - off) / .0007) ** 2); St += e; H -= e * .00025
+    sm(h - .024, True, .0); H += .0009 * (h < .024); sm((np.abs(an) - np.pi / 2) * rr, Q[:, 2] > 0)
+    if mid and not pleats: sm(Q[:, 0], np.abs(an) > 2.2)
+    _bakecloth(o, I, M, H, G, St, kind, .0046 * hide * s, Q, 2 * np.pi * rr / n, max(zt - zb.min(), .02) / n)
+
+
+def _bakecloth(o, I, M, H, G, St, kind, amp, Q, px, py):   # 高さと縫い目を、でこぼこの絵と色にする
+    n = I.shape[0]; key = o.name; L = I[M][:, :3].mean(1); bl = {'knit': .0022, 'weave': .0007, 'denim': .0008, 'leather': .0010}.get(kind, 0); F = np.zeros((n, n), np.float32); F[M] = H
+    if bl: T = np.zeros((n, n), np.float32); T[M] = (L - np.median(L)) / max(.05, float(L.std()) * 3) * bl; F += np.clip(T, -bl, bl)
+    for _ in range(3):
+        for a_, d_ in ((0, 1), (0, -1), (1, 1), (1, -1)): r = np.roll(M, d_, a_) & ~M; F[r] = np.roll(F, d_, a_)[r]
+    Nn = np.dstack([(np.roll(F, 1, 1) - np.roll(F, -1, 1)) * .5 / px, (np.roll(F, 1, 0) - np.roll(F, -1, 0)) * .5 / py, np.ones(F.shape, np.float32)]); _NM[key] = Nn / np.linalg.norm(Nn, axis=2, keepdims=True) * .5 + .5; lo = np.clip(1 - np.clip(H / max(amp, 1e-6), 0, 1.2) / 1.2, 0, 1); q = I[M]; q[:, :3] *= (1 - .06 * lo - .34 * np.clip(G, 0, 1))[:, None]
+    if kind == 'denim': ds = np.clip(St, 0, 1) * (np.sin((Q[:, 0] + Q[:, 2] + Q[:, 1]) * 2 * np.pi / .0045) > -.3); q[:, :3] = q[:, :3] * (1 - ds[:, None] * .75) + np.array([.72, .50, .24]) * ds[:, None] * .75
+    I[M] = q; paint(o, [], 'all')
+
+
 def _folds(o, b, kind='', seams=True, k=1.):
     """服のしわと縫い目: 体のどこにあたるかから高さを作り、でこぼこの絵にする"""
     paint(o, [], 'all'); key = o.name; I, pm = _CV[key]
@@ -288,7 +308,10 @@ def garment(name, b, color='#dfe3e8', top=None, bottom=None, sleeve=None, leg=No
         zt = (zj + .016 if main else top if top is not None else w + .01); pts = np.linspace(zt, low, 6); pr = [(float(z), float(max(.003 if i == 0 else .005, g(z)) if not main else (-.004 if i == 0 else max(.002, g(z) - gt + .002)))) for i, z in enumerate(pts)]; av = math.degrees(float(op(low + .05)) / .17) if open else 0
         q = around(name + ('すそ' if main else ''), b, 'torso', pr, color, open=(0, max(6., av)) if open else None, pleats=pleats, depth=depth, style='box' if sharp >= .5 else 'wave', thick=thick); out.append(q); fb(q); main = main or q
     if real or SCENE.get('look') == 'cg':
-        if main is not None and _AT[main.name].get('limb') is None: _folds(main, b, wv[0] if wv else (color.name.split('_')[1] if not isinstance(color, str) and color.name.startswith('toonk') else ''), True, folds)
+        kd_ = wv[0] if wv else (color.name.split('_')[1] if not isinstance(color, str) and color.name.startswith('toonk') else '')
+        for q in out:
+            if _AT[q.name].get('limb') is None: _folds(q, b, kd_, True, folds)
+            elif q.name in (name, name + 'すそ'): _drops(q, b, kd_, pleats, folds, not open or True)
     if collar is not None:
         cw = lambda u: float(_prof(collar, u)); z1 = lapel if lapel is not None else n - .055 * H; mg = max(.003, min(gt, .024)); a = (neck[1] + .003) * (1.10 if open else 1.); y0 = J[X['neck'], 1]; G_ = []
         for i, (sx, bk, zz, dn) in enumerate(((0, 1, .036, .040), (.80, .72, .032, .040), (.98, -.10, .020, .046), (.80, -.62, .002, .058))): z = nz + stand + zz * H; wd = cw(i / 5); G_.append([(a * sx, y0 + .014 * H + a * .92 * bk, z), ((a + .012) * sx, y0 + .014 * H + (a + .010) * .92 * bk, z - .008 * H), ((a + wd * .75) * sx, y0 + .014 * H + (a + wd * .6) * .92 * bk, z - dn * H * min(1.6, wd / .045))])

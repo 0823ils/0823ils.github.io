@@ -10,3 +10,6 @@ Blender の本体は jsDelivr の npm 配布から読み込み、このリポジ
 人の体（`docs/boostfrog/human.bin`）: [MakeHuman](https://github.com/makehumancommunity/makehuman) の素体・変形・骨（CC0 1.0）を `pack-human.py` で詰め直したもの。MakeHuman のプログラムは使っていない。
 髪・肌・服は `src/human.py`、アニメ調の人と動物は `src/anime.py` で計算して作る。
 高画質の画像: three-gpu-pathtracer、three-mesh-bvh（MIT）。日本語の文字: Noto Sans JP、Dela Gothic One、Yusei Magic、Shippori Mincho（SIL OFL 1.1）を jsDelivr から読み込む。
+
+## キャラ
+`src/chara.js` は、VRoid Project の CC0 サンプルモデルの部品(`docs/boostfrog/chara/`)を組み合わせる。部品は `pack-chara.py` で作る。三角形を減らすのは meshoptimizer(MIT)。

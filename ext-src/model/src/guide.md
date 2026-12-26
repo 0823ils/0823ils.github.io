@@ -18,7 +18,13 @@ grid(横の数,縦の数,横の間,縦の間,z=0,plane='xy'|'xz'|'yz',at) 格子
  clothes={'top':('tshirt',色),'bottom':('jeans',色),'outer':('jacket',色)} top: tank tshirt shirt sweater hoodie jacket coat / bottom: shorts pants jeans leggings skirt longskirt / 'dress':('longskirt',色)
  face={'nose-width2':-.4,'chin-width':.3} で顔を細かく（項目は print(human_faces())）
 
-アニメ調の人 anime(名前,'female'|'male',年齢,hair,hair_color,eyes=目の色,expression,pose,skin,height,extras=[...],clothes,seed,at,rot,detail)
+アニメのキャラ（女の子・男の子）は、必ずこれ chara(名前,sex='female'|'male',hair,hair_color,face,eyes=目の色,clothes,color=服の色,expression,pose,skin,chibi=0〜1で2頭身寄り,height=身長m,at=(x,y,z),rot=度)。人が作ったきれいな部品を組み合わせるので、形を自分で作るよりずっと良い。chara と sky と view だけのコードは、すぐ終わる
+ hair: bob long redbob twintail(猫耳つき) ponytail short fluffy boy boy2　hair_color2=前髪などの色　accessories=False で髪かざり・耳を外す
+ face: cute cool calm gentle dark cat cyber boy boy2　expression: normal smile happy laugh sad angry surprised sleep wink talk shout（{'joy':.5,'a':.3} でも可: joy fun angry sorrow surprised blink blink_l blink_r a i u e o）
+ clothes: uniform uniform_blue gothic dress idol cyber apron hoodie uniform_boy　color2=スカート・ズボン　accent=リボン・髪かざり　shoes=靴の色　dye=True で服全体を color の濃淡にする
+ pose: stand wave peace run walk sit fight cheer jump hips think shy fly tpose。bones={'rightUpperArm':(x,y,z度),'head':(0,0,10)} で骨ごとに直せる（骨: head neck chest spine hips、left/right + Shoulder UpperArm LowerArm Hand UpperLeg LowerLeg Foot）
+ 結果に、手と頭の場所が出る。剣や帽子は、その座標に自分で作った物を置く。いすに座らせる時は pose='sit' と at
+昔のアニメ調の人（使わない）anime(名前,'female'|'male',年齢,hair,hair_color,eyes=目の色,expression,pose,skin,height,extras=[...],clothes,seed,at,rot,detail)
  可愛い、アニメ、イラスト風と言われたら human ではなくこれ。pose と clothes は human と同じ。hair: short boy messy bob medium long wavy hime twintails ponytail bun   expression: neutral smile laugh angry sad surprise sleep wink   extras: ribbon neck_ribbon cat_ears dog_ears glasses
  アニメ調に合わせる物の質感は mat('toon','#色')（影が2色になり、輪郭線が付く）。既存の作品のキャラは作らず、色や髪型を組み合わせたオリジナルにする。
 

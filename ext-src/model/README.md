@@ -13,3 +13,5 @@ Blender の本体は jsDelivr の npm 配布から読み込み、このリポジ
 
 ## キャラ
 `src/sculpt.py`。体と顔の土台(`docs/boostfrog/body_f.npz` `body_m.npz`、CC0、`pack-base.py` で作る)から、顔の形・毛束・服・絵・ポーズを命令で作る。三角形を減らすのは meshoptimizer(MIT)。
+現実風の体は `src/real.py`（MakeHuman の CC0 データを、同じ命令で使える土台にする）。
+髪型 `hairdo` と服 `wear` も `src/real.py`。犬・猫などの毛のある動物は `src/pet.py`、家・ビル・窓・屋根は `src/build.py`。

@@ -15,10 +15,10 @@ async function show(glb,keep){const g=(await loader.parseAsync(glb.buffer.slice(
  g.traverse(o=>{if(o.isMesh){o.castShadow=!o.material.transparent;o.receiveShadow=true;for(const k of ['map','normalMap','roughnessMap'])if(o.material[k])o.material[k].anisotropy=8}});S.add(g);root=g;box.setFromObject(g);const r=box.getSize(new THREE.Vector3()).length()/2,m=box.getCenter(new THREE.Vector3());ground.position.y=Math.min(0,box.min.y)-.005;ground.scale.setScalar(r*40);S.fog.near=r*8;S.fog.far=r*36;
  sun.position.copy(m).addScaledVector(sunDir,r*3);sun.target.position.copy(m);const c=sun.shadow.camera;c.left=c.bottom=-r*1.15;c.right=c.top=r*1.15;c.near=r*.5;c.far=r*6;c.updateProjectionMatrix();
  if(!keep){oc.target.copy(aim(cam,[.75,.38,1],cam.aspect));oc.update()}dirty=3}
-function fit(){const w=cv.clientWidth,h=cv.clientHeight,d=Math.min(2,devicePixelRatio);if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){R.setPixelRatio(d);R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();dirty=2}}
+function fit(){const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;const d=Math.min(2,devicePixelRatio);if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){R.setPixelRatio(d);R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();dirty=2}}
 oc.addEventListener('change',()=>dirty=2);(function loop(){requestAnimationFrame(loop);fit();oc.update();if(dirty>0){dirty--;R.render(S,cam)}})();
 /* AIに見せる1枚: 斜め・前・右・上 */
-async function sheet(w=560){const n=[['斜め',[.75,.42,1]],['前',[0,.04,1]],['後ろ斜め',[-.8,.5,-1]],['上',[0,1,.001]]],h=Math.round(w*.82),out=document.createElement('canvas');out.width=w*2;out.height=h*2;const x=out.getContext('2d'),c=new THREE.PerspectiveCamera(30,w/h,.05,4000),rt=new THREE.WebGLRenderTarget(1,1);rt.dispose();const old=[cv.width,cv.height];R.setPixelRatio(1);R.setSize(w,h,false);
+async function sheet(w=560){if(!root)return null;const n=[['斜め',[.75,.42,1]],['前',[0,.04,1]],['後ろ斜め',[-.8,.5,-1]],['上',[0,1,.001]]],h=Math.round(w*.82),out=document.createElement('canvas');out.width=w*2;out.height=h*2;const x=out.getContext('2d'),c=new THREE.PerspectiveCamera(30,w/h,.05,4000),rt=new THREE.WebGLRenderTarget(1,1);rt.dispose();const old=[cv.width,cv.height];R.setPixelRatio(1);R.setSize(w,h,false);
  n.forEach(([t,d],i)=>{aim(c,d,w/h);R.render(S,c);const X=i%2*w,Y=(i>>1)*h;x.drawImage(cv,X,Y);x.fillStyle='rgba(0,0,0,.6)';x.fillRect(X,Y,x.measureText(t).width*1.9+18,26);x.fillStyle='#fff';x.font='bold 16px sans-serif';x.fillText(t,X+8,Y+19)});dirty=3;R.setSize(1,1,false);fit();R.render(S,cam);return new Promise(r=>out.toBlob(r,'image/jpeg',.86))}
 /* ---- Blender（作品やログイン情報に触れないよう、隔離した枠の中で動かす） ---- */
 let fr=null,boot=null,wait=new Map(),nid=0;
@@ -33,16 +33,16 @@ async function run(code,o={}){await start();const id=++nid;prog('作っていま
 const brief=r=>r.ok?`できた。大きさ ${r.size.join('×')}m、面 ${r.tris}`+(r.warn.length?'\n注意: '+r.warn.join('、'):''):`エラー ${r.line?r.line+'行目「'+r.code+'」 ':''}${r.error||''}${r.trace?'\n'+r.trace:''}`;
 /* ---- 操作 ---- */
 const ta=$('code'),KEY='bf_model_code';const clean=t=>{const m=[...t.matchAll(/```[a-z]*\n([\s\S]*?)```/g)];return m.length?m.map(x=>x[1]).sort((a,b)=>b.length-a.length)[0].trim():t};
-try{ta.value=localStorage.getItem(KEY)||SAMPLE}catch(_){ta.value=SAMPLE}
-const save=()=>{try{localStorage.setItem(KEY,ta.value)}catch(_){}};ta.oninput=save;ta.addEventListener('paste',e=>{const t=e.clipboardData.getData('text'),c=clean(t);if(c!==t){e.preventDefault();ta.value=c;save()}});
-let first=true;
-async function make(){if(busy){kill('止めました');return}busy=true;$('go').textContent='止める';$('go').classList.add('stop');$('st').classList.remove('bad');try{const r=await run(ta.value,{same:!first});if(r.ok)first=false;prog(r.ok?`${r.size.join(' × ')} m　${r.tris.toLocaleString()}面`+(r.warn.length?'　'+r.warn[0]:''):brief(r));$('st').classList.toggle('bad',!r.ok)}catch(e){prog(e.message);$('st').classList.add('bad')}busy=false;$('go').textContent='作る';$('go').classList.remove('stop')}
+const EM=new URLSearchParams(location.search).has('embed');if(EM){document.body.classList.add('embed');$('st').textContent='AIがここにモデルを作ります'}else try{ta.value=localStorage.getItem(KEY)||SAMPLE}catch(_){ta.value=SAMPLE}
+const save=()=>{if(!EM)try{localStorage.setItem(KEY,ta.value)}catch(_){}};ta.oninput=save;ta.addEventListener('paste',e=>{const t=e.clipboardData.getData('text'),c=clean(t);if(c!==t){e.preventDefault();ta.value=c;save()}});
+let first=true,fname='model';
+async function make(){if(busy){kill('止めました');return}busy=true;$('go').textContent='止める';$('go').classList.add('stop');$('st').classList.remove('bad');try{const r=await run(ta.value,{same:!first});if(r.ok)first=false;prog(r.ok?`${r.size.join(' × ')} m　${r.tris.toLocaleString()}面`+(r.warn.length?'　'+r.warn[0]:''):brief(r));$('st').classList.toggle('bad',!r.ok);return r}catch(e){prog(e.message);$('st').classList.add('bad');return {ok:false,error:e.message}}finally{busy=false;$('go').textContent='作る';$('go').classList.remove('stop')}}
 $('go').onclick=make;
 const say=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(say.t);say.t=setTimeout(()=>e.classList.remove('on'),1900)};
 const dl=(b,n)=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)};
 $('ai').onclick=async()=>{const t=GUIDE.trim()+'\n\n今のコード\n```python\n'+ta.value.trim()+'\n```\n'+(last?'\n前回の結果: '+brief(last)+'\n':'')+'\n作ってほしい物: ';try{await navigator.clipboard.writeText(t);say('コピーしました')}catch(_){say('コピーできませんでした')}};
-$('pic').onclick=async()=>{if(!root)return say('先に作ってください');dl(await sheet(),'model.jpg')};
-$('glb').onclick=()=>{if(!glb)return say('先に作ってください');dl(new Blob([glb],{type:'model/gltf-binary'}),'model.glb')};
+$('pic').onclick=async()=>{if(!root)return say('先に作ってください');dl(await sheet(),fname+'.jpg')};
+$('glb').onclick=()=>{if(!glb)return say('先に作ってください');dl(new Blob([glb],{type:'model/gltf-binary'}),fname+'.glb')};
 $('paste').onclick=async()=>{try{const t=await navigator.clipboard.readText();if(t.trim()){ta.value=clean(t);save();make()}}catch(_){say('コードの欄に貼り付けてください')}};
 $('tab').onclick=()=>{const on=document.body.classList.toggle('code');$('tab').classList.toggle('on',on)};
-window.craft={run,sheet,brief,guide:GUIDE,start,get code(){return ta.value},set code(v){ta.value=v;save()}};
+window.craft={state:()=>$('st').textContent+' '+$('bar').style.width,make:(c,n)=>{if(busy)return Promise.reject(new Error('前のモデルを作っている途中です'));if(n!==fname)first=true;fname=n||'model';ta.value=c;return make()},run,sheet,brief,guide:GUIDE,start,get code(){return ta.value},set code(v){ta.value=v;save()}};

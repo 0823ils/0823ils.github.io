@@ -709,7 +709,38 @@
     return o.join('\n');
   }
   // 今ある絵を、画像と SVG の文字で返す。name を省略すると一覧だけ
+  /* 3Dモデル: 部屋のAIが書いた命令を、小窓の中のBlender（model.html）で動かす。計算するのは、この画面の端末 */
+  var mdl = null, mdJob = null;
+  function mdStore(v) { var k = 'bf_models_' + ROOM; try { if (v) localStorage.setItem(k, JSON.stringify(v)); else return JSON.parse(localStorage.getItem(k) || '{}'); } catch (_) {} return v || {}; }
+  function mdOpen() {
+    if (mdl) { mdl.el.hidden = false; return mdl.ready; }
+    if (!document.getElementById('twc-md-css')) { var st = document.createElement('style'); st.id = 'twc-md-css'; st.textContent = '#twc-md{position:fixed;right:12px;bottom:68px;width:min(440px,calc(100vw - 24px));height:min(420px,52vh);z-index:2147483000;display:flex;flex-direction:column;border:1px solid var(--line2,#c9d6ce);border-radius:14px;overflow:hidden;background:var(--panel,#fff);color:var(--text,#16241d);box-shadow:0 10px 34px rgba(0,0,0,.28)}#twc-md[hidden]{display:none}#twc-md .h{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 14px;font:600 14px/1.3 system-ui,sans-serif}#twc-md .h span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#twc-md .h button{flex:none;height:40px;min-width:40px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:inherit;font:600 13px/1 system-ui,sans-serif;cursor:pointer}#twc-md iframe{flex:1;width:100%;border:0;min-height:0}#twc-md.big{inset:0;width:auto;height:auto;border-radius:0}'; document.head.appendChild(st); }
+    var el = document.createElement('div'), h = document.createElement('div'), t = document.createElement('span'), f = document.createElement('iframe'); el.id = 'twc-md'; h.className = 'h'; t.textContent = '3Dモデル'; f.title = '3Dモデル'; f.src = 'model.html?embed=1&v=2';
+    h.appendChild(t); [['拡大', function (b) { b.textContent = el.classList.toggle('big') ? '縮小' : '拡大'; }], ['閉じる', function () { el.hidden = true; }]].forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.textContent = x[0]; b.onclick = function () { x[1](b); }; h.appendChild(b); });
+    el.appendChild(h); el.appendChild(f); document.body.appendChild(el);
+    mdl = { el: el, f: f, t: t }; mdl.ready = new Promise(function (ok, no) { var n = 0, i = setInterval(function () { var c = null; try { c = f.contentWindow.craft; } catch (_) {} if (c) { clearInterval(i); ok(c); } else if (++n > 200) { clearInterval(i); el.remove(); mdl = null; no(new Error('3Dモデルの画面を開けませんでした')); } }, 100); });
+    return mdl.ready;
+  }
+  async function aiModel(p) {
+    var all = mdStore(), nm = String(p.name || p.target || 'モデル').slice(0, 60), pr = p.props || {}, code = p.svg != null ? p.svg : pr.code, ed = p.edits || pr.edits;
+    if (code == null && !ed && !mdJob && !(p.name && all[nm])) { var g = await mdOpen(); return g.guide.replace(/^.*\n/, '').trim() + '\n\n使い方: edit_assets の action: "model", name: モデルの名前, svg: コード全部 → 作って結果を返す。一部だけ直すときは svg の代わりに props: {"edits": [{"old": "今の文字", "new": "新しい文字"}]}（old は1か所だけにあること。短く済むので、直しはこちら）。name だけで今のコードを読む。\n見た目は view_costume の sprite: "3Dモデル" で、斜め・前・後ろ・上の4枚が返る。作ったら必ず見て、直す。コードはこの画面の端末に保存される。' + (Object.keys(all).length ? '\n今あるモデル: ' + Object.keys(all).join('、') : ''); }
+    if (ed) { if (!all[nm]) throw new Error('モデル「' + nm + '」がありません'); code = all[nm]; (Array.isArray(ed) ? ed : [ed]).forEach(function (e, i) { var n = e && e.old ? code.split(e.old).length - 1 : 0; if (n !== 1) throw new Error((i + 1) + '番目の old が、コードの中に' + (n ? n + 'か所あります' : 'ありません') + '。何も変えていません'); code = code.split(e.old).join(String(e.new == null ? '' : e.new)); }); }
+    if (code == null && !mdJob) return '```python\n' + all[nm] + '\n```';
+    if (code != null) {
+      if (mdJob && !mdJob.end) throw new Error('前のモデルを作っている途中です。少し待ってから、もう一度ためしてください');
+      var c = await mdOpen(); all[nm] = code = String(code); mdStore(all); mdl.t.textContent = nm;
+      var j = mdJob = { end: false }; j.p = c.make(code, nm).then(function (r) { j.end = true; return c.brief(r) + (r.out ? '\nprint の結果:\n' + r.out : ''); }, function (e) { j.end = true; return 'エラー ' + (e && e.message || e); });
+    }
+    var job = mdJob, r = await Promise.race([job.p, sleep(33000)]); if (r == null) return 'まだ途中です（' + (await mdOpen()).state() + '）。初めてのときは、Blenderの読み込みに時間がかかります。action: "model" だけでもう一度呼ぶと、続きを待ちます';
+    if (mdJob === job) mdJob = null; return '「' + nm + '」: ' + r;
+  }
+  async function aiModelView() {
+    if (!mdl) throw new Error('まだモデルがありません。先に edit_assets の action: "model" で作ってください');
+    var c = await mdOpen(), b = await c.sheet(480); if (!b) throw new Error('まだモデルがありません'); var u = await new Promise(function (ok) { var f = new FileReader(); f.onload = function () { ok(f.result); }; f.readAsDataURL(b); });
+    var o = { name: mdl.t.textContent, cur: 1, fmt: 'jpg', w: 960, h: 788, cx: 0, cy: 0 }; return { list: [o], one: o, image: u.split(',')[1] };
+  }
   async function aiCostume(p) {
+    if (/^3Dモデル$/i.test(p.sprite || '') && !findByKey(':' + p.sprite)) return aiModelView();
     var vm = vmRef(), tg = findByKey(/^(stage|ステージ)$/i.test(p.sprite || '') ? '*' : ':' + p.sprite); if (!tg) throw new Error('スプライト「' + p.sprite + '」がありません');
     var l = costumesOf(tg), r1 = function (n) { return Math.round(n * 100) / 100; }, inf = function (c, i) { var k = c.bitmapResolution || 1, z = c.size || [0, 0]; return { name: c.name, cur: i === tg.currentCostume ? 1 : 0, fmt: c.dataFormat, w: r1(z[0] / k), h: r1(z[1] / k), cx: r1(c.rotationCenterX / k), cy: r1(c.rotationCenterY / k) }; };
     var list = l.map(inf), i = p.name == null ? -1 : l.findIndex(function (c) { return c.name === p.name; }); if (p.name != null && i < 0) throw new Error('コスチューム「' + p.name + '」がありません（' + l.map(function (c) { return c.name; }).join(', ') + '）');
@@ -742,7 +773,8 @@
       return { as: makeAsset(false, 'svg', new TextEncoder().encode(new XMLSerializer().serializeToString(e))), w: w, h: h };
     };
     var cos = function (n) { var s = svg(p.svg); return { name: n, dataFormat: 'svg', asset: s.as, md5: s.as.assetId + '.svg', assetId: s.as.assetId, rotationCenterX: p.center_x != null ? Number(p.center_x) : s.w / 2, rotationCenterY: p.center_y != null ? Number(p.center_y) : s.h / 2, bitmapResolution: 1 }; };
-    if (a === 'add_sprite') {
+    if (a === 'model') msg = await aiModel(p);
+    else if (a === 'add_sprite') {
       if (!p.name || /^_.*_$/.test(p.name) || findByKey(':' + p.name)) throw new Error(p.name ? '「' + p.name + '」という名前は使えないか、すでにあります' : 'name が必要です');
       if (!p.svg) p.svg = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2" viewBox="0 0 2 2"></svg>';
       var c = cos(p.costume || 'コスチューム1');

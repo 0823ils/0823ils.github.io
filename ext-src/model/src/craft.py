@@ -1,5 +1,5 @@
 # AIが短く書けるようにした、Blenderの命令集。長さはm、角度は度、上がZ、at は「底の中心」。
-import bpy, bmesh, json, math, os, sys, time, traceback, builtins, random as _rnd
+import bpy, bmesh, contextlib, io, json, math, os, sys, time, traceback, builtins, random as _rnd
 import numpy as np
 from mathutils import Matrix, Vector, Euler
 
@@ -462,11 +462,13 @@ G = {}
 
 def handle(req):
     global G
-    t = time.perf_counter(); rep = {'ok': True}; WARN.clear(); code = req['job'].get('code', '')
+    t = time.perf_counter(); rep = {'ok': True}; buf = io.StringIO(); WARN.clear(); code = req['job'].get('code', '')
     try:
         if not req['job'].get('keep'): clear(); G = {}
         _rnd.seed(1); np.random.seed(1); G.update(API); G.update(random=_rnd, __name__='model')
-        exec(compile(code, 'model.py', 'exec'), G); t1 = time.perf_counter(); _finish(); rep.update(_report()); t2 = time.perf_counter()
+        
+        with contextlib.redirect_stdout(buf): exec(compile(code, 'model.py', 'exec'), G)
+        t1 = time.perf_counter(); _finish(); rep.update(_report()); t2 = time.perf_counter()
         os.makedirs('/out', exist_ok=True)
         if rep['tris']:
             bpy.ops.export_scene.gltf(filepath='/out/model.glb', export_format='GLB', export_image_format='JPEG', export_jpeg_quality=85, export_apply=False, export_animations=False, export_cameras=False, export_lights=False, export_yup=True, use_visible=False)
@@ -475,7 +477,7 @@ def handle(req):
     except BaseException as e:
         tb = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == 'model.py']; line = tb[-1].lineno if tb else getattr(e, 'lineno', None); src = code.split('\n'); rep = {'ok': False, 'line': line, 'code': src[line - 1].strip() if line and line <= len(src) else '', 'error': f'{type(e).__name__}: {e}'}
         if not tb and not isinstance(e, SyntaxError): rep['trace'] = traceback.format_exc()[-900:]
-    rep['warn'] = list(WARN)[:12]; os.makedirs('/out', exist_ok=True)
+    rep['out'] = buf.getvalue()[-1500:]; rep['warn'] = list(WARN)[:12]; os.makedirs('/out', exist_ok=True)
     with open('/out/report.json', 'w') as f: json.dump(rep, f, ensure_ascii=False)
 
 

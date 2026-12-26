@@ -22,7 +22,26 @@ export function zipEntry(buf, want) {
 
 // ---------- 標準ブロックの表。種類: n数 a角度 w0以上の整数 p正の数 i整数 s文字 c色 b条件 f選択欄 V変数 L リスト B メッセージの選択欄、それ以外はメニューのブロック名（:のあとは欄の名前） ----------
 const SPEC = {};
-for (const line of `motion_movesteps STEPS=n
+for (const line of `data_recby LIST=L INDEX=i VALUE=n
+data_recaget LIST=L INDEX=i SUB=i
+data_recaset LIST=L INDEX=i SUB=i ITEM=s
+data_recaby LIST=L INDEX=i SUB=i VALUE=n
+data_recdel ST=T INDEX=i
+data_recclear ST=T
+data_reccopy ST=T TO=T
+data_recload ST=T INDEX=i TO=T
+data_recstore ST=T TO=T INDEX=i
+data_structlget NAME=f FIELD=f
+data_structlset NAME=f FIELD=f VALUE=s
+data_structlchange NAME=f FIELD=f VALUE=n
+data_structget ID=s FIELD=f
+data_structset ID=s FIELD=f VALUE=s
+data_structchange ID=s FIELD=f VALUE=n
+data_structdelete ID=s
+data_structexists ID=s
+data_structcount
+data_structclear
+motion_movesteps STEPS=n
 motion_turnright DEGREES=n
 motion_turnleft DEGREES=n
 motion_goto TO=motion_goto_menu
@@ -171,6 +190,19 @@ const FN_OF = Object.fromEntries(Object.entries(FN).map(([a, b]) => [b, a]));
 const KW = new Set(['if', 'else', 'repeat', 'forever', 'until', 'while', 'for', 'define', 'slow', 'call', 'list', 'return']);
 const LISTM = { push: ['data_addtolist', ['ITEM']], clear: ['data_deletealloflist', []], delete: ['data_deleteoflist', ['INDEX']], insert: ['data_insertatlist', ['INDEX', 'ITEM']] };
 const LISTR = { indexOf: ['data_itemnumoflist', ['ITEM']], contains: ['data_listcontainsitem', ['ITEM']] };
+// 構造体。中身は「名前.項目」の変数・リストで、IDが twrc_<構造体>_<番号>（番号の前の a=中の配列、b=配列の中の配列）
+const RID = /^twrc_([a-z0-9]+)_([ab]?)(\d+)$/;
+function structsOf(cx) {
+  const o = {};
+  for (const t of [cx.tg, cx.stage]) for (const [k, l] of [['variables', 0], ['lists', 1]]) for (const [id, v] of Object.entries(t[k] || {})) {
+    const m = RID.exec(id); if (!m) continue; const i = String(v[0]).indexOf('.'), e = o[m[1]] || (o[m[1]] = { sid: m[1], name: i < 0 ? v[0] : v[0].slice(0, i), list: false, fields: [] });
+    if (l && m[2] !== 'a') e.list = true; if (!e.fields.some(f => f.n === +m[3])) e.fields.push({ n: +m[3], label: i < 0 ? v[0] : v[0].slice(i + 1), full: v[0] });
+  }
+  for (const e of Object.values(o)) e.fields.sort((a, b) => a.n - b.n); return o;
+}
+const stName = (cx, v) => { const [sid, sub] = String(v).split(':'), e = structsOf(cx)[sid]; return e ? e.name + (sub ? '.' + sub : '') : String(v); };
+const stFind = (cx, n) => { const all = Object.values(structsOf(cx)); let e = all.find(x => x.name === n); if (e) return { e, key: e.sid }; const i = String(n).indexOf('.'); if (i > 0) { e = all.find(x => x.name === n.slice(0, i)); const p = n.slice(i + 1); if (e && e.fields.some(f => f.label.startsWith(p + '.'))) return { e, key: e.sid + ':' + p }; } return null; };
+const MADE = { data_recadd: 1, data_structlocal: 1, data_structnew: 1 };   // 項目の数だけ、値の穴があるブロック
 const IDENT = /^[\p{L}_][\p{L}\p{N}_]*$/u;
 const HAT = (op) => /^(event_when|control_start_as_clone$|procedures_definition$)/.test(op);
 
@@ -197,7 +229,8 @@ function expr(e, prec = 0) {
 function call(e) {
   const i = e.in || {}, f = e.f || {};
   if (e.op === 'procedures_call') { const s = !e.amb && simpleProc(e.proc); return (s ? s : 'call ' + JSON.stringify(e.proc)) + '(' + e.args.map(x => expr(x)).join(', ') + ')'; }
-  if (SPEC[e.op]) return (FN_OF[e.op] || e.op) + '(' + SPEC[e.op].map(a => a.kind === 'V' || a.kind === 'L' ? nm(f[a.name] || '') : /^[fB]$/.test(a.kind) ? JSON.stringify(f[a.name] || '') : expr(i[a.name])).join(', ') + ')';
+  if (SPEC[e.op]) return (FN_OF[e.op] || e.op) + '(' + SPEC[e.op].map(a => a.kind === 'V' || a.kind === 'L' ? nm(f[a.name] || '') : /^[fBT]$/.test(a.kind) ? JSON.stringify(f[a.name] || '') : expr(i[a.name])).join(', ') + ')';
+  if (MADE[e.op] && e.lab) return e.op + '(' + [...Object.values(f).map(v => JSON.stringify(v)), ...Object.keys(e.lab).map(k => nm(e.lab[k]) + ': ' + (i[k] ? expr(i[k]) : '""'))].join(', ') + ')';
   return e.op + '(' + [...Object.entries(f).map(([k, v]) => k + ': ' + JSON.stringify(v)), ...Object.entries(i).filter(([, v]) => v).map(([k, v]) => k + ': ' + expr(v))].join(', ') + ')';
 }
 function head(s) {
@@ -285,7 +318,7 @@ export function context(json, tg, ext) {
   }
   // 作品の中の使われ方から、拡張ブロックの欄の種類を覚える
   for (const t of json.targets) for (const b of Object.values(t.blocks || {})) {
-    if (!b.opcode || SPEC[b.opcode] || /^(procedures|argument)_/.test(b.opcode)) continue;
+    if (!b.opcode || SPEC[b.opcode] || MADE[b.opcode] || /^(procedures|argument)_/.test(b.opcode)) continue;
     const o = learned[b.opcode] || (learned[b.opcode] = { f: {}, in: {} });
     if (b.mutation) o.mut = true;
     for (const k of Object.keys(b.fields || {})) o.f[k] = 1;
@@ -323,9 +356,11 @@ function toNode(cx, id) {
     return { ...n, proc: b.mutation.proccode, args: ids.map(k => toExpr(cx, b.inputs[k])), amb: cx.byName.get(simpleProc(b.mutation.proccode)) !== b.mutation.proccode };
   }
   for (const [k, v] of Object.entries(b.fields || {})) n.f[k] = String(v[0]);
+  if (/^data_rec/.test(b.opcode)) for (const k of ['ST', 'TO']) if (n.f[k] != null) n.f[k] = stName(cx, n.f[k]);
+  if (MADE[b.opcode] && b.mutation) { n.lab = {}; try { if (b.opcode === 'data_recadd') for (const [q, l] of JSON.parse(b.mutation.fields || '[]')) n.lab['V' + q] = String(l); else JSON.parse(b.mutation.names || '[]').forEach((l, q) => { n.lab['S' + q] = String(l); }); } catch {} n.mut = b.mutation; }
   for (const [k, v] of Object.entries(b.inputs || {})) if (!/^SUBSTACK/.test(k)) n.in[k] = toExpr(cx, v);
   const two = b.opcode === 'control_if_else' || (b.inputs && b.inputs.SUBSTACK2);
-  if (two || (b.inputs && b.inputs.SUBSTACK) || /^control_(if|repeat|forever|repeat_until|while|for_each|all_at_once)$/.test(b.opcode) || (extInfo(cx, b.opcode) || {}).sub)
+  if (two || (b.inputs && b.inputs.SUBSTACK) || /^control_(if|repeat|forever|repeat_until|while|for_each|all_at_once)$|^data_structlocal$/.test(b.opcode) || (extInfo(cx, b.opcode) || {}).sub)
     n.sub = (two ? ['SUBSTACK', 'SUBSTACK2'] : ['SUBSTACK']).map(k => b.inputs && b.inputs[k] ? toChain(cx, b.inputs[k][1]) : []);
   return n;
 }
@@ -519,7 +554,7 @@ function resolver(cx) {
   const needV = (n, ln) => { if (!find('variables', n)) err(ln, `変数「${n}」がありません${near(n, names('variables'))}。create_data で作れます`); };
   const needL = (n, ln) => { if (!find('lists', n)) err(ln, `リスト「${n}」がありません${near(n, names('lists'))}。create_data で作れます`); };
   const bcast = (n) => { const e = Object.entries(cx.stage.broadcasts || {}).find(v => v[1] === n); if (e) return e[0]; const id = 'ai' + randomBytes(8).toString('hex'); (cx.stage.broadcasts || (cx.stage.broadcasts = {}))[id] = n; newVars.push({ id, name: n, type: 'broadcast_msg' }); return id; };
-  const isBool = (e) => e && (e.g != null ? e.b : e.op === 'procedures_call' || /^(operator_(and|or|not|gt|lt|equals|contains)|sensing_(touching|coloris|keypressed|mousedown|online)|data_listcontainsitem)/.test(e.op || '') || (e.op && (extInfo(cx, e.op) || {}).bt === 'Boolean') || (e.op && !SPEC[e.op] && !(extInfo(cx, e.op) || {}).bt));
+  const isBool = (e) => e && (e.g != null ? e.b : e.op === 'procedures_call' || /^(operator_(and|or|not|gt|lt|equals|contains)|sensing_(touching|coloris|keypressed|mousedown|online)|data_listcontainsitem|data_structexists)/.test(e.op || '') || (e.op && (extInfo(cx, e.op) || {}).bt === 'Boolean') || (e.op && !SPEC[e.op] && !(extInfo(cx, e.op) || {}).bt));
   const val = (e, kind, ln, D) => {
     const r = ex(e, D);
     if (kind === 'b' && r && !isBool(r)) err(ln, `条件の場所に、条件ではないもの（${expr(r).slice(0, 60)}）が入っています。${r.lit != null || r.v != null || r.op ? '「== 1」などで比べてください' : ''}`);
@@ -544,11 +579,26 @@ function resolver(cx) {
     if (Object.hasOwn(MATH, e.n)) { if (a.length !== 1) err(ln, `${e.n} の引数は1つです。例: ${e.n}(x)`); return { op: 'operator_mathop', f: { OPERATOR: MATH[e.n] }, in: { NUM: a[0] ? ex(a[0].e, D) : null }, ln }; }
     op = Object.hasOwn(FN, e.n) ? FN[e.n] : e.n;
     const n = { op, in: {}, f: {}, ln }, sp = Object.hasOwn(SPEC, op) ? SPEC[op] : null;
+    if (Object.hasOwn(MADE, op)) {
+      const rest = [...a], lab = {}, first = () => { const q = rest.findIndex(x => !x.name || x.name === (op === 'data_recadd' ? 'ST' : 'NAME')); return q < 0 ? null : rest.splice(q, 1)[0]; };
+      if (op === 'data_recadd') {
+        const h = first(), w = h && constant(h.e, ln, 'data_recadd の構造体の名前'), q = w != null && stFind(cx, String(w)); if (!q || !q.e.list) { err(ln, `構造体の配列「${w ?? ''}」がありません。create_data の structs で作れます。例: data_recadd("敵", x: 1, y: 2)`); return n; }
+        n.f.ST = q.e.name; for (const f of q.e.fields) { const x = rest.find(y => y.name === f.label); lab['V' + f.n] = f.label; n.in['V' + f.n] = x ? val(x.e, 's', ln, D) : { lit: '0' }; if (x) rest.splice(rest.indexOf(x), 1); }
+        n.mut = { sid: q.e.sid, name: q.e.name, fields: JSON.stringify(q.e.fields.map(f => [f.n, f.label])) };
+        if (rest.length) err(ln, `構造体「${q.e.name}」に、項目「${rest[0].name || '名前なし'}」はありません（${q.e.fields.map(f => f.label).join(', ')}）`);
+      } else {
+        if (op === 'data_structlocal') { const h = first(); if (!h) err(ln, 'data_structlocal には名前が必要です。例: data_structlocal("p", x: 0, y: 0) { }'); else n.f.NAME = constant(h.e, ln, 'data_structlocal の名前'); n.sub = []; }
+        if (!rest.length || rest.some(x => !x.name)) err(ln, `${op} は、項目を「名前: 値」で書いてください。例: ${op}(${op === 'data_structlocal' ? '"p", ' : ''}x: 0, y: 0)`);
+        rest.forEach((x, q) => { lab['S' + q] = x.name || ''; n.in['S' + q] = val(x.e, 's', ln, D); }); n.mut = { names: JSON.stringify(rest.map(x => x.name || '')) };
+      }
+      n.lab = lab; return n;
+    }
     if (sp) {
       if (a.length !== sp.length) err(ln, `${e.n} の引数は${sp.length}個です。${a.length}個書かれています。正しい書き方: ${usage(op)}`);
       sp.forEach((s, i) => {
         const x = a.find(y => y.name === s.name) || (a[i] && !a[i].name ? a[i] : null); if (!x) return;
         if (s.kind === 'V' || s.kind === 'L') { const v = x.e && (x.e.v ?? x.e.l ?? x.e.lit); (s.kind === 'V' ? needV : needL)(String(v), ln); n.f[s.name] = String(v); }
+        else if (s.kind === 'T') { const v = String(constant(x.e, ln, `${e.n} の ${s.name}`)), q = stFind(cx, v); if (!q) err(ln, `構造体「${v}」がありません${near(v, Object.values(structsOf(cx)).map(z => z.name))}`); n.f[s.name] = v; }
         else if (s.kind === 'f' || s.kind === 'B') { n.f[s.name] = constant(x.e, ln, `${e.n} の ${s.name}`); if (s.kind === 'B') bcast(n.f[s.name]); }
         else { n.in[s.name] = val(x.e, s.kind, ln, D); if (/^event_broadcast_menu/.test(s.kind) && n.in[s.name] && n.in[s.name].lit != null) bcast(n.in[s.name].lit); }
       });
@@ -661,10 +711,11 @@ function builder(cx, R) {
     } else {
       if (n.op === 'control_stop') s += `<mutation hasnext="${n.f.STOP_OPTION === 'other scripts in sprite'}"></mutation>`;
       const sp = SPEC[n.op], info = sp ? null : extInfo(cx, n.op);
-      if (info && info.mut) throw new CodeError(`書き込みませんでした。${n.ln || '?'}行目: 「${n.op}」は形が変わる特別なブロックなので、AIからは作れません（このブロックがある行は、変えないでください）`);
+      if (n.mut && MADE[n.op]) s += `<mutation ${(n.op === 'data_recadd' ? ['sid', 'name', 'fields'] : ['names']).map(k => `${k}="${X(n.mut[k] || '')}"`).join(' ')}></mutation>`;
+      else if (info && info.mut) throw new CodeError(`書き込みませんでした。${n.ln || '?'}行目: 「${n.op}」は形が変わる特別なブロックなので、AIからは作れません（このブロックがある行は、変えないでください）`);
       const xid = !sp ? n.op.slice(0, n.op.indexOf('_')) : /^pen_/.test(n.op) ? 'pen' : null;
-      if (xid && !cx.ext[xid] && !(cx.json.extensions || []).includes(xid)) throw new CodeError(`書き込みませんでした。${n.ln || '?'}行目: 拡張機能「${xid}」が、この作品にまだ入っていません。先に edit_assets の action: "add_extension", name: "${xid}" で自分で追加してください（部屋を開いている人が必要）`);
-      for (const [k, v] of Object.entries(n.f)) { const kd = sp && (sp.find(x => x.name === k) || {}).kind; s += kd === 'V' || kd === 'L' ? fV(k, v) : kd === 'B' ? fB(v) : `<field name="${X(k)}">${X(v)}</field>`; }
+      if (xid && !MADE[n.op] && !cx.ext[xid] && !(cx.json.extensions || []).includes(xid)) throw new CodeError(`書き込みませんでした。${n.ln || '?'}行目: 拡張機能「${xid}」が、この作品にまだ入っていません。先に edit_assets の action: "add_extension", name: "${xid}" で自分で追加してください（部屋を開いている人が必要）`);
+      for (const [k, v] of Object.entries(n.f)) { const kd = sp && (sp.find(x => x.name === k) || {}).kind; s += kd === 'V' || kd === 'L' ? fV(k, v) : kd === 'B' ? fB(v) : (kd === 'T' || n.op === 'data_recadd') ? `<field name="${k}">${X((stFind(cx, v) || { key: v }).key)}</field>` : `<field name="${X(k)}">${X(v)}</field>`; }
       for (const [k, v] of Object.entries(n.in)) s += value(k, sp ? sp.find(x => x.name === k).kind : (info && info.in[k]) || 's', v);
     }
     if (n.c != null && n.c !== '') s = s.replace(/^((?:<mutation[^>]*><\/mutation>)?)/, (m) => m + `<comment pinned="false" h="60" w="200">${X(n.c)}</comment>`);
@@ -798,7 +849,8 @@ _ は空の欄。行の終わりの // 文字 は、そのブロックに付い�
 #ID の行は、すぐ下のスクリプトのID。書くときに付けると、そのスクリプトを置き換え、付けないと新しく追加する。define は、名前で見分けるのでIDはなく、名前が同じなら置き換わる
 GPU: repeat (回数) { // gpu …と書くと、各回をGPUで同時に実行する（until / while / for も可）。中で書く変数は回ごとに別で、外には残らない。合計は L[1] += v、深度は if (Z[k] < v) { Z[k] = v }。1点を描くのは gpu_pixel(x, y, rgb(r, g, b))。使えるブロックと詳しい決まりは、書く前に guide の topic: "gpu"。書いたら gpu_check。gpu のコメントは消さない
 3Dモデル（人、アニメの女の子、動物、建物、物）は、自分でOBJを書かずに edit_assets の action: "model" で作る。まず action だけで呼ぶと書き方が返る。props に {"obj": 5000} を付けると、作品のリスト「名前.obj」に入る。OBJを読み込むのは拡張機能 twcobj（edit_assets の add_extension で入れる）の twcobj_load。くわしくは list_extension_blocks の 3d-model-maker と obj-loader
-拡張機能は、人に頼まず edit_assets の add_extension で自分で入れる（部屋を開いている人が必要）
+拡張機能は、人に頼まず edit_assets の add_extension で自分で入れる
+構造体は create_data の structs で作る。\`敵.x\` = 5、配列なら \`敵.x\`[i] や data_recadd("敵", x: 1, y: 2)
 詳しい構文は guide の topic: "syntax"、標準ブロックの引数は topic: "blocks"`;
 
 const DOC_GPU = `# GPUの仕様（BoostFrog）
@@ -864,6 +916,15 @@ repeat (172800) { // gpu
 ## 確かめ方
 write_code → gpu_check（○か、× と理由）→ run（fps、値、screenshot か screen_text）。遅いときは、中の繰り返しの回数と、リストを読む回数を減らす`;
 const DOC_SYNTAX = `# 構文の仕様（Scratchのブロックと1対1）
+## 構造体
+作る: create_data の structs。[{name: "敵", fields: ["x", "y", "hp"], array: true}, {name: "自分", fields: ["x", "y", "持ち物[10]"]}]。保存すると、Scratchの普通の変数・リストに変わる
+1個だけの構造体: \`自分.x\` = 5、\`自分.x\` += 1。中の配列は \`自分.持ち物[10]\`[3] = 1
+構造体の配列（番号は1から）: \`敵.x\`[i] = 5、\`敵.x\`[i]、data_recby(\`敵.x\`, i, 1)（ずつ変える）、\`敵.x\`.length（数）
+data_recadd("敵", x: 1, y: 2, hp: 3) 最後に追加（書かない項目は0） / data_recdel("敵", i) i番目を削除 / data_recclear("敵") 全部削除
+data_recload("敵", i, "自分") 取り出す / data_recstore("自分", "敵", i) 入れる / data_reccopy("自分", "相手") コピー（同じ名前の項目だけ）
+配列の中の配列: data_recaget(\`敵.弾[5]\`, i, j) / data_recaset(\`敵.弾[5]\`, i, j, 値) / data_recaby(\`敵.弾[5]\`, i, j, 増やす量)
+この中だけの構造体: data_structlocal("p", x: 0, y: 0) { data_structlset("p", "x", 5) 改行 data_structlchange("p", "x", 1) 改行 a = data_structlget("p", "x") }
+構造体の追加・項目の変更は、項目の名前がそのまま引数の名前になる
 ## 決まり
 - 1行に1文。; は改行と同じ。{ は文と同じ行に書く。記号は半角。大文字と小文字は区別する
 - 値は、数 10 -0.5 1e3、文字 "abc"（\\" \\n が使える）、式。型の宣言はない。Scratchと同じく、数と文字は必要に応じて変わる（文字を計算に使うと 0）
@@ -956,13 +1017,13 @@ const AI_TOOLS = [
   tool('edit_code', '今あるスクリプトの一部を書き換える。old は read_code で見えたとおりの文字で、そのスクリプトの中に1か所だけあること。edits は、全部まとめて確かめてから反映する。小さい直しは write_code よりこちら。反映は確認ずみなので、読み直さなくてよい。', { sprite: SP, edits: { type: 'array', items: { type: 'object', properties: { script: S('IDか定義の名前'), old: S('今のコードの一部'), new: S('新しいコード') }, required: ['script', 'old', 'new'] } }, dry_run: { type: 'boolean', description: '反映せずに確かめるだけ' } }, ['sprite', 'edits'], false),
   tool('write_code', 'スクリプトを追加、または丸ごと書き換える（書き方は overview）。間違いがあれば何も反映せず、行番号つきで知らせる。変わったブロックだけを差し替える。', { sprite: SP, code: S('コード。複数のスクリプトを並べて書ける（whenFlag など、define、#ID、separate の行で分かれる）'), dry_run: { type: 'boolean', description: '反映せずに確かめるだけ' } }, ['sprite', 'code'], false),
   tool('delete_scripts', 'スクリプトや定義を丸ごと削除する。', { sprite: SP, scripts: { type: 'array', items: { type: 'string' }, description: 'IDか定義の名前' } }, ['sprite', 'scripts'], false, { destructiveHint: true }),
-  tool('create_data', '変数・リストを作る。', { variables: { type: 'array', items: { type: 'string' } }, lists: { type: 'array', items: { type: 'string' } }, sprite: S('指定すると、このスプライト専用') }, [], false),
+  tool('create_data', '変数・リスト・構造体を作る。', { variables: { type: 'array', items: { type: 'string' } }, lists: { type: 'array', items: { type: 'string' } }, structs: { type: 'array', items: { type: 'object' }, description: '構造体。{name: "敵", fields: ["x", "y", "持ち物[10]"], array: true} の形。array: true で、たくさん並べる配列。中身は `敵.x` という変数（配列ならリスト）として、普通の書き方で読み書きできる。くわしくは guide の syntax' }, sprite: S('指定すると、このスプライト専用') }, [], false),
   tool('delete_data', '変数・リストを消す。使っているブロックが残っているものは消さずに、場所を知らせる。undo では戻せない。', { unused: { type: 'boolean', description: '使っていないものを全部まとめて消す（sprite を省略すると全スプライト）' }, keep: { type: 'array', items: { type: 'string' }, description: 'unused のとき、残す名前' }, dry_run: { type: 'boolean', description: '消えるものを見るだけ' }, variables: { type: 'array', items: { type: 'string' } }, lists: { type: 'array', items: { type: 'string' } }, sprite: S('このスプライト専用のものを消すとき') }, [], false, { destructiveHint: true }),
   tool('get_data', '変数・リストの今の値を読む。部屋を開いている人がいれば、その画面の値。names を省略すると、名前と個数の一覧。', { names: { type: 'array', items: { type: 'string' } }, sprite: S('スプライト専用のものを優先して探す'), offset: { type: 'number', description: 'リストの何個目から（0から）' }, limit: { type: 'number', description: 'リストを何個まで（初め100、最大2000）' } }, [], true),
   tool('set_data', '変数・リストに値を入れる（テスト用の入力など）。', { name: S('変数かリストの名前'), value: { description: '変数なら文字か数、リストなら配列' }, sprite: S('スプライト専用のもののとき') }, ['name', 'value'], false),
   tool('run', '作品を、部屋を開いている人の画面で実際に動かして結果を返す（時間、エラー、変わった変数、せりふ）。直したら、これで確かめる。expect で合否だけ調べるのが一番短い。', { seconds: { type: 'number', description: '最大の秒数（初め3、最大30）' }, script: S('このIDだけを動かす。省略すると旗'), broadcast: S('旗の代わりに送るメッセージ'), read: { type: 'array', items: { type: 'string' }, description: '終わりに値を読む変数・リスト' }, expect: { type: 'object', description: '終わったときの期待。例 {"score": ">=10", "out[4]": "15", "L": [1, 2]}' }, keys: { type: 'array', items: { type: 'string' }, description: '押し続けるキー（right arrow, space, w）' }, input: { type: 'array', items: { type: 'object' }, description: '時間を決めた操作。例 [{"at": 1, "key": "space"}, {"at": 2, "click": [0, 50]}]。ほかに mouse, drag, answer' }, screenshot: { type: 'boolean', description: '最後の画面の画像。見た目を確かめるときだけ' }, screen_text: { type: 'boolean', description: '画像を見られないAI向けに、画面を文字で返す' }, fast: { type: 'boolean', description: '速さを測るとき。終わらない定義があると画面が固まるので、正しく動くと分かっているときだけ' }, more: { type: 'object', description: 'ほかの指定（guide の topic: "run"）: until 条件で止める, during, steps, pause, resume, repeat, watch 変化の記録, watch_mode, profile 定義ごとの時間, report 全変数, only_changed, sprite, limit, screen_area, keep_running。例 {"until": {"top": 16}, "watch": ["x"]}' } }, [], false),
   tool('gpu_check', '「gpu」コメント付きの繰り返しが、GPUで動く形になっているかを調べて、動かない理由を返す。', { sprite: S('省略すると全スプライト') }, [], true),
-  tool('edit_assets', 'スプライト・コスチューム・音・拡張機能の操作。undo では戻せない。action: add_sprite(name, svg?) / rename_sprite(sprite, name) / delete_sprite(sprite) / set_sprite(sprite, props) / add_costume(sprite, name, svg, target?)（target は入れ替える絵）/ rename_costume(sprite, target, name) / delete_costume(sprite, target) / add_sound(sprite, name, sound, target?)（target は入れ替える音）/ rename_sound(sprite, target, name) / delete_sound(sprite, target) / add_extension(name: pen, music, twcobj（OBJの読み込み）などのID か、https://extensions.turbowarp.org/ のURL) / model(name, svg, props?) は、3Dモデル（人・アニメ・動物・建物・物）を作り、props の {"obj": 5000} で作品のリストに入れる。先に model だけで呼ぶと、書き方が返る', { action: S('操作の名前'), sprite: SP, name: S('新しい名前'), target: S('今のコスチューム・音の名前'), svg: S('コスチュームの絵（SVG）。中心は center_x, center_y で変えられる'), sound: { type: 'object', description: 'add_sound の音の指示。書く前に guide の topic: "sound" を読む。例 {"seconds":0.3,"layers":[{"wave":"square","freq":[[0,400],[0.3,900]],"decay":0.2}]}' }, center_x: { type: 'number' }, center_y: { type: 'number' }, props: { type: 'object', description: 'x, y, size, direction, visible, costume, rotationStyle, draggable, volume' } }, ['action'], false, { destructiveHint: true }),
+  tool('edit_assets', 'スプライト・コスチューム・音・拡張機能の操作。action: add_sprite(name, svg?) / rename_sprite(sprite, name) / delete_sprite(sprite) / set_sprite(sprite, props) / add_costume(sprite, name, svg か url（PNG・JPGなど）, target?)（target は入れ替える絵）/ rename_costume(sprite, target, name) / delete_costume(sprite, target) / add_sound(sprite, name, sound か url（MP3など）, target?)（target は入れ替える音）/ import(url, name)（OBJ・GLB・ZIP・SB3）/ duplicate_sprite(sprite, name) / reorder_sprites(props: {order: [名前]}) / set_monitor(name, props: {x, y, mode, visible})（画面に出す変数）/ save_sb3（保存してリンクを返す）/ room(name?, props: {memo})（部屋の名前・メモ）/ undo（この道具でした変更を1つ戻す）/ rename_sound(sprite, target, name) / delete_sound(sprite, target) / add_extension(name: pen, music, twcobj（OBJの読み込み）などのID か、https://extensions.turbowarp.org/ のURL) / model(name, svg, props?) は、3Dモデル（人・アニメ・動物・建物・物）を作り、props の {"obj": 5000} で作品のリストに入れる。先に model だけで呼ぶと、書き方が返る', { action: S('操作の名前'), sprite: SP, name: S('新しい名前'), target: S('今のコスチューム・音の名前'), url: S('https のファイルのURL。絵・音・3D・SB3'), data: S('url の代わりの、短い base64'), svg: S('コスチュームの絵（SVG）。中心は center_x, center_y で変えられる'), sound: { type: 'object', description: 'add_sound の音の指示。書く前に guide の topic: "sound" を読む。例 {"seconds":0.3,"layers":[{"wave":"square","freq":[[0,400],[0.3,900]],"decay":0.2}]}' }, center_x: { type: 'number' }, center_y: { type: 'number' }, props: { type: 'object', description: 'x, y, size, direction, visible, costume, rotationStyle, draggable, volume' } }, ['action'], false, { destructiveHint: true }),
   tool('view_costume', '今あるコスチュームの絵を見る。画像・大きさ・中心・主な色と、SVGの文字を返す。直したSVGは edit_assets の add_costume（target に今の名前）で入れ替える。', { sprite: SP, name: S('コスチュームの名前。省略すると一覧（1つだけのときは、その絵）') }, ['sprite'], true),
   tool('history', 'いつ・だれが・どこを変えたかの一覧。AIの編集には番号が付き、undo の to に使える。', { number: { type: 'number', description: 'この番号のAIの編集で、変わった行を見る' } }, [], true),
   tool('undo', 'AIの編集を元に戻す。省略すると最後の1回分。to に番号（history）を入れると、その編集より前の状態まで、AIの編集をまとめて戻す。人が同じスクリプトを直したあとは、上書きせずに止まって、違う行を見せる。', { to: { type: 'number' } }, [], false),
@@ -1008,9 +1069,9 @@ const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 const todoAct = (a) => String(a && a.action || 'list');
 export const kindOf = (name, a) => name === 'run' || name === 'gpu_check' ? 'run' : a && a.dry_run || name === 'todo' && todoAct(a) === 'list' || /^(overview|guide|read_code|search|get_data|view_costume|history|list_extension_blocks)$/.test(name) ? 'read' : 'edit';
 export const undoDiff = (u) => (u.xs || []).slice(0, 40).map(x => ({ root: x.root, kind: x.after == null ? '削除' : x.before == null ? '追加' : '変更', name: String(x.after || x.before || '').split('\n')[0].replace(/ \{.*$/, '').slice(0, 60), text: (x.before == null || x.after == null ? String(x.after ?? x.before ?? '').split('\n').slice(0, 200).map(l => (x.before == null ? '+ ' : '- ') + l).join('\n') : diffText(x.before, x.after, 200)).slice(0, 20000) }));
-const VERSION = 'v7.17';
+const VERSION = 'v7.18';
 // 部屋の人のバーに出す言葉
-const ASSET_JA = { add_sprite: 'スプライトを追加', rename_sprite: 'スプライトの名前を変更', delete_sprite: 'スプライトを削除', set_sprite: 'スプライトの位置や大きさを変更', add_costume: 'コスチュームを追加', rename_costume: 'コスチュームの名前を変更', delete_costume: 'コスチュームを削除', add_sound: '音を作成', rename_sound: '音の名前を変更', delete_sound: '音を削除', add_extension: '拡張機能を追加' };
+const ASSET_JA = { add_sprite: 'スプライトを追加', rename_sprite: 'スプライトの名前を変更', delete_sprite: 'スプライトを削除', set_sprite: 'スプライトの位置や大きさを変更', add_costume: 'コスチュームを追加', rename_costume: 'コスチュームの名前を変更', delete_costume: 'コスチュームを削除', add_sound: '音を作成', rename_sound: '音の名前を変更', delete_sound: '音を削除', add_extension: '拡張機能を追加', import: 'ファイルを読み込み', duplicate_sprite: 'スプライトを複製', reorder_sprites: 'スプライトの並び順を変更', set_monitor: '画面の変数の位置を変更', save_sb3: 'SB3に保存', undo: '素材の変更を取り消し', model: '3Dモデルを作成' };
 const DOING = { guide: '書き方を確かめています', view_costume: 'コスチュームを見ています', overview: '作品を見ています', read_code: 'コードを読んでいます', search: 'コードを探しています', edit_code: 'コードを直しています', write_code: 'コードを書いています', delete_scripts: 'スクリプトを消しています', create_data: '変数を作っています', delete_data: '変数を消しています', get_data: '値を読んでいます', set_data: '値を入れています', run: '作品を動かしています', gpu_check: 'GPUを確認しています', edit_assets: '素材を変えています', history: '履歴を見ています', undo: '編集を戻しています', todo: 'ToDoを見ています', list_extension_blocks: '拡張機能を調べています' };
 // AI側に古い道具の一覧しか見えていなくても、新しい道具を使えるようにする: code や scripts に「!道具の名前 {引数}」と書く。
 // 消す・壊すおそれのある道具は、同じ注意が付いている delete_scripts からだけ呼べる
@@ -1155,7 +1216,12 @@ export async function runTool(host, name, a) {
     const r = await host.ask('gpu', { sprite: a.sprite }, 20000);
     return gpuText(r, await locate());
   }
-  if (name === 'edit_assets') { const { room_key, ...p } = a, r = await host.ask('asset', p, 40000); host.journal({ ai: 1, who: 'AI', sprite: a.sprite || a.name || '', text: ASSET_JA[a.action] ? ASSET_JA[a.action] + (a.target || a.name ? '「' + String(a.target || a.name).slice(0, 40) + '」' : '') : a.action }); if (a.action === 'add_sound') { const m = /^音「(.+?)」を/.exec(r.msg || ''); if (m) fin(m[0].slice(0, -1) + (a.target ? 'を作り直しました' : 'を追加しました'), 1, { snd: { t: /^(stage|ステージ)$/i.test(a.sprite || '') ? '' : String(a.sprite || ''), n: m[1] } }); } return r.msg; }
+  if (name === 'edit_assets' && a.action === 'room') {
+    const x = a.props || {}; if (a.name == null && x.title == null && x.memo == null) { const q = host.room(); return `部屋の名前: ${q.title}\nメモ: ${q.memo || '（なし）'}\n変えるには、name に新しい部屋の名前、props に {"memo": "..."}。入れる人・公開の範囲・削除は、AIからは変えられません（部屋を作った人が設定で変える）`; }
+    const q = host.room({ title: a.name ?? x.title, memo: x.memo }); host.journal({ ai: 1, who: 'AI', sprite: '', text: '部屋の名前・メモを変更' }); return `変えました。部屋の名前: ${q.title}` + (x.memo != null ? '\nメモも変えました' : '');
+  }
+  if (name === 'edit_assets') { let { room_key, ...p } = a; if (a.action === 'undo') { const u = host.unote('pop'); if (!u) throw new CodeError('元に戻せる、絵・音・スプライトの変更はありません（コードは undo の道具で戻します）'); p = { action: 'undo', inv: u.inv, inv_text: u.text }; }
+    const slow = /^(import|save_sb3|undo|duplicate_sprite)$/.test(a.action) || a.url, r = await host.ask('asset', p, slow ? 90000 : 40000); if (r.inv && a.action !== 'undo') host.unote({ inv: r.inv, text: /^(削除|変え)/.test(String(r.msg)) ? `${ASSET_JA[a.action] || a.action}（${a.target || a.name || a.sprite || ''}）` : String(r.msg).split('\n')[0].slice(0, 120) }); host.journal({ ai: 1, who: 'AI', sprite: a.sprite || a.name || '', text: ASSET_JA[a.action] ? ASSET_JA[a.action] + (a.target || a.name ? '「' + String(a.target || a.name).slice(0, 40) + '」' : '') : a.action }); if (a.action === 'add_sound') { const m = /^音「(.+?)」を/.exec(r.msg || ''); if (m) fin(m[0].slice(0, -1) + (a.target ? 'を作り直しました' : 'を追加しました'), 1, { snd: { t: /^(stage|ステージ)$/i.test(a.sprite || '') ? '' : String(a.sprite || ''), n: m[1] } }); } return r.msg; }
   if (name === 'history') {
     if (a.number != null) { const u = host.undo.find(x => x.n === Number(a.number)); if (!u) throw new CodeError('その番号の編集は、残っていません（元に戻したか、古すぎます）'); return u.xs.map(x => `[${u.t}] #${x.root}\n` + diffText(x.before || '', x.after || '', 200)).join('\n\n'); }
     const U = '\n\nundo で戻せるAIの編集（undo の to に番号。行の中身は history の number で見られる）:\n' + (host.undo.slice(-15).reverse().map(x => `[${x.n}] ${x.at ? when(x.at) : '（日時の記録なし。番号の機能ができる前に、AIが書いた編集）'} ${x.t}: ${xsText(x.xs).join('\n    ')}`).join('\n') || 'なし');
@@ -1182,7 +1248,7 @@ export async function runTool(host, name, a) {
     const e = Object.values(host.ext());
     o.push('拡張機能: ' + ([...new Set([...(json.extensions || []), ...e.map(x => x.id)])].join(', ') || 'なし'), ...(only ? [] : ['', GUIDE]));
     const pp = host.people(), ed = pp.filter(x => x.edit && x.ready);
-    let st = `部屋にいる人: ${pp.length ? pp.map(x => x.name + (x.edit ? '' : '（閲覧のみ）')).join('、') : 'いません'}\nいまできること: 読む ○ / 書く ${note ? '×（' + note + '）' : '○' + (ed.length ? '' : '（次に部屋を開いた人の画面に反映）')} / run・gpu_check・edit_assets ${ed.length ? '○' : '×（編集できる人が部屋を開くと使えます）'}\n`;
+    let st = `部屋にいる人: ${pp.length ? pp.map(x => x.name + (x.edit ? '' : '（閲覧のみ）')).join('、') : 'いません'}\nいまできること: 読む ○ / 書く ${note ? '×（' + note + '）' : '○' + (ed.length ? '' : '（次に部屋を開いた人の画面に反映）')} / run・gpu_check・edit_assets ${ed.length ? '○' : host.bot && host.bot() ? '○（人がいないので、自動の画面を開いて行う。最初の1回は20秒ほどかかる）' : '×（編集できる人が部屋を開くと使えます）'}\n`;
     const td = host.todos ? todoText(host.todos()) : ''; if (td) st = `【ToDo】残っている作業。番号は todo で使う。頼まれていないものは、始めない\n${td}\n\n` + st;
     const memo = host.memo ? host.memo() : ''; if (memo) st = `【部屋のメモ】部屋の人が書いた決まりや目標。作業の間は、これに合わせる\n${memo}\n【メモここまで】\n\n` + st;
     return page(st + (only ? '' : toolHelp()) + '\n\n' + o.join('\n'), a.offset);
@@ -1265,6 +1331,12 @@ export async function runTool(host, name, a) {
       const n = String(raw).trim().slice(0, 100); if (!n || made.includes(type + n)) continue;
       const w = [t, stage].find(q => Object.values(q[k] || {}).some(v => v[0] === n)); if (w) { have.push(`${n}（${type ? 'リスト' : '変数'}・${w.isStage ? 'すべてのスプライト用' : w.name + ' 専用'}${type ? '・' + Object.values(w[k]).find(v => v[0] === n)[1].length + '個' : ''}）`); continue; }
       made.push(type + n); ev.push({ type: 'var_create', varId: 'ai' + randomBytes(8).toString('hex'), varName: n, varType: type, isLocal: !t.isStage, isCloud: false });
+    }
+    for (const q of Array.isArray(a.structs) ? a.structs.slice(0, 30) : []) {
+      const n = String(q && q.name || '').replace(/[,、，=＝.%\[\]]/g, '').trim().slice(0, 40), sid = randomBytes(5).toString('hex').slice(0, 8), fs = (Array.isArray(q && q.fields) ? q.fields : []).map(x => String(x && x.name || x).trim()).filter(Boolean).slice(0, 60); if (!n || !fs.length) throw new CodeError('structs は {name: "敵", fields: ["x", "y"], array: true} の形で書いてください');
+      if (Object.values(structsOf({ tg: t, stage })).some(e => e.name === n)) { have.push(`${n}（構造体）`); continue; }
+      const parts = fs.map(f => { const m = /^(.*?)(?:\[(\d+)\])?$/.exec(f), z = m[2] ? Math.max(1, Math.min(1e7, +m[2])) : 1, l = m[1].replace(/[,、，=＝%\[\]]/g, '').split('.').map(x => x.trim()).filter(Boolean).join('.'); return { l, z }; }); if (parts.some(x => !x.l) || new Set(parts.map(x => x.l)).size !== parts.length) throw new CodeError(`構造体「${n}」の項目の名前が空か、同じ名前が2つあります`); if (q.array && !parts.some(x => x.z === 1)) throw new CodeError('構造体の配列には、個数が1の項目が1つ以上必要です');
+      parts.forEach((x, i) => { const full = `${n}.${x.l}${x.z > 1 ? `[${x.z}]` : ''}`; if ([t, stage].some(w => ['variables', 'lists'].some(k => Object.values(w[k] || {}).some(v => v[0] === full)))) throw new CodeError(`「${full}」はもう使われています`); ev.push({ type: 'var_create', varId: `twrc_${sid}_${x.z > 1 ? (q.array ? 'b' : 'a') : ''}${i + 1}`, varName: full, varType: q.array || x.z > 1 ? 'list' : '', isLocal: !t.isStage, isCloud: false }); });
     }
     if (ev.length) { host.push(keyOf(t), ev); host.journal({ ai: 1, who: 'AI', sprite: t.isStage ? 'Stage' : t.name, text: 'データを作成: ' + ev.map(e => e.varName).join(', ').slice(0, 200) }); }
     return [ev.length ? `作りました: ${ev.map(e => e.varName).join(', ')}` : '', have.length ? `すでにあります: ${have.join(', ')}` : ''].filter(Boolean).join('\n') || '名前がありません。';

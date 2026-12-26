@@ -156,9 +156,10 @@ def clay(name, parts, blend=.04, res=70, mat=None, at=(0, 0, 0), rot=0, colors=N
     """parts=[(点1, 半径1, 点2, 半径2[, 色]), ...] を粘土のようにつなげる。生き物、木の幹、なめらかな物に"""
     P = [(np.array(p[0], float), float(p[1]), np.array(p[2], float), float(p[3]), p[4] if len(p) > 4 else None) for p in parts]; lo = np.min([np.minimum(a - r, b - s) for a, r, b, s, _ in P], 0) - blend; hi = np.max([np.maximum(a + r, b + s) for a, r, b, s, _ in P], 0) + blend; h = (hi - lo).max() / res; lo -= h * 1.5; n = np.ceil((hi - lo) / h).astype(int) + 3
     g = np.stack(np.meshgrid(*[lo[i] + h * np.arange(n[i]) for i in range(3)], indexing='ij'), -1).astype(np.float32); D = np.full(g.shape[:3], 9., np.float32)
+    bl_ = [float(p[5]) if len(p) > 5 else blend for p in parts]
     def sd(X, a, r, b, s): ab = b - a; t = np.clip(((X - a) @ ab) / max(ab @ ab, 1e-9), 0, 1); return np.linalg.norm(X - a - t[..., None] * ab, axis=-1) - (r + (s - r) * t)
-    for a, r, b, s, _ in P:   # 近くだけ計算する
-        l_, h_ = np.minimum(a - r, b - s) - blend * 2.5 - h * 2, np.maximum(a + r, b + s) + blend * 2.5 + h * 2; i0 = np.clip(((l_ - lo) / h).astype(int), 0, n); i1 = np.clip(((h_ - lo) / h).astype(int) + 2, 0, n); sl = tuple(slice(i0[i], i1[i]) for i in range(3)); d = sd(g[sl], a, r, b, s); e = D[sl]; k = np.maximum(blend - np.abs(d - e), 0) / blend; D[sl] = np.minimum(d, e) - k * k * blend * .25
+    for (a, r, b, s, _), bq in zip(P, bl_):   # 近くだけ計算する
+        l_, h_ = np.minimum(a - r, b - s) - blend * 2.5 - h * 2, np.maximum(a + r, b + s) + blend * 2.5 + h * 2; i0 = np.clip(((l_ - lo) / h).astype(int), 0, n); i1 = np.clip(((h_ - lo) / h).astype(int) + 2, 0, n); sl = tuple(slice(i0[i], i1[i]) for i in range(3)); d = sd(g[sl], a, r, b, s); e = D[sl]; k = np.maximum(bq - np.abs(d - e), 0) / bq; D[sl] = np.minimum(d, e) - k * k * bq * .25
     S = D < 0; c = np.stack([S[x: S.shape[0] - 1 + x, y: S.shape[1] - 1 + y, z: S.shape[2] - 1 + z] for x in (0, 1) for y in (0, 1) for z in (0, 1)]); act = c.any(0) & ~c.all(0); ci = np.argwhere(act); idx = np.full(act.shape, -1); idx[act] = np.arange(len(ci)); acc = np.zeros((len(ci), 3)); cnt = np.zeros(len(ci)); cr = np.array([(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)])
     val = np.stack([D[tuple((ci + q).T)] for q in cr], 1)
     for i in range(8):
@@ -231,7 +232,7 @@ ANIMALS = {  # 肩の高さ, 体の長さ, 胸, 腰, 首(長さ, 角度), 頭, �
     'bear': (.98, 1.15, .31, .31, (.24, 16), .17, (.17, .075), 'round', .1, (.06, .05, -20), ('#54382a', '#6b4a37', '#3a261c'), .06), 'sheep': (.7, .8, .24, .23, (.2, 45), .095, (.13, .05), 'side', .035, (.12, .05, -50), ('#eee8dc', '#eee8dc', '#332c29'), .075), 'lion': (1.0, 1.25, .24, .19, (.32, 32), .15, (.17, .075), 'round', .066, (.8, .024, -40), ('#c1955a', '#e6cfa4', '#7b4a22'), .03)}
 
 
-def animal(name='犬', kind='dog', size=None, color=None, belly=None, accent=None, pose='stand', pattern=None, fur=None, eye=None, style='real', at=(0, 0, 0), rot=0, fat=1., seed=0, collar=None, res=None):
+def _animal(name='犬', kind='dog', size=None, color=None, belly=None, accent=None, pose='stand', pattern=None, fur=None, eye=None, style='real', at=(0, 0, 0), rot=0, fat=1., seed=0, collar=None, res=None):
     """4本足の動物。size=肩の高さ。pattern: spots stripes patches None"""
     if kind not in ANIMALS: raise ValueError(f'動物「{kind}」はありません。使えるのは ' + ' '.join(ANIMALS) + '。ほかの生き物は clay で作れます')
     H, Ln, rc, rw, (nl, na), hr, (sl, sr), ear, lr, (tl, tr, ta), (c0, c1, c2), fr = ANIMALS[kind]; c0, c1, c2 = color or c0, belly or (c1 if not color else '#' + ''.join('%02x' % int(min(1, x * .5 + .5) * 255) for x in _hex(color))), accent or (c2 if not color else '#' + ''.join('%02x' % int(x * .55 * 255) for x in _hex(color))); fur = fr if fur is None else fur; toon = style == 'anime'; k = (size or H) / H
@@ -302,9 +303,10 @@ def animal(name='犬', kind='dog', size=None, color=None, belly=None, accent=Non
 def _peteye(color, slit, toon):
     key = ('toon' if toon else '') + 'pet' + str(color) + str(slit)
     if key in _M: return _M[key]
-    n = 256; v, u = np.mgrid[0:n, 0:n].astype(np.float32) / n - .5; r = np.hypot(u, v) * 2 / .98; c = _hex(color); im = np.repeat((c * .9)[None], n * n, 0).reshape(n, n, 3) * (1.15 - np.clip(r / .62, 0, 1)[..., None] * .5); im = np.where((r > .62)[..., None], .03, im); p = np.hypot(u * (3.2 if slit else 1), v) * 2 < .27; im = np.where(p[..., None], .01, im)
+    n = 256; v, u = np.mgrid[0:n, 0:n].astype(np.float32) / n - .5; r = np.hypot(u, v) * 2 / .98; c = _hex(color); im = np.repeat((c * (.9 if slit else 1.25))[None], n * n, 0).reshape(n, n, 3) * (1.15 - np.clip(r / .62, 0, 1)[..., None] * .5); im = np.where((r > .62)[..., None], .03, im); p = np.hypot(u * (3.2 if slit else 1), v) * 2 < (.27 if slit or toon else .26); im = np.where(p[..., None], .01, im)
+    if not toon: hl = np.clip((.050 - np.hypot(u + .075, v - .085)) / .010, 0, 1)[..., None]; im = im * (1 - hl) + hl
     if toon: hl = np.hypot(u + .07, v - .08) < .045; im = np.where(hl[..., None], 1., im); hl = np.hypot(u - .06, v + .08) < .02; im = np.where(hl[..., None], 1., im)
     return _matimg(key, np.clip(im, 0, 1).astype(np.float32), rough=.05 if not toon else .9)
 
 
-API.update(anime=anime, animal=animal, clay=clay, ANIMALS=list(ANIMALS), toon=_toon)
+API.update(anime=anime, clay=clay, toon=_toon)

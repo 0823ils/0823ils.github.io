@@ -328,39 +328,30 @@ def cut(o, *cutters):
     return get(o)
 
 
-def _sub(o, smooth):
-    """この版のBlenderには細分割の部品がないので、自前の Catmull-Clark"""
-    me = o.data; co = [v.co.copy() for v in me.vertices]; P = [tuple(p.vertices) for p in me.polygons]; mi = [p.material_index for p in me.polygons]; E = {}
-    fp = [sum((co[i] for i in p), Vector()) / len(p) for p in P]
-    for f, p in enumerate(P):
-        for i, a in enumerate(p): b = p[(i + 1) % len(p)]; E.setdefault((min(a, b), max(a, b)), []).append(f)
-    nv, nf = len(co), len(fp); ei = {e: nv + nf + k for k, e in enumerate(E)}; ep = []; F, M = [[] for _ in co], [[] for _ in co]
-    for (a, b), fs in E.items():
-        m = (co[a] + co[b]) / 2; ep.append((co[a] + co[b] + fp[fs[0]] + fp[fs[1]]) / 4 if smooth and len(fs) == 2 else m); M[a].append((m, len(fs))); M[b].append((m, len(fs)))
-    for f, p in enumerate(P):
-        for i in p: F[i].append(fp[f])
+def _sub(o, smooth, sharp=None):
+    """Catmull-Clark の細分割。sharp 度より急な角は、角のまま残す"""
+    me = o.data; n = len(me.vertices); V = np.zeros(n * 3, np.float32); me.vertices.foreach_get('co', V); V = V.reshape(-1, 3).astype(float); m = len(me.polygons); st, ct, mi = (np.zeros(m, np.int32) for _ in range(3)); me.polygons.foreach_get('loop_start', st); me.polygons.foreach_get('loop_total', ct); me.polygons.foreach_get('material_index', mi)
+    lv = np.zeros(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', lv); order = np.concatenate([np.arange(a, a + k) for a, k in zip(st, ct)]); lv = lv[order]; fi = np.repeat(np.arange(m), ct); s0 = np.concatenate([[0], np.cumsum(ct)[:-1]]); pos = np.arange(len(lv)) - s0[fi]; nx = lv[s0[fi] + (pos + 1) % ct[fi]]; E = np.sort(np.stack([lv, nx], 1), 1); e, ei = np.unique(E, axis=0, return_inverse=True); ei = ei.ravel(); ne = len(e); FP = np.zeros((m, 3)); np.add.at(FP, fi, V[lv]); FP /= ct[:, None]; mid = (V[e[:, 0]] + V[e[:, 1]]) / 2; cnt = np.bincount(ei, minlength=ne)
+    EP, V1 = mid, V
     if smooth:
-        new = []
-        for i, c in enumerate(co):
-            n = len(F[i]); e = [m for m, k in M[i] if k != 2]
-            new.append(c if n < 1 else (c * 6 + e[0] * 1 + e[1] * 1) / 8 if len(e) == 2 else (sum(F[i], Vector()) / n + 2 * sum((m for m, _ in M[i]), Vector()) / len(M[i]) + (n - 3) * c) / n if not e and n > 2 else c)
-        co = new
-    faces, m2 = [], []
-    for f, p in enumerate(P):
-        for i, a in enumerate(p):
-            b, z = p[(i + 1) % len(p)], p[i - 1]; faces.append((a, ei[(min(a, b), max(a, b))], nv + f, ei[(min(a, z), max(a, z))])); m2.append(mi[f])
-    n = bpy.data.meshes.new(me.name); n.from_pydata(co + fp + ep, [], faces); n.polygons.foreach_set('material_index', np.array(m2, np.int32))
-    for m in me.materials: n.materials.append(m)
-    n['uv'] = me.get('uv', 'box'); n['smooth'] = me.get('smooth', 38.); n.update()
-    for u in [x for x in bpy.data.objects if x.data == me]: u.data = n
+        hard = cnt != 2
+        if sharp is not None:
+            N = np.zeros(m * 3, np.float32); me.polygons.foreach_get('normal', N); N = N.reshape(-1, 3); a = np.full(ne, -1); b = np.full(ne, -1); a[ei[::-1]] = fi[::-1]; b[ei] = fi; hard = hard | ((N[a] * N[b]).sum(1) < math.cos(math.radians(sharp)))
+        sf = np.zeros((ne, 3)); np.add.at(sf, ei, FP[fi]); EP = np.where(hard[:, None], mid, (V[e[:, 0]] + V[e[:, 1]] + sf) / 4); val = np.bincount(e.ravel(), minlength=n); Fs = np.zeros((n, 3)); np.add.at(Fs, lv, FP[fi]); fc = np.bincount(lv, minlength=n); Ms = np.zeros((n, 3)); [np.add.at(Ms, e[:, k], mid) for k in (0, 1)]; hc = np.zeros(n, int); H = np.zeros((n, 3))
+        for k in (0, 1): np.add.at(hc, e[hard][:, k], 1); np.add.at(H, e[hard][:, k], mid[hard])
+        k = np.maximum(val, 1)[:, None]; sm = (Fs / np.maximum(fc, 1)[:, None] + 2 * Ms / k + (k - 3) * V) / k; V1 = np.where((hc >= 3)[:, None] | (val < 3)[:, None] & (hc != 2)[:, None], V, np.where((hc == 2)[:, None], (V * 6 + H * 1) / 8, sm))
+    pv = ei[s0[fi] + (pos - 1) % ct[fi]]; Q = np.stack([lv, n + m * 0 + ei, n + ne + fi, n + pv], 1); me2 = bpy.data.meshes.new(me.name); me2.from_pydata(np.concatenate([V1, EP, FP]).tolist(), [], Q.tolist()); me2.polygons.foreach_set('material_index', mi[fi].astype(np.int32))
+    for x in me.materials: me2.materials.append(x)
+    me2['uv'] = me.get('uv', 'box'); me2['smooth'] = me.get('smooth', 38.); me2.update()
+    for u in [x for x in bpy.data.objects if x.data == me]: u.data = me2
     return o
 
 
-def round_(o, n=2):
-    """角を丸くとかす。箱を粘土のような丸い形にする（車体、クッション、体）"""
+def round_(o, n=2, sharp=None):
+    """面を細かく割って、なめらかに丸くする。sharp=度 を書くと、それより急な角は残る(機械、よろい、家具)"""
     o = get(o)
-    for _ in range(n): _sub(o, True)
-    o.data['smooth'] = 180.; o.data['uv'] = 'box'; return o
+    for _ in range(n): _sub(o, True, sharp)
+    o.data['smooth'] = 180. if sharp is None else min(sharp, 60.); o.data['uv'] = 'box'; return o
 
 
 def rough(o, amount=.05, size=.5, detail=2, seed=0):
@@ -516,7 +507,7 @@ def clear():
         for x in list(c):
             try: c.remove(x)
             except Exception: pass
-    _M.clear(); _BD.clear(); _AT.clear(); _CV.clear(); _SCUL.clear()
+    _M.clear(); _BD.clear(); _AT.clear(); _CV.clear(); _SCUL.clear(); _KD_.clear()
 
 
 API = {k: globals()[k] for k in 'light view sky chara mat box cyl lathe ball prism tube mesh text get cut rough bend mirror copies group join move grid clear noise'.split()}

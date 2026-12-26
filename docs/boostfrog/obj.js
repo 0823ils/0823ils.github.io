@@ -15,12 +15,14 @@
         return { id: '__ID__', name: 'OBJ', color1: '#b0632e', color2: '#955223', color3: '#7a421a',
           blocks: [
             { func: 'pick', blockType: Scratch.BlockType.BUTTON, text: 'OBJファイルを選ぶ' },
+            { func: 'model', blockType: Scratch.BlockType.BUTTON, text: 'AIモデリングで作る' },
             { opcode: 'load', blockType: Scratch.BlockType.COMMAND, text: 'OBJ [LIST] の [WHAT] を [MODE]', arguments: { LIST: { type: S, menu: 'lists' }, WHAT: { type: S, menu: 'what', defaultValue: 'geo' }, MODE: { type: S, menu: 'mode', defaultValue: 'new' } } }
           ],
           menus: { lists: { acceptReporters: false, items: 'names' }, what: { acceptReporters: false, items: [{ text: '形と色', value: 'geo' }, { text: 'UV', value: 'uv' }, { text: '画像', value: 'tex' }] }, mode: { acceptReporters: false, items: [{ text: '読み込む', value: 'new' }, { text: '続けて読み込む', value: 'add' }] } }
         };
       }
       pick() { if (typeof window !== 'undefined' && window.__twObjPick) window.__twObjPick(); }
+      model() { if (typeof window !== 'undefined' && window.__twObjModel) window.__twObjModel(); }
       names() { var n = Object.keys(lists(vm.editingTarget)), a = n.filter(function (x) { return /\.obj$/i.test(x); }), b = n.filter(function (x) { return !/\.obj$/i.test(x) && GEO.indexOf(x) < 0 && UVS.indexOf(x) < 0 && TEX.indexOf(x) < 0; }); a = a.concat(b); return a.length ? a.map(function (x) { return { text: x, value: x }; }) : [{ text: '先にファイルを選ぶ', value: '' }]; }
       load(a, u) {
         var t = u && u.target, src = lists(t)[String(a.LIST)], uv = a.WHAT === 'uv', tx = a.WHAT === 'tex', O = out(tx ? TEX : uv ? UVS : GEO, t); if (a.MODE !== 'add') O.forEach(function (l) { l.value = []; }); O.forEach(function (l) { l._monitorUpToDate = false; }); if (!src) return;
@@ -202,6 +204,15 @@
     var vm = VM(), st = vm.runtime.getTargetForStage(), W = root.__inspWS; name = String(name).slice(0, 60);
     function list(n) { for (var i in st.variables) if (st.variables[i].type === 'list' && st.variables[i].name === n) return st.variables[i]; var id = null; try { if (W) id = W.createVariable(n, 'list', null, false).getId(); } catch (_) {} id = id || 'twcobj_' + n; if (!st.variables[id]) st.createVariable(id, n, 'list'); return st.variables[id]; }
     var l = list(name); l.value = lines; l._monitorUpToDate = false; GEO.forEach(list); if (lines.some(function (x) { return /^_tex /.test(x); })) UVS.concat(TEX).forEach(list); try { vm.emitWorkspaceUpdate && !W && vm.emitWorkspaceUpdate(); vm.extensionManager.refreshBlocks && vm.extensionManager.refreshBlocks(); if (W && W.refreshToolboxSelection_) W.refreshToolboxSelection_(); } catch (_) {} if (root.__twxRefreshToolbox) root.__twxRefreshToolbox(ID); if (root.__twSendList) root.__twSendList(st, l); return l;
+  };
+  /* AIモデリングの画面から、作った物を直接入れる */
+  root.__twObjPut = async function (name, lines) { await ensure(VM()); root.__twObjAdd(String(name || 'モデル').replace(/(\.obj)?$/i, '.obj'), lines); say('「' + name + '」を作品に入れました'); };
+  var pg = null;
+  root.__twObjModel = function () {
+    if (pg) { pg.hidden = false; return; }
+    pg = document.createElement('div'); pg.style.cssText = 'position:fixed;inset:0;z-index:2147483200;display:flex;flex-direction:column;background:var(--surface,#fff);color:var(--ink,#16241d)'; var st = document.createElement('style'); st.textContent = '#twObjM[hidden]{display:none!important}'; document.head.appendChild(st); pg.id = 'twObjM';
+    var h = document.createElement('div'), t = document.createElement('b'), b = document.createElement('button'), f = document.createElement('iframe'); h.style.cssText = 'display:flex;align-items:center;padding:4px 6px 4px 14px;font:600 15px/1.3 system-ui,sans-serif'; t.textContent = 'AIモデリング'; t.style.flex = '1'; b.type = 'button'; b.textContent = '閉じる'; b.style.cssText = 'height:42px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:inherit;font:inherit;cursor:pointer'; b.onclick = function () { pg.hidden = true; };
+    f.title = 'AIモデリング'; f.src = 'model.html?v=7'; f.allow = 'clipboard-read; clipboard-write'; f.style.cssText = 'flex:1;width:100%;border:0;min-height:0'; h.append(t, b); pg.append(h, f); document.body.appendChild(pg);
   };
   root.__twObjPick = function () {
     var f = document.createElement('input'); f.type = 'file'; f.multiple = true; if (!/Android/i.test(navigator.userAgent)) f.accept = '.obj,.mtl,.png,.jpg,.jpeg,.webp,.bmp,.gif,.zip';

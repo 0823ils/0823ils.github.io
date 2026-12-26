@@ -5,20 +5,30 @@
  look('anime') アニメ(影2色と線。書かない時もこれ)  look('soft') やわらかいアニメ  look('cg') 3DCG映画風(大きな目のキャラ、つるんとした肌、映画の照明)  look('real') 現実風
  キャラ: アニメと3DCG風は body(名前)、現実の人は body(名前,style='real')。どちらも、この後の hair wrap around shoe pose などの命令は同じ。建物、乗り物、景色、道具だけの時は look('real') か look('cg')
 
-まずこれで作る(1行で整った形になる。そのあと、下の細かい命令で特徴を足して仕上げる)
- 人: b=body('ミサ','female',style='real',age=22,height=1.66); iris(b,'#4a2e1c'); hair('髪',b,hairdo(b,length=.46,bang='see',wave=.008),color='#4a2f22')
-   wear(b,'tights','#1d1c22'); wear(b,'turtleneck','#ece4d6'); wear(b,'pleats','#7a4238',pattern='plaid',color2='#3a2a2c'); wear(b,'coat','#b99468'); wear(b,'boots','#33201a',length=.4); pose(b,'stand',look=(8,0)); express(b,'smile')
-   style='real' を書かなければアニメ風。顔は何も書かなくても整っている(現実の人は beauty=0〜1 で美形の度合い、makeup=0〜1)。目の色、髪型、服の色で個性を出す
- 髪型 hairdo(b,length=つむじからの長さ(.13短髪 .17耳 .28あご .36肩 .5胸 .7腰),bang='full'ぱっつん|'see'すき間あり|'side'横へ流す|'center'真ん中分け|'up'上げる|'none',volume=0〜1,tie=None|'ponytail'|'twintail'|'bun'|'half',wave=うねりm,curl=内巻き,out=外はね,layer=段,messy=乱れ) 戻り値は毛束の並び。+[dict(…)] で足せる
- 服 wear(b,種類,色,color2=2色目,length=丈0〜1,sleeve=そで0〜1,pattern='plaid'|'stripes'|'dots'|'denim'…,fit=ゆとり0〜1,open=前の開きm,name=) 下に着る物から順に
-   上: tshirt shirt knit turtleneck hoodie tank sailor  上着: jacket blazer coat leather cardigan  下: jeans slacks shorts skirt pleats longskirt leggings  dress  足: tights socks sneakers loafers boots heels  小物: scarf tie ribbon belt gloves
- 動物 animal('ポチ','shiba',pose='stand'|'sit'|'walk'|'run'|'lie',collar='#c33',look=(左右,上下))
-   犬: dog shiba akita golden labrador husky shepherd corgi beagle dachshund pomeranian poodle pug dalmatian  ほか: cat rabbit fox wolf bear panda lion tiger horse deer cow pig sheep
-   毛色は color(体) belly(腹・口もと) accent(差し色) pattern=plain urajiro mask saddle tricolor spots patches tabby tiger fox collar。大きさ size=肩の高さm、fur=毛の長さm(0でなし)、style='anime' で毛のないアニメ塗り。形は L(体の長さ) ch(胸) wa(腰) hr(頭) mz=(鼻先の長さ,太さ) ear=('point'|'flop'|'long'|'round',大きさ) lg(脚の太さ) tail=(長さ,太さ,上向き度,巻き度) leg(脚の長さ) curly=1 で変えられる(肩の高さ1に対する割合)
- 家 house('家',w=9,d=7.5,floors=2,style='modern'|'japanese'|'normal'|'european'|'cottage'|'brick',at,rot,wall=色,accent=色,roof_color=色,roof_kind='gable'|'hip'|'kawara'|'flat'|'shed'|'mansard',light=窓の明かり0〜1)
- ビル building('ビル',w=16,d=12,floors=8,style='office'|'glass'|'apartment'|'brick'|'classic'|'shop',sign='看板の文字',at,rot,wall,accent,light)
-   夜は sky('night') と light=.6。街は、道の両側に at と rot を変えて並べる(正面は手前-y。rot=180 で向かい側)
- 建物の部品(自分で設計する時): facade(名前,幅,高さ,[(中心x,下の高さ,幅,高さ),(…,'arch')],at,rot=0手前 90右 180裏 270左,mat) 穴のあいた壁  window(名前,w,h,'slide'|'grid'|'tall'|'fix'|'arch'|'lattice'|'shoji',frame=色,sill=色,trim=色,shutter=色,curtain=色,box_=花の色)  door(名前,w,h,'wood'|'panel'|'glass'|'auto'|'lattice'|'shutter',色)  roof(名前,w,d,z,種類,h,over=のき,color,ends=妻壁の質感)  rail(名前,[点,…],h,'bar'|'glass'|'wall'|'wood'|'iron',色)。窓と戸は、穴の中心の下と同じ場所に置く。同じ窓は copies(window(…),[場所,…],[(0,0,rot),…])
+作り方の芯: できあがりの種類から選ぶ命令はない。頼まれた物の実物(や絵)を思い出し、寸法・比率・線・色を数字で書いて設計する。下の4つは、数字を書くだけで整った形まで仕上がる。書かない所はふつうの値になる
+ 人 body → 髪 hairdo → 服 garment → くつ shoe → pose express
+  b=body('ミサ','female',style='real',age=22,height=1.66); iris(b,'#4a2e1c'); m=marks(b); w=m['waist'][2]; n=m['neck'][2]
+  hair('髪',b,hairdo(b,back=.46,front=.15,gap=.5,wave=.008),color='#4a2f22')
+  garment('ニット',b,'#ece4d6',bottom=w-.13,sleeve=.97,high=.055,ease=.010,weave='knit')
+  garment('スカート',b,'#7a4238',top=w,bottom=w-.41,ease=[(w,.004),(w-.23,.022),(w-.41,.045)],pleats=20,sharp=1,waist=(.035,'#5a3028'),weave=('plaid','#3a2a2c'))
+  garment('コート',b,'#b99468',bottom=.52,sleeve=.98,neck=(.10,.076),ease=[(n,.018),(w,.018),(.52,.045)],open=[(n,.075),(w,.045),(.5,.05)],collar=[(0,.055),(.6,.062),(1,.05)],lapel=w+.07,waist=(.042,'#8a6c48',.008),buttons=(.05,w+.06,w+.02,1,.011,'#3a2c22'),weave='weave')
+  shoe('ブーツ',b,toon('#33201a','leather'),height=.12,heel=.025); pose(b,'stand',look=(8,0)); express(b,'smile')
+  style='real' を書かなければアニメ風。顔は何も書かなくても整っている(現実の人は beauty makeup=0〜1)。個性は face と目の色、髪、服で出す
+ hairdo(b,back=後ろの長さ,front=前髪の長さ(0でなし),side=横,part=分け目の向き度(左+右-),sweep=横へ流す0〜1,up=立ち上げる0〜1,gap=前髪のすき間0〜1,volume=0〜1,curl=内巻き,out=外はね,wave=うねりm,layer=段,messy=乱れ,tie=[(向き度,高さ度,長さm,まるめる半径m),…],tied=結ぶ割合) 長さはつむじからのm(.13短い .2耳 .28あご .36肩 .5胸 .7腰、前髪は .15 が目の上)。結ぶ例: 後ろで1つ tie=[(180,34,.45)] 左右 tie=[(118,34,.5),(-118,34,.5)] おだんご tie=[(180,48,0,.042)]。戻り値に +[dict(…)] で毛束を足せる
+ garment(名前,b,色か質感,top=上のはしの高さ,bottom=すその高さ,sleeve=そで0〜1,leg=ズボンの脚0〜1,neck=(襟ぐりの深さ,首まわりの半径),high=首をおおう高さ,ease=ゆとり(数か[(高さ,m),…]),open=前の開き(幅か[(高さ,幅),…]),collar=えりの幅(数か[(0後ろ〜1前,幅),…]),lapel=折り返しの終わる高さ,stand=えりの立ち上がり,hood=フードのふくらみ,cuff=hem=waist=(幅,色[,出っぱり]),buttons=(中心からのx,上,下,数,半径,色),pleats=ひだの数,depth=ひだの深さ,sharp=折り目0〜1,weave=織りか(織り,2色目,目の大きさ),folds=しわの強さ0〜2) 現実の人では、ひじ・わき・ひざ・すそのしわと縫い目が自動で付く
+  考え方: 上着もスカートもズボンも同じ命令。top を書かなければ肩から、sleeve がなければそでなし、bottom を腰より下にするとそのままスカートやコートのすそになり、ease で広がり方を決める。首まわりの半径はアニメ .058、現実の女性 .072、男性 .078。内側に着る物から順に作る
+  小物は形から: ネクタイ sheet('ネクタイ',[[skin(b,-a,z,.006),skin(b,0,z,.012),skin(b,a,z,.006)] for z,a in ((n-.05,.010),(n-.25,.025),(n-.38,.003))],'#7a2430',bone='upperChest')。skin(b,x,z,浮かせるm,back=False) は、今着ている服の表面の場所を返す
+ creature(名前,height=肩の高さ,color,under=腹と口もとの色,coat=[模様],length=胸〜しり,chest=胸の太さ,waist=腰の太さ,neck=(長さ,上向き度),neck_w=首の太さ,head=頭の幅,muzzle=(鼻先の長さ,太さ),nod=顔の下向き度,jaw=ほおの張り,legs=脚の太さ,ear=(長さ,幅),ear_to=(外,後ろ,上)耳の向き(上が負でたれ耳),ear_round=0〜1,ear_in=耳の中の色,tail=[(後ろ,上),…]通り道,tail_w=[太さ,…],tail_fur=しっぽの毛の長さ,eye=目の直径,eye_color,eye_side=0正面〜1真横,eye_slit=ひとみの細さ,nose=鼻の色かNone,nose_w=1,hoof=ひづめの色かNone,horns=[([(横,前後,上),…],太さ,色)],fur=毛の長さ,curl=巻き毛0〜1,chest_fur=1.5,mane=(長さ,色)首の上,ruff=(長さ,色)首まわり,whiskers=本数,mouth=口の開き,pose='stand'|'sit'|'lie'|'walk'|'run',stride=脚を開く度,look=(左右,上下),collar=首輪の色,style='anime'で毛なしのアニメ塗り,at,rot) 4本足の生き物は全部これ。長さはm、実物の寸法を書く
+  模様 coat は上から重ねる。(色,lambda p: 濃さ0〜1) で p.y 前後0〜1、p.z 高さ0〜1、p.x 横m、p.up 上向き、p.front 前向き、p.head 頭か、p.tail しっぽ0〜1(ほかは-1)、p.fx p.fy p.fz 頭の中(半径1、前が負)。soft(値,始め,終わり)=なめらかに0→1、np.sin でしま。('face',[('oval',(.36,.42),(.13,.09),色,.8)]) ('side',[…]) は絵で描く
+  馬の例 creature('馬',height=1.55,color='#7a4526',length=1.55,chest=.64,waist=.60,neck=(.72,50),neck_w=.24,head=.26,muzzle=(.33,.17),nod=38,jaw=1.15,legs=.105,ear=(.17,.09),ear_to=(.18,-.05,1),tail=[(.10,.02),(.20,-.25),(.22,-.70)],tail_w=[.09,.10,.07],tail_fur=.3,fur=.008,hoof='#2b2320',nose=None,eye=.055,eye_side=.9,mane=(.24,'#1c1310'),coat=[('#1c1310',lambda p:(p.tail>.02)*1.),('#1c1310',lambda p:soft(.34-p.z,0,.12)*(1-p.head))])
+  小さい犬の例 creature('犬',height=.39,color='#d2883f',under='#fbf3e6',length=.39,chest=.185,waist=.15,neck=(.078,58),head=.15,muzzle=(.058,.056),legs=.047,ear=(.08,.062),ear_to=(.27,.06,1),tail=[(.035,.10),(-.01,.185),(-.075,.2),(-.115,.14)],tail_w=[.045,.06,.05,.03],tail_fur=.034,fur=.022,mouth=.5)
+ build(名前,w=横幅,d=奥行,floors=(1階の高さ,2階,…),plan=[(x,y),…]床の形を自由に,at,rot,base=土台の高さ,wall=色か質感,base_mat,windows=[…],doors=[…],bands=[…],posts=[…],decks=[…],top=dict(…),light=明かりの割合,detail=細かさ0〜1) 建物。大きさの違う箱を at でずらして組み合わせる。面は face 0手前 1右 2裏 3左、階は floor 0が1階(書かなければ全部)
+  windows dict(face,floor,n=個数|every=間隔|x=[位置],w,h,z=床からの高さ,cols,rows,arch=上の丸さ0〜1,frame=色,bar=枠の太さ,thin=桟の細さ,glass=(色,濃さ。1で鏡のような板),slats=細い縦格子の数,back=後ろの板の色(障子),sill,trim,trim_w,shutter,curtain=色)
+  doors dict(face,floor,x,w,h,color,leaves=枚数,planks=縦板の数,panels=(横,縦)飾り板,glass=ガラスの割合0〜1,slats=格子,slide=引き戸,frame)  bands (高さ,出っぱり,厚み,色) ぐるりと回る帯・のき飾り  posts dict(face,n|every|x=['corner'],w,out=出っぱり,color,z0,z1,skip=False で窓の前も) 柱・縦の線・持ち送り  decks dict(face,x,w,out,z,th,color,drop=先の下がり,legs=柱の太さ,rail=dict(h,gap,panel,color)) ベランダ・縁側・ひさし・階段
+  top=dict(pitch=かたむき度,hip=0三角〜1四方,over=のき,curve=そり,lift=すみの反り,rafters=たる木の間隔,ridge=棟の太さ,profile=[(0〜1,高さ)]途中で折れる,color,axis) か dict(wall=屋上の立ち上がり)
+  洋館の例 build('母屋',10,7.5,floors=(2.9,2.8),wall='#efe0c4',base=.45,base_mat='stone',windows=[dict(every=2.3,w=.95,h=1.55,z=.75,cols=2,rows=2,frame='#f6f3ec',trim='#f5efe2',sill='#d9cfbc',shutter='#6d8a7a',curtain='#f2e6cf')],doors=[dict(x=0,w=1.05,color='#6d8a7a',panels=(2,3))],bands=[(3.27,.07,.16,'#efe7d8')],posts=[dict(x=['corner'],w=.34,out=.05,color='stone')],decks=[dict(x=0,w=2,out=1,z=.45,th=.45,color='stone')],top=dict(pitch=44,color='#9a4f38')); 丸い塔は plan を円の点にして top=dict(pitch=60)
+  和風は wall を白、posts と bands を濃い木の色、窓は cols=12 rows=8 back='#fbf4e2'、top は hip=.8 curve=.3 lift=.25 rafters=.3。ガラスのビルは every=1.5 w=1.44 h=3.3 glass=('#54849a',1) と posts。何階もあるビルや街は detail=.4
+  部品だけなら window(名前,w,h,…) door(名前,w,h,…) rail(名前,[点,…],h,gap,bar,panel=(色,濃さ),color) roof(名前,w,d,z,pitch,hip,…) facade(名前,幅,高さ,[(中心x,下の高さ,幅,高さ,上の丸さ),…],at,rot,mat)
 
 形（どれも最初が名前、戻り値は物）
 box(名前,(幅x,奥行y,高さz),at,mat,rot,bevel=.01)  cyl(名前,r,h,at,mat,r2=上の半径,rot,sides=28)  ball(名前,r または (x,y,z),at,mat)
@@ -26,7 +36,7 @@ lathe(名前,[(半径,高さ),...],at,mat) 回転体  prism(名前,[(x,y),...],h
 mesh(名前,頂点,面,at,mat)  text(名前,"喫茶みどり",大きさ,at,mat,font=gothic|heavy|hand|mincho,vertical=縦書き,depth=厚み) 看板の文字
 
 sweep(名前,[(x,y),...断面],[点,...],mat,scale=(1,.5),twist=度,close=False,curve=True) 断面を道にそって伸ばす(窓わく、手すり、レール、つる)
-景色: terrain(名前,(幅,奥行),lambda x,y: fbm(x,y,大きさm)*高さ,mat) 地面  tree(名前,高さ,'round'|'pine'|'willow'|'palm'|'bush'|'dead',leaf=色,seed) 木  scatter(物,地面,個数,where=lambda x,y,z,nx,ny,nz:条件,scale=(.8,1.2),tilt=度,upright=True) 表面にばらまく(木、石、草、花、ビス)。同じ物なら何百個でも軽い
+景色: terrain(名前,(幅,奥行),lambda x,y: fbm(x,y,大きさm)*高さ,mat) 地面  tree(名前,高さ,taper=0まるい〜1円すい,droop=枝のたれ0〜1,spread=横の広がり,trunk=幹の太さ(0でしげみ),fronds=てっぺんの大きな葉の数,leaves=葉の量(0で枯れ木),leaf=色,seed) 木  scatter(物,地面,個数,where=lambda x,y,z,nx,ny,nz:条件,scale=(.8,1.2),tilt=度,upright=True) 表面にばらまく(木、石、草、花、ビス)。同じ物なら何百個でも軽い
 
 直す・並べる
 union(物,物,...) つなぎ目なく合体  warp(物,lambda x,y,z:(x,y,z)) 点を式で動かす(ねじる、すぼめる)  displace(物,lambda x,y,z: 高さ,times=2) 表面にでこぼこ(fbm が使える)
@@ -34,11 +44,10 @@ cut(物,型,...) くり抜く（窓や穴。型は壁より厚く）  smooth(物
 mirror(物,'x') 反対側に写す  copies(物,[位置,...],[回転,...]) 並べる  group(名前,[物,...],[位置,...]) まとめて並べる(車輪のように何個も置く物は、原点(0,0,0)のまわりで作ってから位置を渡す)  join(名前,[物,...])
 grid(横の数,縦の数,横の間,縦の間,z=0,plane='xy'|'xz'|'yz',at) 格子の位置。壁の窓は 'xz'
 
-人を何十人も置く時だけ human(名前,'female'|'male',年齢,height=m,hair='short'|'bob'|'long'|'ponytail'...,hair_color,clothes={'top':('tshirt',色),'bottom':('jeans',色),'outer':('jacket',色)},pose,at,rot,detail=.5)。主役は body(style='real') から作る
-
-キャラの細かい作り方。hairdo と wear で土台を作ってから、特徴になる所(飾り、えり、変わった服、武器、羽)を下の命令で足す。頼まれた服や髪型が種類にない時は、下の命令で形から作る。
+キャラの細かい作り方。hairdo と garment で土台を作ってから、特徴になる所(飾り、変わった形の服、武器、羽)を下の命令で足す。
  長さはm、体は原点で手前向き、作る間はTポーズ(両腕を横に開いた形)。左が+x。最後に pose で動かすと、髪も服も付いてくる。
- 見本の絵がある時は、まず「見本」で見て、髪型・色・服の形を言葉で書き出してから作る。①体、hairdo、wear、ポーズまで一度に作って、全体と「顔」を見る → ②特徴を足す → ③気になる所を部品の名前で大きく見て、数字だけを edits で直す
+ 直し方: 作るたびに、結果の「見直し」に突き抜けや浮いた物、見本とのずれが数字で返る。①土台(体、hairdo、garment、ポーズ。建物や動物なら全体の寸法)を一度に作る → ②必ず絵を見る(1枚に全身4方向、顔、手、変な所のアップが入る) → ③「頼まれた物に見えるか、比率、輪郭、色、細かい所」の順に、悪い所を3つ書き出して、その数字だけを edits で直す → ④もう一度見る。「見直し」に何も出なくなり、絵で気になる所もなくなったら終わり(多くても5回)
+ 見本の絵がある時は、最初に「見本」で見て、頭身・髪型・色・服の形を言葉で書き出してから作る。直す時は「見本」の絵で、赤(足りない所)と青(はみ出した所)を減らし、高さごとの幅と色の数字に合わせる。輪郭は75%をこえれば十分で、そのあとは顔と飾りを見る
 1 土台 b=body(名前,'female'|'male',height=m,head=1,legs=1,arms=1,shoulders=1,bust=1,waist=1,hips=1,thick=1,hands=1,feet=1,skin=色,inner=肌着の色,at,rot) 倍率。頭を大きく head=1.3 legs=.85 で小さい子
  現実の人は b=body(名前,'female'|'male',style='real',age=年齢,height=m,weight=0〜1,muscle=0〜1,race='asian'|'european'|'african',skin='pale'|'light'|'medium'|'tan'|'brown'|'dark',beard=0〜1,seed=顔の個人差の番号,face={'nose-width2':-.4,'chin-width':.3})(項目は print(human_faces()))。髪は同じ hair が細い毛になる。目は iris(b,色)、まゆは brow
  print(marks(b)) で場所が分かる: eye_L eye_in_L eye_out_L nose mouth chin cheek_L jaw_L forehead ear_L head_top head_back head_center neck chest bust_L waist back hip_L crotch shoulder_L elbow_L wrist_L palm_L knee_L ankle_L toe_L (_R は右)。m=marks(b); m['waist'][2] のように使い、服の高さはこれを基準に書く
@@ -52,7 +61,7 @@ grid(横の数,縦の数,横の間,縦の間,z=0,plane='xy'|'xz'|'yz',at) 格子
   すき間を作らない並べ方: 前髪 az±40 → こめかみ az±56 → 横 az±72 → 後ろの表面 az(80,280) el=74 → 中 el=35 → 内側 el=5。ボブは後ろを len .29 curl .35 に。ツンツン髪は out .3 と rise .2 を後ろの列に
   points=[(x,y,z),…] なら通り道を直接書く(ツインテール、ポニーテール、アホ毛、おだんご)。三つ編みは +braid([点,…],r=.018,turns=6)
 4 服 wrap(名前,b,'torso arms legs hands feet neck head から選ぶ',色,gap=すき間m,arm=(0,.35)そでの長さ,leg=(0,.9),top=高さ,bottom=高さ,neck=(深さ,幅),loose=0〜1,where=lambda x,y,z:正の所を残す式) 体の表面から起こす。シャツ、くつした、手ぶくろ、ぴったりした服、くつした('legs feet')
- shoe(名前,b,色か質感,sole=底の色,height=足首より上m,thick=底の厚み,heel=かかと,toe=つま先をのばす) 左右のくつ。ブーツは height=.2
+ shoe(名前,b,色か質感,sole=底の色,height=足首より上m,thick=底の厚み,heel=かかと,toe=つま先をのばす,laces=ひもの段,lace=ひもの色) 左右のくつ。ブーツは height=.2
  around(名前,b,'torso'|'arm'|'leg'|'neck'|'head',[(位置,すき間),…],色,pleats=ひだの数,depth=深さ,style='wave'|'box'|'knife',open=(向き,角度)前開き,hem=lambda 角度:高さ,thick=.003,close=ふさぐ) 体を一周する布。スカート、コート、そで、ブーツ、ベルト、チョーカー、帽子。位置は torso が高さm、arm は肩0〜手首1、leg は股0〜足首1、neck は0〜1、head は目0〜頭の上1。先に作った服の上に自動で重なり、着た順(コードの順)に内側から外側へ、突き抜けないように直る
  しわと垂れ方は、布の重さを計算して自動で付く(wrap は loose .3以上、スカートとゆったりしたそで)。soft=0 で固いまま、soft=1 でやわらかい布
  band(名前,[点か目印,…],幅,色,on=服) 表面をはう帯。ふちどり、サスペンダー  button(名前,[点,点],r=.006,色,on=服,n=個数) 2点の間に並ぶボタン  sheet(名前,[[点,点,点],[点,点,点],…],色,thick,sym=True,bone=骨) 点の格子をなめらかな面に。えり、リボン、マント、羽、猫耳、よろい  loft(名前,[((x,y,z),(横半径,前後半径),(rx,ry,rz)),…],色,sym,bone) 輪をつなぐ。角、しっぽ、つの笛
@@ -62,8 +71,9 @@ grid(横の数,縦の数,横の間,縦の間,z=0,plane='xy'|'xz'|'yz',at) 格子
 6 pose(b,'stand',hand_R=(x,y,z),hand_L=…,foot_L=…,look=(左+右-の度,上+度)) 手足は届かせる場所(m、足もとが0)を書くだけで、ひじとひざは自動。体重のかけ方と指も自動。骨の角度なら leftUpperArm=(x,y,z度)。名前: stand wave peace run walk sit fight cheer jump hips think shy fly tpose。express(b,'smile',joy=.3) normal smile happy sad angry surprised sleep wink talk shout laugh(joy fun angry sorrow surprised blink a i u e o 0〜1)
  注意: 外側の服ほど gap を大きく。スカートの上のはしは、上着のすそより上にする。色は3〜4色にしぼる。面は5万くらいまで。既存の作品のキャラは作らず、オリジナルにする。前髪とあごの影、背景(sky('studio') が自動)は書かなくてよい
 例
-b=body('ユイ','female'); iris(b,'#3f8f6a',color2='#b6e08a'); hair('髪',b,hairdo(b,length=.5,bang='full',volume=.6,wave=.006),color='#e9bd63',tip='#f3d28a')
-wear(b,'socks','#2a2d3a'); wear(b,'sailor','#ffffff',color2='#38508c'); wear(b,'pleats','#38508c'); wear(b,'ribbon','#d2475a'); wear(b,'loafers','#4a2c20')
+b=body('ユイ','female'); iris(b,'#3f8f6a',color2='#b6e08a'); m=marks(b); w=m['waist'][2]; hair('髪',b,hairdo(b,back=.5,front=.15,volume=.6,wave=.006),color='#e9bd63',tip='#f3d28a')
+wrap('くつした',b,'legs feet','#2a2d3a',gap=.003,leg=(.62,9)); garment('ブラウス',b,'#ffffff',bottom=w-.08,sleeve=.34,neck=(.045,.06),ease=.012,cuff=(.03,'#38508c'))
+garment('スカート',b,'#38508c',top=w+.004,bottom=w-.30,ease=[(w,.004),(w-.15,.045),(w-.30,.085)],pleats=20,sharp=1,waist=(.036,'#2c3f70')); shoe('くつ',b,toon('#4a2c20','leather'))
 m=marks(b); hx,hy,hz=m['head_center']   # 特徴を足す: 髪飾り
 sheet('かざり',[[(.075,hy-.06,hz+.075),(.09,hy-.075,hz+.095),(.115,hy-.06,hz+.09)],[(.08,hy-.065,hz+.06),(.095,hy-.08,hz+.062),(.118,hy-.066,hz+.06)]],'#d2475a',bone='head')
 pose(b,'wave',look=(-4,2)); express(b,'smile')

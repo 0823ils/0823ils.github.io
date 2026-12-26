@@ -1,7 +1,7 @@
 # ---- 現実風の体: MakeHuman の CC0 データから、sculpt.py と同じ命令で使える土台を作る ----
 _VB = {'root': 'hips', 'pelvis': 'hips', 'spine05': 'hips', 'spine04': 'spine', 'spine03': 'chest', 'spine02': 'chest', 'breast': 'chest', 'spine01': 'upperChest', 'neck01': 'neck', 'neck02': 'neck', 'neck03': 'neck', 'clavicle': 'Shoulder', 'shoulder01': 'Shoulder', 'upperarm01': 'UpperArm', 'upperarm02': 'UpperArm', 'lowerarm01': 'LowerArm', 'lowerarm02': 'LowerArm', 'wrist': 'Hand', 'upperleg01': 'UpperLeg', 'upperleg02': 'UpperLeg', 'lowerleg01': 'LowerLeg', 'lowerleg02': 'LowerLeg', 'foot': 'Foot'}
 _VJ = dict(hips='spine05', spine='spine04', chest='spine03', upperChest='spine01', neck='neck01', head='head', Shoulder='clavicle', UpperArm='upperarm01', LowerArm='lowerarm01', Hand='wrist', UpperLeg='upperleg01', LowerLeg='lowerleg01', Foot='foot', Toes='toe2-1', Eye='eye')
-_REX = {'joy': {'mouth-corner-puller': .7, 'eye-left-slit': .5, 'eye-right-slit': .5}, 'fun': {'mouth-corner-puller': .42, 'eye-left-slit': 0, 'eye-right-slit': 0}, 'angry': {'eyebrows-left-down': 1, 'eyebrows-right-down': 1, 'mouth-compression': .5, 'nose-compression': .4}, 'sorrow': {'eyebrows-left-inner-up': 1, 'eyebrows-right-inner-up': 1, 'mouth-depression': .7}, 'surprised': {'eyebrows-left-up': 1, 'eyebrows-right-up': 1, 'eye-left-opened-up': .8, 'eye-right-opened-up': .8, 'mouth-open': .45},
+_REX = {'joy': {'mouth-corner-puller': .85, 'mouth-upward-retraction': .18, '=mouth-dimples-in': .5, '=l-cheek-volume-incr': .55, '=r-cheek-volume-incr': .55, '=l-cheek-trans-up': .35, '=r-cheek-trans-up': .35, 'eye-left-slit': .55, 'eye-right-slit': .55, 'mouth-open': .10}, 'fun': {'mouth-corner-puller': .55, '=mouth-dimples-in': .35, '=l-cheek-volume-incr': .35, '=r-cheek-volume-incr': .35, '=l-cheek-trans-up': .2, '=r-cheek-trans-up': .2, 'eye-left-slit': .22, 'eye-right-slit': .22, 'eyebrows-left-extern-up': .12, 'eyebrows-right-extern-up': .12}, 'angry': {'eyebrows-left-down': 1, 'eyebrows-right-down': 1, 'mouth-compression': .5, 'nose-compression': .4}, 'sorrow': {'eyebrows-left-inner-up': 1, 'eyebrows-right-inner-up': 1, 'mouth-depression': .7}, 'surprised': {'eyebrows-left-up': 1, 'eyebrows-right-up': 1, 'eye-left-opened-up': .8, 'eye-right-opened-up': .8, 'mouth-open': .45},
         'blink': {'eye-left-closure': 1, 'eye-right-closure': 1}, 'blink_l': {'eye-left-closure': 1}, 'blink_r': {'eye-right-closure': 1}, 'a': {'mouth-open': .9}, 'i': {'mouth-retraction': .7, 'mouth-open': .15}, 'u': {'mouth-pursing': .8, 'mouth-open': .15}, 'e': {'mouth-retraction': .4, 'mouth-open': .4}, 'o': {'mouth-pursing': .5, 'mouth-open': .6}}
 
 
@@ -18,8 +18,8 @@ def _blur(v, E, n):
 
 # 整った顔: 平均の顔に足す量 (beauty=0〜1)
 _BF = {'l-eye-scale-incr': .50, 'r-eye-scale-incr': .50, 'l-eye-height2-incr': .55, 'r-eye-height2-incr': .55, 'l-eye-height1-incr': .25, 'r-eye-height1-incr': .25, 'l-eye-corner2-up': .35, 'r-eye-corner2-up': .35, 'l-eye-bag-decr': .5, 'r-eye-bag-decr': .5, 'l-eye-eyefold-up': .35, 'r-eye-eyefold-up': .35, 'nose-scale-horiz-decr': .45, 'nose-width2-decr': .35, 'nose-width3-decr': .30, 'nose-point-width-decr': .35, 'nose-flaring-decr': .35, 'nose-scale-depth-decr': .12, 'nose-point-up': .15,
-       'mouth-lowerlip-volume-decr': .42, 'mouth-upperlip-volume-decr': .45, 'mouth-scale-depth-decr': .55, 'mouth-trans-backward': .22, 'mouth-scale-horiz-decr': .10, 'mouth-cupidsbow-incr': .30, 'mouth-angles-up': .30, 'head-fat-decr': .50, 'chin-width-decr': .55, 'head-oval': .35, 'chin-height-decr': .15, 'l-cheek-bones-incr': .25, 'r-cheek-bones-incr': .25, 'neck-scale-horiz-decr': .45}
-_BM = {'l-eye-scale-incr': .30, 'r-eye-scale-incr': .30, 'l-eye-height2-incr': .40, 'r-eye-height2-incr': .40, 'l-eye-height1-incr': .15, 'r-eye-height1-incr': .15, 'l-eye-bag-decr': .5, 'r-eye-bag-decr': .5, 'l-eye-corner2-up': .15, 'r-eye-corner2-up': .15, 'nose-scale-horiz-decr': .50, 'nose-width2-decr': .35, 'nose-width3-decr': .25, 'nose-flaring-decr': .3, 'nose-scale-depth-decr': .60, 'nose-hump-decr': .4, 'mouth-lowerlip-volume-decr': .15, 'mouth-scale-depth-decr': .35, 'mouth-angles-up': .20, 'head-fat-decr': .55, 'chin-width-decr': .12, 'chin-prominent-incr': .25, 'chin-bones-incr': .20, 'nose-scale-vert-decr': .28, 'l-cheek-bones-incr': .35, 'r-cheek-bones-incr': .35, 'head-oval': .15}
+       'mouth-lowerlip-volume-decr': .42, 'mouth-upperlip-volume-decr': .45, 'mouth-scale-depth-decr': .55, 'mouth-trans-backward': .22, 'mouth-scale-horiz-decr': .32, 'mouth-cupidsbow-incr': .30, 'mouth-angles-up': .55, 'mouth-lowerlip-width-decr': .15, 'head-fat-decr': .55, 'chin-width-decr': .62, 'chin-bones-decr': .30, 'l-eye-trans-down': .10, 'r-eye-trans-down': .10, 'head-oval': .35, 'chin-height-decr': .15, 'l-cheek-bones-incr': .25, 'r-cheek-bones-incr': .25, 'neck-scale-horiz-decr': .45}
+_BM = {'l-eye-scale-incr': .30, 'r-eye-scale-incr': .30, 'l-eye-height2-incr': .40, 'r-eye-height2-incr': .40, 'l-eye-height1-incr': .15, 'r-eye-height1-incr': .15, 'l-eye-bag-decr': .5, 'r-eye-bag-decr': .5, 'l-eye-corner2-up': .15, 'r-eye-corner2-up': .15, 'nose-scale-horiz-decr': .50, 'nose-width2-decr': .35, 'nose-width3-decr': .25, 'nose-flaring-decr': .3, 'nose-scale-depth-decr': .60, 'nose-hump-decr': .4, 'mouth-lowerlip-volume-decr': .15, 'mouth-scale-depth-decr': .35, 'mouth-angles-up': .42, 'mouth-scale-horiz-decr': .30, 'head-fat-decr': .60, 'chin-width-decr': .12, 'chin-prominent-incr': .25, 'chin-bones-incr': .20, 'nose-scale-vert-decr': .28, 'l-cheek-bones-incr': .35, 'r-cheek-bones-incr': .35, 'head-oval': .15}
 
 
 def _real_body(b, name, sex, height, p):
@@ -45,7 +45,7 @@ def _real_body(b, name, sex, height, p):
     FB, TB = H['F_body'].astype(int), H['T_body'].astype(int); fb = np.unique(FB); hgt = height or (1.08 + (age - 5) * .058 if age < 12 else 1.48 + (age - 12) * .017 if age < 18 else 1.62) + (.13 if sex == 'male' and age >= 16 else 0); sc = hgt * 10 / (V[fb, 1].max() - V[fb, 1].min()); V *= sc; V[:, 1] -= V[fb, 1].min(); bn = [x[0] for x in H['bones']]; bi = H['bi']; D = {}
     for e, t in _REX.items():
         X = np.zeros_like(V)
-        for k, w in t.items(): _target(X, 'ex-' + k, w)
+        for k, w in t.items(): _target(X, k[1:] if k[0] == '=' else 'ex-' + k, w)
         D[e] = X * sc
     GR, GT = _skeleton(V, {'base': 'tpose', 'leg_L': (0, 3), 'leg_R': (0, 3), 'hand': 0}); wi, ww = H['wi'], H['ww'].astype(float); ww /= np.maximum(ww.sum(1, keepdims=True), 1e-9); P = _skin(V, wi, ww, GR, GT); foot = P[fb, 1].min(); P[:, 1] -= foot; J = np.array([V[x[2]].mean(0) for x in H['bones']]); JT = np.einsum('nij,nj->ni', GR, J) + GT - (0, foot, 0)
     # 骨の名前と重みを、同じ形にそろえる
@@ -75,7 +75,7 @@ def _real_body(b, name, sex, height, p):
     base = _hex({'pale': '#f4dccf', 'light': '#efd0ba', 'medium': '#d8ab8a', 'tan': '#b98462', 'brown': '#8a5a3d', 'dark': '#5c3a29'}.get(p['skin'] or ({'asian': 'light', 'african': 'dark'}.get(race, 'pale') if isinstance(race, str) else 'light'), p['skin'] or '#efd0ba')).astype(float); y = V[:, 1]; lip = np.clip(_mask(('mouth-upperlip-volume-incr', 'mouth-lowerlip-volume-incr')) * 2.2 - .35, 0, 1); ear_ = np.clip(np.abs(U[:, 0]) * 1.4 - 1.35, 0, 1) * headv; nos = np.clip(1 - np.linalg.norm((U - [0, -.62, .55]) / [.42, .4, .5], axis=1), 0, 1); chk = np.clip(1 - np.linalg.norm((np.abs(U) - [.78, .62, .2]) / [.55, .5, .8], axis=1), 0, 1) * (U[:, 1] < -.1) * headv
     lid = np.clip(1.15 - np.linalg.norm((np.stack([np.abs(U[:, 0]) - .5, U[:, 1], U[:, 2] - .15], 1)) / [.42, .3, .6], axis=1), 0, 1) * headv; ext = np.isin(dom, [x for x in bn if x[:6] == 'finger' or x[:3] == 'toe']) * 1.; brd = np.clip(1.2 - np.linalg.norm((U - [0, -1.45, .1]) / [1.0, .75, 1.2], axis=1), 0, 1) * headv * (1 - lip) * (U[:, 1] < -.85)
     ang = np.degrees(np.arctan2(np.abs(U[:, 0]), U[:, 2] + 1.35)); line = np.interp(ang, [0, 22, 38, 52, 62, 80, 100, 130, 180], [1.2, 1.15, .88, .5, .15, -.05, -.75, -1.05, -1.15]); scalp_ = np.clip((U[:, 1] - line) / .16 + .5, 0, 1) * headv
-    C = np.repeat(base[None], len(V), 0); mix = lambda c, col, k: c * (1 - k[:, None]) + col * k[:, None]; C = mix(C, C * [1.01, .74, .68], np.clip(nos * .26 + chk * (.20 if sex != 'male' else .10) + ear_ * .45 + ext * .32 + lid * .2, 0, .75)); C = mix(C, base * ([.93, .62, .62] if sex != 'male' else [.94, .80, .77]), lip * .85); C = mix(C, C * .86, lid * .3)
+    C = np.repeat(base[None], len(V), 0); mix = lambda c, col, k: c * (1 - k[:, None]) + col * k[:, None]; C = mix(C, C * [1.01, .74, .68], np.clip(nos * .26 + chk * (.20 if sex != 'male' else .10) + ear_ * .45 + ext * .32 + lid * .2, 0, .75)); C = mix(C, base * ([.90, .60, .59] if sex != 'male' else [.92, .76, .73]), lip * (.72 if sex != 'male' else .60)); C = mix(C, C * .86, lid * .3)
     b.C = np.concatenate([C, lip[:, None], (nos + lid * .5)[:, None], scalp_[:, None], brd[:, None]], 1)[fb]; b.age, b.real, b.base_, b.p = age, True, base, p; b.hairc = None; b.cap_ = None
     # 目とまつ毛、口
     b.eyes_, b.lash_, b.rimi = {}, {}, {}; kd = _KD(len(fb)); PB = _BL(P); [kd.insert(PB[i].tolist(), k) for k, i in enumerate(fb.tolist())]; kd.balance()
@@ -145,12 +145,12 @@ def _real_face(b):   # 目玉、まつ毛、まゆ、歯
         X, F, lt, M = b.lash_[sd]; dn_ = X[:, 2] < c[2] - .001; rd_ = np.linalg.norm(X - c, axis=1); X = np.where(dn_[:, None], c + (X - c) * ((r * 1.0 + (rd_ - r) * .35) / np.maximum(rd_, 1e-6))[:, None], c + (X - c) * ((r + (rd_ - r) * 1.12) / np.maximum(rd_, 1e-6))[:, None]); X = X + sum((M[e] * v for e, v in b.ex.items()), np.zeros_like(X)); me = _raw('まつ毛', X, F, _lash(), lt); o = bpy.data.objects.new(nr('_まつ毛' + sd), me); bpy.context.scene.collection.objects.link(o); _AT[o.name] = dict(b=b, w='head', n=len(me.vertices)); made.append(o.name)
     if b.ex.get('a', 0) + b.ex.get('surprised', 0) + b.ex.get('o', 0) + b.ex.get('e', 0) > .1:
         for g, (X, F, M) in b.teeth.items(): X = X + sum((M[e] * v for e, v in b.ex.items()), np.zeros_like(X)); me = _raw(g, X, F, mat('plain', '#e9e2d3' if g != 'tongue' else '#a84c4a', rough=.28)); o = bpy.data.objects.new(nr('_' + g), me); bpy.context.scene.collection.objects.link(o); _AT[o.name] = dict(b=b, w='head', n=len(me.vertices)); made.append(o.name)
-    q = b.items.get('brow') or {}; c = np.array(_hex(q.get('color') or (_mul(_hex2(b.hairc), .82) if b.hairc is not None else '#2a1c14')), float); r = _RNG(7); L, N = [], []; t = b.tree('head'); male = b.sex == 'male'; el = b.eyes_['L'][0]; er = b.eyes_['R'][0]; ec, ed = (el + er) / 2, float(np.linalg.norm(el - er)); th = q.get('thick', 3.) / 3; an = math.tan(math.radians(q.get('angle', 0))); y0 = q.get('y', 0) * .001; dl = sum((b.M[e] * v for e, v in b.ex.items()), np.zeros_like(b.V))
+    q = b.items.get('brow') or {}; c = np.array(_hex(q.get('color') or (_hex2(np.array(_hex(_hex2(b.hairc)))[:3] * .72 + np.asarray(b.base_)[:3] * .20) if b.hairc is not None else '#2a1c14')), float); r = _RNG(7); L, N = [], []; t = b.tree('head'); male = b.sex == 'male'; el = b.eyes_['L'][0]; er = b.eyes_['R'][0]; ec, ed = (el + er) / 2, float(np.linalg.norm(el - er)); th = q.get('thick', 3.) / 3; an = math.tan(math.radians(q.get('angle', 0))); y0 = q.get('y', 0) * .001; dl = sum((b.M[e] * v for e, v in b.ex.items()), np.zeros_like(b.V))
     ln_ = q.get('len', 1.); cv = q.get('curve', 1.)
-    for i in range(420):
-        u = r.uniform(0, 1); g = 1 if i % 2 else -1; x = (.185 + u * .68 * ln_) * ed; wd = (.040 if male else .032) * th * np.interp(u, [0, .2, .6, 1], [.55, .95, .85, .16]); z = (.405 if not male else .36) * ed + ed * cv * np.interp(u, [0, .3, .62, 1], [0, .035, .062 if not male else .045, -.012]) + r.uniform(-1, 1) * wd * ed + y0 + (u - .3) * ed * .6 * an; h = t.ray_cast(Vector((g * x, ec[1] - .2, ec[2] + z)), Vector((0, 1, 0)))
+    for i in range(560):
+        u = r.uniform(0, 1); g = 1 if i % 2 else -1; x = (.185 + u * .68 * ln_) * ed; wd = (.043 if male else .030) * th * np.interp(u, [0, .2, .6, 1], [.70, 1., .80, .20]); z = (.372 if not male else .335) * ed + ed * cv * np.interp(u, [0, .3, .66, 1], [-.012, .016, .050 if not male else .040, .012]) + r.uniform(-1, 1) * wd * ed + y0 + (u - .3) * ed * .6 * an; h = t.ray_cast(Vector((g * x, ec[1] - .2, ec[2] + z)), Vector((0, 1, 0)))
         if h[0] is None: continue
-        if u < .12 and r.uniform(0, 1) < .45: continue
+        if u < .16 and r.uniform(0, 1) < .60 - 2 * u: continue
         nn = np.array(h[1]); d = np.array([g * 1., 0, np.interp(u, [0, .2, .6, 1], [.75, .30, .05, -.35]) + r.uniform(-.12, .12)]); d = _nz(d - nn * (d @ nn)); L.append([np.array(h[0]) + d * k * .0030 * b.k * 1.2 + nn * (.0002 + .0007 * k * (3 - k) / 2) for k in range(4)]); N.append([nn] * 4)
     if L: L, N = np.array(L), np.array(N); o = _cards(nr('_まゆ'), L, np.full(L.shape[:2], .00030) * [1, 1, .8, .3] * b.k * 1.2, N, r.integers(0, 4, len(L)), _strand(c, 'まゆ'), b, 'head'); _AT[o.name].update(face=True); made.append(o.name)
     bd = b.p.get('beard', 0)
@@ -161,8 +161,8 @@ def _real_face(b):   # 目玉、まつ毛、まゆ、歯
 
 
 def _real_skin(b, m):   # 肌の絵: 赤み、毛穴、しみ、髪の生えぎわ
-    n = 1024; N = _vn(b.V, b.F); f = b.F; P1 = _posmap(b.C[f][..., :3], b.C[f][..., 3:6], b.UV, n); pm = _posmap(b.V[f], N[f], b.UV, n); C, X, M = P1[0].copy(), P1[1], P1[2]; Bd = _posmap(np.repeat(b.C[f][..., 6:7], 3, 2), N[f], b.UV, n)[0][..., 0]; hcol = b.hairc; lip, nl, sc = _posmap(np.zeros_like(b.V[f]) + b.C[f][..., 3:4], np.repeat(b.C[f][..., 4:5], 3, 2) * 1., b.UV, n)[0][..., 0], None, None
-    sm = lambda A: _posmap(np.repeat(A[f][..., None], 3, 2), N[f], b.UV, n)[0][..., 0]; nl, sc = sm(b.C[:, 4]), sm(b.C[:, 5]); s = b.p['seed']; f1, f2, f3 = noise(n, 2.2, 3 + s), noise(n, 1.0, 4 + s), noise(n, .2, 5 + s); im = C * (1 + (f1[..., None] - .5) * [.03, .055, .06] + (f2[..., None] - .5) * [.03, .04, .04])
+    n = 2048; N = _vn(b.V, b.F); f = b.F; P1 = _posmap(b.C[f][..., :3], b.C[f][..., 3:6], b.UV, n); pm = _posmap(b.V[f], N[f], b.UV, n); C, X, M = P1[0].copy(), P1[1], P1[2]; Bd = _posmap(np.repeat(b.C[f][..., 6:7], 3, 2), N[f], b.UV, n)[0][..., 0]; hcol = b.hairc; lip, nl, sc = _posmap(np.zeros_like(b.V[f]) + b.C[f][..., 3:4], np.repeat(b.C[f][..., 4:5], 3, 2) * 1., b.UV, n)[0][..., 0], None, None
+    sm = lambda A: _posmap(np.repeat(A[f][..., None], 3, 2), N[f], b.UV, n)[0][..., 0]; nl, sc = sm(b.C[:, 4]), sm(b.C[:, 5]); s = b.p['seed']; up2 = lambda a: np.repeat(np.repeat(a, 2, 0), 2, 1); f1, f2, f3 = up2(noise(1024, 2.2, 3 + s)), up2(noise(1024, 1.0, 4 + s)), noise(n, .2, 5 + s); im = C * (1 + (f1[..., None] - .5) * [.03, .055, .06] + (f2[..., None] - .5) * [.03, .04, .04])
     if b.age > 45: q = np.clip((noise(n, 1.1, 9 + s) - .78) * 6, 0, 1)[..., None] * min(1, (b.age - 45) / 30) * .35; im = im * (1 - q * [.35, .5, .55])
     if hcol is not None: im = im + (hcol * .55 + b.base_ * .03 - im) * (sc * .97)[..., None]
     bd = b.p.get('beard', 0)
@@ -172,107 +172,139 @@ def _real_skin(b, m):   # 肌の絵: 赤み、毛穴、しみ、髪の生えぎ�
         rv = b.V[b.rim[sd]]; c = b.eyes_[sd][0]; up = rv[rv[:, 2] > np.interp(rv[:, 0], [rv[:, 0].min(), rv[:, 0].max()], [rv[rv[:, 0].argmin(), 2], rv[rv[:, 0].argmax(), 2]])]; up = up[np.argsort(up[:, 0])]; up = _spl(up, 40) if len(up) > 3 else up; lw = rv[np.argsort(rv[:, 0])]; k = np.flatnonzero((np.linalg.norm(P - c, axis=2) < .034 * b.k).ravel() & pm[2].ravel())
         if not len(k): continue
         q = P.reshape(-1, 3)[k]; dm = np.linalg.norm(q[:, None] - up[None], axis=2); d = dm.min(1); hi = q[:, 2] - up[dm.argmin(1), 2]; dl = np.linalg.norm(q[:, None] - lw[None], axis=2).min(1); line = np.exp(-(d / (.0011 * b.k)) ** 2) * (.35 + .55 * mk); sh_ = np.clip(1 - np.abs(hi - .0035 * b.k) / (.0075 * b.k), 0, 1) * (d < .013 * b.k) * mk * .34; red = np.exp(-(dl / (.0016 * b.k)) ** 2) * .22; A = im.reshape(-1, 3); a = A[k]; a = a * (1 - sh_[:, None]) + a * col_ * 1.35 * sh_[:, None]; a = a * (1 - red[:, None]) + a * [.92, .62, .60] * red[:, None]; a = a * (1 - line[:, None]) + np.array([.10, .06, .055]) * line[:, None]; A[k] = a
-    I = np.ones((n, n, 4), np.float32); I[..., :3] = np.clip(im, 0, 1); hgt = np.clip(f3 * .5 + f2 * .5, 0, 1); nrm = _hnormal(hgt, .22 + max(0, b.age - 40) / 160); Rg = np.clip(.56 + (f2 - .5) * .25 - lip * .22 - nl * .1, .2, 1); return I, pm, nrm, Rg
+    lp_ = _sm(lip, .30, .62); lc = (lip > .02) * (lp_ - lip) * .55; im = im * (1 - lc[..., None] * [.10, .30, .28]); I = np.ones((n, n, 4), np.float32); I[..., :3] = np.clip(im, 0, 1); hgt = np.clip(f3 * .5 + f2 * .5, 0, 1); nrm = _hnormal(hgt, .42 + max(0, b.age - 40) / 100); Rg = np.clip(.56 + (f2 - .5) * .25 - lip * .22 - nl * .1, .2, 1); return I, pm, nrm, Rg
 
 
-def hairdo(b=None, length=.36, bang='full', volume=.5, curl=.1, wave=0., out=0., tie=None, layer=.25, part=None, messy=.12, thick=1.):
-    """髪型の毛束を、長さと形から作る。hair の locks に渡す: hair('髪',b,hairdo(b,...),color)。length=つむじからの長さm(.2耳 .28あご .36肩 .5胸 .7腰)、bang=full(ぱっつん) see(すき間あり) side(横へ流す) center(真ん中分け) up(上げる) none、volume=ふくらみ0〜1、curl=内巻き out=外はね wave=うねりm、tie=None ponytail twintail bun half、layer=段の量0〜1。戻り値に足し算で毛束を増やせる"""
-    b = _bd(b); L = length; v = volume; lf = .007 + .013 * v; W = .058 * thick; out_ = []; k = dict(curl=curl, out=out, wave=wave * 1., jitter=messy, waves=max(1.5, L * 8))
-    if bang not in ('full', 'see', 'side', 'center', 'up', 'none'): raise ValueError('bang は full see side center up none')
-    if tie not in (None, 'ponytail', 'twintail', 'bun', 'half'): raise ValueError('tie は ponytail twintail bun half')
-    if bang in ('full', 'see'): out_ += [dict(num=7 if bang == 'full' else 6, az=(-42, 42), el=69, len=(.168, .152, .143, .152, .168), width=(.047 if bang == 'full' else .032) * thick, lift=lf * .85, jitter=messy, curl=.12)]
-    if bang == 'side': out_ += [dict(num=5, az=-26, el=(42, 80), len=.24, width=.046 * thick, lift=lf * .9, turn=(-70, -50), jitter=.05, curl=.15), dict(num=6, az=(-34, 46), el=70, len=(.15, .175, .20, .23, .25), width=.046 * thick, lift=lf, turn=(14, 34), jitter=messy, curl=.18), dict(num=3, az=(-58, -40), el=66, len=(.24, .19), width=.04 * thick, lift=lf, jitter=messy, curl=.15)]
-    if bang == 'center': out_ += [dict(num=6, az=g * 2.5, el=(40, 84), len=min(.26, max(L, .2)), width=.046 * thick, lift=lf * 1.1, turn=(g * 82, g * 66), jitter=.04, curl=.2, outer=True) for g in (1, -1)] + [dict(num=2, az=(g * 34, g * 52), el=66, len=min(.25, max(L, .2)), width=.046 * thick, lift=lf, turn=(g * 40, g * 14), jitter=messy, curl=.2) for g in (1, -1)]
-    if bang == 'none': out_ += [dict(num=6, az=g * 2.5 - 10, el=(40, 84), len=min(.30, max(L, .2)), width=.048 * thick, lift=lf * 1.1, turn=(g * 88, g * 70), jitter=.04, curl=.1) for g in (1, -1)]
-    if bang == 'up': out_ += [dict(num=9, az=(-55, 55), el=(38, 44, 38), len=.11, width=.044 * thick, lift=.012, rise=(.62, .72, .62), turn=(-60, 60), jitter=messy, out=-.1), dict(num=8, az=(-60, 60), el=64, len=.12, width=.05 * thick, lift=lf, rise=.42, jitter=messy)]
-    if not getattr(b, 'real', False):   # アニメの顔は目が大きいので、前髪を短めに
-        for q in out_: q['len'] = tuple(x * .93 for x in q['len']) if isinstance(q.get('len'), tuple) else q.get('len', .16) * (.93 if q.get('len', 0) < .25 else 1)
-    s = min(L, .27)
-    if tie in ('ponytail', 'twintail', 'bun', 'half'):   # 結ぶ: 頭に沿って、結び目へ集める
+def hairdo(b=None, back=.36, front=.15, side=None, part=0., sweep=0., up=0., gap=.3, volume=.5, curl=.1, wave=0., out=0., layer=.25, tie=(), tied=1., messy=.12, thick=1.):
+    """髪型の毛束を、長さと流れの数字から作る。hair の locks に渡す。長さはつむじからのm(.13 短い .2 耳 .28 あご .36 肩 .5 胸 .7 腰)。back=後ろ、front=前髪(0でなし)、side=横(書かなければ自動)、part=分け目の向き度(0まん中 左+ 右-)、sweep=前髪を分け目から横へ流す強さ0〜1、up=前髪を立ち上げる0〜1、gap=前髪のすき間0〜1、volume=ふくらみ、curl=内巻き、out=外はね、wave=うねりm、layer=段。tie=[(向き度,高さ度,長さm,まるめる半径m),…] で結ぶ場所をいくつでも、tied=結ぶ毛の割合0〜1。戻り値に足し算で毛束を増やせる"""
+    b = _bd(b); L = back; v = volume; lf = .007 + .013 * v; W = .058 * thick; out_ = []; k = dict(curl=curl, out=out, wave=wave * 1., jitter=messy, waves=max(1.5, L * 8)); real = getattr(b, 'real', False); fr = front or 0; tie = [tie] if tie and not isinstance(tie[0], (list, tuple)) else list(tie or []); wf = (.047 - .020 * gap) * thick
+    if fr and up > .3: out_ += [dict(num=9, az=(-55, 55), el=(38, 44, 38), len=fr * .8, width=.044 * thick, lift=.012, rise=(.75 * up, .88 * up, .75 * up), turn=(-60, 60), jitter=messy, out=-.1), dict(num=8, az=(-60, 60), el=64, len=fr * .9, width=.05 * thick, lift=lf, rise=.5 * up, jitter=messy)]
+    elif fr and sweep < .3: out_ += [dict(num=7, az=(-42 + part * .3, 42 + part * .3), el=69, len=tuple(fr * x for x in (1.15, 1.04, .98, 1.04, 1.15)), width=wf, lift=lf * .85, jitter=messy, curl=.12, turn=(-30 * sweep, 30 * sweep))]
+    elif fr and abs(part) > 9:   # 横分け: 分け目の反対側へ、ななめに流す
+        h = -1 if part < 0 else 1; f = fr / .17; tn = lambda a: h * -a * (.6 + .6 * sweep); out_ += [dict(num=5, az=part, el=(42, 80), len=.24 * f, width=.046 * thick, lift=lf * .9, turn=(tn(-70), tn(-50)), jitter=.05, curl=.15), dict(num=6, az=(part + h * 8, part - h * 72), el=70, len=tuple(x * f for x in (.15, .172, .195, .22, .24)), width=(.047 - .012 * gap) * thick, lift=lf, turn=(tn(16), tn(38)), jitter=messy, curl=.18), dict(num=3, az=(part + h * 32, part + h * 14), el=66, len=(.24 * f, .19 * f), width=.04 * thick, lift=lf, jitter=messy, curl=.15)]
+    elif fr:   # まん中から左右へ
+        for g in (1, -1): ln = max(fr, .17) * 1.35; out_ += [dict(num=6, az=part + g * 2.5, el=(40, 84), len=ln, width=.046 * thick, lift=lf * 1.1, turn=(g * (66 + 18 * sweep), g * (54 + 14 * sweep)), jitter=.04, curl=.2, outer=True), dict(num=2, az=(g * 34, g * 52), el=66, len=ln, width=(.046 - .010 * gap) * thick, lift=lf, turn=(g * 44 * sweep, g * 16 * sweep), jitter=messy, curl=.2)]
+    else:
+        for g in (1, -1): out_ += [dict(num=6, az=g * 2.5 + part, el=(40, 84), len=min(.30, max(L, .2)), width=.048 * thick, lift=lf * 1.1, turn=(g * 88, g * 70), jitter=.04, curl=.1)]
+    s = min(L, .27) if side is None else side; hf = tied < .9; L0 = L
+    if tie:   # 結ぶ: 頭に沿って、結び目へ集める
         hc = _hc(b)[0]; rx, rf, rb, rz = _hr(b); K = b.k; D = lambda a, e: np.array([math.sin(math.radians(a)) * math.cos(math.radians(e)), -math.cos(math.radians(a)) * math.cos(math.radians(e)), math.sin(math.radians(e))]); sf = lambda d, l: hc + d / math.sqrt((d[0] / rx) ** 2 + (d[1] / (rf if d[1] < 0 else rb)) ** 2 + (d[2] / rz) ** 2) + d * l
-        T = [(180, 34)] if tie in ('ponytail', 'half') else [(180, 48)] if tie == 'bun' else [(118, 34), (-118, 34)]
-        for ta, te in T:
+        T = [((180 if abs(t[0]) > 175 else t[0]), t[1], t[2] if len(t) > 2 else L, t[3] if len(t) > 3 else 0.) for t in tie]; ad = lambda a, c: abs((a - c + 180) % 360 - 180)
+        for ti, (ta, te, tl_, tr_) in enumerate(T):
             td = D(ta, te); R0 = []; el0 = lambda a: np.interp(abs(a), [0, 40, 62, 85, 110, 180], [44, 40, 24, 12, -12, -36])
-            for a in np.linspace(-172, 172, 34 if tie != 'half' else 20):
-                if tie == 'twintail' and a * ta < 0: continue
-                if tie == 'half' and abs(a) > 100: continue
-                if bang != 'none' and bang != 'up' and abs(a) < 30: e = 74
-                else: e = el0(a) + (0 if tie != 'half' else 18)
+            for a in np.linspace(-172, 172, 34 if not hf else 20):
+                if len(T) > 1 and min(range(len(T)), key=lambda q_: ad(a, T[q_][0])) != ti: continue
+                if hf and abs(a) > 60 + 80 * tied: continue
+                if fr and up <= .3 and abs(a) < 30: e = 74
+                else: e = el0(a) + (0 if not hf else 18)
                 R0.append((a, e))
             for i, (a, e) in enumerate(R0):
                 d0 = D(a, e); pts = []
                 for t in np.linspace(0, 1, 7): w_ = math.acos(max(-1, min(1, float(d0 @ td)))); d = (d0 * math.sin((1 - t) * w_) + td * math.sin(t * w_)) / max(math.sin(w_), 1e-4) if w_ > .02 else td; pts.append(sf(_nz(d), (.004 + (.010 + .010 * v) * math.sin(math.pi * min(1, t * 1.1)) + .008 * t) * K).tolist())
                 out_.append(dict(points=pts, width=(.05 * thick * K, .055 * thick * K, .02 * K), thick=.4))
             q = sf(td, .018 * K); nn = _nz(td * (1, 1, .25))
-            if tie == 'bun':
-                for i in range(14): a = i * 2 * math.pi / 14; u = _nz(np.cross(nn, (0, 0, 1.)) + 1e-6); w_ = np.cross(nn, u); c = q + nn * .025 * K; rr = .042 * K; out_.append(dict(points=[(c + (u * math.cos(a + t * 2.4) + w_ * math.sin(a + t * 2.4)) * rr * math.sin(.35 + t * 2.4) + nn * rr * math.cos(.35 + t * 2.4)).tolist() for t in np.linspace(0, 1, 7)], width=(.02 * K, .036 * K, .02 * K), thick=.55))
+            if tr_:
+                for i in range(14): a = i * 2 * math.pi / 14; u = _nz(np.cross(nn, (0, 0, 1.)) + 1e-6); w_ = np.cross(nn, u); c = q + nn * .025 * K; rr = tr_; out_.append(dict(points=[(c + (u * math.cos(a + t * 2.4) + w_ * math.sin(a + t * 2.4)) * rr * math.sin(.35 + t * 2.4) + nn * rr * math.cos(.35 + t * 2.4)).tolist() for t in np.linspace(0, 1, 7)], width=(.02 * K, .036 * K, .02 * K), thick=.55))
             else:
-                r = _RNG(int(abs(ta)) + 5); TL = L * .95 if tie != 'half' else 0
+                r = _RNG(int(abs(ta)) + 5); TL = tl_
                 for i in range(13 if TL else 0):
                     a = i * 2.4; o = np.array([math.cos(a), math.sin(a) * .8, 0]) * .016 * K * (1 + .5 * v) * (i / 13) ** .5; ln = TL * r.uniform(.82, 1.05); sd = _nz(np.array([nn[0], nn[1], 0])); pts = [(q - nn * .012 * K + o * .3).tolist()]
                     for t in np.linspace(.12, 1, 7): bulge = math.sin(min(1, t * 1.5) * math.pi) * (.35 + .3 * v); pts.append((q + sd * ln * (.20 + .06 * v) * math.sin(min(1, t * 1.6) * math.pi / 2) - np.array([0, 0, 1]) * ln * (t ** 1.35 * .97 - .10 * math.sin(math.pi * min(1, t * 2))) + o * (1.2 + 2.4 * bulge) + sd * curl * ln * .35 * max(0, t - .6) * -1 + np.array([math.sin(t * 9 + i), math.cos(t * 9 + i), 0]) * wave * t).tolist())
                     out_.append(dict(points=pts, width=(.022 * K, .046 * K, .05 * K, .042 * K, .022 * K, 0), thick=.45))
-        if bang not in ('none', 'up'): out_.append(dict(num=2, az=(-66, 66), el=60, len=min(.26, .26), width=.028 * thick, lift=lf, curl=.1))
-        if tie != 'half': return out_
+        if fr and up <= .3: out_.append(dict(num=2, az=(-66, 66), el=60, len=side or .26, width=.028 * thick, lift=lf, curl=.1))
+        if not hf: return out_
     if L > .17:
-        if bang != 'up' or L > .22: out_ += [dict(num=2, az=(-57, 57), el=64, len=.21 if L > .22 else L, width=.044 * thick, lift=lf, curl=.12, jitter=messy), dict(num=2, az=(-73, 73), el=61, len=s, width=.044 * thick, lift=lf, **{**k, 'jitter': messy})]
+        if up <= .3 or L > .22: out_ += [dict(num=2, az=(-57, 57), el=64, len=.21 if L > .22 else L, width=.044 * thick, lift=lf, curl=.12, jitter=messy), dict(num=2, az=(-73, 73), el=61, len=s, width=.044 * thick, lift=lf, **{**k, 'jitter': messy})]
         out_ += [dict(num=14, az=(80, 280), el=75, len=(L * 1.02, L * 1.16, L * 1.02), width=W, lift=lf * 1.15, **k), dict(num=13, az=(82, 278), el=48, len=L * (1.0 - .10 * layer), width=W, lift=lf * .8, **k), dict(num=11, az=(88, 272), el=20, len=L * (.86 - .15 * layer), width=.052 * thick, lift=.006, **k), dict(num=9, az=(100, 260), el=-8, len=L * (.68 - .2 * layer), width=.046 * thick, lift=.004, **k)]
         if layer > .3: out_ += [dict(num=11, az=(70, 290), el=80, len=L * (1 - .55 * layer), width=.05 * thick, lift=lf * 1.45, **{**k, 'out': out + .08})]
     else:   # 短髪
         out_ += [dict(num=11, az=(62, 298), el=72, len=L * 1.05, width=.05 * thick, lift=lf, **{**k, 'out': out + .10 * v}), dict(num=11, az=(66, 294), el=46, len=L * .85, width=.05 * thick, lift=lf * .75, **k), dict(num=11, az=(74, 286), el=22, len=L * .6, width=.046 * thick, lift=.006, **k), dict(num=10, az=(92, 268), el=0, len=L * .48, width=.042 * thick, lift=.004, **k), dict(num=8, az=(100, 260), el=-20, len=L * .36, width=.038 * thick, lift=.003, **k)]
-    if part is not None:
-        for q in out_: q.setdefault('part', part)
     return out_
 
 
-WEAR = dict(top='tshirt shirt knit turtleneck hoodie tank sailor', outer='jacket blazer coat leather cardigan', bottom='jeans slacks shorts skirt pleats longskirt leggings', one='dress', feet='tights socks sneakers loafers boots heels', extra='scarf tie ribbon belt gloves')
+def _prof(v, z, d=0.):   # 数か [(高さ,値),…] を、その高さの値にする
+    return np.full(np.shape(z), float(v)) if np.isscalar(v) else np.interp(z, *zip(*sorted((float(a), float(c)) for a, c in v))) if v is not None else np.full(np.shape(z), d)
 
 
-def wear(b, kind, color='#dfe3e8', color2=None, length=None, sleeve=None, pattern=None, fit=.5, open=None, name=None):
-    """服の型紙。体に合わせて形から作る。下着→下→上→上着→くつ の順に呼ぶ。kind は WEAR の名前。length=丈(0短い〜1長い)、sleeve=そで(0なし .35半そで 1長そで)、pattern=fabric の種類(knit denim plaid stripes …)、fit=ゆとり0〜1、open=前の開きm(上着)。戻り値は作った物の並び。このあと paint button band sculpt で変えられる"""
-    b = _bd(b); m = {k: np.array(v) for k, v in marks(b).items()}; J, X = b.J, b.jx; real = getattr(b, 'real', False); H = float(b.V[:, 2].max()) / 1.6; w = m['waist'][2]; n = J[X['neck'], 2]; cr = J[X['leftUpperLeg'], 2] - .06; kn, an = J[X['leftLowerLeg'], 2], J[X['leftFoot'], 2]; nm = name or {'tshirt': 'Tシャツ', 'shirt': 'シャツ', 'knit': 'ニット', 'turtleneck': 'タートル', 'hoodie': 'パーカー', 'tank': 'タンク', 'sailor': 'セーラー', 'jacket': 'ジャケット', 'blazer': 'ブレザー', 'coat': 'コート', 'leather': '革ジャン', 'cardigan': 'カーディガン', 'jeans': 'ジーンズ', 'slacks': 'スラックス', 'shorts': '短パン', 'skirt': 'スカート', 'pleats': 'プリーツ', 'longskirt': 'ロングスカート', 'leggings': 'レギンス', 'dress': 'ワンピース', 'tights': 'タイツ', 'socks': 'くつした', 'sneakers': 'スニーカー', 'loafers': 'ローファー', 'boots': 'ブーツ', 'heels': 'ヒール', 'scarf': 'マフラー', 'tie': 'ネクタイ', 'ribbon': 'リボン', 'belt': 'ベルト', 'gloves': '手ぶくろ'}.get(kind, kind); out = []; c2 = color2 or _mul(color, .72, .1); nw = .072 if real else .055; fb = lambda o, k, *a, **q: fabric(o, k, *a, **q) if k else o; sl = sleeve; nz = n + (.012 if real else .0); front = lambda z: float((lambda h: h[0][1] if h[0] is not None else -.1)(b.hit((0, -1, z), (0, 1, 0), 'noarm')))
-    fk = 1. if real else .45; low = lambda d: w - (w - cr) * (.55 if length is None else length) * d; g0 = .006 + .010 * fit
-    def collar(col, gap, z1=None, wd=.045, stand=.0, nm2='えり', k=1.):   # 折りえり: 首の後ろから前の合わせまで
-        z1 = z1 if z1 is not None else n - .10 * H; a = (nw + .003) * k; y0 = J[X['neck'], 1]; ag = [0, 50, 95, 130]; G_ = []
-        for q, (sx, bk) in zip(ag, ((0, 1), (.80, .72), (.98, -.10), (.80, -.62))): zz = nz + stand + (.036, .032, .020, .002)[len(G_)] * H; G_.append([(a * sx, y0 + .014 * H + a * .92 * bk, zz), ((a + .012) * sx, y0 + .014 * H + (a + .010) * .92 * bk, zz - .008 * H), ((a + wd * .75) * sx, y0 + .014 * H + (a + wd * .6) * .92 * bk, zz - (.040, .040, .046, .058)[len(G_)] * H)])
-        zm = (z1 + n) / 2; G_ += [[(.034, front(zm), zm + .012), (.040, front(zm), zm + .006), (.036 + wd * 1.25, front(zm), zm - .012)], [(.012, front(z1), z1 + .004), (.016, front(z1), z1), (.020, front(z1), z1 - .006)]]; Q = np.array(G_, float); sh_ = Q.shape; Q = Q.reshape(-1, 3)
-        for _ in range(3): _, Nq, dq = b.near(Q); Q = Q + Nq * np.clip(gap + .007 - dq, -.02 if False else 0, .05)[:, None]
-        Q = Q.reshape(sh_); Q[0, :, 0] = 0; q = sheet(nm + nm2, Q.tolist(), col, thick=.004, sym=True); _over(b, q, o, .007); return q
-        z1 = z1 if z1 is not None else n - .10 * H; f = lambda z: front(z) - gap - .010; a = nw + .004; return sheet(nm + nm2, [[(.0, J[X['neck'], 1] + .062 * H, nz + .038 * H + stand), (.0, J[X['neck'], 1] + .078 * H, nz + .024 * H + stand * .5), (.0, J[X['neck'], 1] + .085 * H, nz - .012 * H)], [(a * .82, J[X['neck'], 1] + .030 * H, nz + .034 * H + stand), (a + .014, J[X['neck'], 1] + .034 * H, nz + .020 * H), (a + wd * .8, J[X['neck'], 1] + .040 * H, nz - .012 * H)], [(a * .88, J[X['neck'], 1] - .032 * H, nz + .012 * H + stand * .6), (a + .020, J[X['neck'], 1] - .044 * H, nz + .002 * H), (a + wd, J[X['neck'], 1] - .046 * H, nz - .034 * H)], [(.034, f(n - .035 * H) + .004, n - .035 * H), (.052, f(n - .045 * H) - .004, n - .052 * H), (.034 + wd * 1.15, f(n - .055 * H), n - .075 * H)], [(.014, f(z1), z1 + .01), (.020, f(z1) - .004, z1), (.026, f(z1), z1 - .01)]], col, thick=.004, sym=True)
-    if kind in ('tshirt', 'shirt', 'knit', 'turtleneck', 'hoodie', 'tank', 'sailor'):
-        d = {'tshirt': (.36, .030), 'shirt': (.98, .020), 'knit': (.97, .030), 'turtleneck': (.97, .02), 'hoodie': (.97, .03), 'tank': (0, .06), 'sailor': (.36, .045)}[kind]; sl = d[0] if sl is None else sl; g = {'hoodie': .014, 'knit': .009, 'turtleneck': .008}.get(kind, .006) + .006 * fit; o = wrap(nm, b, 'torso' + (' arms' if sl > 0 else '') + (' neck' if kind == 'turtleneck' else ''), color, gap=g, arm=(0, sl) if sl > 0 else None, bottom=low(1.) if length is not None or kind in ('knit', 'hoodie') else low(.75), neck=(d[1], nw + (.006 if kind != 'shirt' else 0)), loose=.35 + .5 * fit); out.append(o); fb(o, pattern or {'knit': 'knit', 'turtleneck': 'knit'}.get(kind) or ('weave' if real else None), color, color2 if pattern in ('plaid', 'stripes', 'dots', 'check') else None, size=.75 if kind in ('knit', 'turtleneck') else 1.)
-        if kind == 'shirt': out += collar(color, g, n - .055 * H, .034, .006); out.append(button(nm + 'ボタン', [(0, front(n - .08 * H) - g, n - .08 * H), (0, front(low(1.) + .05) - g, low(1.) + .05)], .0048 * H, c2 if color2 else '#f4f1ea', on=o, n=6))
-        if kind == 'hoodie': out.append(around(nm + 'フード', b, 'neck', [(-.34, .020), (-.05, .042), (.32, .052), (.60, .040)] if not real else [(-.30, .03), (.0, .046), (.34, .048), (.52, .036)], color, open=(0, 40), thick=.009)); out += band(nm + 'ひも', [(.026, front(n - .03) - g - .01, n - .035 * H), (.032, front(n - .16 * H) - g, n - .16 * H)], .0055, '#f2f2f0', on=o, sym=True, thick=.004); z = w - .03 * H; out.append(sheet(nm + 'ポケット', [[(x, front(zz) - g - .010, zz) for x in np.linspace(-a, a, 5)] for zz, a in ((z + .055 * H, .06), (z, .095), (z - .055 * H, .105))], c2, thick=.004))
-        if kind in ('knit', 'hoodie') and sl > .8: out += around(nm + 'そで口', b, 'arm', [(sl - .06, .004), (sl, .002)], c2 if color2 else color); out.append(around(nm + 'すそ', b, 'torso', [(low(1.) + .035, .003), (low(1.) - .005, .001)], c2 if color2 else color))
-        if kind == 'sailor': cc = color2 or '#2f4a86'; out += collar(cc, g, n - .125 * H, .062, 0.); out += around(nm + 'そで口', b, 'arm', [(sl - .06, .004), (sl + .01, .006)], cc); y = J[X['neck'], 1]; out.append(sheet(nm + '後ろえり', [[(-.075 * H, y + .035, nz + .012), (0, y + .078, nz + .020), (.075 * H, y + .035, nz + .012)], [(-.115 * H, y + .070, n - .05 * H), (0, y + .098, n - .045 * H), (.115 * H, y + .070, n - .05 * H)], [(-.115 * H, m['back'][1] + .030, n - .16 * H), (0, m['back'][1] + .026, n - .165 * H), (.115 * H, m['back'][1] + .030, n - .16 * H)]], cc))
-    elif kind in ('jacket', 'blazer', 'coat', 'leather', 'cardigan'):
-        sl = .98 if sl is None else sl; op = open if open is not None else {'coat': .045, 'blazer': .02, 'cardigan': .035}.get(kind, .04); g = (.013 if real else .016) + .008 * fit; bt = low(1.1 if kind != 'jacket' else .6) if kind != 'coat' else w - .03; z1 = {'coat': w + .06 * H, 'blazer': w + .05 * H, 'cardigan': w + .10 * H}.get(kind, n - .12 * H); col = toon(color, 'leather') if kind == 'leather' else color
-        o = wrap(nm, b, 'torso arms', col, gap=g, arm=(0, sl), bottom=bt, neck=(.10, nw + .004), loose=.30 + .4 * fit, where=lambda x, y, z: np.where(y < J[X['spine'], 1], np.abs(x) - op * .5 - np.clip((z - z1) / max(n - z1, .02), 0, 1) * .030, 1)); out.append(o); pt = pattern or {'leather': 'leather', 'cardigan': 'knit'}.get(kind) or ('weave' if real else None); fb(o, pt, color, color2 if pattern else None)
-        if kind == 'coat': L = w - .02 - (w - an) * (.55 if length is None else .25 + .65 * length); q = around(nm + 'すそ', b, 'torso', [(w - .005, .004), (w - .10 * H, .008), ((w + L) / 2, .016), (L, .024 + .03 * fit)], color, open=(0, 14 + op * 160), thick=.006); out.append(q); fb(q, pt, color); q = around(nm + 'ベルト', b, 'torso', [(w + .018, .008), (w - .022, .008)], c2, thick=.004); out.append(q); fb(q, pt, c2)
-        if kind != 'cardigan': q = collar(col if kind != 'blazer' else c2 if color2 else color, g + (.010 if real else .004), z1, .060 if kind == 'coat' else .044, .0, k=1.12); fb(q, pt if kind != 'leather' else 'leather', color if not (kind == 'blazer' and color2) else c2); out += q
-        if kind in ('coat', 'blazer', 'cardigan'): zs = [z1 - .01, w + .015] if kind != 'cardigan' else [z1 - .01, bt + .03]; out.append(button(nm + 'ボタン', [(op * .5 + .016, front(zs[0]) - g - .004, zs[0]), (op * .5 + .016, front(zs[1]) - g - .004, zs[1])], .009 * H, '#3a2c22' if kind != 'blazer' else toon('#d8b25a', 'metal'), on=o, n=2 if kind == 'blazer' else 3, sym=kind == 'coat'))
-    elif kind in ('jeans', 'slacks', 'shorts', 'leggings'):
-        L = {'jeans': 1., 'slacks': 1., 'shorts': .32, 'leggings': .98}[kind] if length is None else .15 + .85 * length; g = {'leggings': .003}.get(kind, .006 + .010 * fit); o = wrap(nm, b, 'torso legs', color, gap=g, top=w + .006, leg=(0, L), loose={'leggings': .1}.get(kind, .4 + .5 * fit), flare=None if kind in ('leggings', 'shorts') else [(kn + .10 * H, 0.), (kn - .04 * H, (.008 + .010 * fit) * fk), (an + .05, (.016 + .016 * fit) * fk), (an, (.010 + .014 * fit) * fk)]); out.append(o); fb(o, pattern or {'jeans': 'denim', 'slacks': 'weave' if real else None}.get(kind), color)
-        if kind != 'leggings': out.append(around(nm + '腰', b, 'torso', [(w + .012, .003), (w - .024, .003)], c2 if color2 else _mul(color, .85), thick=.003)); out.append(button(nm + 'ボタン', [(0, front(w - .005) - g, w - .006)], .007 * H, toon('#c9a56a', 'metal') if kind == 'jeans' else c2))
-    elif kind in ('skirt', 'pleats', 'longskirt', 'dress'):
-        L0 = {'skirt': .36, 'pleats': .34, 'longskirt': .85, 'dress': .5}[kind] if length is None else .15 + .85 * length; zb = w - (w - an) * L0; fl = .5 * (w - zb) * (.30 + .35 * fit) * (.72 if real else 1)
-        if kind == 'dress': sl = .3 if sl is None else sl; o = wrap(nm, b, 'torso' + (' arms' if sl > 0 else ''), color, gap=.007, arm=(0, sl) if sl > 0 else None, bottom=w - .02, neck=(.045, nw + .01), loose=.4); out.append(o); fb(o, pattern, color, color2 if pattern else None)
-        q = around(nm + ('すそ' if kind == 'dress' else ''), b, 'torso', [(w + .004, .003), (w - .03, .008), (w - (w - zb) * .45, fl * .55), (zb, fl)], color, pleats={'pleats': 20, 'skirt': 11, 'longskirt': 13, 'dress': 13}[kind], depth={'pleats': .012, 'skirt': .010}.get(kind, .016), style='box' if kind == 'pleats' else 'wave'); out.append(q); fb(q, pattern, color, color2 if pattern else None)
-        q = around(nm + '腰', b, 'torso', [(w + .020, .007), (w - .018, .007)], c2 if color2 and not pattern else _mul(color, .82), thick=.004); out.append(q)
-    elif kind in ('tights', 'socks'): out.append(wrap(nm, b, 'legs feet', color, gap=.0028, leg=((0, 9) if kind == 'tights' else (.6 if length is None else .92 - .6 * length, 9)), loose=.05))
-    elif kind in ('sneakers', 'loafers', 'boots', 'heels'):
-        out += shoe(nm, b, color if kind == 'sneakers' else toon(color, 'leather' if kind != 'heels' else 'gloss'), sole=color2 or {'sneakers': '#fbfbf9'}.get(kind, '#1f1a18'), height={'boots': .10 if length is None else .04 + .30 * length, 'sneakers': .012}.get(kind, .0), heel={'heels': .055, 'boots': .025}.get(kind, 0), thick={'sneakers': .024, 'heels': .006, 'boots': .014}.get(kind, .012))
-        if kind == 'sneakers':
-            for sd in 'LR': o = get(nm + '_' + sd); a = J[X['leftFoot']] * ((1 if sd == 'L' else -1), 1, 1); t = J[X['leftToes']] * ((1 if sd == 'L' else -1), 1, 1); out += [band(nm + 'ひも%s%d' % (sd, i), [(a[0] + (t[0] - a[0]) * k - .024 * H, a[1] + (t[1] - a[1]) * k, a[2] + .08 * H), (a[0] + (t[0] - a[0]) * k, a[1] + (t[1] - a[1]) * k, a[2] + .10 * H), (a[0] + (t[0] - a[0]) * k + .024 * H, a[1] + (t[1] - a[1]) * k, a[2] + .08 * H)], .0065 * H, color2 or '#ffffff', on=o, thick=.003, bone='leftFoot' if sd == 'L' else 'rightFoot') for i, k in enumerate((.40, .60, .80))]
-    elif kind == 'gloves': out.append(wrap(nm, b, 'hands', toon(color, 'leather'), gap=.0025, arm=(.90, 9)))
-    elif kind == 'belt': out.append(around(nm, b, 'torso', [(w + .016, .003), (w - .018, .003)], toon(color, 'leather'), thick=.004)); o = box(nm + '金具', (.044 * H, .008, .036 * H), (0, front(w) - .03, w - .019 * H), toon(color2 or '#d8b25a', 'metal'), bevel=.003); inset(o, lambda x, y, z, nx, ny, nz: ny < -.9, .006 * H, -.003); attach(o, 'hips', b); out.append(o)
-    elif kind == 'scarf': out.append(around(nm, b, 'neck', [(-.30, .020), (-.05, .042), (.25, .046), (.55, .036), (.70, .012)], color, thick=.010, pleats=7, depth=.004)); y = front(n - .06 * H); out.append(sheet(nm + '端', [[(-.075 * H, y - .045, n + .01 * H), (-.045 * H, y - .058, n + .012 * H), (-.015 * H, y - .050, n + .01 * H)], [(-.080 * H, y - .052, n - .13 * H), (-.045 * H, y - .058, n - .13 * H), (-.008 * H, y - .052, n - .13 * H)], [(-.088 * H, front(n - .28 * H) - .040, n - .29 * H), (-.048 * H, front(n - .28 * H) - .046, n - .29 * H), (-.008 * H, front(n - .28 * H) - .040, n - .29 * H)]], color, thick=.010, bone='upperChest')); fb(out, pattern or 'knit', color, color2)
-    elif kind in ('tie', 'ribbon'):
-        z = n - .045 * H if kind == 'tie' else n - .11 * H if color2 is None else n - .09 * H; y = front(z) - .022; o = ball(nm + '結び目', (.011 * H, .009 * H, .013 * H), (0, y - .004, z - .013 * H), _mul(color, .85)); attach(o, 'upperChest', b); out.append(o)
-        if kind == 'tie': f = lambda q: front(q) - .020; out.append(sheet(nm, [[(-a, f(q) + .003, q), (0, f(q) - .004, q), (a, f(q) + .003, q)] for q, a in ((z, .010 * H), (z - .10 * H, .018 * H), (z - .22 * H, .027 * H), (z - .27 * H, .026 * H), (z - .305 * H, .002 * H))], color, thick=.003, bone='upperChest'))
-        else: out += sheet(nm, [[(.004, y, z + .010 * H), (.032 * H, y - .014, z + .030 * H), (.064 * H, y - .004, z + .036 * H)], [(.004, y - .008, z), (.034 * H, y - .030, z), (.070 * H, y - .014, z)], [(.004, y, z - .010 * H), (.032 * H, y - .014, z - .026 * H), (.062 * H, y - .004, z - .032 * H)]], color, sym=True, bone='upperChest'); out += sheet(nm + 'たれ', [[(0, y - .003, z), (.016 * H, y - .005, z - .004)], [(.012 * H, y - .012, z - .05 * H), (.036 * H, y - .008, z - .05 * H)], [(.022 * H, front(z - .1 * H) - .024, z - .10 * H), (.050 * H, front(z - .1 * H) - .018, z - .092 * H)]], color, sym=True, bone='upperChest')
-    else: raise ValueError('wear の種類は ' + ' / '.join(WEAR.values()))
+def skin(b, x, z, lift=.004, back=False):
+    """体か、今着ている服の表面の場所 (x, y, z)。正面(back=True で後ろ)から当てる。ネクタイ、ポケット、リボン、飾りを服の上に置く時に使う"""
+    b = _bd(b); g = 1 if back else -1; h = b.hit((x, g, z), (0, -g, 0), 'noarm')[0]; y = [h[1]] if h is not None else []
+    for w in b.wear:
+        o = bpy.data.objects.get(w)
+        if o: t = _BVH.FromPolygons([Vector(p) for p in _wv(o).tolist()], _tris(o.data).tolist()); q = t.ray_cast(Vector((x, g, z)), Vector((0, -g, 0)))[0]; y += [q[1]] if q is not None else []
+    return (float(x), float((max(y) if back else min(y)) + g * lift) if y else 0., float(z))
+
+
+def _folds(o, b, kind='', seams=True, k=1.):
+    """服のしわと縫い目: 体のどこにあたるかから高さを作り、でこぼこの絵にする"""
+    paint(o, [], 'all'); key = o.name; I, pm = _CV[key]
+    if pm is None: return
+    P, N, M = pm; n = I.shape[0]; Q = P[M].astype(float); Nq = N[M]; J, X = b.J, b.jx; t = limb_t(b, Q); s = b.k; H = np.zeros(len(Q)); G = np.zeros(len(Q)); St = np.zeros(len(Q)); ax = np.abs(Q[:, 0]); r_ = _RNG(len(key) * 3 + 1); ph = r_.uniform(0, 6.28, 12)
+    w1 = np.sin(Q[:, 0] * 21 + ph[0] + 2 * np.sin(Q[:, 2] * 13 + ph[1])) + np.sin(Q[:, 1] * 27 + ph[2] + 2 * np.sin(Q[:, 2] * 17 + ph[3])); w2 = np.sin(Q[:, 0] * 47 + ph[4]) * np.sin(Q[:, 2] * 41 + ph[5]) + np.sin(Q[:, 1] * 53 + ph[6]) * .6; rg = lambda v: (1 - np.abs(np.sin(v / 2))) ** 1.7; g = lambda v, c, w: np.exp(-((v - c) / w) ** 2)
+    ua, la, ha = (J[X['left' + q]] for q in ('UpperArm', 'LowerArm', 'Hand')); uk, lk, fk = (J[X['left' + q]] for q in ('UpperLeg', 'LowerLeg', 'Foot')); La, Ll = np.linalg.norm(ha - ua), np.linalg.norm(fk - uk); arm = (ax > ua[0] - .01) & (Q[:, 2] > uk[2] + .16); leg = (Q[:, 2] < uk[2] - .02) & ~arm; tor = ~arm & ~leg; ta, tl = t['arm'], t['leg']; te = np.linalg.norm(la - ua) / La; tk = np.linalg.norm(lk - uk) / Ll; hide = {'leather': .8, 'knit': .55, 'denim': .9}.get(kind, 1.) * k; amp = .0046 * hide * s
+    if arm.any():
+        an = np.arctan2(Q[:, 2] - ua[2], -(Q[:, 1] - la[1])); inn = .55 + .45 * np.cos(an - .2); pa = ta * La * 2 * np.pi / .034
+        H += arm * amp * (1.25 * g(ta, te, .13) * inn * rg(pa + 1.5 * np.sin(an * 1.0 + ph[7]) + w1 * 1.1) + .75 * g(ta, .93, .11) * rg(pa * .92 + 1.2 * np.sin(an + ph[8]) + w1) + .30 * rg(pa * .33 + 2.2 * np.sin(an + 1) + w1 * 1.5))
+    d = np.stack([ax - ua[0] + .02, (Q[:, 2] - ua[2] + .055)], 1); rr = np.hypot(d[:, 0], d[:, 1]); aa = np.arctan2(d[:, 1], d[:, 0]); H += ~leg * amp * 1.05 * g(rr, .055 * s, .065 * s) * rg(aa * 11 + w1 * .8 + ph[9])   # わき
+    w_ = marks(b)['waist'][2]; H += tor * amp * (.60 * g(Q[:, 2], w_ + .015, .055 * s) * rg(Q[:, 2] * 2 * np.pi / .030 + w1 * 1.5) + .34 * rg(ax * 34 + Q[:, 2] * 17 + w1 * 1.7) * g(Q[:, 2], w_ + .17, .14))
+    if leg.any():
+        w3 = np.sin(Q[:, 0] * 31 + ph[2]) * 1.2 + np.sin(Q[:, 2] * 23 + ph[4] + 1.5 * np.sin(Q[:, 0] * 25 + ph[5])) * 1.4 + np.sign(Q[:, 0]) * 1.1
+        lx = np.arctan2(Q[:, 0] - np.sign(Q[:, 0]) * lk[0], -(Q[:, 1] - lk[1])); pl = tl * Ll * 2 * np.pi / .042; bk = .55 - .45 * np.cos(lx)
+        H += leg * amp * (.95 * g(tl, tk, .085) * (.22 + bk) * rg(pl * .8 + 2.6 * np.sin(lx * .5 + ph[10]) + w1 * 1.6 + w3) + .45 * g(tl, tk * .62, .12) * rg(pl * .45 + 3.2 * np.sin(lx + ph[3]) + w3 * 1.6) + 1.35 * g(tl, .985, .085) * rg(pl * .9 + 2.4 * np.sin(lx + ph[11]) + w1 * 1.5 + w3 * .8) + .26 * rg(pl * .28 + 2 * np.sin(lx) + w1 * 1.4))
+        cz = uk[2] - .045; d = np.stack([ax, Q[:, 2] - cz], 1); rr = np.hypot(d[:, 0], d[:, 1]); aa = np.arctan2(d[:, 1], d[:, 0]); H += ~arm * (Nq[:, 1] < .3) * amp * .95 * g(rr, .065 * s, .055 * s) * rg(aa * 9 + w1 * .7)
+    H += amp * .05 * w2
+    if seams:
+        def sm(v, on, off=.0035): nonlocal H, G, St; v = np.where(on, v, 9.); c = np.exp(-(v / .0013) ** 2); H -= c * .0010; G += c; e = np.exp(-((np.abs(v) - off) / .0007) ** 2); St += e; H -= e * .00025
+        hasA, hasL = arm.sum() > 2000, leg.sum() > 4000
+        if hasA: sm((ta - .02) * La, ax > ua[0] - .05); sm(Q[:, 1] - ua[1], arm & (Nq[:, 2] < 0)); q = np.percentile(ta[arm], 99.5); sm((ta - q) * La + .018, arm)
+        sm(Q[:, 0], tor & (Nq[:, 1] > .25))
+        zb = Q[:, 2].min()
+        if not hasL: sm(Q[:, 2] - zb - .016, tor | leg)
+        else: sm((tl - np.percentile(tl[leg], 99.3)) * Ll + .016, leg); sm(Q[:, 0], (Nq[:, 1] < -.2) & (Q[:, 2] > uk[2] - .05)); sm(np.hypot(ax - .155 * s, Q[:, 2] - w_ - .012) - .085 * s, (Nq[:, 1] < -.15) & (Q[:, 2] > uk[2] - .02)); sm(np.maximum(np.abs(ax - .080 * s) - .055 * s, np.abs(Q[:, 2] - uk[2] - .015) - .062 * s), Nq[:, 1] > .3)
+    L = I[M][:, :3].mean(1); bl = {'knit': .0022, 'weave': .0007, 'denim': .0008, 'leather': .0010}.get(kind, 0); F = np.zeros((n, n), np.float32); F[M] = H
+    if bl: T = np.zeros((n, n), np.float32); T[M] = (L - np.median(L)) / max(.05, float(L.std()) * 3) * bl; F += np.clip(T, -bl, bl)
+    for _ in range(3):
+        for a_, d_ in ((0, 1), (0, -1), (1, 1), (1, -1)): r = np.roll(M, d_, a_) & ~M; F[r] = np.roll(F, d_, a_)[r]
+    v = _wv(o); px = max((v[:, 0].max() - v[:, 0].min()) * 2.04, v[:, 2].max() - v[:, 2].min()) / n; _NM[key] = _hnormal(F, .5 / px); lo = np.clip(1 - np.clip(H / max(amp, 1e-6), 0, 1.2) / 1.2, 0, 1); q = I[M]; q[:, :3] *= (1 - .06 * lo - .34 * np.clip(G, 0, 1))[:, None]
+    if kind == 'denim': ds = np.clip(St, 0, 1) * (np.sin((Q[:, 0] + Q[:, 2] + Q[:, 1]) * 2 * np.pi / .0045) > -.3); q[:, :3] = q[:, :3] * (1 - ds[:, None] * .75) + np.array([.72, .50, .24]) * ds[:, None] * .75; wr = np.clip(g(tl, tk * .55, .22) * leg * (Nq[:, 1] < -.3), 0, 1); q[:, :3] = q[:, :3] * (1 - .20 * wr[:, None]) + np.array([.62, .70, .80]) * .20 * wr[:, None]
+    I[M] = q; paint(o, [], 'all')
+
+
+def garment(name, b, color='#dfe3e8', top=None, bottom=None, sleeve=None, leg=None, neck=(.03, .06), high=0., ease=.008, open=None, collar=None, lapel=None, stand=0., cuff=None, hem=None, waist=None, hood=0., buttons=None, pleats=0, depth=.012, sharp=0., thick=.004, weave=None, folds=1.):
+    """服を1着、寸法から仕立てる(型紙)。長さはm、高さは床から。
+    top=上のはしの高さ(書かなければ肩から) bottom=すその高さ sleeve=そで(0肩〜1手首、書かなければそでなし) leg=ズボンの脚(0股〜1足首) neck=(襟ぐりの深さ, 首まわりの半径) high=首を上へおおう高さ
+    ease=体からのゆとり。数か[(高さ, m),…]。すそを広げるとスカートやコートになる open=前の開き。幅mか[(高さ, 幅),…]
+    collar=えりの幅。数か[(0後ろ〜1前, 幅),…] lapel=えりの折り返しが終わる高さ stand=えりの立ち上がり hood=フードのふくらみm
+    cuff hem waist=(幅, 色[, 出っぱり]) そで口・すそ・腰の帯 buttons=(中心からのx, 上の高さ, 下の高さ, 数, 半径, 色) pleats=ひだの数 depth=ひだの深さ sharp=ひだの折り目0丸い〜1きっちり
+    folds=しわの強さ0〜2 weave=織りや材質(fabric の名前か、(名前, 2色目, 目の大きさ))。戻り値は部品の並び。内側に着る物から順に作る"""
+    b = _bd(b); real = getattr(b, 'real', False); H = float(b.V[:, 2].max()) / 1.6; m = {k: np.array(v) for k, v in marks(b).items()}; J, X = b.J, b.jx; n = float(J[X['neck'], 2]); w = float(m['waist'][2]); cr = float(J[X['leftUpperLeg'], 2]) - .05; an = float(J[X['leftFoot'], 2]); nz = n + (.012 if real else 0.); out = []; g = lambda z: _prof(ease, z); gt = float(np.clip(g(np.linspace(w, n - .1 * H, 5)).mean(), .003, .05)); loose = float(np.clip((gt - .003) / .022, .05, 1.)); wv = weave if isinstance(weave, (tuple, list)) else (weave, None, 1.) if weave else None; fb = lambda o, c=color: [fabric(q, wv[0], c if isinstance(c, str) else None, *([wv[1]] if len(wv) > 1 and wv[1] else []), **({'size': wv[2]} if len(wv) > 2 else {})) for q in (o if isinstance(o, list) else [o])] if wv else None; op = (lambda z: _prof(open, z)) if open else None; low = bottom if bottom is not None else w - .12 * H; main = None; front = lambda z: skin(b, 0, z, 0)[1]
+    zj = w - .02 if waist or w - low > .45 * (w - an) and _prof(ease, low) - gt > .05 or pleats else cr + .12   # 上と下の布のつなぎ目
+    if leg is not None:   # ズボン
+        zt = top if top is not None else w + .006; zs = np.linspace(an, cr, 7); fl = [(float(z), float(max(0, g(z) - gt))) for z in zs]; main = wrap(name, b, 'torso legs', color, gap=max(.003, min(gt, .016)), top=zt, leg=(0, leg), loose=loose, flare=fl if max(f[1] for f in fl) > .001 else None); out.append(main); fb(main)
+    elif top is None or top > n - .06:   # 上半身から
+        zb = low if low > cr - .02 else zj; mg = max(.0025, min(gt, .024)); wh = (lambda x, y, z: np.where(y < J[X['spine'], 1] - (.045 if real else .02), np.abs(x) - op(z) * .5, 1)) if open else None
+        main = wrap(name, b, 'torso' + (' arms' if sleeve else '') + (' neck' if high else ''), color, gap=mg, arm=(0, sleeve) if sleeve else None, top=n + high if high else None, bottom=zb, neck=(neck[0], neck[1]), loose=loose * (.75 if open else 1), where=wh); out.append(main); fb(main)
+    if leg is None and low <= cr - .02:   # 腰から下へ広がる布
+        zt = (zj + .016 if main else top if top is not None else w + .01); pts = np.linspace(zt, low, 6); pr = [(float(z), float(max(.003 if i == 0 else .005, g(z)) if not main else (-.004 if i == 0 else max(.002, g(z) - gt + .002)))) for i, z in enumerate(pts)]; av = math.degrees(float(op(low + .05)) / .17) if open else 0
+        q = around(name + ('すそ' if main else ''), b, 'torso', pr, color, open=(0, max(6., av)) if open else None, pleats=pleats, depth=depth, style='box' if sharp >= .5 else 'wave', thick=thick); out.append(q); fb(q); main = main or q
+    if real or SCENE.get('look') == 'cg':
+        if main is not None and _AT[main.name].get('limb') is None: _folds(main, b, wv[0] if wv else (color.name.split('_')[1] if not isinstance(color, str) and color.name.startswith('toonk') else ''), True, folds)
+    if collar is not None:
+        cw = lambda u: float(_prof(collar, u)); z1 = lapel if lapel is not None else n - .055 * H; mg = max(.003, min(gt, .024)); a = (neck[1] + .003) * (1.10 if open else 1.); y0 = J[X['neck'], 1]; G_ = []
+        for i, (sx, bk, zz, dn) in enumerate(((0, 1, .036, .040), (.80, .72, .032, .040), (.98, -.10, .020, .046), (.80, -.62, .002, .058))): z = nz + stand + zz * H; wd = cw(i / 5); G_.append([(a * sx, y0 + .014 * H + a * .92 * bk, z), ((a + .012) * sx, y0 + .014 * H + (a + .010) * .92 * bk, z - .008 * H), ((a + wd * .75) * sx, y0 + .014 * H + (a + wd * .6) * .92 * bk, z - dn * H * min(1.6, wd / .045))])
+        zm = (z1 + n) / 2; o0 = float(op(zm)) * .5 if open else 0.; o1 = float(op(z1)) * .5 if open else 0.; G_ += [[(max(.034, o0), front(zm), zm + .012), (max(.040, o0 + .006), front(zm), zm + .006), (max(.036, o0) + cw(.8) * 1.25, front(zm), zm - .012)], [(max(.010, o1), front(z1), z1 + .004), (max(.014, o1 + .004), front(z1), z1), (max(.018, o1 + .008), front(z1), z1 - .006)]]; Q = np.array(G_, float); sh = Q.shape; Q = Q.reshape(-1, 3)
+        for _ in range(3): _, Nq, dq = b.near(Q); Q = Q + Nq * np.clip(mg + .011 - dq, 0, .05)[:, None]
+        Q = Q.reshape(sh); Q[0, :, 0] = 0; q = sheet(name + 'えり', Q.tolist(), color, thick=.004, sym=True); _over(b, q, main, .008)
+        for o in q: A = _AT[o.name]; n0 = A['solid']; T = _tris(o.data); A.update(mp=np.concatenate([np.arange(n0)] * 2), n0=n0, T=T[(T < n0).all(1)], limb='collar')
+        fb(q); out += q
+    if hood: h = hood; q = around(name + 'フード', b, 'neck', [(-.34, .016 + h * .1), (-.05, h * .85), (.32, h), (.60, h * .75)] if not real else [(-.30, .02 + h * .15), (.0, h * .9), (.34, h), (.52, h * .72)], color, open=(0, 40), thick=.009); fb(q); out.append(q)
+    sp = lambda t: (float(t[0]), t[1] if len(t) > 1 else color, float(t[2]) if len(t) > 2 else .007)
+    if cuff and sleeve: d, c, e = sp(cuff); al = float(np.linalg.norm(J[X['leftHand']] - J[X['leftUpperArm']])); q = around(name + 'そで口', b, 'arm', [(sleeve - d / al, e), (sleeve + .008, e * .7)], c); fb(q, c); out += q
+    if cuff and leg: d, c, e = sp(cuff); ll = float(J[X['leftUpperLeg'], 2] - an); q = around(name + 'すそ口', b, 'leg', [(leg - d / ll, e), (leg + .006, e)], c); fb(q, c); out += q
+    if hem and low > cr - .02: d, c, e = sp(hem); q = around(name + 'すそ帯', b, 'torso', [(low + d, e), (low - .004, e * .5)], c); fb(q, c); out.append(q)
+    if waist: d, c, e = sp(waist); zt = min(top, w + .03) if top is not None and main is not None and (leg is not None or top <= n - .06) else w + .5 * d; q = around(name + '腰', b, 'torso', [(zt + .012, e), (zt + .012 - d, e)], c, thick=.004); fb(q, c); out.append(q)
+    if buttons: bx, z0, z1, num, r, c = (list(buttons) + ['#3a2c22'])[:6]; q = button(name + 'ボタン', [skin(b, bx, z0, 0), skin(b, bx, z1, 0)], r, c, on=main, n=int(num), sym=abs(bx) > .04 and not (open and abs(bx) < .06)); out += q if isinstance(q, list) else [q]
     return out
 
 
-API.update({k: globals()[k] for k in 'body hairdo wear shoe sweep union warp displace terrain fbm scatter tree marks sculpt detail extrude inset bevel ear nails fabric toon look face paint art attach wrap around band button sheet loft scalp hair braid iris lash brow pose express'.split()})
+API.update({k: globals()[k] for k in 'body hairdo garment skin shoe sweep union warp displace terrain fbm scatter tree marks sculpt detail extrude inset bevel ear nails fabric toon look face paint art attach wrap around band button sheet loft scalp hair braid iris lash brow pose express'.split()})

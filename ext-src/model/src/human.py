@@ -374,7 +374,7 @@ def _eye(color):
     key = 'eye' + str(color)
     if key in _M: return _M[key]
     n = 512; v, u = np.mgrid[0:n, 0:n].astype(np.float32) / n - .5; r = np.hypot(u, v) * 2 / .98; a = np.arctan2(v, u); R = .172; t = r / R; c = _hex(color); f = noise(n, 1.2, 3); q = (np.sin(a * 60 + f * 9) * .5 + .5) * .5 + (np.sin(a * 113 + f * 14) * .5 + .5) * .5
-    iris = c * (.95 + q[..., None] * 1.0) * (1.25 - .75 * np.clip((t[..., None] - .55) / .45, 0, 1)); w = np.array([.95, .93, .915]) * (1 - np.clip(r[..., None] - .3, 0, 1) * [.12, .4, .42]) * (.97 + f[..., None] * .05); k = np.clip((1.04 - t) / .1, 0, 1)[..., None]; im = w * (1 - k) + iris * k; p = np.clip((.4 - t) / .06, 0, 1)[..., None]; im = im * (1 - p) + .008 * p
+    fb = np.clip(np.sin(a * 38 + f * 16 + t * 3) * .5 + .5, 0, 1) ** 3; col_ = np.clip((.62 - t) / .22, 0, 1); iris = c * (.80 + q[..., None] * 1.15 + fb[..., None] * .75) * (1.30 - .30 * t[..., None]); iris = iris * (1 + col_[..., None] * [.55, .32, .10]); iris = iris * (1 - .80 * np.clip((t[..., None] - .80) / .20, 0, 1)); iris = iris * (.62 + .55 * np.clip(.55 - v[..., None] * 1.6 / R * .5, 0, 1.3)); w = np.array([.95, .93, .915]) * (1 - np.clip(r[..., None] - .3, 0, 1) * [.12, .4, .42]) * (.97 + f[..., None] * .05); k = np.clip((1.04 - t) / .1, 0, 1)[..., None]; im = w * (1 - k) + iris * k; p = np.clip((.4 - t) / .06, 0, 1)[..., None]; im = im * (1 - p) + .008 * p
     return _matimg(key, np.clip(im, 0, 1).astype(np.float32), rough=.06)
 
 

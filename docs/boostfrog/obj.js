@@ -1,0 +1,174 @@
+/* 拡張機能「OBJ」: OBJファイルの中身を、点・三角形・色のリストに分けるだけ。描くのは使う人が作る。
+   保存すると、普通の定義ブロック(_obj_ で始まるもの)に変わるので、Scratch や TurboWarp でも動く。このエディタで開くと、元のブロックに戻る */
+(function (root) {
+  'use strict';
+  var ID = 'twcobj', GEO = ['OBJ 点x', 'OBJ 点y', 'OBJ 点z', 'OBJ 三角形1', 'OBJ 三角形2', 'OBJ 三角形3', 'OBJ 色'], UVS = ['OBJ u', 'OBJ v', 'OBJ 三角形uv1', 'OBJ 三角形uv2', 'OBJ 三角形uv3'], GRAY = 13421772;
+
+  /* ---------- エディタの中で動く本体 ---------- */
+  function extension(Scratch) {
+    var GEO = __GEO__, UVS = __UVS__, GRAY = __GRAY__, vm = Scratch.vm;
+    function lists(t) { var o = {}, s = vm.runtime.getTargetForStage(); [s, t].forEach(function (x) { if (x) for (var i in x.variables) if (x.variables[i].type === 'list') o[x.variables[i].name] = x.variables[i]; }); return o; }
+    function out(names, t) { var L = lists(t), st = vm.runtime.getTargetForStage(); return names.map(function (n) { if (!L[n]) { var id = 'twcobj_' + n.replace(/^OBJ /, ''); st.createVariable(id, n, 'list'); L[n] = st.variables[id]; } return L[n]; }); }
+    class Obj {
+      getInfo() {
+        var S = Scratch.ArgumentType.STRING;
+        return { id: '__ID__', name: 'OBJ', color1: '#b0632e', color2: '#955223', color3: '#7a421a',
+          blocks: [
+            { func: 'pick', blockType: Scratch.BlockType.BUTTON, text: 'OBJファイルを選ぶ' },
+            { opcode: 'load', blockType: Scratch.BlockType.COMMAND, text: 'OBJ [LIST] の [WHAT] を [MODE]', arguments: { LIST: { type: S, menu: 'lists' }, WHAT: { type: S, menu: 'what', defaultValue: 'geo' }, MODE: { type: S, menu: 'mode', defaultValue: 'new' } } }
+          ],
+          menus: { lists: { acceptReporters: false, items: 'names' }, what: { acceptReporters: false, items: [{ text: '形と色', value: 'geo' }, { text: 'UV', value: 'uv' }] }, mode: { acceptReporters: false, items: [{ text: '読み込む', value: 'new' }, { text: '続けて読み込む', value: 'add' }] } }
+        };
+      }
+      pick() { if (typeof window !== 'undefined' && window.__twObjPick) window.__twObjPick(); }
+      names() { var n = Object.keys(lists(vm.editingTarget)), a = n.filter(function (x) { return /\.obj$/i.test(x); }), b = n.filter(function (x) { return !/\.obj$/i.test(x) && GEO.indexOf(x) < 0 && UVS.indexOf(x) < 0; }); a = a.concat(b); return a.length ? a.map(function (x) { return { text: x, value: x }; }) : [{ text: '先にファイルを選ぶ', value: '' }]; }
+      load(a, u) {
+        var t = u && u.target, src = lists(t)[String(a.LIST)], uv = a.WHAT === 'uv', O = out(uv ? UVS : GEO, t); if (a.MODE !== 'add') O.forEach(function (l) { l.value = []; }); O.forEach(function (l) { l._monitorUpToDate = false; }); if (!src) return;
+        var v = O.map(function (l) { return l.value; }), base = v[0].length, mat = Object.create(null), cur = null, col = GRAY, num = function (x) { return Number(x) || 0; }, h = function (x) { return Math.round(num(x) * 255); };
+        for (var i = 0; i < src.value.length; i++) {
+          var w = String(src.value[i]).split(' ').filter(Boolean), k = String(w[0] || '').toLowerCase();
+          if (k === (uv ? 'vt' : 'v')) { v[0].push(num(w[1])); v[1].push(num(w[2])); if (!uv) v[2].push(num(w[3])); }
+          else if (k === 'f') {
+            var n = v[0].length - base, c = function (s) { var x = num(String(s || '').split('/')[uv ? 1 : 0]); return x < 0 ? x + n + 1 + base : x ? x + base : 0; }, p = c(w[1]), q = c(w[2]);
+            for (var j = 3; j < w.length; j++) { var r = c(w[j]); if (uv) { v[2].push(p); v[3].push(q); v[4].push(r); } else { v[3].push(p); v[4].push(q); v[5].push(r); v[6].push(col); } q = r; }
+          } else if (uv) continue;
+          else if (k === 'usemtl') { var m = mat[String(w[1]).toLowerCase()]; col = m === undefined ? GRAY : m; }
+          else if (k === 'newmtl') { cur = String(w[1]).toLowerCase(); if (mat[cur] === undefined) mat[cur] = GRAY; else cur = cur + ' '; }
+          else if (k === 'kd' && cur !== null) mat[cur] = h(w[1]) * 65536 + h(w[2]) * 256 + h(w[3]);
+        }
+      }
+    }
+    Scratch.extensions.register(new Obj());
+  }
+  var SRC = '(' + extension.toString().replace('__GEO__', JSON.stringify(GEO)).replace('__UVS__', JSON.stringify(UVS)).replace('__GRAY__', GRAY).replace('__ID__', ID) + ')(Scratch);\n';
+  root.__twObjExtSource = SRC; root.__twObjNames = GEO.concat(UVS);
+
+  /* ---------- Scratch の定義ブロックへ ---------- */
+  function transpile(pj) {
+    pj = JSON.parse(JSON.stringify(pj)); var n = 0, st = (pj.targets || []).filter(function (t) { return t.isStage; })[0]; if (!st) return { projectJson: pj, converted: 0 };
+    function find(t, name) { var r = null; [t, st].forEach(function (x) { if (!r) for (var i in x.lists || {}) if (x.lists[i][0] === name) { r = [name, i]; break; } }); return r; }
+    pj.targets.forEach(function (t) {
+      var B = t.blocks || {}, ids = Object.keys(B).filter(function (i) { return B[i] && B[i].opcode === ID + '_load'; }), procs = {}, c = 0; if (!ids.length) return;
+      function nid() { var k; do k = 'obj_' + (++c).toString(36); while (B[k]); return k; }
+      function V(name) { t.variables = t.variables || {}; for (var i in t.variables) if (t.variables[i][0] === name) return [name, i]; var id = nid() + 'v'; t.variables[id] = [name, 0]; return [name, id]; }
+      function L(name, own) { var r = find(t, name); if (r) return r; var x = own ? t : st, id = own ? nid() + 'l' : 'twcobj_' + name.replace(/^OBJ /, ''); x.lists = x.lists || {}; x.lists[id] = [name, []]; return [name, id]; }
+      /* 式と文の小さな組み立て器。式は、数・文字・変数名のしるし $x・配列(ブロック) */
+      function put(op, inp, fld, parent) { var id = nid(), o = B[id] = { opcode: op, next: null, parent: parent || null, inputs: {}, fields: fld || {}, shadow: false, topLevel: false }; for (var k in inp || {}) { var e = inp[k]; if (e && typeof e === 'object' && e.bool) { var q = ex(e.bool, id); o.inputs[k] = [2, q]; } else if (e && typeof e === 'object' && !Array.isArray(e) && e.sub) { var h = seq(e.sub, id); if (h) o.inputs[k] = [2, h]; } else o.inputs[k] = val(e, id); } return id; }
+      function val(e, p) { if (Array.isArray(e)) return [3, ex(e, p), [10, '']]; if (typeof e === 'string' && e[0] === '$') { var v = V('_obj_' + e.slice(1)); return [3, [12, v[0], v[1]], [10, '']]; } return [1, [typeof e === 'number' ? 4 : 10, String(e)]]; }
+      function ex(e, p) {
+        var o = e[0], a = e[1], b = e[2];
+        if (o === '+' || o === '-' || o === '*') return put({ '+': 'operator_add', '-': 'operator_subtract', '*': 'operator_multiply' }[o], { NUM1: a, NUM2: b }, null, p);
+        if (o === '=' || o === '<') return put({ '=': 'operator_equals', '<': 'operator_lt' }[o], { OPERAND1: a, OPERAND2: b }, null, p);
+        if (o === 'or') return put('operator_or', { OPERAND1: { bool: a }, OPERAND2: { bool: b } }, null, p); if (o === 'not') return put('operator_not', { OPERAND: { bool: a } }, null, p);
+        if (o === 'at') return put('operator_letter_of', { LETTER: a, STRING: b }, null, p); if (o === 'join') return put('operator_join', { STRING1: a, STRING2: b }, null, p); if (o === 'round') return put('operator_round', { NUM: a }, null, p);
+        if (o === 'item') return put('data_itemoflist', { INDEX: a }, { LIST: b }, p); if (o === 'len') return put('data_lengthoflist', {}, { LIST: a }, p); if (o === 'find') return put('data_itemnumoflist', { ITEM: a }, { LIST: b }, p); if (o === 'arg') return put('argument_reporter_string_number', {}, { VALUE: [a, null] }, p);
+        throw new Error(o);
+      }
+      function seq(l, parent) { var first = null, prev = null; l.forEach(function (s) { var id = stm(s); B[id].parent = prev || parent; if (prev) B[prev].next = id; else first = id; prev = id; }); return first; }
+      function stm(s) {
+        var o = s[0];
+        if (o === 'set') return put('data_setvariableto', { VALUE: s[2] }, { VARIABLE: V('_obj_' + s[1]) }); if (o === 'inc') return put('data_changevariableby', { VALUE: 1 }, { VARIABLE: V('_obj_' + s[1]) });
+        if (o === 'push') return put('data_addtolist', { ITEM: s[2] }, { LIST: s[1] }); if (o === 'clear') return put('data_deletealloflist', {}, { LIST: s[1] }); if (o === 'put') return put('data_replaceitemoflist', { INDEX: s[2], ITEM: s[3] }, { LIST: s[1] });
+        if (o === 'if') return put(s[3] ? 'control_if_else' : 'control_if', s[3] ? { CONDITION: { bool: s[1] }, SUBSTACK: { sub: s[2] }, SUBSTACK2: { sub: s[3] } } : { CONDITION: { bool: s[1] }, SUBSTACK: { sub: s[2] } }); if (o === 'until') return put('control_repeat_until', { CONDITION: { bool: s[1] }, SUBSTACK: { sub: s[2] } }); if (o === 'repeat') return put('control_repeat', { TIMES: s[1], SUBSTACK: { sub: s[2] } });
+        if (o === 'call') { var id = put('procedures_call', {}); B[id].mutation = { tagName: 'mutation', children: [], proccode: s[1].code, argumentids: JSON.stringify(s[1].arg ? [s[1].arg] : []), warp: 'true' }; if (s[1].arg) B[id].inputs[s[1].arg] = val(s[2], id); return id; }
+        throw new Error(o);
+      }
+      function define(code, argn, body) {
+        var d = nid(), p = nid(), a = argn ? nid() : null; B[d] = { opcode: 'procedures_definition', next: null, parent: null, inputs: { custom_block: [1, p] }, fields: {}, shadow: false, topLevel: true, x: 2200, y: 200 + Object.keys(procs).length * 700 };
+        B[p] = { opcode: 'procedures_prototype', next: null, parent: d, inputs: {}, fields: {}, shadow: true, topLevel: false, mutation: { tagName: 'mutation', children: [], proccode: code, argumentids: JSON.stringify(a ? [a] : []), argumentnames: JSON.stringify(a ? [argn] : []), argumentdefaults: JSON.stringify(a ? [''] : []), warp: 'true' } };
+        if (a) { var s = nid(); B[s] = { opcode: 'argument_reporter_string_number', next: null, parent: p, inputs: {}, fields: { VALUE: [argn, null] }, shadow: true, topLevel: false }; B[p].inputs[a] = [1, s]; }
+        B[d].next = seq(body, d); return { code: code, arg: a };
+      }
+      function get(key, make) { return procs[key] || (procs[key] = make()); }
+      function word() { return get('word', function () { return define('_obj_ 次の言葉', null, [['set', 'w', ''], ['until', ['not', ['=', ['at', '$i', '$行'], ' ']], [['inc', 'i']]], ['set', 'c', ['at', '$i', '$行']], ['until', ['or', ['=', '$c', ' '], ['=', '$c', '']], [['set', 'w', ['join', '$w', '$c']], ['inc', 'i'], ['set', 'c', ['at', '$i', '$行']]]]]); }); }
+      /* 「頂点/UV/法線」から、いる番号だけを a に取り出す */
+      function corner(uv) { return get('corner' + uv, function () { var eat = [['until', ['or', ['=', '$c', '/'], ['=', '$c', '']], [['set', 'a', ['join', '$a', '$c']], ['inc', 'j'], ['set', 'c', ['at', '$j', '$w']]]]], b = [['set', 'j', 1], ['set', 'a', ''], ['set', 'c', ['at', 1, '$w']]].concat(eat); if (uv) b = b.concat([['set', 'a', ''], ['inc', 'j'], ['set', 'c', ['at', '$j', '$w']]], eat); return define('_obj_ 番号' + (uv ? 'UV' : ''), null, b.concat([['if', ['=', '$a', ''], [['set', 'a', 0]], [['if', ['<', '$a', 0], [['set', 'a', ['+', '$a', ['+', '$数', 1]]]]], ['set', 'a', ['+', '$a', '$元']]]]])); }); }
+      function loader(name, uv) {
+        return get((uv ? 'u' : 'g') + name, function () {
+          var src = find(t, name), O = (uv ? UVS : GEO).map(function (x) { return L(x); }), W = ['call', word()], K = ['call', corner(uv)], N = uv ? null : L('_obj_ 材質', 1), M = uv ? null : L('_obj_ 材質の色', 1), num = function () { return ['*', '$w', 1]; }, h = function () { return ['round', ['*', '$w', 255]]; };
+          var tri = uv ? [['push', O[2], '$p'], ['push', O[3], '$q'], ['push', O[4], '$a']] : [['push', O[3], '$p'], ['push', O[4], '$q'], ['push', O[5], '$a'], ['push', O[6], '$色']];
+          var face = [['set', '数', ['-', ['len', O[0]], '$元']], W, K, ['set', 'p', '$a'], W, K, ['set', 'q', '$a'], W, ['until', ['=', '$w', ''], [K].concat(tri, [['set', 'q', '$a'], W])]];
+          var pt = [W, ['push', O[0], num()], W, ['push', O[1], num()]]; if (!uv) pt.push(W, ['push', O[2], num()]);
+          var mats = uv ? null : [['if', ['=', '$w', 'usemtl'], [W, ['set', '色', ['item', ['find', '$w', N], M]], ['if', ['=', '$色', ''], [['set', '色', GRAY]]]], [['if', ['=', '$w', 'newmtl'], [W, ['push', N, '$w'], ['push', M, GRAY]], [['if', ['=', '$w', 'Kd'], [W, ['set', 'p', ['*', h(), 65536]], W, ['set', 'p', ['+', '$p', ['*', h(), 256]]], W, ['put', M, ['len', M], ['+', '$p', h()]]]]]]]]];
+          var body = [['if', ['=', ['arg', '続ける'], 0], O.map(function (x) { return ['clear', x]; })], ['set', '元', ['len', O[0]]], ['set', '色', GRAY]]; if (!uv) body.push(['clear', N], ['clear', M]);
+          body.push(['set', 'n', 0], ['repeat', ['len', src], [['inc', 'n'], ['set', '行', ['item', '$n', src]], ['set', 'i', 1], W, ['if', ['=', '$w', 'f'], face, [mats ? ['if', ['=', '$w', 'v'], pt, mats] : ['if', ['=', '$w', 'vt'], pt]]]]]);
+          return define('_obj_ ' + (uv ? 'UV' : '形') + ' ' + name.replace(/%/g, '％') + ' %s', '続ける', body);
+        });
+      }
+      ids.forEach(function (id) {
+        var b = B[id], f = b.fields || {}, g = function (k) { var x = f[k]; if (x) return String(x[0]); x = b.inputs && b.inputs[k]; if (!x) return ''; if (Array.isArray(x[1])) return String(x[1][1]); x = B[x[1]]; for (var j in x && x.fields || {}) return String(x.fields[j][0]); return ''; }, name = g('LIST'); if (!find(t, name)) return;
+        var P = loader(name, g('WHAT') === 'uv'); Object.keys(b.inputs || {}).forEach(function (k) { var s = b.inputs[k][1]; if (typeof s === 'string') delete B[s]; });
+        b.opcode = 'procedures_call'; b.fields = {}; b.inputs = {}; b.inputs[P.arg] = [1, [10, g('MODE') === 'add' ? '1' : '0']]; b.mutation = { tagName: 'mutation', children: [], proccode: P.code, argumentids: JSON.stringify([P.arg]), warp: 'true' }; n++;
+      });
+    });
+    if (n) { pj.extensions = (pj.extensions || []).filter(function (e) { return e !== ID; }); if (pj.extensionURLs) delete pj.extensionURLs[ID]; }
+    return { projectJson: pj, converted: n };
+  }
+
+  /* ---------- 元のブロックへ ---------- */
+  var RE = /^_obj_ (形|UV) ([\s\S]*) %s$/;
+  function restore(pj) {
+    var n = 0; pj = JSON.parse(JSON.stringify(pj)); var st = (pj.targets || []).filter(function (t) { return t.isStage; })[0] || {};
+    (pj.targets || []).forEach(function (t) {
+      var B = t.blocks || {}, left = false, defs = Object.keys(B).filter(function (i) { var p = B[i].opcode === 'procedures_definition' && B[B[i].inputs.custom_block[1]]; return p && /^_obj_ /.test(p.mutation && p.mutation.proccode || ''); }); if (!defs.length) return;
+      var inside = {}; (function walk(l) { while (l.length) { var i = l.pop(); if (typeof i !== 'string' || !B[i] || inside[i]) continue; inside[i] = 1; var b = B[i]; l.push(b.next); for (var k in b.inputs || {}) l.push(b.inputs[k][1], b.inputs[k][2]); } })(defs.slice());
+      var names = {}; [t, st].forEach(function (x) { for (var i in x.lists || {}) names[x.lists[i][0].replace(/%/g, '％')] = x.lists[i][0]; });
+      Object.keys(B).forEach(function (i) {
+        var b = B[i]; if (inside[i] || b.opcode !== 'procedures_call' || !b.mutation) return; var m = RE.exec(b.mutation.proccode || ''); if (!m) { if (/^_obj_ /.test(b.mutation.proccode || '')) left = true; return; } var a = Object.keys(b.inputs || {}).map(function (k) { return b.inputs[k]; })[0]; if (names[m[2]] === undefined || a && !Array.isArray(a[1])) { left = true; return; }
+        b.opcode = ID + '_load'; b.fields = { LIST: [names[m[2]], null], WHAT: [m[1] === 'UV' ? 'uv' : 'geo', null], MODE: [a && String(a[1][1]) === '1' ? 'add' : 'new', null] }; b.inputs = {}; delete b.mutation; n++;
+      });
+      if (left) return; Object.keys(inside).forEach(function (i) { delete B[i]; });
+      ['variables', 'lists'].forEach(function (k) { for (var i in t[k] || {}) if (/^_obj_/.test(t[k][i][0])) delete t[k][i]; });
+    });
+    if (n) { pj.extensions = pj.extensions || []; if (pj.extensions.indexOf(ID) < 0) pj.extensions.push(ID); }
+    return { projectJson: pj, restored: n };
+  }
+  root.__twObjTranspile = transpile; root.__twObjRestore = restore;
+  if (typeof document === 'undefined') return;
+
+  /* ---------- 読み込み・保存につなぐ ---------- */
+  function VM() { return root.__scaf && root.__scaf.vm; }
+  function ensure(vm) { return vm.extensionManager.isExtensionLoaded(ID) ? Promise.resolve() : Promise.resolve(vm.extensionManager.loadExtensionURL(root.__twExtUrlOf(ID))); }
+  function hook() {
+    var vm = VM(); if (!vm || !vm.saveProjectSb3 || !vm.loadProject || !root.__twExtUrlOf) return false; if (vm.__twObjWrapped) return true; vm.__twObjWrapped = true;
+    var save = vm.saveProjectSb3.bind(vm), load = vm.loadProject.bind(vm), Z = function () { return vm.exports.JSZip; };
+    vm.saveProjectSb3 = async function (type) {
+      var blob = await save(type); if (vm.__twNoConvert) return blob;
+      try { var zip = await Z().loadAsync(blob), tx = await zip.file('project.json').async('string'); if (tx.indexOf('"' + ID + '_') < 0) return blob; var r = transpile(JSON.parse(tx)); if (!r.converted) return blob; zip.file('project.json', JSON.stringify(r.projectJson)); return zip.generateAsync({ type: type || 'blob', mimeType: 'application/x.scratch.sb3', compression: 'DEFLATE' }); } catch (e) { console.warn('[obj] 保存の変換:', e); return blob; }
+    };
+    vm.loadProject = async function (input) {
+      try {
+        if (input && typeof input !== 'string') { var zip = await Z().loadAsync(input), f = zip.file('project.json'), tx = f ? await f.async('string') : ''; if (tx.indexOf('_obj_ ') >= 0 || tx.indexOf('"' + ID) >= 0) { await ensure(vm); var r = restore(JSON.parse(tx)); if (r.restored) { zip.file('project.json', JSON.stringify(r.projectJson)); input = await zip.generateAsync({ type: 'arraybuffer' }); } } }
+      } catch (e) { console.warn('[obj] 読み込みの変換:', e); }
+      return load(input);
+    };
+    return true;
+  }
+  if (!hook()) var tm = setInterval(function () { if (hook()) clearInterval(tm); }, 200);
+
+  /* ---------- ファイルを選ぶ ---------- */
+  function say(t) { var o = document.getElementById('bfToast'); if (o) o.remove(); var n = document.createElement('div'); n.id = 'bfToast'; n.textContent = t; n.style.width = 'max-content'; n.style.maxWidth = '90vw'; document.body.appendChild(n); setTimeout(function () { n.remove(); }, 4200); }
+  /* 使う行だけを残し、空白をそろえる。色のファイル(.mtl)が一緒なら、先頭に入れる */
+  function slim(obj, mtl) {
+    var L = function (s) { return String(s).replace(/\\\r?\n/g, ' ').split(/\r\n|\r|\n/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }); }, nm = function (x) { var i = x.indexOf(' '); return i < 0 ? x : x.slice(0, i) + ' ' + x.slice(i + 1).replace(/ /g, '_'); }, o = [];
+    if (mtl) L(mtl).forEach(function (x) { if (/^newmtl /i.test(x)) o.push(nm(x)); else if (/^kd /i.test(x)) o.push(x); });
+    L(obj).forEach(function (x) { if (/^(v|vt|f|kd) /i.test(x)) o.push(x); else if (/^(usemtl|newmtl) /i.test(x)) o.push(nm(x)); }); return o;
+  }
+  root.__twObjSlim = slim;
+  root.__twObjAdd = function (name, lines) {
+    var vm = VM(), st = vm.runtime.getTargetForStage(), W = root.__inspWS; name = String(name).slice(0, 60);
+    function list(n) { for (var i in st.variables) if (st.variables[i].type === 'list' && st.variables[i].name === n) return st.variables[i]; var id = null; try { if (W) id = W.createVariable(n, 'list', null, false).getId(); } catch (_) {} id = id || 'twcobj_' + n; if (!st.variables[id]) st.createVariable(id, n, 'list'); return st.variables[id]; }
+    var l = list(name); l.value = lines; l._monitorUpToDate = false; GEO.forEach(list); try { vm.emitWorkspaceUpdate && !W && vm.emitWorkspaceUpdate(); vm.extensionManager.refreshBlocks && vm.extensionManager.refreshBlocks(); if (W && W.refreshToolboxSelection_) W.refreshToolboxSelection_(); } catch (_) {} if (root.__twxRefreshToolbox) root.__twxRefreshToolbox(ID); if (root.__twSendList) root.__twSendList(st, l); return l;
+  };
+  root.__twObjPick = function () {
+    var f = document.createElement('input'); f.type = 'file'; f.multiple = true; if (!/Android/i.test(navigator.userAgent)) f.accept = '.obj,.mtl';
+    f.onchange = async function () {
+      var fs = Array.from(f.files || []), T = function (x) { return new Response(x).text(); }, m = fs.filter(function (x) { return /\.mtl$/i.test(x.name); }), o = fs.filter(function (x) { return !/\.mtl$/i.test(x.name); }); if (!o.length) return say('OBJファイルを選んでください');
+      var mt = ''; for (var i = 0; i < m.length; i++) mt += await T(m[i]) + '\n';
+      for (i = 0; i < o.length; i++) {
+        var l = slim(await T(o[i]), mt), v = 0, t = 0; l.forEach(function (x) { if (/^v /i.test(x)) v++; else if (/^f /i.test(x)) t += x.split(' ').length - 3; }); if (!t) { say('「' + o[i].name + '」に、形のデータがありません'); continue; }
+        root.__twObjAdd(o[i].name.replace(/(\.obj)?$/i, '.obj'), l); say('「' + o[i].name + '」を入れました。点 ' + v + '、三角形 ' + t + (l.length > 200000 || t > 200000 ? '。Scratchのリストは20万個までなので、Scratchでは全部は入りません' : ''));
+      }
+    }; f.click();
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

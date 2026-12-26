@@ -1,15 +1,15 @@
 # セーラー服の女の子。体の土台から、顔・毛束・服の形を作る
 b=body('ユイ',legs=1.04)
 face(b,eye=1.18,eye_tilt=3,jaw=.96,chin=-2)
-iris(b,'#3f8f6a')
+iris(b,'#3f8f6a',color2='#b6e08a')
 brow(b,'#a5763f')
 gold='#e9bd63'
 hair('髪',b,[
- dict(num=8,az=(-46,46),el=66,len=(.2,.175,.165,.175,.2),width=.042,lift=.012,turn=(12,0,-12)),
- dict(num=2,az=(-62,62),el=62,len=.36,width=(.02,.034,.03,.0),lift=.014,out=.1),
- dict(num=14,az=(84,276),el=(35,30,35),len=(.42,.55,.42),width=.06,lift=.012,out=.1),
+ dict(num=8,az=(-46,46),el=66,len=(.195,.172,.16,.172,.195),width=.042,lift=.012,turn=(12,0,-12)),
+ dict(num=2,az=(-64,64),el=60,len=.33,width=(.02,.036,.03,.0),lift=.014,out=.08),
+ dict(num=13,az=(92,268),el=(35,30,35),len=(.42,.55,.42),width=.06,lift=.012,out=.1),
  dict(num=12,az=(95,265),el=5,len=(.36,.42,.36),width=.05,lift=.006,out=.08),
- dict(num=15,az=(76,284),el=72,len=(.5,.66,.5),width=.06,lift=.016,out=.12,wave=.008,waves=2),
+ dict(num=14,az=(90,270),el=72,len=(.5,.66,.5),width=.06,lift=.016,out=.12,wave=.008,waves=2),
 ],color=gold,tip='#f3d28a')
 m=marks(b)
 wrap('ブラウス',b,'torso arms','#fbfaf6',gap=.008,arm=(0,.3),bottom=.93,loose=.5,neck=(.02,.05))
@@ -25,4 +25,4 @@ sheet('リボン',[[(.004,-.128,1.205),(.03,-.14,1.225),(.062,-.132,1.232)],[(.0
 sheet('リボンたれ',[[(.0,-.132,1.2),(.014,-.134,1.195)],[(.012,-.142,1.15),(.034,-.138,1.15)],[(.022,-.142,1.10),(.046,-.136,1.108)]],'#d2475a',sym=True,bone='upperChest')
 attach(ball('結び目',(.011,.009,.012),(0,-.137,1.19),toon('#c03a4e')),'upperChest')
 wrap('くつ',b,'feet','#5a3426',gap=.009,leg=(.92,9),loose=.5)
-pose(b,'wave');express(b,'smile')
+pose(b,'wave',look=(-4,2));express(b,'smile')

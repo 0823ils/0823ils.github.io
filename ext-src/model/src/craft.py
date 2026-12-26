@@ -495,6 +495,11 @@ def light(at, color='#ffd2a0', power=40, radius=.08):
     l = bpy.data.lights.new('明かり', 'POINT'); l.color = _lin(_hex(color)); l.energy = power; l.shadow_soft_size = radius; o = bpy.data.objects.new('明かり', l); bpy.context.scene.collection.objects.link(o); o.location = at; return o
 
 
+def chara(name='キャラ', **k):
+    def f(v): return {str(a): f(b) for a, b in v.items()} if isinstance(v, dict) else [f(x) for x in v] if isinstance(v, (list, tuple, np.ndarray)) else v if v is None or isinstance(v, (bool, str)) else float(v)
+    SCENE.setdefault('charas', []).append(dict(name=str(name), **{a: f(b) for a, b in k.items()}))
+
+
 def view(name, eye, target, fov=60):
     """見る場所を登録する。画面にボタンが出る。部屋の中を見せる時に"""
     SCENE.setdefault('views', []).append([str(name), [float(x) for x in eye], [float(x) for x in target], float(fov)])
@@ -516,7 +521,7 @@ def clear():
     _M.clear()
 
 
-API = {k: globals()[k] for k in 'light view sky mat box cyl lathe ball prism tube mesh text get cut rough bend mirror copies group join move grid clear noise'.split()}
+API = {k: globals()[k] for k in 'light view sky chara mat box cyl lathe ball prism tube mesh text get cut rough bend mirror copies group join move grid clear noise'.split()}
 API.update(smooth=round_, bpy=bpy, bmesh=bmesh, math=math, np=np, Vector=Vector, Matrix=Matrix, pi=math.pi, sin=lambda d: math.sin(math.radians(d)), cos=lambda d: math.cos(math.radians(d)))
 #HUMAN#
 G = {}

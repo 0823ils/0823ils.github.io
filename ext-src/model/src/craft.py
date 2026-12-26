@@ -495,9 +495,7 @@ def light(at, color='#ffd2a0', power=40, radius=.08):
     l = bpy.data.lights.new('明かり', 'POINT'); l.color = _lin(_hex(color)); l.energy = power; l.shadow_soft_size = radius; o = bpy.data.objects.new('明かり', l); bpy.context.scene.collection.objects.link(o); o.location = at; return o
 
 
-def chara(name='キャラ', **k):
-    def f(v): return {str(a): f(b) for a, b in v.items()} if isinstance(v, dict) else [f(x) for x in v] if isinstance(v, (list, tuple, np.ndarray)) else v if v is None or isinstance(v, (bool, str)) else float(v)
-    SCENE.setdefault('charas', []).append(dict(name=str(name), **{a: f(b) for a, b in k.items()}))
+def chara(*a, **k): raise ValueError('chara はなくなった。body() で体を作り、face hair wrap around で形を作る(使い方はガイド)')
 
 
 def view(name, eye, target, fov=60):
@@ -518,7 +516,7 @@ def clear():
         for x in list(c):
             try: c.remove(x)
             except Exception: pass
-    _M.clear()
+    _M.clear(); _BD.clear(); _AT.clear(); _CV.clear(); _SCUL.clear()
 
 
 API = {k: globals()[k] for k in 'light view sky chara mat box cyl lathe ball prism tube mesh text get cut rough bend mirror copies group join move grid clear noise'.split()}
@@ -535,17 +533,18 @@ def handle(req):
         _rnd.seed(1); np.random.seed(1); G.update(API); G.update(random=_rnd, __name__='model')
         
         with contextlib.redirect_stdout(buf): exec(compile(code, 'model.py', 'exec'), G)
-        t1 = time.perf_counter(); _finish(); rep.update(_report()); rep.update(SCENE); t2 = time.perf_counter()
+        t1 = time.perf_counter(); _pre(); _finish(); rep.update(_report()); rep.update(SCENE); t2 = time.perf_counter()
         os.makedirs('/out', exist_ok=True)
         if rep['tris']:
             bpy.ops.export_scene.gltf(filepath='/out/model.glb', export_format='GLB', export_image_format='AUTO', export_jpeg_quality=88, export_apply=False, export_vertex_color='ACTIVE', export_animations=False, export_cameras=False, export_lights=True, export_import_convert_lighting_mode='COMPAT', export_yup=True, use_visible=False)
         if req['job'].get('blend'): bpy.ops.wm.save_as_mainfile(filepath='/out/model.blend', copy=True, compress=True)
+        _post()
         rep['ms'] = [round((b - a) * 1000) for a, b in ((t, t1), (t1, t2), (t2, time.perf_counter()))]
     except NeedFile as e: rep = {'ok': False, 'need': str(e), 'error': 'データを読み込み中'}
     except BaseException as e:
         tb = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == 'model.py']; line = tb[-1].lineno if tb else getattr(e, 'lineno', None); src = code.split('\n'); rep = {'ok': False, 'line': line, 'code': src[line - 1].strip() if line and line <= len(src) else '', 'error': f'{type(e).__name__}: {e}'}
         if not tb and not isinstance(e, SyntaxError): rep['trace'] = traceback.format_exc()[-900:]
-    rep['out'] = buf.getvalue()[-1500:]; rep['warn'] = list(WARN)[:12]; os.makedirs('/out', exist_ok=True)
+    rep['out'] = buf.getvalue()[-2500:]; rep['warn'] = list(WARN)[:12]; os.makedirs('/out', exist_ok=True)
     with open('/out/report.json', 'w') as f: json.dump(rep, f, ensure_ascii=False)
 
 

@@ -28,7 +28,7 @@ def creature(name='生き物', height=.5, color='#c08a52', under=None, coat=(), 
     color=体 under=腹と口もとの色 coat=[模様,…] 上から順に重ねる。(色, lambda p: 濃さ0〜1) p の場所: p.x 横 p.y 前後(0胸〜1しり) p.z 高さ(0地面〜1背中) p.up 面の上向き(-1〜1) p.head 頭0〜1 p.tail しっぽ(付け根0〜先1、ほかは-1) p.fx p.fy p.fz 頭の中の場所(頭の幅の半分が1、fy は前が負)。('side',[paint と同じ絵の命令,…]) 横から見た y,z(m) ('face',[…]) 正面から見た fx,fz に描く"""
     hg = float(height); q_ = lambda v, d: (v if v is not None else d * hg) / hg; A = lambda *a: np.array(a, float); toon = style == 'anime'; L = q_(length, 1.04); ch = q_(chest, .46) / 2; wa = q_(waist, .35) / 2; hr = q_(head, .33) / 2; nk = neck or (.21 * hg, 56); q = {'nk': (nk[0] / hg, nk[1]), 'curly': curl}; mz = muzzle or (.19 * hg, .16 * hg); ml, mr = mz[0] / hg, mz[1] / hg / 2; lg = q_(legs, .12) / 2; op = mouth; short = 1; H = hg; fl = 0 if toon else (fur if fur is not None else .045 * hg ** .8) / hg; hf = hoof is not None; f = 1.; c0 = color; c1 = under or _mul(color, 1.35, -.05); kind = ''
     if toon: hr *= 1.32; ml *= .72; lg *= 1.05
-    top = 1. - ch * .10; sit, lie = pose == 'sit', pose == 'lie'; B = []; add = lambda a, r, b, s, bl=.10: B.append((A(*a), r, A(*b), s, None, bl)); dz = 0.
+    _L = {}; top = 1. - ch * .10; sit, lie = pose == 'sit', pose == 'lie'; B = []; add = lambda a, r, b, s, bl=.10: B.append((A(*a), r, A(*b), s, None, bl)); dz = 0.
     sh = A(0, -L / 2 + ch * .35, top - ch); hp = A(0, L / 2 - wa * .55, top - wa * 1.02)
     if sit: hp = A(0, L * .17, wa * 1.20); sh = A(0, -L * .20, .98 - ch * 1.05)
     if lie: hp = A(0, L / 2 - wa * .6, wa * 1.02); sh = A(0, -L / 2 + ch * .3, ch * 1.08)
@@ -58,6 +58,7 @@ def creature(name='生き物', height=.5, color='#c08a52', under=None, coat=(), 
         else:
             p0 = A(s * wx * .92, hp[1] - wa * .05, hp[2] - wa * .05); z0 = p0[2]; p1 = p0 + rt(A(0, -z0 * .16, -z0 * .40), -t); hk = p1 + rt(A(0, z0 * .30, -z0 * .28), -t); p2 = hk + rt(A(0, -z0 * .05, -z0 * .27), -t * .5); add(p0, wa * .78, p1, lg * 1.70, .10); add(p1, lg * 1.55, hk, lg * .92, .05); add(hk, lg * .88, p2, lg * .84, .03)
         if pose == 'stand' or sit or lie: p2[2] = lg * .72
+        _L['BF'[fb == 0] + 'LR'[s < 0]] = (p0.copy(), p1.copy(), (p15 if not fb and not lie else p2 if lie else hk).copy(), p2, lg)
         fw = A(0, -1, 0); paws.append(p2)
         if hf: add(p2 + (0, lg * .15, lg * .5), lg * .80, p2 + (0, -lg * .22, -lg * .10), lg * 1.02, .02); hv.append(p2 + (0, -lg * .22, -lg * .10)); continue
         add(p2 + (0, lg * .1, 0), lg * .86, p2 + fw * lg * .55 - (0, 0, lg * .06), lg * .84, .03)
@@ -144,7 +145,7 @@ def creature(name='生き物', height=.5, color='#c08a52', under=None, coat=(), 
     if fl > 0:   # 体と毛を、同じ質感にまとめる
         for x in objs:
             if x.data.materials and x.data.materials[0].name.startswith('vcol'): x.data.materials[0] = _M['fur_']; l_ = x.data.uv_layers.get('UVMap') or x.data.uv_layers.new(name='UVMap'); l_.data.foreach_set('uv', np.tile(np.array([.9, .5], np.float32), len(x.data.loops)))
-    o = join(name, objs); W = np.zeros(len(o.data.vertices) * 3); o.data.vertices.foreach_get('co', W); W = W.reshape(-1, 3); W[:, 2] = fz(W[:, 2]); W[:, 2] -= W[:, 2].min(); o.data.vertices.foreach_set('co', (W * H * (1 if short == 1 else 1 / max(1 - (sh[2] - ch * .9) * (1 - short), .3))).ravel()); o.data.update(); o.location = at; o.rotation_euler = (0, 0, math.radians(rot)); return o
+    sz_ = [(x.name, len(x.data.vertices)) for x in objs]; o = join(name, objs); W = np.zeros(len(o.data.vertices) * 3); o.data.vertices.foreach_get('co', W); W = W.reshape(-1, 3); W[:, 2] = fz(W[:, 2]); mz_ = W[:, 2].min(); W[:, 2] -= mz_; Sc = H * (1 if short == 1 else 1 / max(1 - (sh[2] - ch * .9) * (1 - short), .3)); _RIG[name] = _petrig(name, W + (0, 0, mz_), sz_, _L, sh, hp, n0, hd, Rh, hr, ch, wa, nr, ml, TP, tr, E, es, hw, pose, lambda p: (np.asarray(p, float) - (0, 0, mz_)) * Sc, Sc); o.data.vertices.foreach_set('co', (W * Sc).ravel()); o.data.update(); o.location = at; o.rotation_euler = (0, 0, math.radians(rot)); return o
 
 
 API.update(creature=creature, animal=_animal, soft=_sm)

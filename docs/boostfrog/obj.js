@@ -16,14 +16,25 @@
           blocks: [
             { func: 'pick', blockType: Scratch.BlockType.BUTTON, text: 'OBJファイルを選ぶ' },
             { func: 'model', blockType: Scratch.BlockType.BUTTON, text: 'AIモデリングで作る' },
-            { opcode: 'load', blockType: Scratch.BlockType.COMMAND, text: 'OBJ [LIST] の [WHAT] を [MODE]', arguments: { LIST: { type: S, menu: 'lists' }, WHAT: { type: S, menu: 'what', defaultValue: 'geo' }, MODE: { type: S, menu: 'mode', defaultValue: 'new' } } }
+            { opcode: 'load', blockType: Scratch.BlockType.COMMAND, text: 'OBJ [LIST] の [WHAT] を [MODE]', arguments: { LIST: { type: S, menu: 'lists' }, WHAT: { type: S, menu: 'what', defaultValue: 'geo' }, MODE: { type: S, menu: 'mode', defaultValue: 'new' } } },
+            { opcode: 'move', blockType: Scratch.BlockType.COMMAND, text: 'OBJ [LIST] の動き [MOVE] を [T] 秒の形に、点 [START] から', arguments: { LIST: { type: S, menu: 'mlists' }, MOVE: { type: S, menu: 'moves' }, T: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 }, START: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1 } } }
           ],
-          menus: { lists: { acceptReporters: false, items: 'names' }, what: { acceptReporters: false, items: [{ text: '形と色', value: 'geo' }, { text: 'UV', value: 'uv' }, { text: '画像', value: 'tex' }] }, mode: { acceptReporters: false, items: [{ text: '読み込む', value: 'new' }, { text: '続けて読み込む', value: 'add' }] } }
+          menus: { mlists: { acceptReporters: false, items: 'mnames' }, moves: { acceptReporters: true, items: 'mvs' }, lists: { acceptReporters: false, items: 'names' }, what: { acceptReporters: false, items: [{ text: '形と色', value: 'geo' }, { text: 'UV', value: 'uv' }, { text: '画像', value: 'tex' }] }, mode: { acceptReporters: false, items: [{ text: '読み込む', value: 'new' }, { text: '続けて読み込む', value: 'add' }] } }
         };
       }
       pick() { if (typeof window !== 'undefined' && window.__twObjPick) window.__twObjPick(); }
       model() { if (typeof window !== 'undefined' && window.__twObjModel) window.__twObjModel(); }
-      names() { var n = Object.keys(lists(vm.editingTarget)), a = n.filter(function (x) { return /\.obj$/i.test(x); }), b = n.filter(function (x) { return !/\.obj$/i.test(x) && GEO.indexOf(x) < 0 && UVS.indexOf(x) < 0 && TEX.indexOf(x) < 0; }); a = a.concat(b); return a.length ? a.map(function (x) { return { text: x, value: x }; }) : [{ text: '先にファイルを選ぶ', value: '' }]; }
+      names() { var n = Object.keys(lists(vm.editingTarget)), a = n.filter(function (x) { return /\.obj$/i.test(x); }), b = n.filter(function (x) { return !/\.(obj|動き)$/i.test(x) && GEO.indexOf(x) < 0 && UVS.indexOf(x) < 0 && TEX.indexOf(x) < 0; }); a = a.concat(b); return a.length ? a.map(function (x) { return { text: x, value: x }; }) : [{ text: '先にファイルを選ぶ', value: '' }]; }
+      mnames() { var n = Object.keys(lists(vm.editingTarget)).filter(function (x) { return /\.動き$/.test(x); }).map(function (x) { x = x.replace(/\.動き$/, ''); return { text: x, value: x }; }); return n.length ? n : [{ text: '動きのあるモデルを作る', value: '' }]; }
+      mvs() { var L = lists(vm.editingTarget), o = []; Object.keys(L).forEach(function (k) { if (!/\.動き$/.test(k)) return; var v = L[k].value, i = 0; while (i < v.length) { var n = String(v[i]); if (o.indexOf(n) < 0) o.push(n); i += 5 + (Number(v[i + 3]) * Number(v[i + 4]) * 3 || v.length); } }); return o.length ? o.map(function (x) { return { text: x, value: x }; }) : [{ text: '歩く', value: '歩く' }]; }
+      /* 動きのリスト: 名前, 秒, くり返すか, コマ数, 点の数, そのあと コマごとに 点の x y z */
+      move(a, u) {
+        var t = u && u.target, L = lists(t)[String(a.LIST) + '.動き'], O = out(GEO.slice(0, 3), t); if (!L) return; var v = L.value, i = 0, m = String(a.MOVE), num = function (x) { return Number(x) || 0; };
+        while (i < v.length && String(v[i]) !== m) i += 5 + num(v[i + 3]) * num(v[i + 4]) * 3; if (i >= v.length) return;
+        var T = num(a.T) / num(v[i + 1]), lp = String(v[i + 2]) === '1', F = num(v[i + 3]), N = num(v[i + 4]), f = lp ? (T - Math.floor(T)) * F : Math.max(0, Math.min(.99999, T)) * (F - 1), k = Math.floor(f), r = f - k, A = i + 5 + k * N * 3, B = i + 5 + ((k + 1) % F) * N * 3, s = Math.round(num(a.START)) - 1, x = O[0].value, y = O[1].value, z = O[2].value;
+        for (var j = 0; j < N; j++) { var q = s + j; if (q < 0 || q >= x.length) { A += 3; B += 3; continue; } x[q] = v[A] + (v[B] - v[A]) * r; y[q] = v[A + 1] + (v[B + 1] - v[A + 1]) * r; z[q] = v[A + 2] + (v[B + 2] - v[A + 2]) * r; A += 3; B += 3; }
+        O.forEach(function (l) { l._monitorUpToDate = false; });
+      }
       load(a, u) {
         var t = u && u.target, src = lists(t)[String(a.LIST)], uv = a.WHAT === 'uv', tx = a.WHAT === 'tex', O = out(tx ? TEX : uv ? UVS : GEO, t); if (a.MODE !== 'add') O.forEach(function (l) { l.value = []; }); O.forEach(function (l) { l._monitorUpToDate = false; }); if (!src) return;
         var v = O.map(function (l) { return l.value; }), base = v[0].length, mat = Object.create(null), cur = null, col = GRAY, num = function (x) { return Number(x) || 0; }, h = function (x) { return Math.round(num(x) * 255); };
@@ -63,7 +74,7 @@
     pj = JSON.parse(JSON.stringify(pj)); var n = 0, st = (pj.targets || []).filter(function (t) { return t.isStage; })[0]; if (!st) return { projectJson: pj, converted: 0 };
     function find(t, name) { var r = null; [t, st].forEach(function (x) { if (!r) for (var i in x.lists || {}) if (x.lists[i][0] === name) { r = [name, i]; break; } }); return r; }
     pj.targets.forEach(function (t) {
-      var B = t.blocks || {}, ids = Object.keys(B).filter(function (i) { return B[i] && B[i].opcode === ID + '_load'; }), procs = {}, c = 0; if (!ids.length) return;
+      var B = t.blocks || {}, ids = Object.keys(B).filter(function (i) { return B[i] && (B[i].opcode === ID + '_load' || B[i].opcode === ID + '_move'); }), procs = {}, c = 0; if (!ids.length) return;
       function nid() { var k; do k = 'obj_' + (++c).toString(36); while (B[k]); return k; }
       function V(name) { t.variables = t.variables || {}; for (var i in t.variables) if (t.variables[i][0] === name) return [name, i]; var id = nid() + 'v'; t.variables[id] = [name, 0]; return [name, id]; }
       function L(name, own) { var r = find(t, name); if (r) return r; var x = own ? t : st, id = own ? nid() + 'l' : 'twcobj_' + name.replace(/^OBJ /, ''); x.lists = x.lists || {}; x.lists[id] = [name, []]; return [name, id]; }
@@ -72,10 +83,10 @@
       function val(e, p) { if (Array.isArray(e)) return [3, ex(e, p), [10, '']]; if (typeof e === 'string' && e[0] === '$') { var v = V('_obj_' + e.slice(1)); return [3, [12, v[0], v[1]], [10, '']]; } return [1, [typeof e === 'number' ? 4 : 10, String(e)]]; }
       function ex(e, p) {
         var o = e[0], a = e[1], b = e[2];
-        if (o === '+' || o === '-' || o === '*') return put({ '+': 'operator_add', '-': 'operator_subtract', '*': 'operator_multiply' }[o], { NUM1: a, NUM2: b }, null, p);
+        if (o === '+' || o === '-' || o === '*' || o === '/' || o === '%') return put({ '+': 'operator_add', '-': 'operator_subtract', '*': 'operator_multiply', '/': 'operator_divide', '%': 'operator_mod' }[o], { NUM1: a, NUM2: b }, null, p);
         if (o === '=' || o === '<') return put({ '=': 'operator_equals', '<': 'operator_lt' }[o], { OPERAND1: a, OPERAND2: b }, null, p);
         if (o === 'or') return put('operator_or', { OPERAND1: { bool: a }, OPERAND2: { bool: b } }, null, p); if (o === 'not') return put('operator_not', { OPERAND: { bool: a } }, null, p);
-        if (o === 'at') return put('operator_letter_of', { LETTER: a, STRING: b }, null, p); if (o === 'join') return put('operator_join', { STRING1: a, STRING2: b }, null, p); if (o === 'round') return put('operator_round', { NUM: a }, null, p);
+        if (o === 'at') return put('operator_letter_of', { LETTER: a, STRING: b }, null, p); if (o === 'join') return put('operator_join', { STRING1: a, STRING2: b }, null, p); if (o === 'floor') return put('operator_mathop', { NUM: a }, { OPERATOR: ['floor', null] }, p); if (o === 'round') return put('operator_round', { NUM: a }, null, p);
         if (o === 'item') return put('data_itemoflist', { INDEX: a }, { LIST: b }, p); if (o === 'len') return put('data_lengthoflist', {}, { LIST: a }, p); if (o === 'find') return put('data_itemnumoflist', { ITEM: a }, { LIST: b }, p); if (o === 'arg') return put('argument_reporter_string_number', {}, { VALUE: [a, null] }, p);
         throw new Error(o);
       }
@@ -89,10 +100,10 @@
         throw new Error(o);
       }
       function define(code, argn, body) {
-        var d = nid(), p = nid(), a = argn ? nid() : null; B[d] = { opcode: 'procedures_definition', next: null, parent: null, inputs: { custom_block: [1, p] }, fields: {}, shadow: false, topLevel: true, x: 2200, y: 200 + Object.keys(procs).length * 700 };
-        B[p] = { opcode: 'procedures_prototype', next: null, parent: d, inputs: {}, fields: {}, shadow: true, topLevel: false, mutation: { tagName: 'mutation', children: [], proccode: code, argumentids: JSON.stringify(a ? [a] : []), argumentnames: JSON.stringify(a ? [argn] : []), argumentdefaults: JSON.stringify(a ? [''] : []), warp: 'true' } };
-        if (a) { var s = nid(); B[s] = { opcode: 'argument_reporter_string_number', next: null, parent: p, inputs: {}, fields: { VALUE: [argn, null] }, shadow: true, topLevel: false }; B[p].inputs[a] = [1, s]; }
-        B[d].next = seq(body, d); return { code: code, arg: a };
+        var many = Array.isArray(argn), an = many ? argn : argn ? [argn] : [], d = nid(), p = nid(), as = an.map(nid), a = as[0] || null; B[d] = { opcode: 'procedures_definition', next: null, parent: null, inputs: { custom_block: [1, p] }, fields: {}, shadow: false, topLevel: true, x: 2200, y: 200 + Object.keys(procs).length * 700 };
+        B[p] = { opcode: 'procedures_prototype', next: null, parent: d, inputs: {}, fields: {}, shadow: true, topLevel: false, mutation: { tagName: 'mutation', children: [], proccode: code, argumentids: JSON.stringify(as), argumentnames: JSON.stringify(an), argumentdefaults: JSON.stringify(an.map(function () { return ''; })), warp: 'true' } };
+        an.forEach(function (n, i) { var s = nid(); B[s] = { opcode: 'argument_reporter_string_number', next: null, parent: p, inputs: {}, fields: { VALUE: [n, null] }, shadow: true, topLevel: false }; B[p].inputs[as[i]] = [1, s]; });
+        B[d].next = seq(body, d); return { code: code, arg: a, args: as };
       }
       function get(key, make) { return procs[key] || (procs[key] = make()); }
       function word() { return get('word', function () { return define('_obj_ 次の言葉', null, [['set', 'w', ''], ['until', ['not', ['=', ['at', '$i', '$行'], ' ']], [['inc', 'i']]], ['set', 'c', ['at', '$i', '$行']], ['until', ['or', ['=', '$c', ' '], ['=', '$c', '']], [['set', 'w', ['join', '$w', '$c']], ['inc', 'i'], ['set', 'c', ['at', '$i', '$行']]]]]); }); }
@@ -122,7 +133,21 @@
           return define('_obj_ ' + (uv ? 'UV' : '形') + ' ' + name.replace(/%/g, '％') + ' %s', '続ける', body);
         });
       }
-      ids.forEach(function (id) {
+      function mover(name) {
+        return get('m' + name, function () {
+          var src = find(t, name + '.動き'), O = GEO.slice(0, 3).map(function (x) { return L(x); }), at = function (k) { return ['item', ['+', '$i', k], src]; }, mix = function (k) { return ['+', ['item', ['+', '$p', k], src], ['*', '$w', ['-', ['item', ['+', '$q', k], src], ['item', ['+', '$p', k], src]]]]; };
+          return define('_obj_ 動き ' + name.replace(/%/g, '％') + ' %s を %s 秒 点 %s', ['動き', '秒', '点'], [['set', 'i', 1], ['until', ['or', ['<', ['len', src], '$i'], ['=', ['item', '$i', src], ['arg', '動き']]], [['set', 'i', ['+', '$i', ['+', 5, ['*', 3, ['*', at(3), at(4)]]]]]]],
+            ['if', ['not', ['<', ['len', src], '$i']], [['set', 'c', ['/', ['arg', '秒'], at(1)]], ['if', ['=', at(2), 1], [['set', 'c', ['*', ['%', '$c', 1], at(3)]]], [['if', ['<', '$c', 0], [['set', 'c', 0]]], ['if', ['<', 0.99999, '$c'], [['set', 'c', 0.99999]]], ['set', 'c', ['*', '$c', ['-', at(3), 1]]]]], ['set', 'a', ['floor', '$c']], ['set', 'w', ['-', '$c', '$a']],
+              ['set', 'p', ['+', ['+', '$i', 5], ['*', ['*', '$a', at(4)], 3]]], ['set', 'q', ['+', ['+', '$i', 5], ['*', ['*', ['%', ['+', '$a', 1], at(3)], at(4)], 3]]], ['set', 'n', ['arg', '点']],
+              ['repeat', at(4), [['put', O[0], '$n', mix(0)], ['put', O[1], '$n', mix(1)], ['put', O[2], '$n', mix(2)], ['inc', 'n'], ['set', 'p', ['+', '$p', 3]], ['set', 'q', ['+', '$q', 3]]]]]]]);
+        });
+      }
+      ids.filter(function (i) { return B[i].opcode === ID + '_move'; }).forEach(function (id) {
+        var b = B[id], f = b.fields && b.fields.LIST, name = f ? String(f[0]) : ''; if (!name) { var li = b.inputs && b.inputs.LIST, sb = li && B[li[1]]; for (var j in sb && sb.fields || {}) name = String(sb.fields[j][0]); if (sb) delete B[li[1]]; } if (!find(t, name + '.動き')) return;
+        var P = mover(name), inp = {}; ['MOVE', 'T', 'START'].forEach(function (k, i) { var x = (b.inputs || {})[k]; if (!x) { inp[P.args[i]] = [1, [10, k === 'START' ? '1' : k === 'T' ? '0' : '']]; return; } var y = x.slice(), sh = typeof y[y.length - 1] === 'string' && B[y[y.length - 1]], mv = sh && sh.shadow ? sh : null; if (mv) { var v = ''; for (var j in mv.fields || {}) v = String(mv.fields[j][0]); delete B[y[y.length - 1]]; y = y[0] === 1 || y.length < 3 ? [1, [10, v]] : [3, y[1], [10, v]]; } inp[P.args[i]] = y; });
+        b.opcode = 'procedures_call'; b.fields = {}; b.inputs = inp; b.mutation = { tagName: 'mutation', children: [], proccode: P.code, argumentids: JSON.stringify(P.args), warp: 'true' }; n++;
+      });
+      ids.filter(function (i) { return B[i].opcode === ID + '_load'; }).forEach(function (id) {
         var b = B[id], f = b.fields || {}, g = function (k) { var x = f[k]; if (x) return String(x[0]); x = b.inputs && b.inputs[k]; if (!x) return ''; if (Array.isArray(x[1])) return String(x[1][1]); x = B[x[1]]; for (var j in x && x.fields || {}) return String(x.fields[j][0]); return ''; }, name = g('LIST'); if (!find(t, name)) return;
         var P = g('WHAT') === 'tex' ? images(name) : loader(name, g('WHAT') === 'uv'); Object.keys(b.inputs || {}).forEach(function (k) { var s = b.inputs[k][1]; if (typeof s === 'string') delete B[s]; });
         b.opcode = 'procedures_call'; b.fields = {}; b.inputs = {}; b.inputs[P.arg] = [1, [10, g('MODE') === 'add' ? '1' : '0']]; b.mutation = { tagName: 'mutation', children: [], proccode: P.code, argumentids: JSON.stringify([P.arg]), warp: 'true' }; n++;
@@ -133,7 +158,8 @@
   }
 
   /* ---------- 元のブロックへ ---------- */
-  var RE = /^_obj_ (形|UV|画像) ([\s\S]*) %s$/;
+  var RE = /^_obj_ (形|UV|画像) ([\s\S]*) %s$/, RM = /^_obj_ 動き ([\s\S]*) %s を %s 秒 点 %s$/;
+  function num(x, d) { if (!x) return [1, [4, d]]; var l = x[x.length - 1], v = [4, Array.isArray(l) ? String(l[1]) : d]; return x[0] === 1 || x.length < 3 ? (Array.isArray(x[1]) ? [1, v] : [3, x[1], v]) : [3, x[1], v]; }
   function restore(pj) {
     var n = 0; pj = JSON.parse(JSON.stringify(pj)); var st = (pj.targets || []).filter(function (t) { return t.isStage; })[0] || {};
     (pj.targets || []).forEach(function (t) {
@@ -141,7 +167,9 @@
       var inside = {}; (function walk(l) { while (l.length) { var i = l.pop(); if (typeof i !== 'string' || !B[i] || inside[i]) continue; inside[i] = 1; var b = B[i]; l.push(b.next); for (var k in b.inputs || {}) l.push(b.inputs[k][1], b.inputs[k][2]); } })(defs.slice());
       var names = {}; [t, st].forEach(function (x) { for (var i in x.lists || {}) names[x.lists[i][0].replace(/%/g, '％')] = x.lists[i][0]; });
       Object.keys(B).forEach(function (i) {
-        var b = B[i]; if (inside[i] || b.opcode !== 'procedures_call' || !b.mutation) return; var m = RE.exec(b.mutation.proccode || ''); if (!m) { if (/^_obj_ /.test(b.mutation.proccode || '')) left = true; return; } var a = Object.keys(b.inputs || {}).map(function (k) { return b.inputs[k]; })[0]; if (names[m[2]] === undefined || a && !Array.isArray(a[1])) { left = true; return; }
+        var b = B[i]; if (inside[i] || b.opcode !== 'procedures_call' || !b.mutation) return; var w = RM.exec(b.mutation.proccode || '');
+        if (w && names[w[1] + '.動き'] !== undefined) { var A = []; try { A = JSON.parse(b.mutation.argumentids); } catch (_) {} var I = b.inputs || {}, mv = I[A[0]] || [1, [10, '']], lit = mv[mv.length - 1], sid = 'objm' + i + '_', q = { LIST: null }; B[sid] = { opcode: ID + '_menu_moves', next: null, parent: i, inputs: {}, fields: { moves: [Array.isArray(lit) ? String(lit[1]) : '', null] }, shadow: true, topLevel: false }; b.inputs = { MOVE: mv[0] === 1 || mv.length < 3 ? [1, sid] : [3, mv[1], sid], T: num(I[A[1]], '0'), START: num(I[A[2]], '1') }; b.opcode = ID + '_move'; b.fields = { LIST: [names[w[1] + '.動き'].replace(/\.動き$/, ''), null] }; delete b.mutation; n++; return; }
+        var m = RE.exec(b.mutation.proccode || ''); if (!m) { if (/^_obj_ /.test(b.mutation.proccode || '')) left = true; return; } var a = Object.keys(b.inputs || {}).map(function (k) { return b.inputs[k]; })[0]; if (names[m[2]] === undefined || a && !Array.isArray(a[1])) { left = true; return; }
         b.opcode = ID + '_load'; b.fields = { LIST: [names[m[2]], null], WHAT: [m[1] === '画像' ? 'tex' : m[1] === 'UV' ? 'uv' : 'geo', null], MODE: [a && String(a[1][1]) === '1' ? 'add' : 'new', null] }; b.inputs = {}; delete b.mutation; n++;
       });
       if (left) return; Object.keys(inside).forEach(function (i) { delete B[i]; });
@@ -200,19 +228,20 @@
     var max = use.length > 16 ? 32 : use.length > 4 ? 64 : 128; for (var i = 0; i < use.length; i++) { var p = await pixels(use[i], max); for (var j = 0; j < p.length; j++) l.push(p[j]); } return { lines: l, images: use.length };
   }
   root.__twObjSlim = slim; root.__twObjPack = pack;
-  root.__twObjAdd = function (name, lines) {
+  root.__twObjAdd = function (name, lines, moves) {
     var vm = VM(), st = vm.runtime.getTargetForStage(), W = root.__inspWS; name = String(name).slice(0, 60);
     function list(n) { for (var i in st.variables) if (st.variables[i].type === 'list' && st.variables[i].name === n) return st.variables[i]; var id = null; try { if (W) id = W.createVariable(n, 'list', null, false).getId(); } catch (_) {} id = id || 'twcobj_' + n; if (!st.variables[id]) st.createVariable(id, n, 'list'); return st.variables[id]; }
-    var l = list(name); l.value = lines; l._monitorUpToDate = false; GEO.forEach(list); if (lines.some(function (x) { return /^_tex /.test(x); })) UVS.concat(TEX).forEach(list); try { vm.emitWorkspaceUpdate && !W && vm.emitWorkspaceUpdate(); vm.extensionManager.refreshBlocks && vm.extensionManager.refreshBlocks(); if (W && W.refreshToolboxSelection_) W.refreshToolboxSelection_(); } catch (_) {} if (root.__twxRefreshToolbox) root.__twxRefreshToolbox(ID); if (root.__twSendList) root.__twSendList(st, l); return l;
+    var mn = name.replace(/\.obj$/i, '') + '.動き', ml = null; if (moves && moves.length) { ml = list(mn); ml.value = moves; ml._monitorUpToDate = false; } else for (var i0 in st.variables) if (st.variables[i0].name === mn && st.variables[i0].type === 'list') { ml = st.variables[i0]; ml.value = []; ml._monitorUpToDate = false; }
+    var l = list(name); l.value = lines; l._monitorUpToDate = false; GEO.forEach(list); if (lines.some(function (x) { return /^_tex /.test(x); })) UVS.concat(TEX).forEach(list); try { vm.emitWorkspaceUpdate && !W && vm.emitWorkspaceUpdate(); vm.extensionManager.refreshBlocks && vm.extensionManager.refreshBlocks(); if (W && W.refreshToolboxSelection_) W.refreshToolboxSelection_(); } catch (_) {} if (root.__twxRefreshToolbox) root.__twxRefreshToolbox(ID); if (root.__twSendList) { root.__twSendList(st, l); if (ml) root.__twSendList(st, ml); } return l;
   };
   /* AIモデリングの画面から、作った物を直接入れる */
-  root.__twObjPut = async function (name, lines) { await ensure(VM()); root.__twObjAdd(String(name || 'モデル').replace(/(\.obj)?$/i, '.obj'), lines); say('「' + name + '」を作品に入れました'); };
+  root.__twObjPut = async function (name, lines, moves) { await ensure(VM()); root.__twObjAdd(String(name || 'モデル').replace(/(\.obj)?$/i, '.obj'), lines, moves); say('「' + name + '」を作品に入れました'); };
   var pg = null;
   root.__twObjModel = function () {
     if (pg) { pg.hidden = false; return; }
     pg = document.createElement('div'); pg.style.cssText = 'position:fixed;inset:0;z-index:2147483200;display:flex;flex-direction:column;background:var(--surface,#fff);color:var(--ink,#16241d)'; var st = document.createElement('style'); st.textContent = '#twObjM[hidden]{display:none!important}'; document.head.appendChild(st); pg.id = 'twObjM';
     var h = document.createElement('div'), t = document.createElement('b'), b = document.createElement('button'), f = document.createElement('iframe'); h.style.cssText = 'display:flex;align-items:center;padding:4px 6px 4px 14px;font:600 15px/1.3 system-ui,sans-serif'; t.textContent = 'AIモデリング'; t.style.flex = '1'; b.type = 'button'; b.textContent = '閉じる'; b.style.cssText = 'height:42px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:inherit;font:inherit;cursor:pointer'; b.onclick = function () { pg.hidden = true; };
-    f.title = 'AIモデリング'; f.src = 'model.html?v=17'; f.allow = 'clipboard-read; clipboard-write'; f.style.cssText = 'flex:1;width:100%;border:0;min-height:0'; h.append(t, b); pg.append(h, f); document.body.appendChild(pg);
+    f.title = 'AIモデリング'; f.src = 'model.html?v=18'; f.allow = 'clipboard-read; clipboard-write'; f.style.cssText = 'flex:1;width:100%;border:0;min-height:0'; h.append(t, b); pg.append(h, f); document.body.appendChild(pg);
   };
   root.__twObjPick = function () {
     var f = document.createElement('input'); f.type = 'file'; f.multiple = true; if (!/Android/i.test(navigator.userAgent)) f.accept = '.obj,.mtl,.png,.jpg,.jpeg,.webp,.bmp,.gif,.zip';

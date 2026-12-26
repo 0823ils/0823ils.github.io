@@ -507,7 +507,7 @@ def clear():
         for x in list(c):
             try: c.remove(x)
             except Exception: pass
-    _M.clear(); _BD.clear(); _AT.clear(); _CV.clear(); _SCUL.clear(); _KD_.clear()
+    _M.clear(); _BD.clear(); _AT.clear(); _MV.clear(); _RIG.clear(); _CV.clear(); _SCUL.clear(); _KD_.clear()
 
 
 API = {k: globals()[k] for k in 'light view sky chara mat box cyl lathe ball prism tube mesh text get cut rough bend mirror copies group join move grid clear noise'.split()}
@@ -524,10 +524,11 @@ def handle(req):
         _rnd.seed(1); np.random.seed(1); G.update(API); G.update(random=_rnd, __name__='model')
         
         with contextlib.redirect_stdout(buf): exec(compile(code, 'model.py', 'exec'), G)
-        t1 = time.perf_counter(); _pre(); _finish(); rep.update(_report()); rep.update(SCENE); t2 = time.perf_counter()
+        t1 = time.perf_counter(); _pre(); _finish(); rep.update(_report()); mv_ = _rig_pre(); rep.update(SCENE); t2 = time.perf_counter()
         os.makedirs('/out', exist_ok=True)
         if rep['tris']:
-            bpy.ops.export_scene.gltf(filepath='/out/model.glb', export_format='GLB', export_image_format='AUTO', export_jpeg_quality=88, export_apply=False, export_vertex_color='ACTIVE', export_animations=False, export_cameras=False, export_lights=True, export_import_convert_lighting_mode='COMPAT', export_yup=True, use_visible=False)
+            bpy.ops.export_scene.gltf(filepath='/out/model.glb', export_format='GLB', export_image_format='AUTO', export_jpeg_quality=88, export_apply=False, export_vertex_color='ACTIVE', export_animations=False, export_attributes=mv_, export_cameras=False, export_lights=True, export_import_convert_lighting_mode='COMPAT', export_yup=True, use_visible=False)
+        if rep['tris']: _rig_post()
         if req['job'].get('blend'): bpy.ops.wm.save_as_mainfile(filepath='/out/model.blend', copy=True, compress=True)
         _post()
         rep['ms'] = [round((b - a) * 1000) for a, b in ((t, t1), (t1, t2), (t2, time.perf_counter()))]

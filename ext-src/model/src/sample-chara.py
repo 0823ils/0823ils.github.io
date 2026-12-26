@@ -13,3 +13,4 @@ sheet('リボン',[[(.004,y,z+.010),(.032,y-.014,z+.030),(.064,y-.004,z+.036)],[
 attach(ball('結び目',(.011,.009,.012),(0,y-.006,z-.012),toon('#b83a4c')),'upperChest')
 pose(b,'wave',look=(-4,2))
 express(b,'smile')
+gait(b,'歩く',speed=1.2); gait(b,'走る',speed=4)   # 動き。上のボタンで再生

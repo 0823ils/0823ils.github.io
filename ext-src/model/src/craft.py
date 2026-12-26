@@ -83,7 +83,8 @@ KINDS = {'plain': (1, .55, 0, '#cccccc'), 'brick': (1.0, .85, 0, '#9a5138'), 'co
          'stone': (1.6, .85, 0, '#8d877c'), 'wood': (1.2, .55, 0, '#8a5a34'), 'planks': (1.2, .65, 0, '#86603f'), 'tile': (.8, .25, 0, '#dfe3e2'),
          'asphalt': (2, .95, 0, '#3b3c3f'), 'metal': (1, .35, 1, '#b8bcc0'), 'painted': (1.5, .4, 0, '#2f6f5a'), 'rust': (1.5, .8, .3, '#7d4526'),
          'corrugated': (1, .5, .6, '#8b979c'), 'fabric': (.4, .95, 0, '#5a6a86'), 'leather': (.5, .5, 0, '#4a2d1e'), 'roof': (1.2, .75, 0, '#59483f'),
-         'grass': (2, .95, 0, '#55742f'), 'dirt': (2, .95, 0, '#6e563c'), 'bark': (1, .95, 0, '#5d4a38'), 'rubber': (.5, .85, 0, '#1c1c1e')}
+         'grass': (2, .95, 0, '#55742f'), 'dirt': (2, .95, 0, '#6e563c'), 'bark': (1, .95, 0, '#5d4a38'), 'rubber': (.5, .85, 0, '#1c1c1e'),
+         'marble': (2.4, .12, 0, '#e9e6e0'), 'terrazzo': (1.2, .22, 0, '#d8d3c8'), 'parquet': (1.6, .35, 0, '#a9784c'), 'travertine': (2.4, .6, 0, '#cbbca3'), 'louver': (1, .5, 0, '#8a5a34')}
 
 
 def _tex(kind, base, wear, seed, n):
@@ -102,7 +103,7 @@ def _tex(kind, base, wear, seed, n):
     elif kind == 'tile':
         e, id = _grid(n, 4, 4, .01); t = _cell(id, seed)
         c = shade((.92 + t * .1) * (.6 + e * .4)); H = e * .8; R = rough + (1 - e) * .6; depth = 2
-    elif kind in ('wood', 'planks'):
+    elif kind in ('wood', 'planks', 'louver'):
         g = noise(n, 1.7, seed + 3, sx=1, sy=14); f = noise(n, .7, seed + 4, sx=1, sy=30)
         a = .55 + g * .7 + (f - .5) * .45; H = g * .3 + f * .25
         if kind == 'planks':
@@ -127,6 +128,16 @@ def _tex(kind, base, wear, seed, n):
     elif kind == 'grass': f = noise(n, .5, seed + 8, sx=3, sy=1); c = shade(.5 + f * .8 + (big - .5) * .5); c[..., 0] *= .8 + mid * .5; H = f; depth = 3
     elif kind == 'dirt': c = shade(.6 + mid * .6 + (fine - .5) * .4); H = mid * .7 + fine * .4; depth = 2.5
     elif kind == 'bark': k = np.abs(noise(n, 1.3, seed + 9, sx=1, sy=5) - .5) * 2; c = shade(.4 + k * 1.1 + (fine - .5) * .3); H = np.clip(k * 1.6, 0, 1) * 1.5; depth = 4
+    elif kind == 'marble':
+        w = np.abs(noise(n, 2.3, seed + 11) + (mid - .5) * .35 - .5); v1 = np.clip(1 - w * 26, 0, 1); w2 = np.abs(noise(n, 1.9, seed + 12) - .5); v2 = np.clip(1 - w2 * 40, 0, 1) * .4; k = np.clip(v1 * noise(n, 2, seed + 13) * 1.5 + v2, 0, 1)[..., None]; c = shade(.97 + (big - .5) * .1) * (1 - k * .55) + base * np.array([.55, .53, .5]) * k * .55; e, _i = _grid(n, 2, 2, .003); c = c * (.75 + e[..., None] * .25); H = e * .3; depth = .8
+    elif kind == 'terrazzo':
+        c = shade(.97 + (fine - .5) * .06)
+        for i, (cc, th) in enumerate((('#6f675c', .80), ('#b58a63', .83), ('#f4f1ea', .77), ('#8a8f8c', .84))): k = np.clip((noise(n, 1.0, seed + 20 + i) - th) * 60, 0, 1)[..., None]; c = c * (1 - k) + _hex(cc) * k
+        H = mid * .02
+    elif kind == 'parquet':
+        g = noise(n, 1.5, seed + 3, sx=1, sy=16); e, id = _grid(n, 8, 2, .0022, 0); v, u = np.mgrid[0:n, 0:n].astype(np.float32) / n; col_ = np.floor(u * 8); vv = v * 2 + (col_ * .37) % 1; row = np.floor(vv); f = vv % 1; e2 = np.clip(np.minimum(f, 1 - f) / .006, 0, 1); fu = (u * 8) % 1; e1 = np.clip(np.minimum(fu, 1 - fu) / .018, 0, 1); t = _cell((col_ * 3 + row % 2).astype(int), seed); a = .72 + g * .42 + (t - .5) * .34; c = shade(a * (.45 + .55 * e1 * e2)); R = rough + (g - .5) * .2; H = e1 * e2 * .4 + g * .08; depth = 1.2
+    elif kind == 'travertine':
+        g = noise(n, 1.8, seed + 4, sx=12, sy=1); f = noise(n, .9, seed + 5, sx=8, sy=1); pit = np.clip((f - .74) * 9, 0, 1); e, id = _grid(n, 2, 4, .003, .5); t = _cell(id, seed); c = shade((.84 + (g - .5) * .42 + (t - .5) * .1) * (.6 + e * .4)) * (1 - pit[..., None] * .4); H = e * .5 - pit * .5 + g * .1; depth = 1.6
     elif kind == 'rubber': H = fine * .15; c = shade(.9 + fine * .2)
     if wear > 0:   # 汚れ
         d = np.clip((big * .7 + mid * .5 - (1.05 - wear * .6)) * 3, 0, 1) * min(1, .4 + wear * .5)
@@ -174,7 +185,7 @@ def mat(kind='plain', color=None, rough=None, metal=None, wear=0., size=None, gl
         inp('Alpha', (.35 if kind == 'glass' else .8) if alpha == 1 else alpha)
     elif kind not in KINDS: raise ValueError(f'質感「{kind}」はありません。使えるのは: ' + ' '.join(KINDS) + ' glass water')
     else:
-        d = KINDS[kind]; base = _hex(color or d[3]); m['size'] = float(size or d[0]); m['grain'] = int(kind in ('wood', 'planks', 'bark'))
+        d = KINDS[kind]; base = _hex(color or d[3]); m['size'] = float(size or d[0]); m['grain'] = int(kind in ('wood', 'planks', 'bark', 'parquet', 'louver'))
         if kind == 'plain' and not wear or glow:
             inp('Base Color', (*_lin(base), 1)); inp('Roughness', d[1] if rough is None else rough); inp('Metallic', float(d[2] if metal is None else metal))
         else:
@@ -476,7 +487,27 @@ def _report():
     return {'size': size, 'tris': total, 'objects': rows}
 
 
+SCENE = {}
+
+
+def light(at, color='#ffd2a0', power=40, radius=.08):
+    """部屋の明かり。power はワットのような目安（ペンダント20、部屋60）。全部で14個くらいまで"""
+    l = bpy.data.lights.new('明かり', 'POINT'); l.color = _lin(_hex(color)); l.energy = power; l.shadow_soft_size = radius; o = bpy.data.objects.new('明かり', l); bpy.context.scene.collection.objects.link(o); o.location = at; return o
+
+
+def view(name, eye, target, fov=60):
+    """見る場所を登録する。画面にボタンが出る。部屋の中を見せる時に"""
+    SCENE.setdefault('views', []).append([str(name), [float(x) for x in eye], [float(x) for x in target], float(fov)])
+
+
+def sky(kind='day'):
+    """空: day evening night"""
+    if kind not in ('day', 'evening', 'night'): raise ValueError('sky は day evening night')
+    SCENE['sky'] = kind
+
+
 def clear():
+    SCENE.clear()
     for k in ('objects', 'meshes', 'materials', 'images', 'curves', 'lights', 'cameras'):
         c = getattr(bpy.data, k)
         for x in list(c):
@@ -485,7 +516,7 @@ def clear():
     _M.clear()
 
 
-API = {k: globals()[k] for k in 'mat box cyl lathe ball prism tube mesh text get cut rough bend mirror copies group join move grid clear noise'.split()}
+API = {k: globals()[k] for k in 'light view sky mat box cyl lathe ball prism tube mesh text get cut rough bend mirror copies group join move grid clear noise'.split()}
 API.update(smooth=round_, bpy=bpy, bmesh=bmesh, math=math, np=np, Vector=Vector, Matrix=Matrix, pi=math.pi, sin=lambda d: math.sin(math.radians(d)), cos=lambda d: math.cos(math.radians(d)))
 #HUMAN#
 G = {}
@@ -499,10 +530,10 @@ def handle(req):
         _rnd.seed(1); np.random.seed(1); G.update(API); G.update(random=_rnd, __name__='model')
         
         with contextlib.redirect_stdout(buf): exec(compile(code, 'model.py', 'exec'), G)
-        t1 = time.perf_counter(); _finish(); rep.update(_report()); t2 = time.perf_counter()
+        t1 = time.perf_counter(); _finish(); rep.update(_report()); rep.update(SCENE); t2 = time.perf_counter()
         os.makedirs('/out', exist_ok=True)
         if rep['tris']:
-            bpy.ops.export_scene.gltf(filepath='/out/model.glb', export_format='GLB', export_image_format='AUTO', export_jpeg_quality=88, export_apply=False, export_vertex_color='ACTIVE', export_animations=False, export_cameras=False, export_lights=False, export_yup=True, use_visible=False)
+            bpy.ops.export_scene.gltf(filepath='/out/model.glb', export_format='GLB', export_image_format='AUTO', export_jpeg_quality=88, export_apply=False, export_vertex_color='ACTIVE', export_animations=False, export_cameras=False, export_lights=True, export_import_convert_lighting_mode='COMPAT', export_yup=True, use_visible=False)
         if req['job'].get('blend'): bpy.ops.wm.save_as_mainfile(filepath='/out/model.blend', copy=True, compress=True)
         rep['ms'] = [round((b - a) * 1000) for a, b in ((t, t1), (t1, t2), (t2, time.perf_counter()))]
     except NeedFile as e: rep = {'ok': False, 'need': str(e), 'error': 'データを読み込み中'}

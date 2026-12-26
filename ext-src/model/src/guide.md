@@ -26,8 +26,10 @@ grid(横の数,縦の数,横の間,縦の間,z=0,plane='xy'|'xz'|'yz',at) 格子
  種類: dog shiba wolf fox cat rabbit horse deer cow pig bear sheep lion。犬種は color・size・fur・fat で変える。sit は犬猫向き
 ほかの生き物や、なめらかな形 clay(名前,[((x,y,z),太さ,(x,y,z),太さ,'#色'),...],blend=つなぎ目のなめらかさm,res=70,at,rot,fur=0,toon=False) 太さの変わる棒を粘土のようにつなぐ。鳥、魚、恐竜、竜、怪獣、木の幹に。手前(-y)向きに作り、目は ball で足す
 
+明かり light((x,y,z),'#ffd2a0',power=40) 14個まで。view(名前,(目の場所),(見る場所),画角60) 視点ボタンを作る。部屋の中を見せる時は必ず付け、目の高さは床+1.6。sky('day'|'evening'|'night')
+
 質感 mat(種類,色='#rrggbb',wear=汚れ0〜1,rough,metal,glow=光る強さ,seed)
-種類: brick concrete plaster stone wood planks tile asphalt metal painted rust corrugated fabric leather roof grass dirt bark rubber plain glass water
+種類: brick concrete plaster stone wood planks tile asphalt metal painted rust corrugated fabric leather roof grass dirt bark rubber marble terrazzo parquet travertine plain glass water
 同じ mat は変数に入れて使い回す。bpy bmesh math np random Vector sin cos（度）も使える。
 
 本物らしくするコツ: 実物の寸法を守る。大きな形、中くらいの形（枠、段、ひさし、柱）、小さな形（ボルト、管、取っ手、配線）の3段階を必ず入れる。質感は3種類以上、色はくすませ、wear を .2〜.6 入れる。同じ物を並べる時は copies か group を使う。面は合計10万以下。物どうしは少しめり込ませ、宙に浮かせない。

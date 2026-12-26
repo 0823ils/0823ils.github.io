@@ -12,4 +12,4 @@ Blender の本体は jsDelivr の npm 配布から読み込み、このリポジ
 高画質の画像: three-gpu-pathtracer、three-mesh-bvh（MIT）。日本語の文字: Noto Sans JP、Dela Gothic One、Yusei Magic、Shippori Mincho（SIL OFL 1.1）を jsDelivr から読み込む。
 
 ## キャラ
-`src/chara.js` は、VRoid Project の CC0 サンプルモデルの部品(`docs/boostfrog/chara/`)を組み合わせる。部品は `pack-chara.py` で作る。三角形を減らすのは meshoptimizer(MIT)。
+`src/sculpt.py`。体と顔の土台(`docs/boostfrog/body_f.npz` `body_m.npz`、CC0、`pack-base.py` で作る)から、顔の形・毛束・服・絵・ポーズを命令で作る。三角形を減らすのは meshoptimizer(MIT)。

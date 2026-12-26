@@ -18,15 +18,31 @@ grid(横の数,縦の数,横の間,縦の間,z=0,plane='xy'|'xz'|'yz',at) 格子
  clothes={'top':('tshirt',色),'bottom':('jeans',色),'outer':('jacket',色)} top: tank tshirt shirt sweater hoodie jacket coat / bottom: shorts pants jeans leggings skirt longskirt / 'dress':('longskirt',色)
  face={'nose-width2':-.4,'chin-width':.3} で顔を細かく（項目は print(human_faces())）
 
-アニメのキャラ（女の子・男の子）は、必ずこれ chara(名前,sex='female'|'male',hair,hair_color,face,eyes=目の色,clothes,color=服の色,expression,pose,skin,chibi=0〜1で2頭身寄り,height=身長m,at=(x,y,z),rot=度)。人が作ったきれいな部品を組み合わせるので、形を自分で作るよりずっと良い。chara と sky と view だけのコードは、すぐ終わる
- hair: bob long redbob twintail(猫耳つき) ponytail short fluffy boy boy2　hair_color2=前髪などの色　accessories=False で髪かざり・耳を外す
- face: cute cool calm gentle dark cat cyber boy boy2　expression: normal smile happy laugh sad angry surprised sleep wink talk shout（{'joy':.5,'a':.3} でも可: joy fun angry sorrow surprised blink blink_l blink_r a i u e o）
- clothes: uniform uniform_blue gothic dress idol cyber apron hoodie uniform_boy　color2=スカート・ズボン　accent=リボン・髪かざり　shoes=靴の色　dye=True で服全体を color の濃淡にする
- pose: stand wave peace run walk sit fight cheer jump hips think shy fly tpose。bones={'rightUpperArm':(x,y,z度),'head':(0,0,10)} で骨ごとに直せる（骨: head neck chest spine hips、left/right + Shoulder UpperArm LowerArm Hand UpperLeg LowerLeg Foot）
- 結果に、手と頭の場所が出る。剣や帽子は、その座標に自分で作った物を置く。いすに座らせる時は pose='sit' と at
-昔のアニメ調の人（使わない）anime(名前,'female'|'male',年齢,hair,hair_color,eyes=目の色,expression,pose,skin,height,extras=[...],clothes,seed,at,rot,detail)
- 可愛い、アニメ、イラスト風と言われたら human ではなくこれ。pose と clothes は human と同じ。hair: short boy messy bob medium long wavy hime twintails ponytail bun   expression: neutral smile laugh angry sad surprise sleep wink   extras: ribbon neck_ribbon cat_ears dog_ears glasses
- アニメ調に合わせる物の質感は mat('toon','#色')（影が2色になり、輪郭線が付く）。既存の作品のキャラは作らず、色や髪型を組み合わせたオリジナルにする。
+アニメのキャラは、Blenderと同じ順番で形から作る。できあがりの部品はない。髪型も服も、下の命令で自分で形を決める。
+ 長さはm、体は原点で手前向き、作る間はTポーズ(両腕を横に開いた形)。左が+x。最後に pose で動かすと、髪も服も付いてくる。
+ 作り方: ①体と顔だけ作って「顔」を見る → ②髪 → ③服(内側から外側の順) → ④小物 → ⑤ポーズ。1段ごとに見て、変な所の数字だけを edits で直す。最低3回は見て直す
+1 土台 b=body(名前,'female'|'male',height=m,head=1,legs=1,arms=1,shoulders=1,bust=1,waist=1,hips=1,thick=1,hands=1,feet=1,skin=色,inner=肌着の色,at,rot) 倍率。頭を大きく head=1.3 legs=.85 で小さい子
+ print(marks(b)) で場所が分かる: eye_L eye_in_L eye_out_L nose mouth chin cheek_L jaw_L forehead ear_L head_top head_back head_center neck chest bust_L waist back hip_L crotch shoulder_L elbow_L wrist_L palm_L knee_L ankle_L toe_L (_R は右)。m=marks(b); m['waist'][2] のように使い、服の高さはこれを基準に書く
+2 顔 face(b,eye=1.15,eye_w=1,eye_h=1,eye_tilt=つり目度,eye_gap=mm,eye_y=mm,jaw=1,chin=mm,chin_w=1,cheek=mm,nose=mm,mouth_w=1,mouth_y=mm,blush=色,lip=色)
+ 粘土のように sculpt(b か物,[('grab',場所,半径,(dx,dy,dz)),('puff',場所,半径,ふくらみm),('scale',場所,半径,(1.1,1,1)),('turn',場所,半径,(rx,ry,rz)),('smooth'|'flat'|'pinch',場所,半径,0〜1)]) 場所は座標か 'chin' などの目印。左右同時(sym=False で片方)
+ iris(b,色,size=1,w=1,h=1,look=(mm,mm),ops=自分で描く) lash(b,色,thick=5,wing=5,wing_up=2,lower=.35,tufts=2,crease=二重の色) brow(b,色,y=mm,len=1,thick=3,angle=度,curve=1)
+3 髪 hair(名前,b,[毛束,…],color,tip=毛先の色,inner=内側の色,shine='#ffffff70') 毛束は dict。頭から生やす: az=向き(0前 90左 180後ろ 270右) el=高さ(0耳 90てっぺん) len=長さ width=.03〜.07 か(根元,中,先) lift=頭から浮かす.006〜.02 turn=流れを曲げる度 rise=根元の立ち上がり0〜.6 out=毛先の外はね0〜.4 curl=内巻き(±) wave=うねりm waves=回数 drop=重さ(ツンツン髪は.5〜.8) side=横へ thick=厚み.35
+  num=本数 にして値を(始め,…,終わり)で書くと並ぶ: 前髪 dict(num=8,az=(-46,46),el=66,len=(.2,.17,.16,.17,.2),width=.042,turn=(12,0,-12))。前髪、横の毛、後ろの表面(el=72)、内側(el=35と5)を重ねる。顔の横は az=62〜80 をあけすぎない
+  points=[(x,y,z),…] なら通り道を直接書く(ツインテール、ポニーテール、アホ毛、おだんご)。三つ編みは +braid([点,…],r=.018,turns=6)
+4 服 wrap(名前,b,'torso arms legs hands feet neck head から選ぶ',色,gap=すき間m,arm=(0,.35)そでの長さ,leg=(0,.9),top=高さ,bottom=高さ,neck=(深さ,幅),loose=0〜1,where=lambda x,y,z:正の所を残す式) 体の表面から起こす。シャツ、くつした、手ぶくろ、ぴったりした服、くつ('feet',leg=(.92,9),gap=.009,loose=.5)
+ around(名前,b,'torso'|'arm'|'leg'|'neck'|'head',[(位置,すき間),…],色,pleats=ひだの数,depth=深さ,style='wave'|'box'|'knife',open=(向き,角度)前開き,hem=lambda 角度:高さ,thick=.003,close=ふさぐ) 体を一周する布。スカート、コート、そで、ブーツ、ベルト、チョーカー、帽子。位置は torso が高さm、arm は肩0〜手首1、leg は股0〜足首1、neck は0〜1、head は目0〜頭の上1。先に作った服の上に自動で重なる
+ band(名前,[点か目印,…],幅,色,on=服) 表面をはう帯。ふちどり、サスペンダー  sheet(名前,[[点,点,点],[点,点,点],…],色,thick,sym=True,bone=骨) 点の格子をなめらかな面に。えり、リボン、マント、羽、猫耳、よろい  loft(名前,[((x,y,z),(横半径,前後半径),(rx,ry,rz)),…],色,sym,bone) 輪をつなぐ。角、しっぽ、つの笛
+ box ball tube などで作った物は attach(物,'rightHand') で体に付ける。作る場所はTポーズの手 m['palm_R']。色は toon('#色')
+5 絵 paint(体か物,[('fill',色),('line',[(x,z),…],太さか[太さ,…],色),('shape',[(x,z),…],色,ぼかし),('oval',(x,z),(rx,rz),色,ぼかし,角度),('ring',(x,z),(rx,rz),太さ,色),('fade',(x0,z0),(x1,z1),色0,色1)],side='front'|'back'|'left'|'right'|'top'|'all'|'uv',sym=True) その向きから見た座標(m)で描く。ほくろ、もよう、ボタン、しま。around の服は 'uv' だと横0〜1・下0上1 で、すそのラインが描ける。色は '#rrggbbaa' で透ける
+6 pose(b,'stand',leftUpperArm=(x,y,z度),…) stand wave peace run walk sit fight cheer jump hips think shy fly tpose。express(b,'smile',joy=.3) normal smile happy sad angry surprised sleep wink talk shout laugh(joy fun angry sorrow surprised blink a i u e o 0〜1)
+ 注意: 外側の服ほど gap を大きく。スカートの上のはしは、上着のすそより上にする。色は3〜4色にしぼる。面は5万くらいまで。既存の作品のキャラは作らず、オリジナルにする。質感はすべて toon
+例
+b=body('ユイ',legs=1.04); face(b,eye=1.18,eye_tilt=3); iris(b,'#3f8f6a'); brow(b,'#a5763f'); m=marks(b); w=m['waist'][2]
+hair('髪',b,[dict(num=8,az=(-46,46),el=66,len=(.2,.175,.165,.175,.2),width=.042,lift=.012,turn=(12,0,-12)),dict(num=14,az=(84,276),el=35,len=(.42,.55,.42),width=.06,lift=.012,out=.1),dict(num=12,az=(95,265),el=5,len=.4,width=.05,lift=.006),dict(num=15,az=(76,284),el=72,len=(.5,.66,.5),width=.06,lift=.016,out=.12,wave=.008,waves=2)],color='#e9bd63',tip='#f3d28a')
+wrap('ブラウス',b,'torso arms','#fbfaf6',gap=.008,arm=(0,.3),bottom=w-.1,loose=.5,neck=(.02,.05)); wrap('くつした',b,'legs feet','#2b2d3a',gap=.003,leg=(.62,9)); wrap('くつ',b,'feet','#5a3426',gap=.009,leg=(.92,9),loose=.5)
+around('スカート',b,'torso',[(w+.005,.004),(w-.045,.008),(w-.185,.05),(w-.345,.09)],'#38508c',pleats=22,depth=.012,style='box'); paint('スカート',[('fill','#38508c'),('line',[(0,.1),(1,.1)],.015,'#ffffff')],'uv')
+sheet('リボン',[[(.004,-.128,1.205),(.03,-.14,1.225),(.062,-.132,1.232)],[(.004,-.136,1.2),(.03,-.156,1.2),(.066,-.142,1.198)],[(.004,-.128,1.192),(.03,-.14,1.175),(.06,-.13,1.165)]],'#d2475a',sym=True,bone='upperChest')
+pose(b,'wave'); express(b,'smile')
 
 動物 animal(名前,種類,size=肩の高さm,color,belly,accent,pattern=None|'spots'|'stripes'|'patches',pose='stand'|'walk'|'run'|'sit',style='real'|'anime',fur=毛の長さ,fat=1,collar=色,at,rot)
  種類: dog shiba wolf fox cat rabbit horse deer cow pig bear sheep lion。犬種は color・size・fur・fat で変える。sit は犬猫向き

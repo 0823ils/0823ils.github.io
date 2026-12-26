@@ -46469,6 +46469,7 @@ window.__twMenuizeNames=function(pj){
     {id:'tw',name:'TurboWarp',desc:'TurboWarp 独自のブロックです。',tags:'turbowarp',no:1},
     {id:'custom_extension',name:'独自の拡張機能',desc:'URL・ファイル・JavaScript コードから拡張機能を読み込みます。',tags:'custom url file',custom:true,no:1}
   ];
+  window.__twExtCatalog=LIST;
   function vm(){return window.__scaf&&window.__scaf.vm}
   function loaded(id){if(id==='localStructs'||id==='structs')return window.__twStructExt.on(id);try{return vm().extensionManager.isExtensionLoaded(id)}catch(e){return false}}
   var trusted={};
@@ -46538,9 +46539,10 @@ window.__twMenuizeNames=function(pj){
   function setMode(m){mode=m;root.querySelector('#twxB').className=m==='builtin'?'on':'';root.querySelector('#twxG').className=m==='gallery'?'on':'';
     cu.classList.remove('on');grid.style.display='';if(m==='gallery'&&!gallery)fetchGallery();render()}
   function say(t){msg.textContent=t||''}
+  window.__twExtGallery=function(){return gallery?Promise.resolve(gallery):fetch('https://extensions.turbowarp.org/generated-metadata/extensions-v0.json').then(function(r){return r.json()}).then(function(j){return gallery=(j.extensions||[]).map(function(x){return {slug:x.slug,name:x.name,desc:x.description,tags:(x.slug+' '+(x.original||''))}})})};
   function fetchGallery(){
     say('ギャラリーを読み込み中…');
-    fetch('https://extensions.turbowarp.org/generated-metadata/extensions-v0.json').then(function(r){return r.json()}).then(function(j){gallery=(j.extensions||[]).map(function(x){return {slug:x.slug,name:x.name,desc:x.description,tags:(x.slug+' '+(x.original||''))}});say('');render()}).catch(function(e){say('ギャラリーを取得できませんでした(オフラインの可能性): '+e)})
+    window.__twExtGallery().then(function(){say('');render()}).catch(function(e){say('ギャラリーを取得できませんでした(オフラインの可能性): '+e)})
   }
   function card(icon,name,desc,ok,fn){
     var c=document.createElement('div');c.className='xc';
@@ -54274,7 +54276,7 @@ html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!impor
 <script src="wasm.js?v=9"></script>
 <script src="info.js?v=1"></script>
 <script src="cokey.js?v=2"></script>
-<script src="collab.js?v=92"></script>
+<script src="collab.js?v=93"></script>
 <script src="pad.js?v=3"></script>
 <script src="backpack.js?v=2"></script>
 <script src="tools.js?v=6"></script>

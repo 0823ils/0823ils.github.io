@@ -184,7 +184,7 @@ SKIN = {'pale': '#dcae94', 'light': '#d49d7a', 'medium': '#c18c69', 'tan': '#b57
 HAIRC = {'black': '#15110f', 'dark': '#2a1c14', 'brown': '#4a2f1d', 'chestnut': '#6b3a20', 'blonde': '#c9a063', 'red': '#8a3a1c', 'gray': '#8f8c88', 'white': '#d9d6d0'}
 
 
-def human(name='人', sex='female', age=25, height=None, weight=.5, muscle=.5, race='asian', skin=None, face=None, seed=0, expression='neutral', pose='stand', hair='short', hair_color='black', eyes='#4a2e1c', beard=0., clothes=None, shoes='#2a2624', at=(0, 0, 0), rot=0, detail=1):
+def human(name='人', sex='female', age=25, height=None, weight=.5, muscle=.5, race='asian', skin=None, face=None, seed=0, expression='neutral', pose='stand', hair='short', hair_color='black', eyes='#4a2e1c', beard=0., clothes=None, shoes='#2a2624', at=(0, 0, 0), rot=0, detail=1, style='real', extras=()):
     """人を1人作る。戻り値は1つの物"""
     H = _hd(); V = H['V'].astype(float).copy(); age = max(5, min(90, age)); weight, muscle = np.clip(weight, 0, 1), np.clip(muscle, 0, 1)
     sx = {'female': [('female', 1)], 'male': [('male', 1)]}.get(sex) or [('female', 1 - float(sex)), ('male', float(sex))]
@@ -207,6 +207,8 @@ def human(name='人', sex='female', age=25, height=None, weight=.5, muscle=.5, r
         names = [k] if k in H['names'] else [z + k + e for z in ('', 'l-', 'r-') for e in ({True: ('-incr', '-up', '-out', '-convex', '-forward', ''), False: ('-decr', '-down', '-in', '-concave', '-backward')}[w >= 0]) if z + k + e in H['names']]
         if not names: raise ValueError(f'顔の項目「{k}」はありません。human_faces() で一覧が見られます')
         for n in names: _target(V, n, abs(w))
+    an_ = style == 'anime'; aexp = expression
+    if an_: expression = 'neutral'
     ex = FACES[expression] if isinstance(expression, str) else expression
     hgt = height or ({'child': 0}.get('') or (1.08 + (age - 5) * .058 if age < 12 else 1.48 + (age - 12) * .017 if age < 18 else 1.6) + (.12 if sex == 'male' and age >= 16 else 0))
     FB, TB = H['F_body'].astype(int), H['T_body'].astype(int); R0 = V.copy()
@@ -224,18 +226,20 @@ def human(name='人', sex='female', age=25, height=None, weight=.5, muscle=.5, r
     scalp = np.clip((U[:, 1] - line) / .16 + .5, 0, 1) * headv
     # --- 肌 ---
     base = _lin2(skin, race); VN = _normals(P, FB); tg = lambda *n: _mask(n)
-    lip = np.clip(tg('mouth-upperlip-volume-incr', 'mouth-lowerlip-volume-incr') * 2.2 - .35, 0, 1); ear = np.clip(np.abs(U[:, 0]) * 1.4 - 1.35, 0, 1) * headv * (scalp < .5); nos = np.clip(1 - np.linalg.norm((U - [0, -.62, .55]) / [.42, .4, .5], axis=1), 0, 1); chk = np.clip(1 - np.linalg.norm((np.abs(U) * [1, 1, 1] - [.78, .62, .2]) / [.55, .5, .8], axis=1), 0, 1) * (U[:, 1] < -.1) * headv
-    lid = np.clip(1.15 - np.linalg.norm((np.stack([np.abs(U[:, 0]) - .5, U[:, 1], U[:, 2] - .15], 1)) / [.42, .3, .6], axis=1), 0, 1) * headv; ext = np.isin(dom, [x for x in bn if x[:6] == 'finger' or x[:3] == 'toe']) * 1.
-    brd = float(beard) * np.clip(1.2 - np.linalg.norm((U - [0, -1.45, .1]) / [1.0, .75, 1.2], axis=1), 0, 1) * headv * (1 - lip) * (U[:, 1] < -.85) if beard else 0 * y
-    hc = _hex(HAIRC.get(hair_color, hair_color)); red = np.array([1.0, .62, .55]); C = np.repeat(base[None], len(V), 0)
-    def mix(c, col, k): return c * (1 - k[:, None]) + col * k[:, None]
-    C = mix(C, C * red * 1.02, np.clip(nos * .25 + chk * (.32 if sex != 'male' else .2) + ear * .45 + ext * .35 + lid * .25, 0, .75)); lipc = base * np.array([.9, .66, .64]) if sex != 'female' else base * np.array([.9, .56, .56]); C = mix(C, lipc, lip * .85); C = mix(C, C * .8, lid * .35)
-    if hair != 'bald': C = mix(C, hc * .6 + base * .03, scalp * .96)
-    C = mix(C, C * .55 + hc * .3, np.clip(brd, 0, .85)); n = 1024 if detail >= 1 else 512; img, _ = _paint(FB, TB, H['VT'].astype(float), np.concatenate([C, lip[:, None], (nos + lid * .5)[:, None]], 1), n)
-    f1, f2, f3 = noise(n, 2.2, 3 + seed), noise(n, 1.0, 4 + seed), noise(n, .2, 5 + seed); im = img[..., :3] * (1 + (f1[..., None] - .5) * [.1, .16, .18] + (f2[..., None] - .5) * [.07, .1, .1])
-    if age > 45: s = np.clip((noise(n, 1.1, 9 + seed) - .78) * 6, 0, 1)[..., None] * min(1, (age - 45) / 30) * .35; im = im * (1 - s * [.35, .5, .55])
-    por = _hnormal(np.clip(f3 * .5 + f2 * .5, 0, 1), (.2 + max(0, age - 40) / 160) * n / 1024 ); Rg = np.clip(.56 + (f2 - .5) * .25 - img[..., 3] * .2 - img[..., 4] * .1, .2, 1)
-    sk = _matimg(f'skin{len(_M)}', np.clip(im, 0, 1).astype(np.float32), por, np.dstack([np.ones((n, n)), Rg, np.zeros((n, n))])); sk.node_tree
+    if an_: sk = _toon(base); brd = None
+    else:
+        lip = np.clip(tg('mouth-upperlip-volume-incr', 'mouth-lowerlip-volume-incr') * 2.2 - .35, 0, 1); ear = np.clip(np.abs(U[:, 0]) * 1.4 - 1.35, 0, 1) * headv * (scalp < .5); nos = np.clip(1 - np.linalg.norm((U - [0, -.62, .55]) / [.42, .4, .5], axis=1), 0, 1); chk = np.clip(1 - np.linalg.norm((np.abs(U) * [1, 1, 1] - [.78, .62, .2]) / [.55, .5, .8], axis=1), 0, 1) * (U[:, 1] < -.1) * headv
+        lid = np.clip(1.15 - np.linalg.norm((np.stack([np.abs(U[:, 0]) - .5, U[:, 1], U[:, 2] - .15], 1)) / [.42, .3, .6], axis=1), 0, 1) * headv; ext = np.isin(dom, [x for x in bn if x[:6] == 'finger' or x[:3] == 'toe']) * 1.
+        brd = float(beard) * np.clip(1.2 - np.linalg.norm((U - [0, -1.45, .1]) / [1.0, .75, 1.2], axis=1), 0, 1) * headv * (1 - lip) * (U[:, 1] < -.85) if beard else 0 * y
+        hc = _hex(HAIRC.get(hair_color, hair_color)); red = np.array([1.0, .62, .55]); C = np.repeat(base[None], len(V), 0)
+        def mix(c, col, k): return c * (1 - k[:, None]) + col * k[:, None]
+        C = mix(C, C * red * 1.02, np.clip(nos * .25 + chk * (.32 if sex != 'male' else .2) + ear * .45 + ext * .35 + lid * .25, 0, .75)); lipc = base * np.array([.9, .66, .64]) if sex != 'female' else base * np.array([.9, .56, .56]); C = mix(C, lipc, lip * .85); C = mix(C, C * .8, lid * .35)
+        if hair != 'bald': C = mix(C, hc * .6 + base * .03, scalp * .96)
+        C = mix(C, C * .55 + hc * .3, np.clip(brd, 0, .85)); n = 1024 if detail >= 1 else 512; img, _ = _paint(FB, TB, H['VT'].astype(float), np.concatenate([C, lip[:, None], (nos + lid * .5)[:, None]], 1), n)
+        f1, f2, f3 = noise(n, 2.2, 3 + seed), noise(n, 1.0, 4 + seed), noise(n, .2, 5 + seed); im = img[..., :3] * (1 + (f1[..., None] - .5) * [.1, .16, .18] + (f2[..., None] - .5) * [.07, .1, .1])
+        if age > 45: s = np.clip((noise(n, 1.1, 9 + seed) - .78) * 6, 0, 1)[..., None] * min(1, (age - 45) / 30) * .35; im = im * (1 - s * [.35, .5, .55])
+        por = _hnormal(np.clip(f3 * .5 + f2 * .5, 0, 1), (.2 + max(0, age - 40) / 160) * n / 1024 ); Rg = np.clip(.56 + (f2 - .5) * .25 - img[..., 3] * .2 - img[..., 4] * .1, .2, 1)
+        sk = _matimg(f'skin{len(_M)}', np.clip(im, 0, 1).astype(np.float32), por, np.dstack([np.ones((n, n)), Rg, np.zeros((n, n))])); sk.node_tree
     # --- 服 ---
     look = {'top': 'tshirt', 'bottom': 'pants'} if clothes is None else dict(clothes)
     if not look.get('dress'): look.setdefault('top', 'tank'); look.setdefault('bottom', 'shorts')   # 服は必ず着せる
@@ -263,10 +267,10 @@ def human(name='人', sex='female', age=25, height=None, weight=.5, muscle=.5, r
         z = co / fs; wv = np.zeros(k); r = _RNG(seed + len(nm) * 13)   # 布のしわ: 向きの違う波を重ねる
         for i in range(9):
             d = _norm(r.standard_normal(3) * [1, 1, .75]); fr = 16 + 9 * i; ph = 3 * np.sin(z @ _norm(r.standard_normal(3)) * 9 + i) + 1.7 * np.sin(z @ _norm(r.standard_normal(3)) * 21 + 2 * i); wv += (1 - np.abs(np.sin(z @ d * fr + ph))) ** 2.5 * (1 / (1 + i * .45))
-        co += (nn if detail >= 1 else nn * .3) * ((wv / 3 - .35) * .011 * fold * fs * min(1.4, .35 + loose / .008))[:, None]
+        co += (nn if detail >= 1 else nn * .3) * ((wv / 3 - .35) * (.0045 if an_ else .011) * fold * fs * min(1.4, .35 + loose / .008))[:, None]
         lo = z[:, 2]; me.vertices.foreach_set('co', co.ravel()); me.update()
         _hem(o, .012 * fs); parts.append(o)
-    def clothmat(v, default, kind='fabric'): return v if isinstance(v, bpy.types.Material) else mat(kind, v or default, size=.09 if kind == 'fabric' else None)
+    def clothmat(v, default, kind='fabric'): return _toon(v or default) if an_ and not isinstance(v, bpy.types.Material) else v if isinstance(v, bpy.types.Material) else mat(kind, v or default, size=.09 if kind == 'fabric' else None)
     def pick(v, d):   # 'tshirt' か ('tshirt', 色か質感)
         return (v, d) if isinstance(v, str) else (v[0], v[1])
     tx = np.abs(R0[:, 0]) / fs; frontv = R0[:, 2] > J('neck01')[2]; TOP = {'tank': (0, .35, 0), 'tshirt': (.62, .45, .006), 'shirt': (1.93, .35, .007), 'sweater': (1.95, .4, .011), 'hoodie': (1.95, .35, .015), 'jacket': (1.95, .7, .016), 'coat': (1.95, 1.0, .018)}
@@ -285,10 +289,10 @@ def human(name='人', sex='female', age=25, height=None, weight=.5, muscle=.5, r
         if kind not in BOT: raise ValueError(f'服「{kind}」はありません。bottom は ' + ' '.join(BOT))
         ln, ls = BOT[kind]; hi = waist + .1 * fs
         pz = POSES[pose] if isinstance(pose, str) else {**POSES[pose.get('base', 'stand')], **pose}
-        if 'skirt' in kind and max(pz.get('leg_L', (0,))[0], pz.get('leg_R', (0,))[0]) > 45: ln, ls = min(ln, 1.3), .012   # 座る時は、ももにそわせる
+        if 'skirt' in kind and max(pz.get('leg_L', (0,))[0], pz.get('leg_R', (0,))[0]) > 70: ln, ls = min(ln, 1.3), .012   # 座る時は、ももにそわせる
         elif 'skirt' in kind:
             SF = H['F_helper-skirt'].astype(int); s = np.unique(SF); ys = R0[s, 1]; G = V.copy(); t = np.clip((hi - R0[:, 1]) / (hi - ys.min()), 0, 1); end = crotch - (crotch - J('foot.L')[1]) * ln / 2; G[:, 1] = hi - (hi - end) * t; fl = 1 + .35 * t; cz = R0[s, 2].mean(); G[:, 0] *= fl; G[:, 2] = cz + (G[:, 2] - cz) * fl
-            an = np.arctan2(G[:, 0], G[:, 2] - cz); w = 1 + .055 * t * np.sin(an * 14); G[:, 0] *= w; G[:, 2] = cz + (G[:, 2] - cz) * w
+            an = np.arctan2(G[:, 0], G[:, 2] - cz); w = 1 + (.085 if an_ else .055) * t * np.sin(an * (18 if an_ else 14)); G[:, 0] *= w; G[:, 2] = cz + (G[:, 2] - cz) * w
             from mathutils.bvhtree import BVHTree
             bt = BVHTree.FromPolygons(V.tolist(), FB[(~isarm & (y < hi + 1))[FB].all(1)].tolist())
             for i in s:   # 体にめり込まないように外へ
@@ -296,7 +300,7 @@ def human(name='人', sex='female', age=25, height=None, weight=.5, muscle=.5, r
                 if h[0] is not None: nx = np.array(h[1]); dd = (G[i] - np.array(h[0])) @ nx; G[i] += nx * max(0, .16 * fs - dd) * [1, 0, 1]
             G[s] = _smooth(G, SF, 2)[s]; W1 = np.zeros((len(V), len(bn))); t2 = np.clip((crotch + .9 * fs - G[:, 1]) / (1.3 * fs), 0, 1); sL = np.clip(G[:, 0] / (1.6 * fs) + .5, 0, 1); W1[:, H['bi']['spine05']] = 1 - t2; W1[:, H['bi']['upperleg01.L']] = t2 * sL; W1[:, H['bi']['upperleg01.R']] = t2 * (1 - sL); w3 = np.argsort(-W1, 1)[:, :4]; Q = _skin(G, w3, np.take_along_axis(W1, w3, 1), GR, GT)
             me = _raw(name + '_' + kind, _BL(Q), SF, m); o = _add(name + '_' + kind, me); _sub(o, True); _hem(o, .008); parts.append(o)
-            garment(name + '_下', np.where(isarm, -1., np.minimum(hi - y, (.35 - leg) * 4)), mat('fabric', '#24262b', size=.09), .003, .001, 1); return
+            garment(name + '_下', np.where(isarm, -1., np.minimum(hi - y, (.35 - leg) * 4)), _toon('#2a2c33') if an_ else mat('fabric', '#24262b', size=.09), .003, .001, 1); return
         k = np.where(isarm, -1., np.minimum(hi - y, (ln - leg) * 4)); garment(name + '_' + kind, k, m, .003 + extra, ls, 2 if ls > .003 else 0, fold=.35 if kind == 'leggings' else 1.); np.logical_or(hide, (~isarm) & (y < hi - .3 * fs) & (leg < ln - .1), out=hide)
     if look.get('dress'):
         kd, c = pick(look['dress'], '#7a2f3a') if not isinstance(look['dress'], str) or look['dress'] in BOT else ('skirt', look['dress']); dm = clothmat(c, '#7a2f3a'); top_('tshirt', dm); bottom_(kd, dm, .001)
@@ -306,7 +310,7 @@ def human(name='人', sex='female', age=25, height=None, weight=.5, muscle=.5, r
     if look.get('outer'): kd, c = pick(look['outer'], None); top_(kd, clothmat(c, '#2b2f36'), .012, True)
     # --- 靴 ---
     if shoes:
-        sm_ = shoes if isinstance(shoes, bpy.types.Material) else mat('leather', shoes)
+        sm_ = shoes if isinstance(shoes, bpy.types.Material) else _toon(shoes) if an_ else mat('leather', shoes)
         ankle = J('foot.L')[1]
         for s, g in (('L', 1), ('R', -1)):
             k = (R0[:, 0] * g > 0) & (y < ankle + .35 * fs) & ~isarm; F = FB[k[FB].all(1)]; S = V.copy(); us = np.unique(F); G = _smooth(S, F, 34, None, .6); N = _normals(G, F); sole = .24 * fs; t = np.clip((ankle * .8 - R0[:, 1]) / (ankle * .8), 0, 1); G = G + N * (.1 * fs) ; G[:, 1] = np.maximum(G[:, 1], .06 * fs)
@@ -315,12 +319,27 @@ def human(name='人', sex='female', age=25, height=None, weight=.5, muscle=.5, r
             for q_ in np.linspace(-math.pi, math.pi, 28, endpoint=False): d = np.array([math.cos(q_), math.sin(q_)]); ring.append(lowp[(lowp @ d).argmax()] + d * .05 * fs)
             ring = np.array(ring); m_ = len(ring); hb = [(1., -.02), (1.03, .02), (1.03, .2), (.97, .3)]; W = np.array([[c[0] + (x - c[0]) * k_, h_ * fs, c[1] + (z_ - c[1]) * k_] for k_, h_ in hb for x, z_ in ring]); b_ = H['bi']['foot.' + s]; W = W @ GR[b_].T + GT[b_]
             fq = [[i + r * m_, (i + 1) % m_ + r * m_, (i + 1) % m_ + (r + 1) * m_, i + (r + 1) * m_] for r in range(len(hb) - 1) for i in range(m_)]; bm = [[0, i, i + 1, 0] for i in range(1, m_ - 1)]; bt = [[(len(hb) - 1) * m_ + x for x in (0, i + 1, i, 0)] for i in range(1, m_ - 1)]
-            me = _raw(name + '_底' + s, _BL(W), np.array(fq + bm + bt), mat('rubber', '#d8d4ca')); me['smooth'] = 40.; parts.append(_add(name + '_底' + s, me)); hide |= k & (y < ankle + .15 * fs)
+            me = _raw(name + '_底' + s, _BL(W), np.array(fq + bm + bt), _toon('#efe9dd') if an_ else mat('rubber', '#d8d4ca')); me['smooth'] = 40.; parts.append(_add(name + '_底' + s, me)); hide |= k & (y < ankle + .15 * fs)
         low = min(float(np.array([v.co.z for v in p.data.vertices]).min()) for p in parts)
     # --- 体 ---
-    show = ~hide[FB].all(1); P = P - _normals(P, FB) * (under * .09 * fs * ~headv)[:, None]; UV = H['VT'][TB[show]]; me = _raw(name + '_体', _BL(P), FB[show], sk, UV); body = _add(name + '_体', me)
+    show = ~hide[FB].all(1) & ~(an_ & (headv & (y > chin - .1 * fs))[FB].any(1)); P = P - _normals(P, FB) * (under * .09 * fs * ~headv)[:, None]; UV = H['VT'][TB[show]]; me = _raw(name + '_体', _BL(P), FB[show], sk, UV); body = _add(name + '_体', me)
     if detail > 1: _sub_uv(body)
     parts.append(body)
+    if an_:   # アニメの頭
+        hb = H['bi']['head']; hs = 1.42 * fs; cy_ = R0[np.unique(FB)][(U[np.unique(FB), 2] > -.1) & headv[np.unique(FB)] & (np.abs(U[np.unique(FB), 0]) < .15)][:, 1].min(); cen = np.array([0, cy_ + hs * .97, J('head')[2] + .02 * hs]); M_ = lambda X: _BL((X * hs + cen) @ GR[hb].T + GT[hb]); 
+        from mathutils.bvhtree import BVHTree
+        Pb = _BL(P); bt_ = BVHTree.FromPolygons(Pb.tolist(), FB[~headv[FB].any(1)].tolist()); cl = [BVHTree.FromPolygons([tuple(v.co) for v in p_.data.vertices], [tuple(f_.vertices) for f_ in p_.data.polygons]) for p_ in parts if '靴' not in p_.name and '底' not in p_.name and '体' not in p_.name]
+        def push_(X):   # 髪が体や服にめりこまないように
+            Y = M_(np.asarray(X, float)); low_ = np.asarray(X)[:, 1] < -1.0
+            for i_ in range(len(Y)):
+                if not low_[i_]: continue
+                h_ = bt_.find_nearest(Vector(Y[i_]), .16)
+                if h_[0] is not None:
+                    n_ = np.array(h_[1]); d_ = (Y[i_] - np.array(h_[0])) @ n_
+                    if d_ < .05: Y[i_] += n_ * [1, 1, .15] * (.05 - d_)
+            Y[1:-1] = np.where(low_[1:-1, None], Y[1:-1] * .5 + (Y[:-2] + Y[2:]) * .25, Y[1:-1]); W_ = np.stack([Y[:, 0], Y[:, 2], -Y[:, 1]], 1) * 10; return ((W_ - GT[hb]) @ GR[hb] - cen) / hs
+        parts += _anime_head(name, hair if hair != 'short' or sex != 'male' else 'boy', _hex(HAIRC.get(hair_color, hair_color)), eyes, aexp, sex, base, M_, hs, seed, extras, 1536 if detail >= 1 else 1024, push_)
+        o = join(name, parts); z = min(v.co.z for v in o.data.vertices); o.data.transform(Matrix.Translation((0, 0, -z))); o.location = at; o.rotation_euler = (0, 0, math.radians(rot)); return o
     # --- 目・まつ毛・歯 ---
     hb = H['bi']['head']; hp = lambda X: X @ GR[hb].T + GT[hb]; ey = _eye(eyes)
     for sd in 'lr':

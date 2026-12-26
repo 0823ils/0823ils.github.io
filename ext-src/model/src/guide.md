@@ -18,6 +18,14 @@ grid(横の数,縦の数,横の間,縦の間,z=0,plane='xy'|'xz'|'yz',at) 格子
  clothes={'top':('tshirt',色),'bottom':('jeans',色),'outer':('jacket',色)} top: tank tshirt shirt sweater hoodie jacket coat / bottom: shorts pants jeans leggings skirt longskirt / 'dress':('longskirt',色)
  face={'nose-width2':-.4,'chin-width':.3} で顔を細かく（項目は print(human_faces())）
 
+アニメ調の人 anime(名前,'female'|'male',年齢,hair,hair_color,eyes=目の色,expression,pose,skin,height,extras=[...],clothes,seed,at,rot,detail)
+ 可愛い、アニメ、イラスト風と言われたら human ではなくこれ。pose と clothes は human と同じ。hair: short boy messy bob medium long wavy hime twintails ponytail bun   expression: neutral smile laugh angry sad surprise sleep wink   extras: ribbon neck_ribbon cat_ears dog_ears glasses
+ アニメ調に合わせる物の質感は mat('toon','#色')（影が2色になり、輪郭線が付く）。既存の作品のキャラは作らず、色や髪型を組み合わせたオリジナルにする。
+
+動物 animal(名前,種類,size=肩の高さm,color,belly,accent,pattern=None|'spots'|'stripes'|'patches',pose='stand'|'walk'|'run'|'sit',style='real'|'anime',fur=毛の長さ,fat=1,collar=色,at,rot)
+ 種類: dog shiba wolf fox cat rabbit horse deer cow pig bear sheep lion。犬種は color・size・fur・fat で変える。sit は犬猫向き
+ほかの生き物や、なめらかな形 clay(名前,[((x,y,z),太さ,(x,y,z),太さ,'#色'),...],blend=つなぎ目のなめらかさm,res=70,at,rot,fur=0,toon=False) 太さの変わる棒を粘土のようにつなぐ。鳥、魚、恐竜、竜、怪獣、木の幹に。手前(-y)向きに作り、目は ball で足す
+
 質感 mat(種類,色='#rrggbb',wear=汚れ0〜1,rough,metal,glow=光る強さ,seed)
 種類: brick concrete plaster stone wood planks tile asphalt metal painted rust corrugated fabric leather roof grass dirt bark rubber plain glass water
 同じ mat は変数に入れて使い回す。bpy bmesh math np random Vector sin cos（度）も使える。

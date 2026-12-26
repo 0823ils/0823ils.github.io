@@ -2,11 +2,11 @@
    保存すると、普通の定義ブロック(_obj_ で始まるもの)に変わるので、Scratch や TurboWarp でも動く。このエディタで開くと、元のブロックに戻る */
 (function (root) {
   'use strict';
-  var ID = 'twcobj', GEO = ['OBJ 点x', 'OBJ 点y', 'OBJ 点z', 'OBJ 三角形1', 'OBJ 三角形2', 'OBJ 三角形3', 'OBJ 色'], UVS = ['OBJ u', 'OBJ v', 'OBJ 三角形uv1', 'OBJ 三角形uv2', 'OBJ 三角形uv3'], GRAY = 13421772;
+  var ID = 'twcobj', GEO = ['OBJ 点x', 'OBJ 点y', 'OBJ 点z', 'OBJ 三角形1', 'OBJ 三角形2', 'OBJ 三角形3', 'OBJ 色'], UVS = ['OBJ u', 'OBJ v', 'OBJ 三角形uv1', 'OBJ 三角形uv2', 'OBJ 三角形uv3'], TEX = ['OBJ 画像の色', 'OBJ 画像の幅', 'OBJ 画像の高さ', 'OBJ 画像の始まり', 'OBJ 三角形の画像'], GRAY = 13421772;
 
   /* ---------- エディタの中で動く本体 ---------- */
   function extension(Scratch) {
-    var GEO = __GEO__, UVS = __UVS__, GRAY = __GRAY__, vm = Scratch.vm;
+    var GEO = __GEO__, UVS = __UVS__, TEX = __TEX__, GRAY = __GRAY__, vm = Scratch.vm;
     function lists(t) { var o = {}, s = vm.runtime.getTargetForStage(); [s, t].forEach(function (x) { if (x) for (var i in x.variables) if (x.variables[i].type === 'list') o[x.variables[i].name] = x.variables[i]; }); return o; }
     function out(names, t) { var L = lists(t), st = vm.runtime.getTargetForStage(); return names.map(function (n) { if (!L[n]) { var id = 'twcobj_' + n.replace(/^OBJ /, ''); st.createVariable(id, n, 'list'); L[n] = st.variables[id]; } return L[n]; }); }
     class Obj {
@@ -17,17 +17,30 @@
             { func: 'pick', blockType: Scratch.BlockType.BUTTON, text: 'OBJファイルを選ぶ' },
             { opcode: 'load', blockType: Scratch.BlockType.COMMAND, text: 'OBJ [LIST] の [WHAT] を [MODE]', arguments: { LIST: { type: S, menu: 'lists' }, WHAT: { type: S, menu: 'what', defaultValue: 'geo' }, MODE: { type: S, menu: 'mode', defaultValue: 'new' } } }
           ],
-          menus: { lists: { acceptReporters: false, items: 'names' }, what: { acceptReporters: false, items: [{ text: '形と色', value: 'geo' }, { text: 'UV', value: 'uv' }] }, mode: { acceptReporters: false, items: [{ text: '読み込む', value: 'new' }, { text: '続けて読み込む', value: 'add' }] } }
+          menus: { lists: { acceptReporters: false, items: 'names' }, what: { acceptReporters: false, items: [{ text: '形と色', value: 'geo' }, { text: 'UV', value: 'uv' }, { text: '画像', value: 'tex' }] }, mode: { acceptReporters: false, items: [{ text: '読み込む', value: 'new' }, { text: '続けて読み込む', value: 'add' }] } }
         };
       }
       pick() { if (typeof window !== 'undefined' && window.__twObjPick) window.__twObjPick(); }
-      names() { var n = Object.keys(lists(vm.editingTarget)), a = n.filter(function (x) { return /\.obj$/i.test(x); }), b = n.filter(function (x) { return !/\.obj$/i.test(x) && GEO.indexOf(x) < 0 && UVS.indexOf(x) < 0; }); a = a.concat(b); return a.length ? a.map(function (x) { return { text: x, value: x }; }) : [{ text: '先にファイルを選ぶ', value: '' }]; }
+      names() { var n = Object.keys(lists(vm.editingTarget)), a = n.filter(function (x) { return /\.obj$/i.test(x); }), b = n.filter(function (x) { return !/\.obj$/i.test(x) && GEO.indexOf(x) < 0 && UVS.indexOf(x) < 0 && TEX.indexOf(x) < 0; }); a = a.concat(b); return a.length ? a.map(function (x) { return { text: x, value: x }; }) : [{ text: '先にファイルを選ぶ', value: '' }]; }
       load(a, u) {
-        var t = u && u.target, src = lists(t)[String(a.LIST)], uv = a.WHAT === 'uv', O = out(uv ? UVS : GEO, t); if (a.MODE !== 'add') O.forEach(function (l) { l.value = []; }); O.forEach(function (l) { l._monitorUpToDate = false; }); if (!src) return;
+        var t = u && u.target, src = lists(t)[String(a.LIST)], uv = a.WHAT === 'uv', tx = a.WHAT === 'tex', O = out(tx ? TEX : uv ? UVS : GEO, t); if (a.MODE !== 'add') O.forEach(function (l) { l.value = []; }); O.forEach(function (l) { l._monitorUpToDate = false; }); if (!src) return;
         var v = O.map(function (l) { return l.value; }), base = v[0].length, mat = Object.create(null), cur = null, col = GRAY, num = function (x) { return Number(x) || 0; }, h = function (x) { return Math.round(num(x) * 255); };
+        if (tx) {
+          var at = 0, nt = v[1].length, any = false;
+          for (var y = 0; y < src.value.length; y++) {
+            var z = String(src.value[y]).split(' ').filter(Boolean), o = String(z[0] || '').toLowerCase();
+            if (o === 'f') { for (var e = 3; e < z.length; e++) v[4].push(at); }
+            else if (o === 'usemtl') at = mat[String(z[1]).toLowerCase()] || 0;
+            else if (o === 'newmtl') { any = true; cur = String(z[1]).toLowerCase(); if (mat[cur] === undefined) mat[cur] = 0; else cur += ' '; }
+            else if (o === 'map_kd') { var q0 = num(z[1]); if (q0) q0 += nt; if (any) mat[cur] = q0; else at = q0; }
+            else if (o === '_tex') { var c0 = num(z[1]) * num(z[2]); v[1].push(num(z[1])); v[2].push(num(z[2])); v[3].push(v[0].length + 1); while (c0-- > 0) v[0].push(src.value[++y]); }
+          }
+          return;
+        }
         for (var i = 0; i < src.value.length; i++) {
           var w = String(src.value[i]).split(' ').filter(Boolean), k = String(w[0] || '').toLowerCase();
-          if (k === (uv ? 'vt' : 'v')) { v[0].push(num(w[1])); v[1].push(num(w[2])); if (!uv) v[2].push(num(w[3])); }
+          if (k === '_tex') i += num(w[1]) * num(w[2]);
+          else if (k === (uv ? 'vt' : 'v')) { v[0].push(num(w[1])); v[1].push(num(w[2])); if (!uv) v[2].push(num(w[3])); }
           else if (k === 'f') {
             var n = v[0].length - base, c = function (s) { var x = num(String(s || '').split('/')[uv ? 1 : 0]); return x < 0 ? x + n + 1 + base : x ? x + base : 0; }, p = c(w[1]), q = c(w[2]);
             for (var j = 3; j < w.length; j++) { var r = c(w[j]); if (uv) { v[2].push(p); v[3].push(q); v[4].push(r); } else { v[3].push(p); v[4].push(q); v[5].push(r); v[6].push(col); } q = r; }
@@ -40,8 +53,8 @@
     }
     Scratch.extensions.register(new Obj());
   }
-  var SRC = '(' + extension.toString().replace('__GEO__', JSON.stringify(GEO)).replace('__UVS__', JSON.stringify(UVS)).replace('__GRAY__', GRAY).replace('__ID__', ID) + ')(Scratch);\n';
-  root.__twObjExtSource = SRC; root.__twObjNames = GEO.concat(UVS);
+  var SRC = '(' + extension.toString().replace('__GEO__', JSON.stringify(GEO)).replace('__UVS__', JSON.stringify(UVS)).replace('__TEX__', JSON.stringify(TEX)).replace('__GRAY__', GRAY).replace('__ID__', ID) + ')(Scratch);\n';
+  root.__twObjExtSource = SRC; root.__twObjNames = GEO.concat(UVS, TEX);
 
   /* ---------- Scratch の定義ブロックへ ---------- */
   function transpile(pj) {
@@ -83,21 +96,33 @@
       function word() { return get('word', function () { return define('_obj_ 次の言葉', null, [['set', 'w', ''], ['until', ['not', ['=', ['at', '$i', '$行'], ' ']], [['inc', 'i']]], ['set', 'c', ['at', '$i', '$行']], ['until', ['or', ['=', '$c', ' '], ['=', '$c', '']], [['set', 'w', ['join', '$w', '$c']], ['inc', 'i'], ['set', 'c', ['at', '$i', '$行']]]]]); }); }
       /* 「頂点/UV/法線」から、いる番号だけを a に取り出す */
       function corner(uv) { return get('corner' + uv, function () { var eat = [['until', ['or', ['=', '$c', '/'], ['=', '$c', '']], [['set', 'a', ['join', '$a', '$c']], ['inc', 'j'], ['set', 'c', ['at', '$j', '$w']]]]], b = [['set', 'j', 1], ['set', 'a', ''], ['set', 'c', ['at', 1, '$w']]].concat(eat); if (uv) b = b.concat([['set', 'a', ''], ['inc', 'j'], ['set', 'c', ['at', '$j', '$w']]], eat); return define('_obj_ 番号' + (uv ? 'UV' : ''), null, b.concat([['if', ['=', '$a', ''], [['set', 'a', 0]], [['if', ['<', '$a', 0], [['set', 'a', ['+', '$a', ['+', '$数', 1]]]]], ['set', 'a', ['+', '$a', '$元']]]]])); }); }
+      function each(src, W, face, rest) { return [['set', 'n', 0], ['until', ['not', ['<', '$n', ['len', src]]], [['inc', 'n'], ['set', '行', ['item', '$n', src]], ['set', 'i', 1], W, ['if', ['=', '$w', 'f'], face, rest]]]]; }
+      function skip(W) { return ['if', ['=', '$w', '_tex'], [W, ['set', 'p', '$w'], W, ['set', 'n', ['+', '$n', ['*', '$p', '$w']]]]]; }
+      function images(name) {
+        return get('t' + name, function () {
+          var src = find(t, name), O = TEX.map(function (x) { return L(x); }), W = ['call', word()], N = L('_obj_ 材質', 1), M = L('_obj_ 材質の画像', 1);
+          var tex = [W, ['set', 'p', '$w'], ['push', O[1], ['*', '$w', 1]], W, ['push', O[2], ['*', '$w', 1]], ['push', O[3], ['+', ['len', O[0]], 1]], ['repeat', ['*', '$p', '$w'], [['inc', 'n'], ['push', O[0], ['item', '$n', src]]]]];
+          var map = [W, ['set', 'p', ['*', '$w', 1]], ['if', ['=', '$p', 0], [], [['set', 'p', ['+', '$p', '$元']]]], ['if', ['=', ['len', N], 0], [['set', '色', '$p']], [['put', M, ['len', M], '$p']]]];
+          var rest = [['if', ['=', '$w', 'usemtl'], [W, ['set', '色', ['*', ['item', ['find', '$w', N], M], 1]]], [['if', ['=', '$w', 'newmtl'], [W, ['push', N, '$w'], ['push', M, 0]], [['if', ['=', '$w', 'map_Kd'], map, [['if', ['=', '$w', '_tex'], tex]]]]]]]];
+          var face = [W, W, W, ['until', ['=', '$w', ''], [['push', O[4], '$色'], W]]];
+          return define('_obj_ 画像 ' + name.replace(/%/g, '％') + ' %s', '続ける', [['if', ['=', ['arg', '続ける'], 0], O.map(function (x) { return ['clear', x]; })], ['clear', N], ['clear', M], ['set', '元', ['len', O[1]]], ['set', '色', 0]].concat(each(src, W, face, rest)));
+        });
+      }
       function loader(name, uv) {
         return get((uv ? 'u' : 'g') + name, function () {
           var src = find(t, name), O = (uv ? UVS : GEO).map(function (x) { return L(x); }), W = ['call', word()], K = ['call', corner(uv)], N = uv ? null : L('_obj_ 材質', 1), M = uv ? null : L('_obj_ 材質の色', 1), num = function () { return ['*', '$w', 1]; }, h = function () { return ['round', ['*', '$w', 255]]; };
           var tri = uv ? [['push', O[2], '$p'], ['push', O[3], '$q'], ['push', O[4], '$a']] : [['push', O[3], '$p'], ['push', O[4], '$q'], ['push', O[5], '$a'], ['push', O[6], '$色']];
           var face = [['set', '数', ['-', ['len', O[0]], '$元']], W, K, ['set', 'p', '$a'], W, K, ['set', 'q', '$a'], W, ['until', ['=', '$w', ''], [K].concat(tri, [['set', 'q', '$a'], W])]];
           var pt = [W, ['push', O[0], num()], W, ['push', O[1], num()]]; if (!uv) pt.push(W, ['push', O[2], num()]);
-          var mats = uv ? null : [['if', ['=', '$w', 'usemtl'], [W, ['set', '色', ['item', ['find', '$w', N], M]], ['if', ['=', '$色', ''], [['set', '色', GRAY]]]], [['if', ['=', '$w', 'newmtl'], [W, ['push', N, '$w'], ['push', M, GRAY]], [['if', ['=', '$w', 'Kd'], [W, ['set', 'p', ['*', h(), 65536]], W, ['set', 'p', ['+', '$p', ['*', h(), 256]]], W, ['put', M, ['len', M], ['+', '$p', h()]]]]]]]]];
+          var mats = uv ? null : [['if', ['=', '$w', 'usemtl'], [W, ['set', '色', ['item', ['find', '$w', N], M]], ['if', ['=', '$色', ''], [['set', '色', GRAY]]]], [['if', ['=', '$w', 'newmtl'], [W, ['push', N, '$w'], ['push', M, GRAY]], [['if', ['=', '$w', 'Kd'], [W, ['set', 'p', ['*', h(), 65536]], W, ['set', 'p', ['+', '$p', ['*', h(), 256]]], W, ['put', M, ['len', M], ['+', '$p', h()]]], [skip(W)]]]]]]];
           var body = [['if', ['=', ['arg', '続ける'], 0], O.map(function (x) { return ['clear', x]; })], ['set', '元', ['len', O[0]]], ['set', '色', GRAY]]; if (!uv) body.push(['clear', N], ['clear', M]);
-          body.push(['set', 'n', 0], ['repeat', ['len', src], [['inc', 'n'], ['set', '行', ['item', '$n', src]], ['set', 'i', 1], W, ['if', ['=', '$w', 'f'], face, [mats ? ['if', ['=', '$w', 'v'], pt, mats] : ['if', ['=', '$w', 'vt'], pt]]]]]);
+          body = body.concat(each(src, W, face, [mats ? ['if', ['=', '$w', 'v'], pt, mats] : ['if', ['=', '$w', 'vt'], pt, [skip(W)]]]));
           return define('_obj_ ' + (uv ? 'UV' : '形') + ' ' + name.replace(/%/g, '％') + ' %s', '続ける', body);
         });
       }
       ids.forEach(function (id) {
         var b = B[id], f = b.fields || {}, g = function (k) { var x = f[k]; if (x) return String(x[0]); x = b.inputs && b.inputs[k]; if (!x) return ''; if (Array.isArray(x[1])) return String(x[1][1]); x = B[x[1]]; for (var j in x && x.fields || {}) return String(x.fields[j][0]); return ''; }, name = g('LIST'); if (!find(t, name)) return;
-        var P = loader(name, g('WHAT') === 'uv'); Object.keys(b.inputs || {}).forEach(function (k) { var s = b.inputs[k][1]; if (typeof s === 'string') delete B[s]; });
+        var P = g('WHAT') === 'tex' ? images(name) : loader(name, g('WHAT') === 'uv'); Object.keys(b.inputs || {}).forEach(function (k) { var s = b.inputs[k][1]; if (typeof s === 'string') delete B[s]; });
         b.opcode = 'procedures_call'; b.fields = {}; b.inputs = {}; b.inputs[P.arg] = [1, [10, g('MODE') === 'add' ? '1' : '0']]; b.mutation = { tagName: 'mutation', children: [], proccode: P.code, argumentids: JSON.stringify([P.arg]), warp: 'true' }; n++;
       });
     });
@@ -106,7 +131,7 @@
   }
 
   /* ---------- 元のブロックへ ---------- */
-  var RE = /^_obj_ (形|UV) ([\s\S]*) %s$/;
+  var RE = /^_obj_ (形|UV|画像) ([\s\S]*) %s$/;
   function restore(pj) {
     var n = 0; pj = JSON.parse(JSON.stringify(pj)); var st = (pj.targets || []).filter(function (t) { return t.isStage; })[0] || {};
     (pj.targets || []).forEach(function (t) {
@@ -115,7 +140,7 @@
       var names = {}; [t, st].forEach(function (x) { for (var i in x.lists || {}) names[x.lists[i][0].replace(/%/g, '％')] = x.lists[i][0]; });
       Object.keys(B).forEach(function (i) {
         var b = B[i]; if (inside[i] || b.opcode !== 'procedures_call' || !b.mutation) return; var m = RE.exec(b.mutation.proccode || ''); if (!m) { if (/^_obj_ /.test(b.mutation.proccode || '')) left = true; return; } var a = Object.keys(b.inputs || {}).map(function (k) { return b.inputs[k]; })[0]; if (names[m[2]] === undefined || a && !Array.isArray(a[1])) { left = true; return; }
-        b.opcode = ID + '_load'; b.fields = { LIST: [names[m[2]], null], WHAT: [m[1] === 'UV' ? 'uv' : 'geo', null], MODE: [a && String(a[1][1]) === '1' ? 'add' : 'new', null] }; b.inputs = {}; delete b.mutation; n++;
+        b.opcode = ID + '_load'; b.fields = { LIST: [names[m[2]], null], WHAT: [m[1] === '画像' ? 'tex' : m[1] === 'UV' ? 'uv' : 'geo', null], MODE: [a && String(a[1][1]) === '1' ? 'add' : 'new', null] }; b.inputs = {}; delete b.mutation; n++;
       });
       if (left) return; Object.keys(inside).forEach(function (i) { delete B[i]; });
       ['variables', 'lists'].forEach(function (k) { for (var i in t[k] || {}) if (/^_obj_/.test(t[k][i][0])) delete t[k][i]; });
@@ -149,25 +174,45 @@
   /* ---------- ファイルを選ぶ ---------- */
   function say(t) { var o = document.getElementById('bfToast'); if (o) o.remove(); var n = document.createElement('div'); n.id = 'bfToast'; n.textContent = t; n.style.width = 'max-content'; n.style.maxWidth = '90vw'; document.body.appendChild(n); setTimeout(function () { n.remove(); }, 4200); }
   /* 使う行だけを残し、空白をそろえる。色のファイル(.mtl)が一緒なら、先頭に入れる */
-  function slim(obj, mtl) {
+  function slim(obj, mtl, tex) {
     var L = function (s) { return String(s).replace(/\\\r?\n/g, ' ').split(/\r\n|\r|\n/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }); }, nm = function (x) { var i = x.indexOf(' '); return i < 0 ? x : x.slice(0, i) + ' ' + x.slice(i + 1).replace(/ /g, '_'); }, o = [];
-    if (mtl) L(mtl).forEach(function (x) { if (/^newmtl /i.test(x)) o.push(nm(x)); else if (/^kd /i.test(x)) o.push(x); });
+    if (mtl) L(mtl).forEach(function (x) { if (/^newmtl /i.test(x)) o.push(nm(x)); else if (/^kd /i.test(x)) o.push(x); else if (/^map_kd /i.test(x)) { var k = tex ? tex(x) : 0; if (k) o.push('map_Kd ' + k); } });
     L(obj).forEach(function (x) { if (/^(v|vt|f|kd) /i.test(x)) o.push(x); else if (/^(usemtl|newmtl) /i.test(x)) o.push(nm(x)); }); return o;
   }
-  root.__twObjSlim = slim;
+  /* 画像を小さくして、色の数字にする。1個目が左下で、右へ、上へと進む(UVの向きと同じ)。透明な所は -1 */
+  async function pixels(file, max) {
+    var im = await createImageBitmap(file), w = im.width, h = im.height, p2 = function (x) { return Math.max(1, Math.min(max, Math.pow(2, Math.round(Math.log2(x))))); }, k = Math.min(1, max / Math.max(w, h)), W = p2(w * k), H = p2(h * k), c = im, x;
+    do { w = Math.max(W, Math.ceil(w / 2)); h = Math.max(H, Math.ceil(h / 2)); var n = document.createElement('canvas'); n.width = w; n.height = h; x = n.getContext('2d', { willReadFrequently: true }); x.drawImage(c, 0, 0, w, h); c = n; } while (w > W || h > H);
+    var d = x.getImageData(0, 0, W, H).data, o = ['_tex ' + W + ' ' + H]; for (var j = H - 1; j >= 0; j--) for (var i = 0; i < W; i++) { var q = (j * W + i) * 4; o.push(d[q + 3] < 128 ? -1 : d[q] * 65536 + d[q + 1] * 256 + d[q + 2]); } return o;
+  }
+  /* OBJ・材質・画像を、1つのリストの中身にまとめる */
+  async function pack(obj, mtl, imgs) {
+    var use = [], base = function (x) { return x.name.split('/').pop().toLowerCase().replace(/ /g, '_'); }, no = function (g) { var i = use.indexOf(g); if (i < 0) i = use.push(g) - 1; return i + 1; };
+    var l = slim(obj, mtl, function (x) { x = x.toLowerCase().replace(/\\+/g, '/').replace(/ /g, '_'); var g = imgs.filter(function (g) { var b = base(g); return x.slice(-b.length) === b && /[\/_]/.test(x[x.length - b.length - 1]); })[0]; return g ? no(g) : 0; });
+    if (!use.length && imgs.length) {   // 材質に画像が書かれていない時は、1枚なら全部に、何枚かなら名前が合う材質に貼る
+      var names = {}, stem = function (g) { return base(g).replace(/\.[^.]+$/, ''); }; l.forEach(function (x) { var m = /^(?:usemtl|newmtl) (.*)/i.exec(x); if (m) names[m[1].toLowerCase()] = 1; });
+      var of = function (n) { if (imgs.length === 1) return no(imgs[0]); var g = imgs.filter(function (g) { return stem(g).indexOf(n) >= 0 || n.indexOf(stem(g)) >= 0; })[0]; return g ? no(g) : 0; }, seen = {}, o = []; if (imgs.length === 1) o.push('map_Kd ' + no(imgs[0]));
+      l.forEach(function (x) { o.push(x); var m = /^newmtl (.*)/i.exec(x); if (m) { var n = m[1].toLowerCase(), k = of(n); seen[n] = 1; if (k) o.push('map_Kd ' + k); } });
+      var add = []; Object.keys(names).forEach(function (n) { if (seen[n]) return; var k = of(n); if (k) add.push('newmtl ' + n, 'map_Kd ' + k); }); var at = imgs.length === 1 ? 1 : 0; o.splice.apply(o, [at, 0].concat(add)); l = o;
+    }
+    var max = use.length > 16 ? 32 : use.length > 4 ? 64 : 128; for (var i = 0; i < use.length; i++) { var p = await pixels(use[i], max); for (var j = 0; j < p.length; j++) l.push(p[j]); } return { lines: l, images: use.length };
+  }
+  root.__twObjSlim = slim; root.__twObjPack = pack;
   root.__twObjAdd = function (name, lines) {
     var vm = VM(), st = vm.runtime.getTargetForStage(), W = root.__inspWS; name = String(name).slice(0, 60);
     function list(n) { for (var i in st.variables) if (st.variables[i].type === 'list' && st.variables[i].name === n) return st.variables[i]; var id = null; try { if (W) id = W.createVariable(n, 'list', null, false).getId(); } catch (_) {} id = id || 'twcobj_' + n; if (!st.variables[id]) st.createVariable(id, n, 'list'); return st.variables[id]; }
-    var l = list(name); l.value = lines; l._monitorUpToDate = false; GEO.forEach(list); try { vm.emitWorkspaceUpdate && !W && vm.emitWorkspaceUpdate(); vm.extensionManager.refreshBlocks && vm.extensionManager.refreshBlocks(); if (W && W.refreshToolboxSelection_) W.refreshToolboxSelection_(); } catch (_) {} if (root.__twxRefreshToolbox) root.__twxRefreshToolbox(ID); if (root.__twSendList) root.__twSendList(st, l); return l;
+    var l = list(name); l.value = lines; l._monitorUpToDate = false; GEO.forEach(list); if (lines.some(function (x) { return /^_tex /.test(x); })) UVS.concat(TEX).forEach(list); try { vm.emitWorkspaceUpdate && !W && vm.emitWorkspaceUpdate(); vm.extensionManager.refreshBlocks && vm.extensionManager.refreshBlocks(); if (W && W.refreshToolboxSelection_) W.refreshToolboxSelection_(); } catch (_) {} if (root.__twxRefreshToolbox) root.__twxRefreshToolbox(ID); if (root.__twSendList) root.__twSendList(st, l); return l;
   };
   root.__twObjPick = function () {
-    var f = document.createElement('input'); f.type = 'file'; f.multiple = true; if (!/Android/i.test(navigator.userAgent)) f.accept = '.obj,.mtl';
+    var f = document.createElement('input'); f.type = 'file'; f.multiple = true; if (!/Android/i.test(navigator.userAgent)) f.accept = '.obj,.mtl,.png,.jpg,.jpeg,.webp,.bmp,.gif,.zip';
     f.onchange = async function () {
-      var fs = Array.from(f.files || []), T = function (x) { return new Response(x).text(); }, m = fs.filter(function (x) { return /\.mtl$/i.test(x.name); }), o = fs.filter(function (x) { return !/\.mtl$/i.test(x.name); }); if (!o.length) return say('OBJファイルを選んでください');
+      var fs = []; for (var a of Array.from(f.files || [])) { if (!/\.zip$/i.test(a.name)) { fs.push(a); continue; } try { var z = await VM().exports.JSZip.loadAsync(a); for (var k of Object.keys(z.files)) if (!z.files[k].dir && !/(^|\/)(__MACOSX|\.)/.test(k)) fs.push(new File([await z.files[k].async('blob')], k.split('/').pop())); } catch (_) { say('ZIPを開けませんでした'); } }
+      var IM = /\.(png|jpe?g|webp|bmp|gif)$/i, imgs = fs.filter(function (x) { return IM.test(x.name); }); fs = fs.filter(function (x) { return /\.(obj|mtl)$/i.test(x.name) || !/\.[a-z0-9]+$/i.test(x.name); });
+      var T = function (x) { return new Response(x).text(); }, m = fs.filter(function (x) { return /\.mtl$/i.test(x.name); }), o = fs.filter(function (x) { return !/\.mtl$/i.test(x.name); }); if (!o.length) return say('OBJファイルを選んでください');
       var mt = ''; for (var i = 0; i < m.length; i++) mt += await T(m[i]) + '\n';
       for (i = 0; i < o.length; i++) {
-        var l = slim(await T(o[i]), mt), v = 0, t = 0; l.forEach(function (x) { if (/^v /i.test(x)) v++; else if (/^f /i.test(x)) t += x.split(' ').length - 3; }); if (!t) { say('「' + o[i].name + '」に、形のデータがありません'); continue; }
-        root.__twObjAdd(o[i].name.replace(/(\.obj)?$/i, '.obj'), l); say('「' + o[i].name + '」を入れました。点 ' + v + '、三角形 ' + t + (l.length > 200000 || t > 200000 ? '。Scratchのリストは20万個までなので、Scratchでは全部は入りません' : ''));
+        var pk; try { pk = await pack(await T(o[i]), mt, imgs); } catch (e) { console.warn('[obj]', e); say('画像を読み込めませんでした'); continue; } var l = pk.lines, v = 0, t = 0; l.forEach(function (x) { if (/^v /i.test(x)) v++; else if (/^f /i.test(x)) t += x.split(' ').length - 3; }); if (!t) { say('「' + o[i].name + '」に、形のデータがありません'); continue; }
+        root.__twObjAdd(o[i].name.replace(/(\.obj)?$/i, '.obj'), l); say('「' + o[i].name + '」を入れました。点 ' + v + '、三角形 ' + t + (pk.images ? '、画像 ' + pk.images + '枚' : '') + (l.length > 200000 || t > 200000 ? '。Scratchのリストは20万個までなので、Scratchでは全部は入りません' : ''));
       }
     }; f.click();
   };

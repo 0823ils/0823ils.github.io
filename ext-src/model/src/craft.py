@@ -164,6 +164,7 @@ def mat(kind='plain', color=None, rough=None, metal=None, wear=0., size=None, gl
     """質感を作る。kind は KINDS か 'glass' 'water'。wear 0〜1 は汚れ。glow は光る強さ"""
     key = json.dumps([kind, str(color), rough, metal, wear, size, glow, alpha, seed, res])
     if key in _M: return _M[key]
+    if kind == 'toon': return _toon(color or '#cccccc')
     m = bpy.data.materials.new(f'{kind}_{len(_M)}')
     nt = m.node_tree; p = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
     def inp(k, v): p.inputs[k].default_value = v
@@ -390,10 +391,14 @@ def group(name, objs, places, rots=None):
 def join(name, objs):
     objs = [get(o) for o in objs]; bm = bmesh.new(); mats = []; bpy.context.view_layer.update()
     uv = 'keep'
+    anyc = any('Col' in o.data.color_attributes for o in objs)
     for o in objs:
-        _uv(o.data); me = o.data.copy(); _flat(me); me.transform(o.matrix_basis); off = [mats.index(m) if m in mats else (mats.append(m), len(mats) - 1)[1] for m in o.data.materials] or [0]
+        _uv(o.data); me = o.data.copy()
+        if anyc and 'Col' not in me.color_attributes: me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.ones(len(me.vertices) * 4, np.float32))
+        _flat(me); me.transform(o.matrix_basis); off = [mats.index(m) if m in mats else (mats.append(m), len(mats) - 1)[1] for m in o.data.materials] or [0]
         idx = np.zeros(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', idx); me.polygons.foreach_set('material_index', np.array(off)[np.minimum(idx, len(off) - 1)].astype(np.int32)); bm.from_mesh(me); bpy.data.meshes.remove(me)
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    if anyc: me.color_attributes.active_color = me.color_attributes['Col']; me.color_attributes.render_color_index = me.color_attributes.active_color_index
     for o in objs: bpy.data.objects.remove(o)
     for m in mats: me.materials.append(m)
     o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); me['uv'] = uv; me['smooth'] = -1.; return o
@@ -497,7 +502,7 @@ def handle(req):
         t1 = time.perf_counter(); _finish(); rep.update(_report()); t2 = time.perf_counter()
         os.makedirs('/out', exist_ok=True)
         if rep['tris']:
-            bpy.ops.export_scene.gltf(filepath='/out/model.glb', export_format='GLB', export_image_format='AUTO', export_jpeg_quality=88, export_apply=False, export_animations=False, export_cameras=False, export_lights=False, export_yup=True, use_visible=False)
+            bpy.ops.export_scene.gltf(filepath='/out/model.glb', export_format='GLB', export_image_format='AUTO', export_jpeg_quality=88, export_apply=False, export_vertex_color='ACTIVE', export_animations=False, export_cameras=False, export_lights=False, export_yup=True, use_visible=False)
         if req['job'].get('blend'): bpy.ops.wm.save_as_mainfile(filepath='/out/model.blend', copy=True, compress=True)
         rep['ms'] = [round((b - a) * 1000) for a, b in ((t, t1), (t1, t2), (t2, time.perf_counter()))]
     except NeedFile as e: rep = {'ok': False, 'need': str(e), 'error': 'データを読み込み中'}

@@ -26,9 +26,10 @@ grid(横の数,縦の数,横の間,縦の間,z=0,plane='xy'|'xz'|'yz',at) 格子
 2 顔 face(b,eye=1.15,eye_w=1,eye_h=1,eye_tilt=つり目度,eye_gap=mm,eye_y=mm,jaw=1,chin=mm,chin_w=1,cheek=mm,nose=mm,mouth_w=1,mouth_y=mm,blush=色,lip=色)
  粘土のように sculpt(b か物,[('grab',場所,半径,(dx,dy,dz)),('puff',場所,半径,ふくらみm),('scale',場所,半径,(1.1,1,1)),('turn',場所,半径,(rx,ry,rz)),('smooth'|'flat'|'pinch',場所,半径,0〜1)]) 場所は座標か 'chin' などの目印。左右同時(sym=False で片方)
  iris(b,色,color2=下側の明るい色,size=1,w=1,h=1,look=(mm,mm),ops=自分で描く) lash(b,色,thick=5,wing=5,wing_up=2,lower=.35,tufts=2,crease=二重の色) brow(b,色,y=mm,len=1,thick=3,angle=度,curve=1)
-3 髪 hair(名前,b,[毛束,…],color,tip=毛先の色,inner=内側の色,shine='#ffffff70') 毛束は dict。頭から生やす: az=向き(0前 90左 180後ろ 270右) el=高さ(0耳 90てっぺん) len=長さ width=.03〜.07 か(根元,中,先) lift=頭から浮かす.006〜.02 turn=流れを曲げる度 rise=根元の立ち上がり0〜.6 out=毛先の外はね0〜.4 curl=内巻き(±) wave=うねりm waves=回数 drop=重さ(ツンツン髪は.5〜.8) side=横へ thick=厚み.35
+3 髪 hair(名前,b,[毛束,…],color,tip=毛先の色,inner=内側の色,shine='#ffffff70') 毛束は dict。頭から生やす: az=向き(0前 90左 180後ろ 270右) el=高さ(0耳 90てっぺん) len=長さ width=.03〜.07 か(根元,中,先) lift=頭から浮かす.006〜.02 turn=流れを曲げる度 out=毛先の外はね0〜.4 curl=毛先の内巻き0〜.4 rise=根元から立てる(ツンツン髪.12〜.4、ふつうは0) wave=うねりm waves=回数 gather=首でのすぼまり0〜1(.5) bow=毛先のしなり side=横へ thick=厚み.35
   束の太さのばらつき・枝分かれ・細い毛・つやは自動(mix=0 で均一、stray=細い毛の割合.4、part=分け目の位置mm を hair に書くと左右へ流れる)
-  num=本数 にして値を(始め,…,終わり)で書くと並ぶ: 前髪 dict(num=8,az=(-46,46),el=66,len=(.2,.17,.16,.17,.2),width=.042,turn=(12,0,-12))。前髪、横の毛、後ろの表面(el=72)、内側(el=35と5)を重ねる。顔の横は az=62〜80 をあけすぎない
+  num=本数 にして値を(始め,…,終わり)で書くと並ぶ: 前髪 dict(num=7,az=(-40,40),el=68,len=(.165,.15,.14,.15,.165),width=.046)。毛束は頭の丸みに沿って自動で流れる。len は前髪 .14(まゆ)〜.17(目)、こめかみ .2、あご .27、肩 .33、背中 .55 が目安
+  すき間を作らない並べ方: 前髪 az±40 → こめかみ az±56 → 横 az±72 → 後ろの表面 az(80,280) el=74 → 中 el=35 → 内側 el=5。ボブは後ろを len .29 curl .35 に。ツンツン髪は out .3 と rise .2 を後ろの列に
   points=[(x,y,z),…] なら通り道を直接書く(ツインテール、ポニーテール、アホ毛、おだんご)。三つ編みは +braid([点,…],r=.018,turns=6)
 4 服 wrap(名前,b,'torso arms legs hands feet neck head から選ぶ',色,gap=すき間m,arm=(0,.35)そでの長さ,leg=(0,.9),top=高さ,bottom=高さ,neck=(深さ,幅),loose=0〜1,where=lambda x,y,z:正の所を残す式) 体の表面から起こす。シャツ、くつした、手ぶくろ、ぴったりした服、くつ('feet',leg=(.92,9),gap=.009,loose=.5)
  around(名前,b,'torso'|'arm'|'leg'|'neck'|'head',[(位置,すき間),…],色,pleats=ひだの数,depth=深さ,style='wave'|'box'|'knife',open=(向き,角度)前開き,hem=lambda 角度:高さ,thick=.003,close=ふさぐ) 体を一周する布。スカート、コート、そで、ブーツ、ベルト、チョーカー、帽子。位置は torso が高さm、arm は肩0〜手首1、leg は股0〜足首1、neck は0〜1、head は目0〜頭の上1。先に作った服の上に自動で重なる
@@ -40,7 +41,7 @@ grid(横の数,縦の数,横の間,縦の間,z=0,plane='xy'|'xz'|'yz',at) 格子
  注意: 外側の服ほど gap を大きく。スカートの上のはしは、上着のすそより上にする。色は3〜4色にしぼる。面は5万くらいまで。既存の作品のキャラは作らず、オリジナルにする。質感はすべて toon。前髪とあごの影、背景(sky('studio') が自動)は書かなくてよい
 例
 b=body('ユイ',legs=1.04); face(b,eye=1.18,eye_tilt=3); iris(b,'#3f8f6a'); brow(b,'#a5763f'); m=marks(b); w=m['waist'][2]
-hair('髪',b,[dict(num=8,az=(-46,46),el=66,len=(.2,.175,.165,.175,.2),width=.042,lift=.012,turn=(12,0,-12)),dict(num=14,az=(84,276),el=35,len=(.42,.55,.42),width=.06,lift=.012,out=.1),dict(num=12,az=(95,265),el=5,len=.4,width=.05,lift=.006),dict(num=15,az=(76,284),el=72,len=(.5,.66,.5),width=.06,lift=.016,out=.12,wave=.008,waves=2)],color='#e9bd63',tip='#f3d28a')
+hair('髪',b,[ dict(num=7,az=(-40,40),el=68,len=(.165,.15,.14,.15,.165),width=.046,lift=.012), dict(num=2,az=(-56,56),el=64,len=.2,width=.042,lift=.013), dict(num=2,az=(-72,72),el=60,len=.27,width=(.03,.04,.03,.0),lift=.013,wave=.006,waves=1), dict(num=13,az=(82,278),el=(35,30,35),len=(.46,.56,.46),width=.06,lift=.008), dict(num=10,az=(95,265),el=5,len=(.38,.44,.38),width=.05,lift=.004), dict(num=14,az=(80,280),el=74,len=(.56,.68,.56),width=.062,lift=.015,out=.15,wave=.006,waves=2),],color='#e9bd63',tip='#f3d28a')
 wrap('ブラウス',b,'torso arms','#fbfaf6',gap=.008,arm=(0,.3),bottom=w-.1,loose=.5,neck=(.02,.05)); wrap('くつした',b,'legs feet','#2b2d3a',gap=.003,leg=(.62,9)); wrap('くつ',b,'feet','#5a3426',gap=.009,leg=(.92,9),loose=.5)
 around('スカート',b,'torso',[(w+.005,.004),(w-.045,.008),(w-.185,.05),(w-.345,.09)],'#38508c',pleats=22,depth=.012,style='box'); paint('スカート',[('fill','#38508c'),('line',[(0,.1),(1,.1)],.015,'#ffffff')],'uv')
 sheet('リボン',[[(.004,-.128,1.205),(.03,-.14,1.225),(.062,-.132,1.232)],[(.004,-.136,1.2),(.03,-.156,1.2),(.066,-.142,1.198)],[(.004,-.128,1.192),(.03,-.14,1.175),(.06,-.13,1.165)]],'#d2475a',sym=True,bone='upperChest')

@@ -505,7 +505,7 @@ def view(name, eye, target, fov=60):
 
 def sky(kind='day'):
     """空: day evening night"""
-    if kind not in ('day', 'evening', 'night'): raise ValueError('sky は day evening night')
+    if kind not in ('day', 'evening', 'night', 'studio'): raise ValueError('sky は day evening night studio')
     SCENE['sky'] = kind
 
 

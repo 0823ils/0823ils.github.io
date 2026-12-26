@@ -403,7 +403,16 @@
   function extGuide() {
     var A = function (n, d) { return { n: n, t: 'string', d: d }; }, B = function (op, text, args) { return { op: op, text: text, bt: '道具の使い方', sub: 0, dyn: false, args: args }; }, M = A('action', 'model');
     var rest = extCatalog().filter(function (x) { return !x.on; });
-    return [{ id: 'addable-extensions', name: 'まだ入っていない、追加できる拡張機能の一覧。人に頼まず自分で追加できる', menus: {}, blocks: [
+    return [{ id: 'asset-tools', name: '絵・音・3D・SB3をURLから入れる、複製、並び順、変数の表示位置、SB3保存、取り消し', menus: {}, blocks: [
+      B('edit_assets', '写真やPNG・JPG・WebPの絵を入れる。スプライトごと作るなら action は add_sprite、入れ替えるなら target に今の名前。大きさは props の width（省略すると画面に合わせる）。短いデータなら url の代わりに data（base64）', [A('action', 'add_costume'), A('sprite', 'スプライト名'), A('name', '絵の名前'), A('url', 'https://…')]),
+      B('edit_assets', 'MP3・WAV・OGG・M4Aの音を入れる', [A('action', 'add_sound'), A('sprite', 'スプライト名'), A('name', '音の名前'), A('url', 'https://…')]),
+      B('edit_assets', 'OBJ・GLB・それが入ったZIP・SB3・sprite3 を入れる。3Dはリスト「名前.obj」になる（GLBは props の obj で三角形の最大の数。初めは5000）。SB3はスプライトだけが入る（props の sprites で選べる）。OBJの色は mtl_url、画像は images にURLの配列', [A('action', 'import'), A('name', '名前'), A('url', 'https://…')]),
+      B('edit_assets', 'スプライトを、コード・絵・音ごと複製する', [A('action', 'duplicate_sprite'), A('sprite', '元の名前'), A('name', '新しい名前')]),
+      B('edit_assets', 'スプライト一覧の並び順を変える', [A('action', 'reorder_sprites'), A('props', '{"order": ["先頭", "2番目"]}')]),
+      B('edit_assets', '変数・リストを画面に出す・隠す。左上が 0, 0（右下が 480, 360）。mode は normal / large / slider（min, max も）。リストは width, height も', [A('action', 'set_monitor'), A('name', '変数の名前'), A('props', '{"x": 5, "y": 5, "mode": "large"}')]),
+      B('edit_assets', '作品をSB3に保存して、ダウンロードのリンクを返す', [A('action', 'save_sb3')]),
+      B('edit_assets', '絵・音・スプライト・モニターの最後の変更を元に戻す。くり返すと、さらに前へ戻る。コードは undo の道具で戻す', [A('action', 'undo')])
+    ] }, { id: 'addable-extensions', name: 'まだ入っていない、追加できる拡張機能の一覧。人に頼まず自分で追加できる', menus: {}, blocks: [
       B('edit_assets', 'TurboWarpの拡張機能もふくめて、全部から探す。name は探す言葉（省略すると全部）。IDかURLと説明が返る', [A('action', 'list_extensions'), A('name', '')])
     ].concat(rest.map(function (x) { return B('edit_assets', x.name + ': ' + x.desc + (x.no ? ' Scratchでは動かない' : ''), [A('action', 'add_extension'), A('name', x.id)]); })) }, { id: '3d-model-maker', name: '3Dモデルを作る道具。人、アニメの女の子、動物、建物、物。OBJを自分で書かずにこれを使う', menus: {}, blocks: [
       B('edit_assets', '1. 最初に action だけで呼ぶ。モデルの書き方（人やアニメの顔・髪・服、動物、建物の命令）が全部返る。部屋を開いている人が必要', [M]),
@@ -742,7 +751,7 @@
   function mdOpen() {
     if (mdl) { mdl.el.hidden = false; return mdl.ready; }
     if (!document.getElementById('twc-md-css')) { var st = document.createElement('style'); st.id = 'twc-md-css'; st.textContent = '#twc-md{position:fixed;right:12px;bottom:68px;width:min(440px,calc(100vw - 24px));height:min(420px,52vh);z-index:2147483000;display:flex;flex-direction:column;border:1px solid var(--line2,#c9d6ce);border-radius:14px;overflow:hidden;background:var(--panel,#fff);color:var(--text,#16241d);box-shadow:0 10px 34px rgba(0,0,0,.28)}#twc-md[hidden]{display:none}#twc-md .h{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 14px;font:600 14px/1.3 system-ui,sans-serif}#twc-md .h span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#twc-md .h button{flex:none;height:40px;min-width:40px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:inherit;font:600 13px/1 system-ui,sans-serif;cursor:pointer}#twc-md iframe{flex:1;width:100%;border:0;min-height:0}#twc-md.big{inset:0;width:auto;height:auto;border-radius:0}'; document.head.appendChild(st); }
-    var el = document.createElement('div'), h = document.createElement('div'), t = document.createElement('span'), f = document.createElement('iframe'); el.id = 'twc-md'; h.className = 'h'; t.textContent = '3Dモデル'; f.title = '3Dモデル'; f.src = 'model.html?embed=1&v=7';
+    var el = document.createElement('div'), h = document.createElement('div'), t = document.createElement('span'), f = document.createElement('iframe'); el.id = 'twc-md'; h.className = 'h'; t.textContent = '3Dモデル'; f.title = '3Dモデル'; f.src = 'model.html?embed=1&v=8';
     h.appendChild(t); [['拡大', function (b) { b.textContent = el.classList.toggle('big') ? '縮小' : '拡大'; }], ['閉じる', function () { el.hidden = true; }]].forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.textContent = x[0]; b.onclick = function () { x[1](b); }; h.appendChild(b); });
     el.appendChild(h); el.appendChild(f); document.body.appendChild(el);
     mdl = { el: el, f: f, t: t }; mdl.ready = new Promise(function (ok, no) { var n = 0, i = setInterval(function () { var c = null; try { c = f.contentWindow.craft; } catch (_) {} if (c) { clearInterval(i); ok(c); } else if (++n > 200) { clearInterval(i); el.remove(); mdl = null; no(new Error('3Dモデルの画面を開けませんでした')); } }, 100); });
@@ -792,20 +801,24 @@
   }
   // 速さを比べるとき、同じ機械どうしかを見分ける印
   function devId() { try { var k = localStorage.getItem('twc_dev_id'); if (!k) { k = Math.random().toString(36).slice(2, 10); localStorage.setItem('twc_dev_id', k); } return k; } catch (_) { return CID; } }
-  async function aiAsset(p) {
-    var vm = vmRef(), rt = vm.runtime, stage = /^(stage|ステージ)$/i.test(p.sprite || ''), tg = p.sprite ? findByKey(stage ? '*' : ':' + p.sprite) : null, prev = vm.editingTarget, a = p.action, msg = '';
-    var need = function () { if (!tg) throw new Error('スプライト「' + p.sprite + '」がありません'); return tg; };
-    var idx = function (l, n) { var i = l.findIndex(function (c) { return c.name === n; }); if (i < 0) throw new Error('「' + n + '」がありません（' + l.map(function (c) { return c.name; }).join(', ') + '）'); return i; };
-    var svg = function (s) {
+  function aiSvg(s) {
       var d = new DOMParser().parseFromString(String(s), 'image/svg+xml'), e = d.documentElement;
       if (!e || e.nodeName !== 'svg' || d.getElementsByTagName('parsererror').length) throw new Error('SVGの書き方が正しくありません');
       Array.from(d.querySelectorAll('*')).forEach(function (n) { if (/^(script|foreignObject|iframe|style)$/i.test(n.nodeName)) throw new Error('SVGに <' + n.nodeName + '> は使えません'); Array.from(n.attributes).forEach(function (t) { if (/^on/i.test(t.name) || (/href$/i.test(t.name) && !/^(#|data:image\/(png|jpeg);)/.test(t.value)) || /url\(\s*['"]?(?!#)/i.test(t.value)) throw new Error('SVGに ' + t.name + ' は使えません'); }); });
       var vb = (e.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number), w = parseFloat(e.getAttribute('width')) || vb[2] || 100, h = parseFloat(e.getAttribute('height')) || vb[3] || 100;
       e.setAttribute('width', w); e.setAttribute('height', h);
       return { as: makeAsset(false, 'svg', new TextEncoder().encode(new XMLSerializer().serializeToString(e))), w: w, h: h };
-    };
+  }
+  async function aiAsset(p) {
+    var vm = vmRef(), rt = vm.runtime, stage = /^(stage|ステージ)$/i.test(p.sprite || ''), tg = p.sprite ? findByKey(stage ? '*' : ':' + p.sprite) : null, prev = vm.editingTarget, a = p.action, msg = '';
+    var need = function () { if (!tg) throw new Error('スプライト「' + p.sprite + '」がありません'); return tg; };
+    var idx = function (l, n) { var i = l.findIndex(function (c) { return c.name === n; }); if (i < 0) throw new Error('「' + n + '」がありません（' + l.map(function (c) { return c.name; }).join(', ') + '）'); return i; };
+    var svg = aiSvg;
     var cos = function (n) { var s = svg(p.svg); return { name: n, dataFormat: 'svg', asset: s.as, md5: s.as.assetId + '.svg', assetId: s.as.assetId, rotationCenterX: p.center_x != null ? Number(p.center_x) : s.w / 2, rotationCenterY: p.center_y != null ? Number(p.center_y) : s.h / 2, bitmapResolution: 1 }; };
-    if (a === 'model') msg = await aiModel(p);
+    var ops = aiOps(), inv = null, own1 = await ops.run(p), pre1 = null;
+    if (own1) { msg = own1.msg; inv = own1.inv; } else pre1 = await ops.prepare(p);
+    if (own1) { /* aiops.js で済んだ */ }
+    else if (a === 'model') msg = await aiModel(p);
     else if (a === 'add_sprite') {
       if (!p.name || /^_.*_$/.test(p.name) || findByKey(':' + p.name)) throw new Error(p.name ? '「' + p.name + '」という名前は使えないか、すでにあります' : 'name が必要です');
       if (!p.svg) p.svg = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2" viewBox="0 0 2 2"></svg>';
@@ -850,7 +863,17 @@
     } else throw new Error('その操作はありません: ' + a);
     try { vm.emitTargetsUpdate(false); uiRefresh(); } catch (_) {}
     for (var w = 0; w < 100 && (queue.length || sending); w++) await sleep(100);
-    return { ok: 1, msg: msg };
+    if (pre1) inv = pre1(); ops.note(p, inv, msg);
+    return { ok: 1, msg: msg, inv: inv && inv.length ? inv : undefined };
+  }
+  var aiOpsO = null;
+  function aiOps() {
+    return aiOpsO || (aiOpsO = window.__twAiOps({ vm: vmRef(), ROOM: ROOM, CID: CID, sleep: sleep, byKey: findByKey, originals: originals, sprites: sprites, costumesOf: costumesOf, soundsOf: soundsOf, withEditing: withEditing, makeAsset: makeAsset, putAsset: putAsset, getAsset: getAsset, sendAsset: sendAsset, info: info, costumeObj: costumeObj, exportSpriteBytes: exportSpriteBytes, propsOf: propsOf, sendProps: sendProps, aiFind: aiFind, jpost: jpost, url: url,
+      idle: async function () { await sleep(50); for (var q = 0; q < 300 && (queue.length || sending); q++) await sleep(50); },
+      setProps: function (tg, p) { depth++; try { applyProps(tg, p); } finally { depth--; } sendProps(tg); },
+      applyMon: function (e) { applyMon(e); monBase = null; }, sendMonFull: function (m, on) { sendMon(m, on); },
+      mdOpen: async function (nm) { var c = await mdOpen(); mdl.t.textContent = nm; return c; },
+      svgCostume: function (t, p) { var s = aiSvg(t); return { name: '', dataFormat: 'svg', asset: s.as, md5: s.as.assetId + '.svg', assetId: s.as.assetId, rotationCenterX: p.center_x != null ? Number(p.center_x) : s.w / 2, rotationCenterY: p.center_y != null ? Number(p.center_y) : s.h / 2, bitmapResolution: 1 }; } }));
   }
 
   function becomeReady() {
@@ -1680,6 +1703,7 @@
       var b = mb.getBlock(id), st = rt._monitorState.get(id), vis = !!(st && st.get('visible'));
       if (vis !== !!e.on) { if (b) b.isMonitored = !!e.on; if (!e.on) rt.requestHideMonitor(id); else if (!rt.requestShowMonitor(id)) { b.isMonitored = false; mb._blocks[id].fields && mb.changeBlock({ id: id, element: 'checkbox', value: true }, rt); } }
       if (e.on && m.m) { try { var cur = rt._monitorState.get(id); if (cur && cur.get('mode') !== m.m) rt.requestUpdateMonitor(new Map([['id', id], ['mode', m.m]])); } catch (_) {} }
+      if (m.pos) { var up = [['id', id]]; Object.keys(m.pos).forEach(function (k) { if (m.pos[k] != null && /^(x|y|width|height|sliderMin|sliderMax)$/.test(k)) up.push([k, Number(m.pos[k])]); }); try { rt.requestUpdateMonitor(new Map(up)); var sc = window.__scaf, old = sc && sc._monitors && sc._monitors.get(id); if (old) { old.root.remove(); sc._monitors.delete(id); } rt.emit('MONITORS_UPDATE', rt._monitorState); } catch (er) { console.warn(er); } }
     });
   }
 

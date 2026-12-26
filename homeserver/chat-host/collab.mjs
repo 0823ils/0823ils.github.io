@@ -24,6 +24,11 @@
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import https from 'node:https';
+import dns from 'node:dns';
+import net from 'node:net';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 // AI用の部品。ファイルがないときは、AIの機能だけが使えなくなる
@@ -118,6 +123,8 @@ export function createCollabHub(deps = {}) {
 
   // 部屋での役割: edit（編集できる）/ view（見るだけ）/ none（入れない）
   //   open: 誰でも編集  view: 誰でも見られる・allowの人と作った人だけ編集  private: allow=編集, viewers=見るだけ, それ以外は入れない
+  // 部屋に人がいない時に、AIのために開く画面の鍵。画面を閉じると無効になる
+  const isBot = (r, key) => !!r.botKey && !!key && key === r.botKey;
   const roleFor = (r, name, owner) => {
     if (owner) return 'edit';
     const nm = clean(name, 20).toLowerCase();
@@ -218,7 +225,7 @@ export function createCollabHub(deps = {}) {
     list(who) {
       const nm = clean(who && who.name, 20).toLowerCase(), keys = (who && who.keys) || {};
       const visible = (r) => r.access !== 'private' || (!!r.ownerKey && keys[r.id] === r.ownerKey) || (!!nm && (r.allow.includes(nm) || r.viewers.includes(nm) || r.admins.includes(nm) || r.ownerUser === nm));
-      return [...rooms.values()].filter(visible).map(r => ({ id: r.id, title: r.title, access: r.access, role: roleFor(r, nm, !!r.ownerKey && keys[r.id] === r.ownerKey), saved: !!r.hasSnap, count: live(r).length, names: live(r).map(p => p.name).slice(0, 8), at: r.created, updated: r.updated || r.created }))
+      return [...rooms.values()].filter(visible).map(r => ({ id: r.id, title: r.title, access: r.access, role: roleFor(r, nm, !!r.ownerKey && keys[r.id] === r.ownerKey), saved: !!r.hasSnap, count: live(r).filter(p => !p.bot).length, names: live(r).filter(p => !p.bot).map(p => p.name).slice(0, 8), at: r.created, updated: r.updated || r.created }))
         .sort((a, b) => b.count - a.count || b.at - a.at);
     },
     create(title, user) {
@@ -245,7 +252,7 @@ export function createCollabHub(deps = {}) {
       }
       for (const [k, s] of snaps) if (t - s.at > 120000) snaps.delete(k);
     },
-    close() { clearInterval(timer); for (const r of rooms.values()) for (const p of r.peers.values()) { try { p.res && p.res.end(); } catch {} } },
+    close() { clearInterval(timer); for (const r of rooms.values()) if (r.bot) r.bot.stop(); for (const r of rooms.values()) for (const p of r.peers.values()) { try { p.res && p.res.end(); } catch {} } },
 
     async handle(req, res, url, origin, helpers) {
       const sub = url.pathname.slice('/api/collab/'.length);
@@ -315,7 +322,7 @@ export function createCollabHub(deps = {}) {
           const tok = b ? b.tok : '', right = rightOf(room, g('key'), tok), owner = right === 'owner';
           // 鍵を持つ人が「自分が作った」と答えたときだけ（claim）、そのログインを、作った人として覚える。入っただけでは、変えない
           if (owner && b && b.claim === true && g('key') === room.ownerKey) { const me = whoIs(tok); if (me && me !== room.ownerUser) { room.ownerUser = me; room.admins = room.admins.filter(x => x !== me); saveMeta(room); } }
-          const nm = clean(g('user') || g('name'), 20).toLowerCase(), role = roleFor(room, nm, !!right);
+          const nm = clean(g('user') || g('name'), 20).toLowerCase(), role = isBot(room, g('key')) ? 'edit' : roleFor(room, nm, !!right);
           return json(200, { title: room.title, access: room.access, owner, admin: !!right, can_admin: !!secret, role, allowed: role !== 'none',
             ...(right ? { allow: room.allow, viewers: room.viewers, admins: room.admins, owner_user: room.ownerUser } : {}) });
         }
@@ -332,6 +339,7 @@ export function createCollabHub(deps = {}) {
           if (Array.isArray(b.admins) && right === 'owner') room.admins = names20(b.admins).filter(x => x !== room.ownerUser);   // 管理者を決められるのは、作った人だけ
           saveMeta(room);
           for (const p of [...room.peers.values()]) {   // いま入っている人の役割を、新しい決まりに合わせる
+            if (p.bot) continue;
             const role = roleFor(room, p.user || p.name, !!p.owner);
             if (role === 'none') { send(p, 'kicked', { reason: 'private' }); try { p.res && p.res.end(); } catch {} dropPeer(room, p.cid); continue; }
             if (role !== p.role) { p.role = role; send(p, 'role', { role }); }
@@ -362,17 +370,17 @@ export function createCollabHub(deps = {}) {
           const name = clean(url.searchParams.get('name'), 20) || 'ゲスト';
           const isOwner = !!room.ownerKey && url.searchParams.get('ok') === room.ownerKey;
           const user = clean(url.searchParams.get('user'), 20) || name;   // 権限はログイン名（user）で決める。name は表示だけ
-          const role = roleFor(room, user, isOwner);
+          const bot = isBot(room, url.searchParams.get('ok')), role = bot ? 'edit' : roleFor(room, user, isOwner);
           if (role === 'none') return json(403, { error: 'private' });
           const since = Number(url.searchParams.get('since'));
           const resumed = Number.isFinite(since) && since >= 0 && url.searchParams.has('since');
           let peer = room.peers.get(cid);
-          if (!peer && live(room).length >= maxPeers) return json(409, { error: 'full' });
+          if (!peer && !bot && live(room).filter(p => !p.bot).length >= maxPeers) return json(409, { error: 'full' });
           res.writeHead(200, { ...cors, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
           res.write('retry: 3000\n\n');
           const isNew = !peer;
-          if (peer) { if (peer.res) { try { peer.res.end(); } catch {} } if (peer.timer) clearTimeout(peer.timer); peer.res = res; peer.name = name; peer.user = user; peer.gone = 0; peer.seen = now(); peer.owner = isOwner; peer.role = role; }
-          else { peer = { cid, name, user, res, joined: now(), seen: now(), gone: 0, needsSnap: false, owner: isOwner, role }; room.peers.set(cid, peer); }
+          if (peer) { if (peer.res) { try { peer.res.end(); } catch {} } if (peer.timer) clearTimeout(peer.timer); peer.res = res; peer.name = name; peer.user = user; peer.gone = 0; peer.seen = now(); peer.owner = isOwner; peer.role = role; peer.bot = bot; }
+          else { peer = { cid, name, user, res, joined: now(), seen: now(), gone: 0, needsSnap: false, owner: isOwner, role, bot }; room.peers.set(cid, peer); }
           room.emptyAt = now();
           const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch {} }, 20000);
           req.on('close', () => {
@@ -479,7 +487,7 @@ export function createCollabHub(deps = {}) {
           const buf = await body(ASSET_MAX);
           if (room.assetBytes + buf.length > ROOM_ASSETS_MAX) return json(413, { error: 'room_full' });
           try { fs.mkdirSync(path.join(rdir(room.id), 'assets'), { recursive: true }); writeAtomic(path.join(rdir(room.id), 'assets', key), buf); } catch (e) { return json(500, { error: 'disk' }); }
-          room.assets.set(key, buf.length); room.assetBytes += buf.length;
+          addAsset(room, key, buf.length);
           return json(200, { ok: true });
         }
 
@@ -487,9 +495,21 @@ export function createCollabHub(deps = {}) {
           const room = roomOf(url.searchParams.get('room')), key = url.searchParams.get('key') || '';
           let buf = null; if (room && KEY_RE.test(key) && room.assets.has(key)) { try { buf = fs.readFileSync(path.join(rdir(room.id), 'assets', key)); } catch {} }
           if (!buf) return json(404, { error: 'no_asset' });
-          res.writeHead(200, { ...cors, 'Content-Type': 'application/octet-stream', 'Cache-Control': 'private, max-age=3600', 'Content-Length': buf.length });
+          res.writeHead(200, { ...cors, 'Content-Type': 'application/octet-stream', 'Cache-Control': 'private, max-age=3600', 'Content-Length': buf.length, ...(/^export-.*\.sb3$/.test(key) ? { 'Content-Disposition': `attachment; filename="project.sb3"; filename*=UTF-8''${encodeURIComponent(room.title.replace(/[\\/:*?"<>|]/g, '_'))}.sb3` } : {}) });
           res.end(buf);
           return true;
+        }
+
+        // AIが頼んだ素材を、ブラウザが直接読めないサイトから取ってくる。AIの操作の途中だけ使える
+        if (sub === 'fetch' && req.method === 'POST') {
+          let b; try { b = JSON.parse((await body(8192)).toString()); } catch { return json(400, { error: 'bad_json' }); }
+          const room = roomOf(b && b.room), peer = room && room.peers.get(String(b.cid || ''));
+          if (!peer || peer.role === 'view' || !room.aiAsset) return json(403, { error: 'AIの操作の途中ではありません' });
+          let buf; try { buf = await safeGet(String(b.url || '')); } catch (e) { return json(400, { error: String(e.message).slice(0, 120) }); }
+          if (room.assetBytes + buf.length > ROOM_ASSETS_MAX) return json(413, { error: '部屋の素材置き場がいっぱいです' });
+          const key = 'aiget-' + randomBytes(10).toString('hex');
+          fs.mkdirSync(path.join(rdir(room.id), 'assets'), { recursive: true }); writeAtomic(path.join(rdir(room.id), 'assets', key), buf); addAsset(room, key, buf.length);
+          return json(200, { key });
         }
 
         // いますぐ保存（ボタン）。押した人の画面から最新を受け取って、サーバーに書き込む
@@ -588,6 +608,48 @@ export function createCollabHub(deps = {}) {
     if (!r || !r.aiKey || r.aiKey !== m[2]) throw new Error('合言葉が違うか、この部屋ではAIの編集が許可されていません。');
     return r;
   }
+  // 一時的な素材（保存したSB3・取ってきたファイル・取り消し用）は、新しい物だけ残す
+  function addAsset(room, key, size) {
+    room.assets.set(key, size); room.assetBytes += size;
+    for (const [pre, max] of [['export-', 3], ['aiget-', 5], ['aiundo-', 60]]) if (key.startsWith(pre)) { const l = [...room.assets.keys()].filter(k => k.startsWith(pre)); for (const k of l.slice(0, Math.max(0, l.length - max))) { try { fs.unlinkSync(path.join(rdir(room.id), 'assets', k)); } catch {} room.assetBytes -= room.assets.get(k); room.assets.delete(k); } }
+  }
+  // 外のファイルを取る。https だけ。自分のパソコンや、家・Tailscale の中のアドレスには、つながない（名前を調べた結果の番号を確かめ、その番号にだけつなぐ）
+  const priv = new net.BlockList();
+  for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3]]) priv.addSubnet(a, n, 'ipv4');
+  const okIp = (ip) => net.isIPv4(ip) ? !priv.check(ip, 'ipv4') : /^[23][0-9a-f]{3}:/i.test(ip) && !/^(2001:(0*:|db8:|0?0?[012][0-9a-f]:)|2002:)/i.test(ip);
+  const lookup = (host, opt, cb) => dns.lookup(host, { all: true }, (e, l) => { if (e) return cb(e); const g = l.filter(x => okIp(x.address)); if (!g.length || g.length !== l.length) return cb(new Error('そのアドレスにはつなげません')); return opt && opt.all ? cb(null, g) : cb(null, g[0].address, g[0].family); });
+  function safeGet(u, hop = 0) {
+    return new Promise((ok, no) => {
+      let l; try { l = new URL(u); } catch { return no(new Error('URLが正しくありません')); }
+      if (l.protocol !== 'https:' || (l.port && l.port !== '443') || l.username || net.isIP(l.hostname.replace(/^\[|\]$/g, ''))) return no(new Error('このURLは使えません'));
+      const q = https.get(l, { lookup, agent: false, timeout: 15000, headers: { 'User-Agent': 'BoostFrog', Accept: '*/*' } }, (r) => {
+        if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location) { r.destroy(); return hop >= 4 ? no(new Error('転送が多すぎます')) : safeGet(new URL(r.headers.location, l).href, hop + 1).then(ok, no); }
+        if (r.statusCode !== 200) { r.destroy(); return no(new Error('HTTP ' + r.statusCode)); }
+        const c = []; let n = 0; r.on('data', d => { n += d.length; if (n > ASSET_MAX) { r.destroy(); no(new Error('32MBより大きいファイルは入れられません')); } else c.push(d); }); r.on('end', () => ok(Buffer.concat(c))); r.on('error', no);
+      });
+      const T = setTimeout(() => q.destroy(new Error('時間内に読み込めませんでした')), 40000); q.on('close', () => clearTimeout(T)); q.on('timeout', () => q.destroy(new Error('時間内に読み込めませんでした'))); q.on('error', no);
+    });
+  }
+  // だれもいない部屋を、このパソコンの Chrome で、画面を出さずに開く。使い終わって4分たつか、人が入ると閉じる。同時に1部屋だけ。.env の COLLAB_BOT=0 で止められる
+  const chrome = env.COLLAB_BOT === '0' ? '' : [env.COLLAB_CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', path.join(os.homedir(), 'Applications/Google Chrome.app/Contents/MacOS/Google Chrome'), '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(f => f && fs.existsSync(f)) || '';
+  const page = env.COLLAB_PAGE || 'https://0823ils.github.io/boostfrog/';
+  let botNow = null;
+  const people = (room) => live(room).filter(p => !p.bot && p.role !== 'view' && !p.needsSnap);
+  async function botOpen(room) {
+    if (!chrome || people(room).length) return false;
+    if (room.bot) { room.bot.used = now(); return room.bot.up; }
+    if (botNow) { if (now() - botNow.used < 30000) throw new Error('いま、ほかの部屋のAIが自動の画面を使っています。少し待って、もう一度ためしてください'); await botNow.stop(); }
+    room.botKey = randomBytes(16).toString('hex');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'twc-bot-')), u = new URL(page); for (const [k, v] of [['lang', 'ja'], ['collab', room.id], ['ok', room.botKey], ['name', 'AIの画面'], ['user', 'ai-gamen'], ...(env.COLLAB_API ? [['api', env.COLLAB_API]] : [])]) u.searchParams.set(k, v);
+    const ch = spawn(chrome, ['--headless=new', '--user-data-dir=' + tmp, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-extensions', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--window-size=1280,800', ...String(env.COLLAB_CHROME_ARGS || '').split(' ').filter(Boolean), u.href], { stdio: 'ignore' });
+    const b = room.bot = botNow = { room, used: now(), busy: 0 };
+    const over = () => { if (b.over) return; b.over = true; clearInterval(b.t); process.removeListener('exit', b.kill); if (room.bot === b) { room.bot = null; room.botKey = ''; } if (botNow === b) botNow = null; for (const p of [...room.peers.values()]) if (p.bot) { try { p.res && p.res.end(); } catch {} dropPeer(room, p.cid); } setTimeout(() => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {} }, 1500).unref(); };
+    b.kill = () => { try { ch.kill('SIGKILL'); } catch {} }; process.on('exit', b.kill); ch.on('exit', over); ch.on('error', over);
+    b.stop = async () => { if (b.over) return; if (!b.stopping) { b.stopping = true; if (room.dirty && !people(room).length) { if (room.saveTimer) { clearTimeout(room.saveTimer); room.saveTimer = null; } requestSave(room); for (let i = 0; i < 40 && room.dirty; i++) await new Promise(f => setTimeout(f, 500)); } try { ch.kill('SIGTERM'); } catch {} setTimeout(b.kill, 3000).unref(); over(); } };
+    b.t = setInterval(() => { const idle = now() - b.used; if (!b.busy && (idle > (Number(env.COLLAB_BOT_IDLE) || 240000) || idle > 15000 && people(room).length)) b.stop(); }, 5000); b.t.unref();
+    b.up = (async () => { for (let i = 0; i < 100 && !b.over; i++) { if (live(room).some(p => p.bot && !p.needsSnap)) return true; await new Promise(f => setTimeout(f, 500)); } if (!b.over) b.stop(); throw new Error('自動の画面を開けませんでした。だれかが部屋を開いてから、もう一度ためしてください'); })();
+    return b.up;
+  }
   // いまの作品を読む。部屋に人がいれば、最新の状態を受け取ってから読む
   const aiFile = (room, f) => path.join(rdir(room.id), f);
   const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
@@ -600,6 +662,7 @@ export function createCollabHub(deps = {}) {
       room.saveReq = null;
       await new Promise((resolve) => { let t = null; const f = () => { clearTimeout(t); resolve(); }; (room.saveWaiters = room.saveWaiters || []).push(f); t = setTimeout(resolve, 20000); if (t.unref) t.unref(); requestSave(room); });
     }
+    if (chrome && !editors() && room.log.some(o => o.seq > room.snapSeq && o.cid !== 'ai-claude' && !(o.e && o.e.type === 'vm' && o.e.k === 'chk'))) { try { if (await botOpen(room)) { room.dirty = true; room.bot.used = now(); for (let i = 0; i < 40 && unsaved(); i++) { if (i % 8 === 0) { room.saveReq = null; requestSave(room); } await new Promise(f => setTimeout(f, 500)); } } } catch (e) { console.warn('[collab] 自動の画面:', e.message); } }
     if (!room.hasSnap) throw new Error('この部屋の作品は、まだ保存されていません。部屋をブラウザで開いてから、もう一度ためしてください。');
     const rest = room.log.filter(o => o.seq > room.snapSeq && !(o.e && o.e.type === 'vm' && o.e.k === 'chk'));
     // だれもいない間にAIが書いた分は、保存済みの作品に、ここで重ねて読む（部屋を開いた人には、同じ操作が順番に届く）
@@ -614,9 +677,13 @@ export function createCollabHub(deps = {}) {
   const aiWaits = new Map();
   async function aiAsk(room, kind, p, ms) {
     const peers = () => live(room).filter(x => x.role !== 'view' && !x.needsSnap).sort((a, b) => a.joined - b.joined);
+    const auto = !people(room).length && await botOpen(room); if (auto && room.bot) { room.bot.busy++; room.bot.used = now(); }
+    try { return await aiAsk1(room, kind, p, ms, peers, auto); } finally { if (auto && room.bot) { room.bot.busy = Math.max(0, room.bot.busy - 1); room.bot.used = now(); } }
+  }
+  async function aiAsk1(room, kind, p, ms, peers, auto) {
     if (!peers().length) throw new Error('この操作には、部屋を編集できる人のブラウザが必要です。だれかが部屋を開いてから、もう一度ためしてください。');
     let old = false;
-    for (const force of [false, true]) for (const peer of peers()) {
+    for (const force of auto ? Array(60).fill(true) : [false, true]) for (const peer of peers()) {
       const req = randomBytes(8).toString('hex');
       const r = await new Promise((resolve) => {
         const w = { cid: peer.cid, room: room.id, t: setTimeout(() => resolve({ old: 1 }), 7000), got(x) { clearTimeout(w.t); if (x.ack) { w.t = setTimeout(() => resolve({ error: '時間内に返事がありませんでした。画面が固まっているか、通信が切れた可能性があります。' }), ms); return; } resolve(x); } };
@@ -625,7 +692,7 @@ export function createCollabHub(deps = {}) {
       });
       aiWaits.delete(req);
       if (r.old) { old = true; continue; }
-      if (r.skip) continue;
+      if (r.skip) { if (auto) await new Promise(f => setTimeout(f, 700)); continue; }   // 自動の画面は、作品の準備が終わるまで待つ
       if (r.error) throw new Error(r.error);
       return r;
     }
@@ -703,7 +770,7 @@ export function createCollabHub(deps = {}) {
     // いま何をしているかを、部屋の人のバーに出す
     const act = (on, what, sprite, x) => { room.aiNow = { on, what: what || (room.aiNow && room.aiNow.what) || '', sprite: sprite || '', ...(x || {}), at: now() }; toAll(room, 'ai', { ...room.aiNow, ago: 0 }); };
     let end = null;   // 終わったときに出す、結果の短い文
-    const host = { act: (what, sprite, x) => act(1, what, sprite, x), speed: (s, how) => speedAdd(room, s, how), speeds: () => speedText(room), memo: () => room.memo && room.memo.text || '', todos: () => todos(room).items, todo: (b) => todoDo(room, b, 'AI', true), fin: (t, ok, x) => { end = { done: String(t).slice(0, 80), ok: ok ? 1 : 0, ...(x || {}) }; }, load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, people: () => live(room).map(x => ({ name: x.user || x.name, edit: x.role !== 'view', ready: !x.needsSnap })), ask: (k, p, ms) => { if (k !== 'asset') return aiAsk(room, k, p, ms); room.aiAsset = 1; return aiAsk(room, k, p, ms).finally(() => { room.aiAsset = 0; }); }, seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
+    const host = { act: (what, sprite, x) => act(1, what, sprite, x), speed: (s, how) => speedAdd(room, s, how), speeds: () => speedText(room), memo: () => room.memo && room.memo.text || '', todos: () => todos(room).items, todo: (b) => todoDo(room, b, 'AI', true), fin: (t, ok, x) => { end = { done: String(t).slice(0, 80), ok: ok ? 1 : 0, ...(x || {}) }; }, load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, bot: () => !!chrome, unote: (x) => { const l = room.aiAU || (room.aiAU = readJson(aiFile(room, 'ai-asset-undo.json'), [])); if (x === 'pop') { const y = l.pop(); if (y) try { writeAtomic(aiFile(room, 'ai-asset-undo.json'), JSON.stringify(l)); } catch {} return y; } if (x) { l.push({ at: now(), ...x }); if (l.length > 30) l.splice(0, l.length - 30); try { writeAtomic(aiFile(room, 'ai-asset-undo.json'), JSON.stringify(l)); } catch {} } return l; }, room: (x) => { if (x) { const t = x.title != null && clean(x.title, 40); if (t) { room.title = t; saveMeta(room); toAll(room, 'meta', { title: room.title, access: room.access }); } if (x.memo != null) { room.memo = { text: String(x.memo).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, 4000), rev: ((room.memo && room.memo.rev) || 0) + 1, by: 'AI', at: now() }; saveMeta(room); toAll(room, 'memo', { rev: room.memo.rev, by: 'AI' }); } } return { title: room.title, access: room.access, memo: (room.memo && room.memo.text) || '' }; }, people: () => live(room).filter(x => !x.bot).map(x => ({ name: x.user || x.name, edit: x.role !== 'view', ready: !x.needsSnap })), ask: (k, p, ms) => { if (k !== 'asset') return aiAsk(room, k, p, ms); room.aiAsset = 1; return aiAsk(room, k, p, ms).finally(() => { room.aiAsset = 0; }); }, seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
     let n0 = 0, bad = ''; const maxN = () => Math.max(0, ...room.aiUndo.map(x => x.n || 0));
     const run = (room.aiQueue || Promise.resolve()).then(() => { n0 = maxN(); return AI.runTool(host, name, a); });
     room.aiQueue = run.catch((e) => { bad = String((e && e.message) || e).slice(0, 200); end = { done: /ブラウザが必要|いまは編集できません/.test(String(e && e.message)) ? '部屋に人がいないので、できませんでした' : 'うまくいかなかったので、やり直します', ok: 0 }; }).then(() => {

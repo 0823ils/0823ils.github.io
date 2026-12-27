@@ -2,7 +2,8 @@
    docs/project/ には、Discord などに貼ったときサムネを出すためのページがある（project_pages.py が作る） */
 try{var t=localStorage.getItem('twc_theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'||t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');if(document.documentElement.getAttribute('data-theme')==='dark')document.querySelector('meta[name=theme-color]').content='#123b27'}catch(e){}
 (function () { var s = document.createElement('style'); s.textContent = `
-body{margin:0;font-family:sans-serif;background:#fff;color:#111}
+html{background:#edf4f0}html[data-theme="dark"]{background:#0f1613}
+body{margin:0;font-family:sans-serif;background:#edf4f0;color:#111}
 html[data-theme="dark"] body{background:#0f1613;color:#e6efea}
 #nf{text-align:center;padding:48px}
 /* 高さは「いつでも見えている分」(svh)にする。dvh は、アドレスバーのない全画面のアプリでも、バーが消えた分まで広く出ることがあり、下が画面の外に隠れる */
@@ -39,7 +40,7 @@ html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-sc
   document.addEventListener('DOMContentLoaded', function () {
     if (document.title === 'scratch TWC') document.title = 'BoostFrog - ' + id;
     var f = el('iframe');
-    f.src = '/boostfrog/?v=192' + location.search.replace(/^\?/, '&') + '#' + id;
+    f.src = '/boostfrog/?v=193' + location.search.replace(/^\?/, '&') + '#' + id;
     f.title = 'BoostFrog';
     f.allow = 'fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope';
     f.allowFullscreen = true;

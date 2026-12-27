@@ -117,7 +117,7 @@
     if (t !== shownText) { shownText = t; cur = t ? parse(t) : null; draw(true); if (cur && K.mode() !== 'pad') K.setView('pad', true); }   // 配置を決めてある作品では、ゲームパッドを先に出す
     else draw();
   }
-  draw(true); setInterval(sync, 700); window.addEventListener('resize', function () { setTimeout(function () { draw(); }, 60); }); window.addEventListener('tw-fitted', function () { draw(); });
+  draw(true); setInterval(sync, 700); window.__twPadSync = sync; window.addEventListener('resize', function () { setTimeout(function () { draw(); }, 60); }); window.addEventListener('tw-fitted', function () { draw(); });
 
   /* ---------- 編集 ---------- */
   var done = 0, bar = el('div', 'twp-bar'); K.top.appendChild(bar);

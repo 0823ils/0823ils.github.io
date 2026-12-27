@@ -1,6 +1,44 @@
 <!doctype html>
 <html lang="ja">
 <head>
+<style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
+<script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
+(function(){
+'use strict';
+if(window.__twEmbed)return;
+var H=document.documentElement,ticks=[],SI=window.setInterval,loading=true;
+/* この HTML の中の「ときどき見て直す」処理を覚えておき、画面が変わったときは、次の番を待たずに動かす */
+window.setInterval=function(f,ms){var id=SI.apply(window,arguments),c=document.currentScript;if(loading&&typeof f==='function'&&ms>=300&&ms<=800&&c&&!c.src)ticks.push(f);return id};
+function kick(){for(var i=0;i<ticks.length;i++)try{ticks[i]()}catch(e){}}
+window.__bfKick=kick;
+function cover(cls){var d=document.createElement('div');d.className='bf-calm '+cls;d.setAttribute('aria-hidden','true');d.innerHTML='<i></i>';return d}
+/* 見えている部品の位置と数。同じ値が続いたら、落ち着いたとみなす */
+function sign(root,sel){var o=[],l=root.querySelectorAll(sel);for(var i=0;i<l.length&&i<260;i++){var r=l[i].getBoundingClientRect();o.push(Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height));if(l[i].tagName==='IFRAME')try{var b=l[i].contentDocument.body;o.push(b.getElementsByTagName('*').length)}catch(e){}}return o.join()}
+function settle(d,root,sel,opt,end){
+ var t0=performance.now(),old='',since=t0,n=0,out=false;
+ function fin(){if(out)return;out=true;d.remove();end&&end()}
+ function step(){if(out)return;var now=performance.now();n++;if(n===1||n===4)kick();if(opt.each)opt.each();
+  var s=(opt.ready&&!opt.ready()?'x'+n:'')+sign(root,sel);if(s!==old){old=s;since=now;opt.count=0}else opt.count=(opt.count||0)+1;
+  if(opt.count>=4&&now-since>=opt.quiet||now-t0>opt.max)return fin();requestAnimationFrame(step)}
+ requestAnimationFrame(step);setTimeout(fin,opt.max+300);return fin;
+}
+/* 起動 */
+var t='light';try{t=localStorage.getItem('twc_theme')||'light'}catch(e){}if(t==='dark'||t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches)H.classList.add('bf-dark0');
+var boot=cover('boot');H.appendChild(boot);
+function $(i){return document.getElementById(i)}
+document.addEventListener('DOMContentLoaded',function(){
+ setTimeout(function(){loading=false;H.appendChild(boot);
+  settle(boot,document,'.topbar button,.topbar input,.stage-controlbar button,#stageShell,.project-meta,#tw-kb .kb-key,#tw-kb button',{quiet:150,max:6000,ready:function(){var i=$('inspectButton'),l=$('loadingOverlay'),s=$('status');return i&&!i.disabled||l&&!l.classList.contains('hidden')&&(/\d/.test(location.hash)||/[?&](id|p|project\w*)=/.test(location.search))||s&&s.classList.contains('error')||/[?&](collab|new=none)/.test(location.search)}})},0)});
+setTimeout(function(){boot.remove()},15000);
+/* エディタ: 開くとき(全体)と、タブやスプライトを変えたとき(中身だけ) */
+var SEL='button,select,iframe,.inspector-main,.blocklyFlyout,.blocklyToolboxDiv,.blocklySvg,#twxMini,#stageShell,.inspector-workspace-toolbar,.tw-ed',cur=null;
+window.__bfCalmEditor=function(whole){
+ var b=$('inspectorBackdrop');if(!b)return;if(cur){if(cur.whole)return;cur.fin()}
+ var d=cover(''),box=whole?b:$('inspectorContent');d.style.zIndex=9000;
+ var each=function(){var r=box.getBoundingClientRect();d.style.left=r.left+'px';d.style.top=r.top+'px';d.style.width=r.width+'px';d.style.height=r.height+'px'};
+ each();b.appendChild(d);var me=cur={whole:whole};me.fin=settle(d,b,SEL,{quiet:whole?130:90,max:4000,each:each,ready:function(){return !/エディターを読み込み中/.test(($('inspectorContent')||{}).textContent||'')}},function(){if(cur===me)cur=null});
+};
+})();</script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
 <script>/* テーマ: サイトの設定(twc_theme)に合わせる */
@@ -15895,18 +15933,7 @@ module.exports = { compile: require_compile(), jsexecute: require_jsexecute() };
     }
     #loadUrlButton:hover { background: var(--brand); border-color: rgba(255,255,255,.34); }
     #loadUrlButton.loading { color: #fff; }
-    #loadUrlButton.loading::before {
-      content: "";
-      display: inline-block;
-      width: 13px;
-      height: 13px;
-      margin-right: 7px;
-      vertical-align: -2px;
-      border: 2px solid rgba(255,255,255,.30);
-      border-top-color: var(--surface);
-      border-radius: 50%;
-      animation: twc-spin .75s linear infinite;
-    }
+    #loadUrlButton.loading { opacity: .6; }
     @keyframes twc-spin { to { transform: rotate(360deg); } }
 
     .advanced-menu { position: relative; flex: 0 0 auto; }
@@ -16054,21 +16081,17 @@ module.exports = { compile: require_compile(), jsexecute: require_jsexecute() };
       display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(12,27,20,.52);
+      background: var(--surface);
       pointer-events: all;
     }
     .loading-card {
       display: flex;
+      flex-direction: column;
       align-items: center;
       gap: 12px;
-      padding: 15px 21px;
-      border: 1px solid rgba(255,255,255,.8);
-      border-radius: 13px;
-      background: color-mix(in srgb, var(--surface) 97%, transparent);
-      color: var(--ink);
-      font-size: 15px;
-      font-weight: 750;
-      box-shadow: 0 8px 28px rgba(0,0,0,.2);
+      color: var(--mute);
+      font-size: 13px;
+      font-weight: 700;
     }
     .loading-spinner {
       width: 23px;
@@ -43124,7 +43147,6 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       isLoading = value;
       ui.loadingOverlay.classList.toggle('hidden', !value);
       ui.loadUrl.classList.toggle('loading', value);
-      ui.loadUrl.textContent = value ? '読み込み中...' : '読み込む';
       ui.openFile.disabled = value;
       ui.loadUrl.disabled = value;
       ui.input.disabled = value;
@@ -45044,6 +45066,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       /* 再描画してもスクロール位置が先頭に戻らないようにする(ガクッと動く原因) */
       const T = ui.inspectorTargets, C = ui.inspectorContent, key = (inspectorState.tab || '') + '|' + (inspectorState.selectedTarget && inspectorState.selectedTarget.id);
       const L0 = C.querySelector('.tw-ed-list'), sv = {tl: T.scrollLeft, tt: T.scrollTop, k: renderInspector.k, ct: C.scrollTop, cl: L0 ? L0.scrollTop : 0};
+      if (sv.k && sv.k !== key && !/^variables/.test(key) && window.__bfCalmEditor) window.__bfCalmEditor(false);
       renderInspector0();
       T.scrollLeft = sv.tl; T.scrollTop = sv.tt;
       const same = sv.k === (inspectorState.tab || '') + '|' + (inspectorState.selectedTarget && inspectorState.selectedTarget.id);
@@ -45152,7 +45175,8 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       ui.inspectorBackdrop.setAttribute('aria-hidden', 'false');
       guardWarp();
       document.body.style.overflow = 'hidden';
-      renderInspector();
+      if (window.__bfCalmEditor) window.__bfCalmEditor(true);
+      renderInspector(); if (window.__bfKick) window.__bfKick();
       ui.closeInspector.focus();
     }
 
@@ -45164,7 +45188,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       ui.inspectorBackdrop.classList.add('hidden');
       ui.inspectorBackdrop.setAttribute('aria-hidden', 'true');
       guardWarp();
-      document.body.style.overflow = '';
+      document.body.style.overflow = ''; if (window.__bfKick) window.__bfKick();   // ステージを、すぐ元の場所に戻す
       ui.inspect.focus();
     }
 
@@ -45411,7 +45435,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         } else {
           applyRuntimeSettings();
         }
-        projectLoaded = true; loadedOK = true;
+        projectLoaded = true; loadedOK = true; if (window.__twPadSync) setTimeout(window.__twPadSync, 0);
         inspectorState.selectedTarget = null;
         inspectorState.tab = 'scripts';
         updatePauseControls();
@@ -53929,6 +53953,7 @@ html body #twxMini .twxm-size>button.is-selected{background:var(--tint)!importan
  html body #inspectorBackdrop .inspector-tab{flex:1 1 auto!important;min-width:0!important;padding:0 2px!important;font-size:12.5px!important;white-space:nowrap}
  html body #inspectorBackdrop .inspector-dialog:has(.tw-ed) .inspector-tabs>#twEdZoom{margin:0 2px 0 4px!important}
  html body #inspectorBackdrop .inspector-tabs>#twEdZoom i{display:none}
+ html body #inspectorBackdrop .inspector-dialog:not(:has(.tw-ed)) .inspector-tabs>#twEdZoom{display:inline-flex!important;visibility:hidden;margin:0 2px 0 4px!important;height:28px;border:1px solid transparent}
  /* ブロック画面のツールバー: よく使う物だけで1行に収める */
  html body #inspectorBackdrop .inspector-workspace-toolbar{gap:5px!important;padding:4px 6px!important}
  html body #inspectorBackdrop .inspector-workspace-toolbar #twPal{display:inline-flex!important;align-items:center;justify-content:center;order:-3;min-width:56px!important;padding:0 6px!important}
@@ -54302,7 +54327,7 @@ html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!impor
 <script src="cokey.js?v=2"></script>
 <script src="aiops.js?v=1"></script>
 <script src="collab.js?v=106"></script>
-<script src="pad.js?v=4"></script>
+<script src="pad.js?v=5"></script>
 <script src="backpack.js?v=2"></script>
 <script src="tools.js?v=6"></script>
 <script src="app.js?v=7"></script>

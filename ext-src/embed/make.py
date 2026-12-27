@@ -17,7 +17,7 @@ cut(r'<meta name="color-scheme" content="light dark">', '<meta name="color-schem
 a = s.index('<script type="text/plain" id="tw-sb-core">')
 for i in ('core', 'en', 'locales', 'common-blocks', 'vertical-blocks'):
     b = s.index('<script type="text/plain" id="tw-sb-%s">' % i); e = re.compile(r'(?m)^\s*</script>[ \t]*\r?$').search(s, b); s = s[:b] + s[e.end():]
-for f in ('info', 'cokey', 'aiops', 'collab', 'pad', 'backpack', 'tools', 'app'):
+for f in ('info', 'cokey', 'aiops', 'collab', 'backpack', 'tools', 'app'):
     cut(r'<script src="%s\.js\?v=\d+"></script>' % f, '')
 # 絵(SVG)の大きさを測る場所: 隔離した画面の中では iframe の中身に触れないので、シャドウDOMの箱にする
 cut(r't\.exports=\(\)=>\(e\|\|\(e=document\.createElement\("iframe"\),e\.className="scratch-svg-renderer-sandbox".*?e\.contentDocument\.close\(\)\),e\.contentDocument\.body\)',

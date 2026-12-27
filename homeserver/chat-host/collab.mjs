@@ -638,16 +638,42 @@ export function createCollabHub(deps = {}) {
   async function botOpen(room) {
     if (!chrome || people(room).length) return false;
     if (room.bot) { room.bot.used = now(); return room.bot.up; }
-    if (botNow) { if (now() - botNow.used < 30000) throw new Error('いま、ほかの部屋のAIが自動の画面を使っています。少し待って、もう一度ためしてください'); await botNow.stop(); }
+    if (botNow) {   // ほかの部屋が使っている間は待ち、手が空いたら交代する
+      for (let i = 0; i < 60 && botNow && botNow.busy; i++) await new Promise(f => setTimeout(f, 500));
+      if (botNow && botNow.busy) throw new Error('いま、ほかの部屋のAIが自動の画面を使っています。少し待って、もう一度ためしてください');
+      if (botNow) await botNow.stop();
+      if (room.bot) return room.bot.up; if (people(room).length) return false;
+    }
+    try { return await botStart(room); } catch (e) { if (!e.again) throw e; console.warn('[collab] 自動の画面: 1回目は失敗。やり直します:', e.message); return botStart(room); }
+  }
+  function botStart(room) {
     room.botKey = randomBytes(16).toString('hex');
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'twc-bot-')), u = new URL(page); for (const [k, v] of [['lang', 'ja'], ['collab', room.id], ['ok', room.botKey], ['name', 'AIの画面'], ['user', 'ai-gamen'], ...(env.COLLAB_API ? [['api', env.COLLAB_API]] : [])]) u.searchParams.set(k, v);
-    const ch = spawn(chrome, ['--headless=new', '--user-data-dir=' + tmp, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-extensions', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--window-size=1280,800', ...String(env.COLLAB_CHROME_ARGS || '').split(' ').filter(Boolean), u.href], { stdio: 'ignore' });
-    const b = room.bot = botNow = { room, used: now(), busy: 0 };
+    const ch = spawn(chrome, ['--headless=new', '--user-data-dir=' + tmp, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-extensions', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--window-size=1280,800', '--enable-logging=stderr',
+      // このサーバーは、同じパソコンの Chrome からは「家のネットワークの中」に見える。Chrome は中へつなぐ前に許可を聞くが、画面がないので押せず、部屋に入れない
+      '--disable-features=LocalNetworkAccessChecks',
+      // その代わり、作品の中の拡張機能が、家の中のほかの機器を住所で直接さわれないようにする
+      '--host-resolver-rules=' + ['localhost', '*.localhost', '*.local', '127.*', '10.*', '192.168.*', '169.254.*', ...Array.from({ length: 16 }, (_, i) => `172.${16 + i}.*`), '[::1]'].filter(x => !env.COLLAB_API || !env.COLLAB_API.includes('localhost') || x !== 'localhost').map(x => `MAP ${x} ~NOTFOUND`).join(','), ...String(env.COLLAB_CHROME_ARGS || '').split(' ').filter(Boolean), u.href], { stdio: ['ignore', 'ignore', 'pipe'] });
+    const b = room.bot = botNow = { room, used: now(), busy: 0, why: '' };
+    ch.stderr.on('data', (d) => { for (const l of String(d).split('\n')) { const m = /CONSOLE[^"]*"(.*?)", source:/.exec(l); if (m && /blocked|denied|Failed|Error/i.test(m[1]) && !/GL Driver/.test(m[1])) b.why = m[1].replace(/ok=[a-f0-9]+/g, 'ok=…').slice(0, 300); } }); ch.stderr.on('error', () => {});
+    ch.on('error', (e) => { b.why = 'Chromeを起動できません: ' + e.message; });
     const over = () => { if (b.over) return; b.over = true; clearInterval(b.t); process.removeListener('exit', b.kill); if (room.bot === b) { room.bot = null; room.botKey = ''; } if (botNow === b) botNow = null; for (const p of [...room.peers.values()]) if (p.bot) { try { p.res && p.res.end(); } catch {} dropPeer(room, p.cid); } setTimeout(() => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {} }, 1500).unref(); };
     b.kill = () => { try { ch.kill('SIGKILL'); } catch {} }; process.on('exit', b.kill); ch.on('exit', over); ch.on('error', over);
     b.stop = async () => { if (b.over) return; if (!b.stopping) { b.stopping = true; if (room.dirty && !people(room).length) { if (room.saveTimer) { clearTimeout(room.saveTimer); room.saveTimer = null; } requestSave(room); for (let i = 0; i < 40 && room.dirty; i++) await new Promise(f => setTimeout(f, 500)); } try { ch.kill('SIGTERM'); } catch {} setTimeout(b.kill, 3000).unref(); over(); } };
     b.t = setInterval(() => { const idle = now() - b.used; if (!b.busy && (idle > (Number(env.COLLAB_BOT_IDLE) || 240000) || idle > 15000 && people(room).length)) b.stop(); }, 5000); b.t.unref();
-    b.up = (async () => { for (let i = 0; i < 100 && !b.over; i++) { if (live(room).some(p => p.bot && !p.needsSnap)) return true; await new Promise(f => setTimeout(f, 500)); } if (!b.over) b.stop(); throw new Error('自動の画面を開けませんでした。だれかが部屋を開いてから、もう一度ためしてください'); })();
+    b.up = (async () => {
+      const t0 = now(); let came = 0;
+      while (!b.over) {
+        const p = live(room).find(x => x.bot); if (p && !came) came = now(); if (p && !p.needsSnap) return true;
+        if (!came && now() - t0 > 20000 || came && now() - came > 40000) break;   // 20秒たっても部屋に来ない / 来たのに作品を受け取れない
+        await new Promise(f => setTimeout(f, 250));
+      }
+      const early = b.over; if (!early) await b.stop();
+      const why = b.why || (early ? 'Chromeがすぐに閉じました' : came ? '部屋には入れましたが、作品を受け取れませんでした' : '画面は開きましたが、部屋に入れませんでした');
+      console.warn('[collab] 自動の画面を開けません:', why);
+      throw Object.assign(new Error('自動の画面を開けませんでした（理由: ' + why + '）。だれかが部屋を開いてから、もう一度ためしてください'), { again: !came });
+    })();
+    b.up.catch(() => {});
     return b.up;
   }
   // いまの作品を読む。部屋に人がいれば、最新の状態を受け取ってから読む

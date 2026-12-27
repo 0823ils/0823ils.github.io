@@ -51824,7 +51824,7 @@ function translate(target,proc){
     var h='';cs.forEach(function(x){var a=x[0],d=x[1];h+='{let c0='+a.a+'-'+d.a+'+4e-6*('+a.m+'+'+d.m+');let c1='+(a.c&&d.c?a.c+'-'+d.c:a.c||'-'+d.c)+';let q=-c0/c1;if(c1>0.0&&q-2.0>'+u+'l){'+u+'l=floor(q-1.0);}if(c1<0.0&&q+2.0<'+u+'h){'+u+'h=ceil(q+1.0);}}';});
     var X=temp(vf),D=st+'.0';
     return {pre:'let '+u+'n='+Nstr+';let '+u+'x='+X+';var '+u+'l=0.0;var '+u+'h='+u+'n;var '+u+'e=1e30;var '+u+'t=0.0;if('+u+'n>=12.0&&'+u+'n<90000.0&&abs('+u+'x)<32768.0&&fract('+u+'x*16.0)==0.0){let '+u+'d='+D+';let '+u+'m=abs('+u+'x)+'+u+'n*'+D+';'+out+h+u+'l=clamp('+u+'l,0.0,'+u+'n-3.0);'+X+'='+u+'x+'+u+'l*'+D+';'+u+'t='+u+'x+('+u+'n-3.0)*'+D+';if('+u+'h<'+u+'n-3.0){'+u+'e='+u+'x+max('+u+'h,-1.0)*'+D+';}}\n',
-      l:u+'l',skip:function(r){return 'if('+X+'>'+u+'e&&'+X+'<'+u+'t){'+X+'='+u+'t;'+(r?r+'=3.0;':'')+'}';}};}
+      n:u+'n',l:u+'l',skip:function(r){return 'if('+X+'>'+u+'e&&'+X+'<'+u+'t){'+X+'='+u+'t;'+(r?r+'=3.0;':'')+'}';}};}
   /* 「x が E をこえるまで」などの、だいたいの回数(最後の3回は必ず実行するので、1回ずれてもよい) */
   function spanN(cb,vf,neg,s,W){var c=cb;while(c&&c.opcode==='operator_not'){c=I(c,'OPERAND');neg=!neg;}if(!c||(c.opcode!=='operator_gt'&&c.opcode!=='operator_lt'))return null;
     var a=I(c,'OPERAND1'),d=I(c,'OPERAND2'),isV=function(x){return x&&x.opcode==='data_variable'&&key(x.fields.VARIABLE)===key(vf);},less=c.opcode==='operator_lt',E;
@@ -51842,7 +51842,11 @@ function translate(target,proc){
     var co=cb&&cb.opcode,ca=cb&&I(cb,'OPERAND1'),cz=cb&&I(cb,'OPERAND2'),mono=false;
     if(co==='operator_lt'||co==='operator_gt'){if(st>0)mono=(co==='operator_lt'&&isV(cz)&&!hasV(ca))||(co==='operator_gt'&&isV(ca)&&!hasV(cz));else mono=(co==='operator_gt'&&isV(cz)&&!hasV(ca))||(co==='operator_lt'&&isV(ca)&&!hasV(cz));}
     if(!cnt){if(!mono)return null;vexp(cb,fr);if(rn)return null;for(var q in R2)if(W[q])return null;}
-    if(chk(first,{},W,l.id)===null)return null;return {l:l,vf:vf,st:st};}
+    if(chk(first,{},W,l.id)===null)return null;
+    /* 書くリストを、奥行きの比べっこ以外でも読むなら、前の回の結果を使っているかもしれないので、順番どおりに動かす */
+    var WL={},rn2=0,mx2=0;visit(first,function(b){if(b.opcode==='data_replaceitemoflist')WL[key(b.fields.LIST)]=1;},{},l.id);
+    visit(first,function(b){if(/^data_(itemoflist|itemnumoflist|listcontainsitem|listcontents|joinlist)$/.test(b.opcode)&&b.fields.LIST&&WL[key(b.fields.LIST)])rn2++;if(b.opcode==='control_if'&&maxShape(b))mx2++;},{},l.id);if(rn2>mx2)return null;
+    return {l:l,vf:vf,st:st};}
 
   var B=function(i){var b=bl.getBlock(i);if(!b)throw Error('ブロックがありません');var ng={operator_ge:'operator_lt',operator_le:'operator_gt',operator_ne:'operator_equals'}[b.opcode];return ng?Object.assign({},b,{opcode:'operator_not',__n:Object.assign({},b,{opcode:ng})}):b;};   // ≥ ≤ ≠ は「< > = ではない」として扱う
   var I=function(b,k){if(b.__n&&k==='OPERAND')return b.__n;var i=b.inputs[k];return i&&i.block?B(i.block):null;};
@@ -51983,13 +51987,13 @@ function translate(target,proc){
     else if(o==='control_repeat'){var r='r'+(n++),fb=b.inputs.SUBSTACK&&b.inputs.SUBSTACK.block?B(b.inputs.SUBSTACK.block):null,h1=hoist(function(fn){visit(fb,fn,{});}),lc=lastChg(fb),sp1=isT?splitPlan(null,fb,true):null,T1='floor('+num(I(b,'TIMES'),s)+'+0.5)';
       if(sp1){splitUsed=true;var in1=seq(fb,s,false,sp1.l.id),tv1=temp(sp1.vf);out+='{'+(h1?h1.pre:'')+'var '+r+'='+T1+'-f32(cc);'+tv1+'+=f32(cc)*f32('+sp1.st+');for(;'+r+'>0.0;'+r+'-=f32(CH)){'+in1+tv1+'+=f32(CH)*f32('+sp1.st+');}}\n';}
       else{var pl1=lc?spanPlan(fb,lc.fields.VARIABLE,I(lc,'VALUE'),s,T1,lc.id):null;
-        if(pl1)out+='{'+(h1?h1.pre:'')+pl1.pre+'for(var '+r+'='+T1+'-'+pl1.l+';'+r+'>0.0;'+r+'-=1.0){'+pl1.skip(r)+sub(b,'SUBSTACK',s)+'}}\n';
+        if(pl1)out+='{'+(h1?h1.pre:'')+pl1.pre+'for(var '+r+'='+pl1.n+'-'+pl1.l+';'+r+'>0.0;'+r+'-=1.0){'+pl1.skip(r)+sub(b,'SUBSTACK',s)+'}}\n';
         else out+='{'+(h1?h1.pre:'')+'for(var '+r+'='+T1+';'+r+'>0.0;'+r+'-=1.0){'+sub(b,'SUBSTACK',s)+'}}\n';}
       unhoist(h1);}
     else if(o==='control_forVarRepeat'||o==='control_forVar'){var fv=b.fields.VAR;if(key(fv)===loop)throw Error('ループ変数「'+fv.value+'」は繰り返しの先頭の「1ずつ変える」以外では書き換えられません');
       var fcp,fr='r'+(n++),fss=b.inputs.SUBSTACK&&b.inputs.SUBSTACK.block?B(b.inputs.SUBSTACK.block):null,fh=hoist(function(fn){visit(fss,fn,{});fn(b);}),fst=num(I(b,'STEP'),s);
       var isC=o==='control_forVarRepeat',sb=I(b,'STEP'),sv=sb&&sb.fields&&sb.fields.NUM?+sb.fields.NUM.value:0,Wf=fss?wset(fss):{},fN=isC?'floor('+num(I(b,'COUNT'),s)+'+0.5)':null,fE=!isC&&fss&&Number.isInteger(sv)&&sv>=1&&!Wf[key(fv)]?spanN(I(b,'COND'),fv,false,s,Wf):null,pl4=fss&&(isC||fE)?spanPlan(fss,fv,sb,s,isC?fN:'floor(('+fE+'-'+temp(fv)+')/'+sv+'.0)+1.0'):null,f0='{'+(fh?fh.pre:'')+temp(fv)+'='+num(I(b,'START'),s)+';'+(pl4?pl4.pre:'');
-      if(isC)out+=f0+'for(var '+fr+'='+fN+(pl4?'-'+pl4.l:'')+';'+fr+'>0.0;'+fr+'-=1.0){'+(pl4?pl4.skip(fr):'')+sub(b,'SUBSTACK',s)+temp(fv)+'+='+fst+';}}\n';
+      if(isC)out+=f0+'for(var '+fr+'='+(pl4?pl4.n+'-'+pl4.l:fN)+';'+fr+'>0.0;'+fr+'-=1.0){'+(pl4?pl4.skip(fr):'')+sub(b,'SUBSTACK',s)+temp(fv)+'+='+fst+';}}\n';
       else out+=f0+'for(var '+fr+'=0;'+fr+'<100000;'+fr+'++){'+(pl4?pl4.skip():'')+(fcp=condPre(I(b,'COND'),s)).p+'if(!'+fcp.c+'){break;}'+sub(b,'SUBSTACK',s)+temp(fv)+'+='+fst+';}}\n';
       unhoist(fh);}
     else if(o==='control_while'){var cp1,q='r'+(n++),cb=I(b,'CONDITION'),fs=b.inputs.SUBSTACK&&b.inputs.SUBSTACK.block?B(b.inputs.SUBSTACK.block):null,h2=hoist(function(fn){visit(fs,fn,{});vexp(cb,fn);});
@@ -52287,7 +52291,7 @@ function waiting(rt,t){
   if(R.need&&R.dv===0&&t-R.wt<10000)return spin(true,t);
   if(R.need&&R.dv===2)noGpu();
   if(R.dv===1&&!R.off){var g=rt.targets,ch=false,n=0;for(var i=0;i<g.length;i++){if(g[i].isOriginal===false)continue;var sc=g[i].blocks._cache.scripts;if(WS[n]!==sc){WS[n]=sc;ch=true;}n++;}if(WS.length!==n){WS.length=n;ch=true;}if(WP!==!!R.penA){WP=!!R.penA;ch=true;}if(ch)try{R.warm(rt);}catch(e){console.warn('[raster]',e.message);}}
-  if(R.wn>0&&t-R.wt<120000)return spin(true,t);
+  if(R.need&&R.wn>0&&rt.threads.length&&t-R.wt<120000)return spin(true,t);
   return spin(false);}
 var WS=[],WP=false,sp=null,spL=null,spT=0;
 /* GPUが使えないと、GPU用の作品はとても遅い。だまって止まったように見せない */
@@ -54430,7 +54434,7 @@ html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!impor
 <script src="info.js?v=1"></script>
 <script src="cokey.js?v=2"></script>
 <script src="aiops.js?v=1"></script>
-<script src="collab.js?v=107"></script>
+<script src="collab.js?v=108"></script>
 <script src="pad.js?v=5"></script>
 <script src="backpack.js?v=2"></script>
 <script src="tools.js?v=6"></script>

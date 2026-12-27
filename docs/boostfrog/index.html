@@ -13277,6 +13277,7 @@ var require_jsgen = __commonJS({
         this.debug = this.target.runtime.debug;
         const sampler = this.target.runtime.sampler;
         this.sampler = sampler.enableCommands ? sampler : null;
+        this.dbg = !!this.sampler && !!window.__bfDbg && window.__bfDbg.on;   // 「止めて調べる」の間だけ、ブロックごとに止まれるコードを作る(debug.js)
         this.currentSamplerLocation = -1;
         this.oldCompilerStub = new oldCompilerCompatibility.JSGeneratorStub(this);
       }
@@ -13803,7 +13804,7 @@ var require_jsgen = __commonJS({
         if (block.__gpuId && !block.__gpuIn) {
           block.__gpuIn = true;
           const gpuArgs = this.script.isProcedure && this.script.arguments.length ? `, {${this.script.arguments.map((name, i) => `"${sanitize(name)}": p${i}`).join(", ")}}` : "";
-          this.source += `if (!__raster.L(thread, "${sanitize(block.__gpuId)}"${gpuArgs})) {\n`;
+          this.source += `if (${this.dbg ? `__bfDbg.g("${sanitize(block.__gpuId)}", thread) || ` : ""}!__raster.L(thread, "${sanitize(block.__gpuId)}"${gpuArgs})) {\n`;
           try {
             this.descendStackedBlock(block);
           } finally {
@@ -13813,7 +13814,7 @@ var require_jsgen = __commonJS({
           this.source += "globalState.listsMayHaveChanged();\n";
           return;
         }
-        if (block !== this.promotionLoop && (!PLAIN_MODE || this.promotedVariables === null) && PROMOTABLE_LOOPS.has(block.opcode)) {
+        if (!this.dbg && block !== this.promotionLoop && (!PLAIN_MODE || this.promotedVariables === null) && PROMOTABLE_LOOPS.has(block.opcode)) {
           const variables = this.findPromotableVariables(block);
           if (variables) {
             this.descendWithPromotedVariables(block, variables);
@@ -14469,9 +14470,11 @@ yield;
             this.currentSamplerLocation = this.sampler.blockToLocation(originalTargetId, block.blockId);
             this.source += `pc[0] = ${this.currentSamplerLocation};
 `;
+            if (this.dbg && this.script.yields) this.source += `if (__bfDbg.h(${this.currentSamplerLocation}, thread)) yield;
+`;
           }
           this.descendReuseBindings(block);
-          const consumed = this.descendEqualsChainAsSwitch(stack.blocks, i);
+          const consumed = this.dbg ? 0 : this.descendEqualsChainAsSwitch(stack.blocks, i);
           if (consumed > 0) {
             i += consumed - 1;
             continue;
@@ -15127,7 +15130,11 @@ ${before}`;
           script += `var ${this.expressionTempVariables.join(", ")};
 `;
         }
-        script += this.source;
+        script += this.dbg && this.isProcedure ? `const __bfT = globalState.thread;
+__bfDbg.e(__bfT, "${sanitize(this.script.procedureCode)}", [${this.script.arguments.map((_, i) => `p${i}`).join(", ")}]);
+try {
+${this.source}} finally { __bfDbg.l(__bfT); }
+` : this.source;
         script += "}; })";
         return script;
       }
@@ -15756,6 +15763,8 @@ var require_compile = __commonJS({
     var compile = (thread) => {
       const irGenerator = new IRGenerator(thread);
       const ir = irGenerator.generate();
+      const dbg = window.__bfDbg && window.__bfDbg.on && thread.target.runtime.sampler.enableCommands;
+      if (dbg) for (const script of [ir.entry, ...Object.values(ir.procedures)]) script.yields = true;   // どこでも止まれるように
       if (!JSGenerator.PLAIN_MODE && !thread.target.runtime.sampler.enableCommands && !window.__twcThread) inlineProcedures(ir);   /* 定義ごとの時間を測っている間は、組み込まない */
       const irOptimizer = new IROptimizer(ir);
       irOptimizer.optimize();
@@ -15765,7 +15774,7 @@ var require_compile = __commonJS({
         if (script.cachedCompileResult) {
           return script.cachedCompileResult;
         }
-        reuseValues(script);
+        if (!dbg) reuseValues(script);
         const compiler = new JSGenerator(script, ir, target);
         const result = compiler.compile();
         script.cachedCompileResult = result;
@@ -54437,7 +54446,8 @@ html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!impor
 <script src="collab.js?v=113"></script>
 <script src="pad.js?v=6"></script>
 <script src="backpack.js?v=2"></script>
-<script src="tools.js?v=7"></script>
+<script src="tools.js?v=8"></script>
+<script src="debug.js?v=1"></script>
 <script src="app.js?v=7"></script>
 <script id="tw-new">(function(){
  var B='UEsDBBQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAcHJvamVjdC5qc29uxZPNjtMwFIVfxfK6VEmbNCHbkUZCQmLRWYAQixv7NkTjn8q+CS1VN9MNb8ALsOEReJ6+CLKTdjIIiZkVq+gc51wf+0sOnMA1SJ5X7OOBt35N0CCvGLkOZ4wb0EHxwZ4x3oNroVYYAofjjHHVerqK2lmQAqaOsuL+qoTVGs3jquicQ0M31lMXN0riS1GNlcB7pDcylNiIusyzlcgTTFOZLRZ1UW5knuMykwUWsd+lcA3iXjq7TYOpZY47es6Iue+bkJBAcGudhpgaTWcJqLXmBg2hez/Wfep+CO7x04xxbzsj4yGC6q0aTpgmIaRgj+6dk+jGKYR6a3nFVkH0rUR758D4LTg0Ys8rll8X1gQUz2gNj8kd3dn1FlF8fgum6QaAplPqOGNTphtQfgr1/PDrfPp+Pv08P/w4n76l/5vvApKslKnAYrWp6yVsClGIpMRVWpSFwHrKdxzyB95/TXgh3qz8K9+sfCHgNKLzba0mv9ZuvI79+PTt18e4bB2KsCuv2OtoOGgaGAZcOF6arWkffQ5KMXChFo8NtTUtWXftiDtC41trro5GggCLe9R97MqX82SexE9BB5nMF4OEBk28LvoiXgmrFNT8ePwNUEsDBBQAAAAIAKaFkV3PFW0magAAAJAAAAAkAAAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnbYsxDsMgDAC/YnkPxnQiChn6liKwmkIVEOb5VaOO3U66u62NBCOeTWoJyIYRVB49B3QIOUrK/cIhUe91BlwYFgYHDmG+jtIC5t7fK5GqGr2ZeiZy1lpqI/2SdR5Snv9C9t7TZXHfvsf+AVBLAwQUAAAACACmhZFdV/Hea9UAAABvAQAAJAAAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z32Qy27DIBBFf2U0WdcQQ7FdhSyy76KfEGGwUShYQI3z95XrJH0suhp0dTlzNIc0DzDrmGzwEvfVHqHYPo8SO4EwajuMeXvPVpdTWCRSoNAJWLPl3fkkccx5eiGklFIVVoU4kJpSStI84PGgbFROg1ok8hZBXbcZJXKOYKxzEndcdY0xCCnHcNESd4w1TKl78HRz4kh+ARm/AekXUDx4xpg/VVH/X53OeYRe4iujIGp44y00LQgB68et6oPXPxTNt/Dd7/kROOu1Ok8SY/jw/bpgPcfxE1BLAQIUAxQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAAAAAAAAAAACAAQAAAABwcm9qZWN0Lmpzb25QSwECFAMUAAAACACmhZFdzxVtJmoAAACQAAAAJAAAAAAAAAAAAAAAgAH1AQAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnUEsBAhQDFAAAAAgApoWRXVfx3mvVAAAAbwEAACQAAAAAAAAAAAAAAIABoQIAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z1BLBQYAAAAAAwADAN4AAAC4AwAAAAA=';

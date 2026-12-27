@@ -229,8 +229,10 @@
     if (f) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) f(); }
   }, true);
 
+  window.__bfParts = {openPanel: openPanel, closePanel: closePanel, row: row, toast: toast, goBlock: goBlock, isOpen: isOpen, tname: tname};   // debug.js が使う
+
   /* ---------- ヘッダーの「ツール」 ---------- */
-  window.__bfToolMenu = function () { return [[T('すばやく操作', 'Quick actions'), openQuick], [T('ブロックを探して追加', 'Find a block'), acts[2][1]], [T('作品チェック', 'Project check'), openCheck], [T('自動保存から戻す', 'Autosave'), openBackups]].concat(window.__twMd ? [[T('AIの3Dモデル', 'AI 3D models'), function () { window.__twMd.show(); }]] : []).concat(window.__bfApp ? (window.__bfCoEdit ? [[T('共同編集', 'Co-edit'), window.__bfCoEdit]] : []) : [[T('アプリ版', 'Get the app'), function () { window.open('/app/', '_blank'); }]]).concat(matchMedia('(pointer:coarse)').matches ? [] : [[T('キー操作の一覧', 'Shortcuts'), openKeys]]); };
+  window.__bfToolMenu = function () { return [[T('すばやく操作', 'Quick actions'), openQuick], [T('ブロックを探して追加', 'Find a block'), acts[2][1]], [T('作品チェック', 'Project check'), openCheck], [T('自動保存から戻す', 'Autosave'), openBackups]].concat(window.__bfDebug ? window.__bfDebug.menu() : []).concat(window.__twMd ? [[T('AIの3Dモデル', 'AI 3D models'), function () { window.__twMd.show(); }]] : []).concat(window.__bfApp ? (window.__bfCoEdit ? [[T('共同編集', 'Co-edit'), window.__bfCoEdit]] : []) : [[T('アプリ版', 'Get the app'), function () { window.open('/app/', '_blank'); }]]).concat(matchMedia('(pointer:coarse)').matches ? [] : [[T('キー操作の一覧', 'Shortcuts'), openKeys]]); };
 
   /* ---------- 指で使うとき: ブロックを軽く押すと、いつもの(右クリックと同じ)メニューを出す ---------- */
   var tap = null;

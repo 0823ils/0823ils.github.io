@@ -2091,6 +2091,15 @@
     ov.appendChild(cur); ov.appendChild(box); ov.appendChild(ghost);
     return { cur: cur, box: box, tag: tag, name: name, ghost: ghost, gtag: gtag };
   }
+  /* 枠がブロックの置き場(一覧とステージの間)からはみ出さないように切る。上が隠れるときは、名前を見える所まで下げる */
+  function clipTo(el, tag, x, y, w, h, c) {
+    el.style.clipPath = 'inset(' + [Math.max(-20, c.top - y), Math.max(-6, x + w - c.right), Math.max(-20, y + h - c.bottom), Math.max(-6, c.left - x)].map(function (n) { return Math.round(n) + 'px'; }).join(' ') + ')';
+    tag.style.top = Math.round(Math.min(Math.max(-18, c.top - y), Math.max(-18, h - 18))) + 'px'; tag.style.left = Math.round(Math.max(-2, c.left - x)) + 'px';
+  }
+  function areaOf(ws, rc) {
+    var l = rc.left; try { var f = ws.getFlyout && ws.getFlyout(), g = f && (!f.isVisible || f.isVisible()) && f.svgGroup_, q = g && g.getBoundingClientRect(); if (q && q.width && q.right < rc.right - 80) l = Math.max(l, q.right); } catch (_) {}
+    return { left: l, top: rc.top, right: rc.right, bottom: rc.bottom };
+  }
   function drawPeers() {
     if (!ov || !ov.isConnected) return;
     var ws = window.__inspWS, tg = window.__twxTarget && window.__twxTarget(), tk = tg ? targetKey(tg) : null;
@@ -2125,6 +2134,7 @@
         el.box.style.display = 'block'; el.box.style.opacity = fade; el.box.style.borderStyle = p.drag ? 'dashed' : 'solid';
         el.box.style.transform = 'translate(' + Math.round(r.left - 2) + 'px,' + Math.round(r.top - 2) + 'px)';
         el.box.style.width = Math.round(r.width + 4) + 'px'; el.box.style.height = Math.round(r.height + 4) + 'px';
+        var ar = areaOf(ws, rc); clipTo(el.box, el.tag, r.left - 2, r.top - 2, r.width + 4, r.height + 4, ar);
         el.tag.textContent = nm + (p.drag ? ' が移動中（ここにあったブロック）' : ' が選択中');
         if (p.drag) el.box.style.opacity = '.55';
         // 動かしている最中は、相手が運んでいる位置に、枠を動かして見せる
@@ -2137,6 +2147,7 @@
               el.ghost.style.display = 'block'; el.ghost.style.opacity = fade;
               el.ghost.style.transform = 'translate(' + Math.round(gx) + 'px,' + Math.round(gy) + 'px)';
               el.ghost.style.width = Math.round(r.width + 4) + 'px'; el.ghost.style.height = Math.round(r.height + 4) + 'px';
+              clipTo(el.ghost, el.gtag, gx, gy, r.width + 4, r.height + 4, ar);
               el.gtag.textContent = nm + ' が移動中';
             }
           } catch (_) {}

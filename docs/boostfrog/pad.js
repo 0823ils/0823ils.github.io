@@ -65,7 +65,11 @@
     '.twp-keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px;padding:4px 4px 8px}.twp-keys button{min-height:42px!important;padding:0 4px!important;overflow:hidden}.twp-keys button.wide{grid-column:span 2}.twp-keys button.on{background:var(--brand)!important;color:#fff!important}';
   document.head.appendChild(css);
   var std = [].slice.call(K.padView.children), cur = null, shownText = null, edit = null;
-  function dims() { var r = K.padView.getBoundingClientRect(), w = r.width || innerWidth, h = r.height || 230; return {w: w, h: h, u: land() ? Math.min(h, 520) : Math.min(h, w * .62), top: land() ? 38 : 0}; }
+  /* 共同編集のバーに重なる配置のときだけ、その分パッド全体を上へ上げる */
+  var lift = 0;
+  function coBar() { var b = land() && document.getElementById('twc-co-bar'), r = b && b.getBoundingClientRect(); return r && r.width ? r : null; }
+  function hits(v, r) { return [].some.call(v.children, function (e) { var q = e.getBoundingClientRect(); return q.left < r.right + 4 && q.right > r.left - 4 && q.top < r.bottom + 4 && q.bottom > r.top - 4; }); }
+  function dims() { var r = K.padView.getBoundingClientRect(), w = r.width || innerWidth, h = (r.height || 230) - lift; return {w: w, h: h, u: land() ? Math.min(h, 520) : Math.min(h, w * .62), top: land() ? 38 : 0}; }
   function size(c, u) { var s = c.s * u; return {w: c.f === 2 ? s * 2.08 : s, h: s}; }
   function place(c, e, d) {
     var z = size(c, d.u), x = c.x[0] < 0 ? c.x[1] * d.u : c.x[0] > 0 ? d.w - c.x[1] * d.u : d.w / 2 + c.x[1] * d.u, y = d.h - c.y * d.u;
@@ -99,12 +103,14 @@
     if (!cur) return l ? convert(DEF, LAND) : DEF; return l ? cur.l || convert(cur.p, LAND) : cur.p || convert(cur.l, 1 / LAND); }
   var lastKey = '';
   function draw(force) {
-    var a = now(), v = K.padView, d = dims(), key = [d.w, d.h, land(), !!a].join();
+    var a = now(), v = K.padView, r = coBar(), d = (lift = 0, dims()), key = [d.w, d.h, land(), !!a, r && [r.left, r.top, r.right].map(Math.round)].join();
     if (!force && key === lastKey) return; lastKey = key;
     [].forEach.call(v.children, function (e) { if (e.__off) e.__off(); });
     if (!a) { if (v.classList.contains('twp')) { v.classList.remove('twp'); v.replaceChildren.apply(v, std); } return; }
     v.classList.add('twp'); v.replaceChildren.apply(v, a.map(make)); d = dims();
-    [].forEach.call(v.children, function (e) { place(e.__c, e, d); if (edit && edit.sel === e.__c) e.classList.add('sel'); });
+    var put = function () { [].forEach.call(v.children, function (e) { place(e.__c, e, d); }); };
+    put(); if (r && hits(v, r)) { lift = Math.max(0, Math.round(d.h - (r.top - v.getBoundingClientRect().top)) + 4); d = dims(); put(); }
+    if (edit) [].forEach.call(v.children, function (e) { if (edit.sel === e.__c) e.classList.add('sel'); });
   }
   function sync() {
     if (edit) return; var c = find(), t = c ? c.text : null;

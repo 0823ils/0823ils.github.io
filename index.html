@@ -1107,11 +1107,10 @@
         .chat-embed { position: relative; display: block; max-width: 400px; aspect-ratio: 16 / 9; margin-top: 6px; border-radius: 10px; overflow: hidden; background: #1f392c; cursor: pointer; }
         .chat-embed.scratch { aspect-ratio: 4 / 3; max-width: 360px; }
         /* Scratch URL / .sb3 添付カード。影や発光を使わず、フラットな表示にする */
-        .sb3-card { width: min(100%, 420px); margin-top: 6px; box-sizing: border-box; border: 1px solid var(--line2); border-radius: 14px; background: var(--surface); overflow: hidden; }
-        .sb3-card.open { width: min(100%, 520px); }
+        .sb3-card { width: min(100%, 460px); margin-top: 6px; box-sizing: border-box; border: 1px solid var(--line2); border-radius: 14px; background: var(--surface); overflow: hidden; }
         /* 上に画面、下に名前と操作。実行しても、画面の場所は変わらない */
         .sb3-card .sc-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 10px 10px 14px; }
-        .sb3-card .sc-thumb + .sc-stage + .sc-foot, .sb3-card.open .sc-foot { border-top: 1px solid var(--line); }
+        .sb3-card .sc-thumb + .sc-stage + .sc-foot, .sb3-card.open .sc-foot { padding-top: 2px; }
         .sb3-card .sc-head { display: flex; align-items: center; gap: 10px; flex: 1 1 130px; min-width: 0; }
         .sb3-card .sc-ico { flex: none; width: 38px; height: 38px; border-radius: 10px; background: #ff9d24; color: #fff; font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; }
         .sb3-card .sc-body, .sb3-card .sc-meta { min-width: 0; display: flex; flex-direction: column; line-height: 1.4; }
@@ -1121,14 +1120,16 @@
         /* ボタンは、全部同じ高さ・形・アイコンつき。「実行」だけ色を付ける */
         .sb3-card .sc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
         .sb3-card .sc-run, .chat-text .sb3-card a.sc-sub, .sb3-card a.sc-sub { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 36px; margin: 0; padding: 0 12px 0 9px; border: 1px solid var(--line2); border-radius: 999px; background: var(--surface); color: var(--ink2); font: 650 12.5px/1 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
-        .sb3-card .sc-run { order: 1; border-color: var(--brand); background: var(--brand); color: #fff; }
+        .sb3-card .sc-run { order: 1; width: 86px; padding: 0 4px 0 0; border-color: var(--brand); background: var(--brand); color: #fff; }
         .sb3-card .sc-run:hover { border-color: var(--brand2); background: var(--brand2); }
         .sb3-card.open .sc-run { border-color: var(--line2); background: var(--surface); color: var(--ink2); }
         .sb3-card.open .sc-run:hover, .chat-text .sb3-card a.sc-sub:hover, .sb3-card a.sc-sub:hover { border-color: var(--brand); background: var(--tint); color: var(--brand-ink); }
         .sb3-card .sc-actions :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
         .sb3-card .sc-actions svg { flex: none; }
-        .sb3-card .sc-thumb { position: relative; aspect-ratio: 4 / 3; overflow: hidden; cursor: pointer; background: var(--fill); }
-        .sb3-card .sc-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        /* 高さは、実行中(操作列44px + 4:3の画面 + 下の余白8px)と同じにする。chatEmbedFrame の計算と合わせること */
+        .sb3-card .sc-thumb::before { content: ''; display: block; padding-top: calc(75% + 36px); }
+        .sb3-card .sc-thumb { position: relative; margin: 8px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; cursor: pointer; background: var(--fill); }
+        .sb3-card .sc-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
         .sb3-card .sc-play { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; background: var(--brand); color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px rgba(255,255,255,.75); transition: transform .15s; }
         .sb3-card .sc-thumb:hover .sc-play { transform: scale(1.06); }
         .sb3-card.open .sc-thumb { display: none; }
@@ -1623,7 +1624,7 @@
         .gd-jsx[data-math-index] iframe { cursor:default; }
         @media (max-width: 760px) { .jx-main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
         .gd-sc { margin: 0 0 1em; }
-        .gd-md .sb3-card, .gd-md .sb3-card.open { width: min(100%, 560px); margin-top: 0; }
+        .gd-md .sb3-card { width: min(100%, 560px); margin-top: 0; }
         .gd-scratch { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 1em; padding: 12px 16px; border-radius: 12px; background: var(--b-fff7e8); border: 1px solid var(--l-ffd9a0); color: var(--t-8a5a00); text-decoration: none; }
         .gd-scratch span { font-size: 13px; }
         .gd-none { color: var(--mute); }
@@ -2479,7 +2480,7 @@ async function initDB() {
 // 知らない人の作品も動かすので、サイトのログインやデータに触れないように隔離する（sandbox に allow-same-origin は付けない）
 function bfEmbedSrc(what, opt) {
     var q = /^\d{1,12}$/.test(String(what)) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    return '/boostfrog/embed.html?v=209&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '') + (opt && opt.card ? '&card' : '');
+    return '/boostfrog/embed.html?v=210&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '') + (opt && opt.card ? '&card' : '');
 }
 function bfEmbedFrame(what, opt) {
     var f = document.createElement('iframe');
@@ -8092,8 +8093,8 @@ function chatEmbedFrame(el, src) {
     el.innerHTML = '';
     el.classList.add('running');
     var fit = function() {
-        var w = el.clientWidth || 360;
-        el.style.height = Math.round(w * 3 / 4 + 44 + (f.bfKb || 0)) + 'px';
+        var w = el.getBoundingClientRect().width || 360;   // 画面は、左右と下を8pxずつ空けて、枠の1pxをのぞいて4:3
+        el.style.height = (w - 18) * 3 / 4 + 54 + (f.bfKb || 0) + 'px';
     };
     el._fit = fit;
     fit();

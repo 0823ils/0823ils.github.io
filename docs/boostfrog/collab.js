@@ -2119,7 +2119,7 @@
       } else el.cur.style.display = 'none';
       var r = null;
       if (same && p.sel && ws.getBlockById) {
-        try { var b = ws.getBlockById(p.sel), node = b && (b.svgPath_ || (b.getSvgRoot && b.getSvgRoot())); if (node) r = node.getBoundingClientRect(); } catch (_) {}
+        try { var b = ws.getBlockById(p.sel), node = b && (b.getSvgRoot && b.getSvgRoot() || b.svgPath_); if (node) r = node.getBoundingClientRect(); } catch (_) {}   // 下につながっているブロックも、まとめて囲む
       }
       if (r && r.width > 0 && r.right >= rc.left && r.left <= rc.right && r.bottom >= rc.top && r.top <= rc.bottom) {
         el.box.style.display = 'block'; el.box.style.opacity = fade; el.box.style.borderStyle = p.drag ? 'dashed' : 'solid';

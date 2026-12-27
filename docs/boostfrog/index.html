@@ -32,11 +32,11 @@ document.addEventListener('DOMContentLoaded',function(){
 setTimeout(function(){boot.remove()},15000);
 /* エディタ: 開くとき(全体)と、タブやスプライトを変えたとき(中身だけ) */
 var SEL='button,select,iframe,.inspector-main,.blocklyFlyout,.blocklyToolboxDiv,.blocklySvg,#twxMini,#stageShell,.inspector-workspace-toolbar,.tw-ed',cur=null;
-window.__bfCalmEditor=function(whole){
+window.__bfCalmEditor=function(whole,quiet){
  var b=$('inspectorBackdrop');if(!b)return;if(cur){if(cur.whole)return;cur.fin()}
  var d=cover(''),box=whole?b:$('inspectorContent');d.style.zIndex=9000;
  var each=function(){var r=box.getBoundingClientRect();d.style.left=r.left+'px';d.style.top=r.top+'px';d.style.width=r.width+'px';d.style.height=r.height+'px'};
- each();b.appendChild(d);var me=cur={whole:whole};me.fin=settle(d,b,SEL,{quiet:whole?130:90,max:4000,each:each,ready:function(){return !/エディターを読み込み中/.test(($('inspectorContent')||{}).textContent||'')}},function(){if(cur===me)cur=null});
+ each();b.appendChild(d);var me=cur={whole:whole};me.fin=settle(d,b,SEL,{quiet:quiet||(whole?130:90),max:4000,each:each,ready:function(){return !/エディターを読み込み中/.test(($('inspectorContent')||{}).textContent||'')}},function(){if(cur===me)cur=null});
 };
 })();</script>
   <meta charset="utf-8">
@@ -45435,7 +45435,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         } else {
           applyRuntimeSettings();
         }
-        projectLoaded = true; loadedOK = true; if (window.__twPadSync) setTimeout(window.__twPadSync, 0);
+        projectLoaded = true; loadedOK = true; if (window.__twPadSync) try { window.__twPadSync(); } catch (_) {}
         inspectorState.selectedTarget = null;
         inspectorState.tab = 'scripts';
         updatePauseControls();
@@ -51353,7 +51353,7 @@ function setup(){
   var h=$('.inspector-header-actions');if(!h)return;
   if(!document.getElementById('twxModeBtn')){
     var b=document.createElement('button');b.id='twxModeBtn';b.type='button';b.title='中を見る画面のモード切替';
-    b.onclick=function(){mode=mode==='mini'?'full':'mini';try{localStorage.setItem('twxMode',mode)}catch(_){}apply()};
+    b.onclick=function(){mode=mode==='mini'?'full':'mini';if(window.__bfCalmEditor)window.__bfCalmEditor(true,420);try{localStorage.setItem('twxMode',mode)}catch(_){}apply()};
     h.insertBefore(b,h.firstChild);
     var r=document.createElement('button');r.id='twxRunBtn';r.type='button';r.textContent='実行';r.title='エディタを閉じて実行画面を大きく表示(「中を見る」で戻る)';
     r.onclick=function(){var c=document.getElementById('closeInspectorButton');c&&c.click()};

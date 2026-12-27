@@ -11,6 +11,23 @@
   if (P.get('theme') === 'dark') localStorage.setItem('twc_theme', 'dark');
   if (P.has('quiet')) window.confirm = function (t) { return !/制限なし/.test(t) && /隔離/.test(t); };   // リールでは聞かない: 隔離して動かせるものだけ動かす
 
+  /* 本体の読み込みは長いので、操作列と画面の枠だけ先に出す。元の画面(ヘッダーなど)は、準備ができるまで見せない */
+  var H = document.documentElement, JA = !/^en/i.test(P.get('lang') || 'ja'), IC = {
+    run: '<path d="M5.500 3.500v17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 4.500c4.700-2 7.400 2.200 12 0v9.800c-4.600 2.200-7.300-2-12 0z" fill="currentColor"/>',
+    pause: '<path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/>', play: '<path d="M7 4.500v15l12-7.500z" fill="currentColor"/>',
+    stop: '<path d="M7 3.800h10l4.200 4.200v8l-4.200 4.200H7L2.800 16V8z" fill="currentColor"/>',
+    on: '<path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3z"/><path d="M15 9a4 4 0 0 1 0 6M17.500 6.500a7.500 7.500 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    off: '<path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3z"/><path d="M16 9.500l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    full: '<path d="M8 4H4v4M16 4h4v4M20 16v4h-4M4 16v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'};
+  function svg(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>'; }
+  if (P.get('theme') === 'dark') H.classList.add('bfe-dark'); if (P.has('quiet')) H.classList.add('bfe-quiet');
+  var bar = document.createElement('div'), wait = document.createElement('div'), B = {}; bar.id = 'bfeBar'; wait.id = 'bfeWait'; wait.innerHTML = '<i></i>';
+  [['run', '始める', 'Start'], ['pause', '一時停止', 'Pause'], ['stop', '止める', 'Stop'], 0, ['on', '音', 'Sound'], ['full', '全画面', 'Full screen']].forEach(function (a) {
+    if (!a) { bar.appendChild(document.createElement('i')); return; }
+    var b = B[a[0]] = document.createElement('button'); b.type = 'button'; b.className = 'b-' + a[0]; b.disabled = true; b.innerHTML = svg(a[0]); b.title = JA ? a[1] : a[2]; b.setAttribute('aria-label', b.title); bar.appendChild(b);
+  });
+  H.appendChild(bar); H.appendChild(wait);
+
   var up = window.parent !== window ? window.parent : null;
   function tell(o) { if (up) up.postMessage(o, '*'); }
   /* sb3 を直接取れないとき(取れる場所が決まっているサーバー)は、外のページに取ってもらう */
@@ -25,32 +42,27 @@
     return p.then(function (r) { return r.ok ? r : ask(new Error('HTTP ' + r.status)); }, ask);
   };
 
-  var want = P.has('autoplay'), ready = false, JA = !/^en/i.test(P.get('lang') || 'ja');
+  var want = P.has('autoplay'), ready = false;
   window.addEventListener('message', function (e) { if (e.source !== up || !e.data || !e.data.bfe) return; if (e.data.bfe === 'run') { want = true; if (ready) start(); } if (e.data.bfe === 'stop') { want = false; if (ready) halt(); } });
   function $(i) { return document.getElementById(i); }
   function start() { $('bfeGo').hidden = true; $('runButton').click(); }
   function halt() { $('stopButton').click(); $('bfeGo').hidden = false; }
   document.addEventListener('DOMContentLoaded', function () {
-    var shell = $('stageShell'), bar = document.createElement('div'); bar.id = 'bfeBar';
+    var shell = $('stageShell');
+    H.appendChild(bar); H.appendChild(wait);   // body のあとに並べ直す
     document.querySelectorAll('.topbar,.stage-controlbar,.main>.project-meta,.main>.hint').forEach(function (e) { e.style.setProperty('display', 'none', 'important'); });
     var S = function (k, v) { shell.style.setProperty(k, v, 'important'); };
-    function lay() { var f = document.fullscreenElement === shell; S('position', 'fixed'); S('left', '0'); S('top', f ? '0' : '44px'); S('width', innerWidth + 'px'); S('height', innerHeight - (f ? 0 : 44) + 'px'); S('max-width', 'none'); S('margin', '0'); S('border', '0'); S('border-radius', '0'); S('box-shadow', 'none'); S('z-index', '5'); requestAnimationFrame(function () { try { window.__scaf.relayout(); } catch (_) {} }); }
-    function put(from, label) {
-      var o = $(from), b = document.createElement('button'); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); b.dataset.a = from; b.onclick = function () { if (from === 'runButton') { if (ready) start(); } else o.click(); };
-      var copy = function () { b.innerHTML = o.querySelector('svg').outerHTML; b.disabled = o.disabled; }; copy();
-      new MutationObserver(copy).observe(o, {childList: true, subtree: true, attributes: true, attributeFilter: ['disabled']}); return b;
-    }
-    bar.append(put('runButton', JA ? '始める' : 'Start'), put('pauseToggle', JA ? '一時停止' : 'Pause'), put('stopButton', JA ? '止める' : 'Stop'));
-    var sp = document.createElement('i'), mute = document.createElement('button'), ON = $('volumeButton').querySelector('svg').outerHTML, OFF = ON.replace(/<path d="M15[^>]*>(<\/path>)?/, '<path d="M16 9.500l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>');
-    mute.type = 'button'; mute.title = JA ? '音' : 'Sound'; mute.setAttribute('aria-label', mute.title); mute.innerHTML = ON;
-    mute.onclick = function () { var v = $('volumeInput'), off = v.value !== '0'; v.value = off ? 0 : 100; v.dispatchEvent(new Event('input')); mute.innerHTML = off ? OFF : ON; };
-    bar.append(sp, mute, put('fullscreenButton', JA ? '全画面' : 'Full screen')); document.body.appendChild(bar);
-    var go = document.createElement('button'); go.id = 'bfeGo'; go.type = 'button'; go.hidden = true; go.setAttribute('aria-label', JA ? '始める' : 'Start'); go.innerHTML = $('runButton').querySelector('svg').outerHTML; go.onclick = function () { want = true; start(); }; shell.appendChild(go);
+    function lay() { var f = document.fullscreenElement === shell; S('position', 'fixed'); S('left', '0'); S('top', f ? '0' : '44px'); S('width', innerWidth + 'px'); S('height', innerHeight - (f ? 0 : 44) + 'px'); S('max-width', 'none'); S('margin', '0'); S('box-sizing', 'border-box'); S('overflow', 'hidden'); S('border', f ? '0' : '1px solid var(--line)'); S('border-radius', f ? '0' : '10px'); S('box-shadow', 'none'); S('z-index', '5'); requestAnimationFrame(function () { try { window.__scaf.relayout(); } catch (_) {} }); }
+    B.run.onclick = function () { start(); }; B.stop.onclick = function () { $('stopButton').click(); }; B.pause.onclick = function () { $('pauseToggle').click(); }; B.full.onclick = function () { $('fullscreenButton').click(); };
+    B.on.onclick = function () { var v = $('volumeInput'), off = v.value !== '0'; v.value = off ? 0 : 100; v.dispatchEvent(new Event('input')); B.on.innerHTML = svg(off ? 'off' : 'on'); };
+    new MutationObserver(function () { var p = $('pauseToggle').classList.contains('is-paused'); B.pause.innerHTML = svg(p ? 'play' : 'pause'); }).observe($('pauseToggle'), {attributes: true, attributeFilter: ['class']});
+    function shown() { H.classList.add('bfe-on'); wait.remove(); for (var k in B) B[k].disabled = !ready; }
+    var go = document.createElement('button'); go.id = 'bfeGo'; go.type = 'button'; go.hidden = true; go.setAttribute('aria-label', JA ? '始める' : 'Start'); go.innerHTML = svg('run'); go.onclick = function () { want = true; start(); }; shell.appendChild(go);
     var er = document.createElement('div'); er.id = 'bfeErr'; er.hidden = true; shell.appendChild(er);
     lay(); window.addEventListener('resize', lay); document.addEventListener('fullscreenchange', lay);
     var t = setInterval(function () {
-      if (!$('runButton').disabled) { clearInterval(t); ready = true; lay(); tell({bfe: 'ready'}); if (want) start(); else go.hidden = false; return; }
-      var s = $('status'); if (s.classList.contains('error') && $('loadingOverlay').classList.contains('hidden')) { clearInterval(t); er.textContent = s.textContent; er.hidden = false; tell({bfe: 'error'}); }
+      if (!$('runButton').disabled) { clearInterval(t); ready = true; lay(); shown(); tell({bfe: 'ready'}); if (want) start(); else go.hidden = false; return; }
+      var s = $('status'); if (s.classList.contains('error') && $('loadingOverlay').classList.contains('hidden')) { clearInterval(t); er.textContent = s.textContent; er.hidden = false; shown(); tell({bfe: 'error'}); }
     }, 120);
   });
 })();

@@ -148,6 +148,6 @@ def creature(name='生き物', height=.5, color='#c08a52', under=None, coat=(), 
     sz_ = [(x.name, len(x.data.vertices)) for x in objs]; o = join(name, objs); W = np.zeros(len(o.data.vertices) * 3); o.data.vertices.foreach_get('co', W); W = W.reshape(-1, 3); W[:, 2] = fz(W[:, 2]); mz_ = W[:, 2].min(); W[:, 2] -= mz_; Sc = H * (1 if short == 1 else 1 / max(1 - (sh[2] - ch * .9) * (1 - short), .3)); _RIG[name] = _petrig(name, W + (0, 0, mz_), sz_, _L, sh, hp, n0, hd, Rh, hr, ch, wa, nr, ml, TP, tr, E, es, hw, pose, lambda p: (np.asarray(p, float) - (0, 0, mz_)) * Sc, Sc); o.data.vertices.foreach_set('co', (W * Sc).ravel()); o.data.update(); o.location = at; o.rotation_euler = (0, 0, math.radians(rot)); return o
 
 
-API.update(creature=creature, animal=_animal, soft=_sm)
+API.update(creature=creature, soft=_sm)
 
 

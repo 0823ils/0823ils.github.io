@@ -43093,7 +43093,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
     function projectSpeed() {   // 作品の中の設定コメント
       try {
         const st = scaffolding.vm.runtime.getTargetForStage(), c = Object.values(st.comments || {}).find(x => /_twconfig_/.test(x.text)), l = c && c.text.split('\n').find(x => /_twconfig_\s*$/.test(x));
-        return l ? JSON.parse(l.replace(/(\s*\/\/)?\s*_twconfig_\s*$/, '')) : null;
+        return l ? JSON.parse(l.replace(/(\s*\/\/)?\s*_twconfig_\s*$/, '').replace(/:\s*Infinity\b/g, ':1e999')) : null;   // クローン無制限は、JSONにない書き方で入っている
       } catch (_) { return null; }
     }
     function initSpeed(key) {
@@ -43153,6 +43153,22 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       }
       ui.settings.maxClones.value = maxClones;
     }
+
+    // AI・共同編集から、作品の設定を読む・変える。設定の画面と、実行に使う値の両方を合わせる
+    window.__bfSettings = {
+      get() { const r = scaffolding.vm.runtime, o = r.runtimeOptions || {}; return { framerate: r.frameLoop ? r.frameLoop.framerate : 30, turbo: !!r.turboMode, interpolation: !!r.interpolationEnabled, maxClones: o.maxClones === undefined ? 300 : o.maxClones, miscLimits: o.miscLimits !== false, fencing: o.fencing !== false, highQualityPen: !!(scaffolding.renderer && scaffolding.renderer.useHighQualityRender) }; },
+      set(v) {
+        const vm = scaffolding.vm, o = {};
+        // みんなで使う設定なので、自分だけの設定としては覚えない。前に自分で変えた分があれば、こちらを優先する
+        speed.auto = true; speed.own = true; try { const k = speedKey(), all = JSON.parse(localStorage.getItem('bf_speed') || '{}') || {}; if (k && all[k]) { delete all[k]; localStorage.setItem('bf_speed', JSON.stringify(all)); } } catch (_) {}
+        try {
+        if (v.framerate != null) vm.setFramerate(v.framerate); if (v.turbo != null) vm.setTurboMode(v.turbo); if (v.interpolation != null) vm.setInterpolation(v.interpolation);
+        for (const k of ['maxClones', 'miscLimits', 'fencing']) if (v[k] != null) o[k] = v[k]; if (Object.keys(o).length) vm.setRuntimeOptions(o);
+        if (v.highQualityPen != null && scaffolding.renderer && scaffolding.renderer.setUseHighQualityRender) scaffolding.renderer.setUseHighQualityRender(v.highQualityPen);
+        } finally { speed.auto = false; }
+        syncRuntimeSettingsFromVM();
+      }
+    };
 
     function setStatus(message, isError = false) {
       ui.status.textContent = message;
@@ -54593,8 +54609,8 @@ html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!impor
 <script src="wasm.js?v=9"></script>
 <script src="info.js?v=1"></script>
 <script src="cokey.js?v=2"></script>
-<script src="aiops.js?v=3"></script>
-<script src="collab.js?v=119"></script>
+<script src="aiops.js?v=4"></script>
+<script src="collab.js?v=120"></script>
 <script src="pad.js?v=6"></script>
 <script src="backpack.js?v=2"></script>
 <script src="tools.js?v=10"></script>

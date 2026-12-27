@@ -46,7 +46,7 @@
   window.addEventListener('message', function (e) { if (e.source !== up || !e.data || !e.data.bfe) return; if (e.data.bfe === 'run') { want = true; if (ready) start(); } if (e.data.bfe === 'stop') { want = false; if (ready) halt(); } });
   function $(i) { return document.getElementById(i); }
   function start() { $('bfeGo').hidden = true; $('runButton').click(); }
-  function halt() { $('stopButton').click(); $('bfeGo').hidden = false; }
+  function halt() { $('stopButton').click(); $('bfeGo').hidden = P.has('quiet'); }
   document.addEventListener('DOMContentLoaded', function () {
     var shell = $('stageShell');
     H.appendChild(bar); H.appendChild(wait);   // body のあとに並べ直す
@@ -61,7 +61,7 @@
     var er = document.createElement('div'); er.id = 'bfeErr'; er.hidden = true; shell.appendChild(er);
     lay(); window.addEventListener('resize', lay); document.addEventListener('fullscreenchange', lay);
     var t = setInterval(function () {
-      if (!$('runButton').disabled) { clearInterval(t); ready = true; lay(); shown(); tell({bfe: 'ready'}); if (want) start(); else go.hidden = false; return; }
+      if (!$('runButton').disabled) { clearInterval(t); ready = true; lay(); shown(); tell({bfe: 'ready'}); if (want) start(); else go.hidden = P.has('quiet'); /* リールは自動で始まるので、大きな旗は出さない */ return; }
       var s = $('status'); if (s.classList.contains('error') && $('loadingOverlay').classList.contains('hidden')) { clearInterval(t); er.textContent = s.textContent; er.hidden = false; shown(); tell({bfe: 'error'}); }
     }, 120);
   });

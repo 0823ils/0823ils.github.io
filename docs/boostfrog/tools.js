@@ -31,7 +31,9 @@
     '#bfToast button{flex:none;height:34px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink2);font:600 13px system-ui,sans-serif;cursor:pointer}#bfToast button.bfgo{background:var(--brand);border-color:var(--brand);color:#fff}' +
     '#bfSplit{position:absolute;left:-5px;top:0;bottom:0;width:10px;cursor:col-resize;touch-action:none;z-index:5}#bfSplit::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:2px;background:transparent}#bfSplit:hover::after,#bfSplit.on::after{background:var(--brand)}' +
     '#inspectorBackdrop:not(.twx-minion) #bfSplit{display:none}@media (max-height:520px),(max-width:900px){#bfSplit{display:none}}' +
-    '@media (max-width:700px){.bf-back{padding:0;align-items:flex-end}.bf-panel{width:100%;max-height:82vh;border-radius:16px 16px 0 0;border-width:1px 0 0;padding-bottom:env(safe-area-inset-bottom)}.bf-back.top{align-items:flex-start}.bf-back.top .bf-panel{border-radius:0 0 16px 16px;max-height:60vh}.bf-row kbd{display:none}.bf-keys kbd{display:block}}';
+    '.bf-back.tools{background:transparent;padding:0;display:block}.bf-back.tools .bf-panel{position:absolute;width:360px;max-height:78vh;border-radius:16px}.bf-back.tools .bf-body{padding:6px 8px 10px}.bf-back.tools h4{margin:10px 10px 4px;font:700 12px/1.4 system-ui,sans-serif;color:var(--mute)}' +
+    '.bf-panel button.bf-tool{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:7px 10px;border:0;border-radius:11px;background:transparent;text-align:left;white-space:normal;color:var(--ink)}.bf-panel button.bf-tool:hover,.bf-panel button.bf-tool:focus-visible{background:var(--tint);color:var(--ink);outline:0}.bf-tool i{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--tint);color:var(--brand)}.bf-tool:hover i{background:var(--surface)}.bf-tool span{flex:1;min-width:0}.bf-tool b{display:block;font:650 14px/1.4 system-ui,sans-serif}.bf-tool small{display:block;font:500 12px/1.4 system-ui,sans-serif;color:var(--mute)}' +
+    '@media (max-width:700px){.bf-back.tools{display:flex;background:rgba(10,25,17,.38)}.bf-back.tools .bf-panel{position:static;width:100%;max-height:84vh;border-radius:18px 18px 0 0}.bf-back{padding:0;align-items:flex-end}.bf-panel{width:100%;max-height:82vh;border-radius:16px 16px 0 0;border-width:1px 0 0;padding-bottom:env(safe-area-inset-bottom)}.bf-back.top{align-items:flex-start}.bf-back.top .bf-panel{border-radius:0 0 16px 16px;max-height:60vh}.bf-row kbd{display:none}.bf-keys kbd{display:block}}';
   document.head.appendChild(css);
 
   /* ---------- 共通の部品 ---------- */
@@ -232,7 +234,32 @@
   window.__bfParts = {openPanel: openPanel, closePanel: closePanel, row: row, toast: toast, goBlock: goBlock, isOpen: isOpen, tname: tname};   // debug.js が使う
 
   /* ---------- ヘッダーの「ツール」 ---------- */
-  window.__bfToolMenu = function () { return [[T('すばやく操作', 'Quick actions'), openQuick], [T('ブロックを探して追加', 'Find a block'), acts[2][1]], [T('作品チェック', 'Project check'), openCheck], [T('自動保存から戻す', 'Autosave'), openBackups]].concat(window.__bfDebug ? window.__bfDebug.menu() : []).concat(window.__twMd ? [[T('AIの3Dモデル', 'AI 3D models'), function () { window.__twMd.show(); }]] : []).concat(window.__bfApp ? (window.__bfCoEdit ? [[T('共同編集', 'Co-edit'), window.__bfCoEdit]] : []) : [[T('アプリ版', 'Get the app'), function () { window.open('/app/', '_blank'); }]]).concat(matchMedia('(pointer:coarse)').matches ? [] : [[T('キー操作の一覧', 'Shortcuts'), openKeys]]); };
+  var ICON = {
+    heat: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-1.8.8-3 1.7-4 .3 1.5 1 2.2 1.8 2.5C10.3 8.5 10.5 5.5 12 3z"/>', stop: '<circle cx="12" cy="12" r="8.5"/><path d="M10 9v6M14 9v6"/>',
+    check: '<rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4h6v2.5H9zM8.8 13.5l2.2 2.2 4.2-4.4"/>', find: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M11 8.5v5M8.5 11h5"/>',
+    cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>', back: '<path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 8v4.5l3 1.8"/>',
+    quick: '<path d="M13 3L5 13.5h6L10.5 21 19 10.5h-6z"/>', keys: '<rect x="3" y="6.5" width="18" height="11.5" rx="2.5"/><path d="M7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14.5h8"/>', app: '<path d="M12 4v10M8 10.5l4 4 4-4M5 19.5h14"/>', co: '<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.4-3.3 2.5-5 5.5-5s5.1 1.7 5.5 5M15.5 6.2a3 3 0 0 1 0 5.7M17.5 14.5c1.8.7 2.8 2.2 3 4.5"/>'
+  };
+  function toolList() {
+    var g = [[T('直す・速くする', 'Fix and speed up'), []], [T('作る', 'Make'), []], [T('そのほか', 'More'), []]], d = window.__bfDebug, add = function (i, icon, name, sub, fn) { g[i][1].push({icon: icon, name: name, sub: sub, fn: fn}); };
+    if (d) { add(0, 'heat', T('重い所を色で表示', 'Show slow blocks'), T('カクカクの原因のブロックを赤くする', 'Paints slow blocks red'), d.heat); add(0, 'stop', T('止めて調べる', 'Stop and inspect'), T('好きな所で止めて、変数の中身を見る', 'Pause anywhere and see variables'), d.debug); }
+    add(0, 'check', T('作品チェック', 'Project check'), T('使っていない変数や、つなぎ忘れを探す', 'Finds unused or disconnected parts'), openCheck);
+    add(1, 'find', T('ブロックを探して追加', 'Find a block'), T('名前で探して、すぐ置く', 'Search by name and place it'), acts[2][1]);
+    if (window.__twMd) add(1, 'cube', T('AIの3Dモデル', 'AI 3D models'), T('AIが作ったモデルを見る・入れる', 'View and insert AI models'), function () { window.__twMd.show(); });
+    if (window.__bfApp && window.__bfCoEdit) add(1, 'co', T('共同編集', 'Co-edit'), T('友だちと一緒に作る', 'Build together'), window.__bfCoEdit);
+    add(2, 'back', T('自動保存から戻す', 'Autosave'), T('前の状態に戻す', 'Go back to an earlier state'), openBackups); add(2, 'quick', T('すばやく操作', 'Quick actions'), T('スプライト・変数・定義へ飛ぶ', 'Jump to sprites, variables, blocks'), openQuick);
+    if (!matchMedia('(pointer:coarse)').matches) add(2, 'keys', T('キー操作の一覧', 'Shortcuts'), '', openKeys);
+    if (!window.__bfApp) add(2, 'app', T('アプリ版', 'Get the app'), T('Windows・Mac・Android', 'Windows, Mac, Android'), function () { window.open('/app/', '_blank'); });
+    return g;
+  }
+  window.__bfToolMenu = function () { return [].concat.apply([], toolList().map(function (g) { return g[1].map(function (x) { return [x.name, x.fn]; }); })); };
+  window.__bfIcon = function (d) { return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON[d] || d) + '</svg>'; };
+  /* パソコンはボタンの下、スマホは下から出る一覧。何をする物かを、絵と一言で見せる */
+  window.__bfTools = function (from) {
+    if (panel) return closePanel(); var phone = matchMedia('(max-width:700px)').matches, body = openPanel(phone ? T('ツール', 'Tools') : '', 'tools'), p = body.panel; p.setAttribute('aria-label', T('ツール', 'Tools'));
+    if (!phone && from) { var r = from.getBoundingClientRect(); p.style.left = Math.max(12, Math.min(r.left, innerWidth - 372)) + 'px'; p.style.top = (r.bottom + 8) + 'px'; p.style.maxHeight = (innerHeight - r.bottom - 24) + 'px'; }
+    toolList().forEach(function (g) { if (!g[1].length) return; body.appendChild(el('h4', '', g[0])); g[1].forEach(function (x) { var b = el('button', 'bf-tool'), i = el('i'), t = el('span'); i.innerHTML = window.__bfIcon(x.icon); t.appendChild(el('b', '', x.name)); if (x.sub) t.appendChild(el('small', '', x.sub)); b.appendChild(i); b.appendChild(t); b.onclick = function () { closePanel(); x.fn(); }; body.appendChild(b); }); });
+  };
 
   /* ---------- 指で使うとき: ブロックを軽く押すと、いつもの(右クリックと同じ)メニューを出す ---------- */
   var tap = null;

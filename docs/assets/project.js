@@ -29,6 +29,7 @@ html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-sc
   }
   var m = p.match(/^\/project\/(\d{1,12})\/?$/);
   if (!m) return;
+  var hide = document.createElement('style'); hide.textContent = '#nf{display:none}'; document.head.appendChild(hide);   // 作品を開く前に「見つかりません」を一瞬見せない
   var id = m[1];
 
   function el(tag, cls, text) {
@@ -40,7 +41,7 @@ html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-sc
   document.addEventListener('DOMContentLoaded', function () {
     if (document.title === 'scratch TWC') document.title = 'BoostFrog - ' + id;
     var f = el('iframe');
-    f.src = '/boostfrog/?v=193' + location.search.replace(/^\?/, '&') + '#' + id;
+    f.src = '/boostfrog/?v=194' + location.search.replace(/^\?/, '&') + '#' + id;
     f.title = 'BoostFrog';
     f.allow = 'fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope';
     f.allowFullscreen = true;

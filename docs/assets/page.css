@@ -30,3 +30,6 @@ ul.list a:hover{color:var(--brand-ink);text-decoration:underline}
 .count{color:var(--mute);font-size:.85em}
 footer{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);font-size:.8em;color:var(--mute)}
 footer a{color:var(--brand-ink)}
+/* すぐ本体の画面へ移るページ(/u/・/p/)は、移る前の中身を一瞬見せない。移らないときは、少しあとに出す */
+main.container:has(>script){animation:pgIn .1s .4s both}
+@keyframes pgIn{from{opacity:0;visibility:hidden}}

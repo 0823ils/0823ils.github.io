@@ -1167,11 +1167,18 @@
         .attach-menu button { display: block; width: 100%; text-align: left; padding: 8px 12px; border: 0; background: none; border-radius: 6px; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; }
         .attach-menu button:hover { background: var(--tint); color: var(--brand-ink); }
         .chat-attach-btn:hover { border-color: var(--brand); color: var(--brand-ink); }
-        #chat-attach-bar { display: none; align-items: center; gap: 8px; font-size: 12px; color: var(--ink2); background: var(--fill); border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; }
-        #chat-attach-bar .ab-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        #chat-attach-bar .ab-prog { height: 4px; width: 80px; border-radius: 2px; background: var(--tint2); overflow: hidden; }
-        #chat-attach-bar .ab-prog i { display: block; height: 100%; background: var(--brand); }
-        #chat-attach-bar button { border: none; background: none; color: var(--mute); cursor: pointer; font-size: 14px; }
+#chat-attach-bar { display: none; align-items: center; gap: 8px; overflow-x: auto; padding: 8px 2px 6px; margin-bottom: 4px; scrollbar-width: thin; }
+        .ab-item { position: relative; flex: 0 0 auto; width: 76px; height: 76px; border: 1px solid var(--line); border-radius: 12px; background: var(--fill); overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; }
+        .ab-item img { width: 100%; height: 100%; object-fit: cover; }
+        .ab-item b { font-size: 13px; color: var(--brand-ink); }
+        .ab-item .ab-text { max-width: 66px; font-size: 10px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ab-item.up img { opacity: .55; }
+        .ab-item .ab-prog { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 5px; border-radius: 3px; background: rgba(0,0,0,.35); overflow: hidden; }
+        .ab-item .ab-prog i { display: block; height: 100%; background: #5fd99f; }
+        .ab-item button { position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: rgba(0,0,0,.62); color: #fff; font-size: 12px; line-height: 24px; cursor: pointer; }
+        .ab-add { flex: 0 0 auto; width: 48px; height: 76px; border: 1px dashed var(--line); border-radius: 12px; background: transparent; color: var(--mute); font-size: 22px; cursor: pointer; }
+        .chat-msg.tile { display: inline-block; vertical-align: top; width: auto; max-width: calc(50% - 4px); box-sizing: border-box; }
+        .chat-msg.tile .chat-image { width: auto !important; height: 150px; max-width: 100%; object-fit: cover; }
         #chat-reply-bar { display: none; align-items: center; gap: 8px; font-size: 12px; color: var(--ink2); background: var(--tint); border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; }
         #chat-reply-bar .rb-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #chat-reply-bar button { border: none; background: none; color: var(--mute); cursor: pointer; font-size: 14px; }
@@ -7447,7 +7454,8 @@ var chatOlderBusy = false;
 var CHAT_KEEP = 300;      // 画面に持っておく上限（超えた古い分は、ボタンでまた読める）
 var chatPolls = 0;        // 自動更新の回数（8回に1回は全件を取り直す）
 var chatVideoEnabled = false;
-var chatAttach = null;    // { name, size, status: 'uploading'|'ready', progress, id }
+var CHAT_SEND_GAP = 2150;   // サーバーの、続けて投稿できる間隔より少し長く
+var chatAtts = [], CHAT_ATT_MAX = 10;    // 添付（いくつでも。最大10個） [{ name, size, status: 'wait'|'uploading'|'ready', progress, id }]
 var chatAround = 0;       // URLのリンクで開いたとき、このメッセージの前後を読む
 var chatJumpTo = 0;       // 通知から開いたときに表示したいメッセージID
 try { var savedRoom = localStorage.getItem('twc_chat_room'); if (chatRoomOK(savedRoom)) chatRoom = savedRoom; } catch (e) {}
@@ -7749,7 +7757,7 @@ function coBlocksIn(d) {
     if (!coChat.on) coChatToggle(true);
     var ta = document.getElementById('chat-text'), url = 'https://0823ils.github.io/?m=c&room=collab&join=' + coJoin + (d.sprite ? '&sp=' + encodeURIComponent(String(d.sprite)) : '') + '&b=' + encodeURIComponent(String(d.block || ''));
     url = url.replace(/[!'()*]/g, function(c) { return '%' + c.charCodeAt(0).toString(16).toUpperCase(); });   // 記号で、リンクが途中で切れないように
-    if (chatVideoEnabled) { if (chatAttach && chatAttach.status !== 'uploading') chatDiscardAttach(); chatVideoChosen({ files: [d.file], value: '' }); }
+    if (chatVideoEnabled) { chatDiscardAttach(); chatVideoChosen({ files: [d.file], value: '' }); }
     else showToast('画像を送れないので、リンクだけを付けます');
     coBlk = { room: coJoin, url: url };
     if (ta) { if (!chatVideoEnabled && !ta.value) ta.value = 'ブロック'; ta.focus(); }
@@ -7870,16 +7878,17 @@ function imgSizeKey(url) { try { return new URL(url, location.href).pathname.sli
 function imgSizeCss(w, h, maxW, maxH) { return 'aspect-ratio:' + w + '/' + h + ';width:min(100%,' + Math.round(Math.min(w, maxW, maxH * w / h)) + 'px)'; }
 function imgSizeAttr(url, chat) {
     var z = imgSizeMap()[imgSizeKey(url)];
-    return z ? ' style="' + imgSizeCss(z[0], z[1], chat ? 360 : 4000, chat ? 300 : 4000) + '"' : ' data-nosize="1"';
+    return ' onload="imgSized(this)"' + (z ? ' data-z="' + z[0] + 'x' + z[1] + '" style="' + imgSizeCss(z[0], z[1], chat ? 360 : 4000, chat ? 300 : 4000) + '"' : ' data-nosize="1"');
 }
-document.addEventListener('load', function(e) {
-    var im = e.target; if (!im || im.tagName !== 'IMG' || !im.naturalWidth || !im.matches('.chat-image,.gd-img')) return;
+function imgSized(im) {
+    if (!im.naturalWidth) return;
     var chat = im.matches('.chat-image'), k = imgSizeKey(im.currentSrc || im.src), m = imgSizeMap(), w = im.naturalWidth, h = im.naturalHeight;
     if (!(m[k] && m[k][0] === w && m[k][1] === h) && k) { delete m[k]; m[k] = [w, h]; var ks = Object.keys(m); while (ks.length > 400) delete m[ks.shift()]; try { localStorage.setItem('twc_img_wh', JSON.stringify(m)); } catch (err) {} }
-    if (!im.dataset.nosize) return;
-    delete im.dataset.nosize; im.style.cssText = imgSizeCss(w, h, chat ? 360 : 4000, chat ? 300 : 4000);
+    var css = imgSizeCss(w, h, chat ? 360 : 4000, chat ? 300 : 4000);
+    if (!im.dataset.nosize && im.dataset.z === w + 'x' + h) return;
+    delete im.dataset.nosize; im.dataset.z = w + 'x' + h; im.style.cssText = css;
     if (chat && chatPinned) chatScrollBottom();   // いちばん下を見ているときは、下のまま
-}, true);
+}
 var chatPinned = true;
 document.addEventListener('scroll', function(e) { var b = e.target; if (b && b.id === 'chat-list') chatPinned = b.scrollHeight - b.scrollTop - b.clientHeight < 40; }, true);
 // 通話に入る・出る、向きを変えるなどで一覧の大きさが変わっても、いちばん下を見ていたなら下のまま。選んでいるタブも見える所へ
@@ -8130,7 +8139,7 @@ function renderChatInput() {
     w.innerHTML = '<div class="chat-row">' +
         (chatVideoEnabled ? '<div class="chat-attach-wrap"><button class="chat-attach-btn" title="' + esc(ct('attachTitle')) + '" onclick="toggleAttachMenu(event)">' +
             '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' + attachMenuHTML() + '</div>' +
-            '<input type="file" id="chat-file" style="display:none" onchange="chatVideoChosen(this)">' : '') +
+            '<input type="file" id="chat-file" multiple style="display:none" onchange="chatVideoChosen(this)">' : '') +
         '<textarea id="chat-text" class="apply-textarea" maxlength="300" rows="2" placeholder="' +
         esc(ct('ph')) + '"></textarea><button type="button" id="chat-send-btn" class="tw-warn-btn tw-warn-btn-tw" onclick="sendChat()">' + esc(ct('send')) + '</button></div>';
     var ta = document.getElementById('chat-text');
@@ -8150,18 +8159,20 @@ var CHAT_VIDEO_MAX = 20 * 1024 * 1024;
 function renderAttachBar() {
     var bar = document.getElementById('chat-attach-bar');
     if (!bar) return;
-    if (!chatAttach) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
-    var mb = (chatAttach.size / 1048576).toFixed(1) + 'MB';
-    var up = chatAttach.status === 'uploading';
+    if (!chatAtts.length) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
     bar.style.display = 'flex';
-    bar.innerHTML = (chatAttach.preview ? '<img class="ab-thumb" alt="" src="' + esc(chatAttach.preview) + '">' : '<span>' + (chatAttach.sb3 ? '📦' : chatAttach.other ? '📎' : '🎞') + '</span>') + '<span class="ab-text">' + esc(chatAttach.name) + '（' + mb + '）</span>' +
-        (up ? '<span class="ab-prog"><i style="width:' + Math.round(chatAttach.progress * 100) + '%"></i></span><span>' + esc(chatAttach.phase === 'compressing' ? '圧縮中' : ct('uploading')) + '</span>'
-            : '<span>' + esc(ct('attached')) + '</span><button onclick="chatDiscardAttach()" title="' + esc(ct('cancel')) + '">✕</button>');
+    bar.innerHTML = chatAtts.map(function(a, i) {
+        var up = a.status !== 'ready', ext = (/\.([A-Za-z0-9]{1,5})$/.exec(a.name) || [])[1] || '', label = a.sent ? ct('sending') : a.phase === 'compressing' && a.status === 'uploading' ? (UI_EN() ? 'Compressing' : '圧縮中') : ct('uploading');
+        return '<div class="ab-item' + (up ? ' up' : '') + '" title="' + esc(a.name) + '（' + (a.size / 1048576).toFixed(1) + 'MB）">' +
+            (a.preview ? '<img alt="" src="' + esc(a.preview) + '">' : '<b>' + esc(ext.toUpperCase() || 'FILE') + '</b><span class="ab-text">' + esc(a.name) + '</span>') +
+            (up || a.sent ? '<span class="ab-prog" role="progressbar" aria-label="' + esc(label) + '"><i style="width:' + Math.round((a.sent ? 1 : a.progress) * 100) + '%"></i></span>' : '') +
+            (a.sent ? '' : '<button type="button" onclick="chatAttDrop(' + a.key + ')" aria-label="' + esc(ct('cancel')) + '">✕</button>') + '</div>';
+    }).join('') + (chatAtts.length < CHAT_ATT_MAX && !chatPostBusy ? '<button type="button" class="ab-add" onclick="document.getElementById(\'chat-file\').removeAttribute(\'accept\');document.getElementById(\'chat-file\').click()" aria-label="' + esc(ct('attachTitle')) + '">＋</button>' : '');
 }
 
-function chatPutFile(url, headers, file, onProgress) {
+function chatPutFile(url, headers, file, onProgress, own) {
     return new Promise(function(resolve, reject) {
-        var x = new XMLHttpRequest();
+        var x = new XMLHttpRequest(); if (own) own.xhr = x; x.onabort = function() { reject(new Error('gone')); };
         x.open('PUT', url);
         Object.keys(headers || {}).forEach(function(k) { x.setRequestHeader(k, headers[k]); });
         x.upload.onprogress = function(e) { if (e.lengthComputable) onProgress(e.loaded / e.total); };
@@ -8239,11 +8250,33 @@ async function chatCompressVideo(file, onProgress) {
     return { blob: file, type: file.type, name: file.name, compressed: false };
 }
 
-async function chatVideoChosen(inp) {
-    var f = inp.files && inp.files[0];
-    inp.value = '';
-    if (!f || (chatAttach && chatAttach.status === 'uploading')) return;
+var chatAttKey = 0, chatAttRun = 0;
+function chatVideoChosen(inp) {
+    var fs = Array.prototype.slice.call(inp.files || []); inp.value = '';
+    if (!fs.length || chatPostBusy) return;
     setChatMsg('');
+    var room = CHAT_ATT_MAX - chatAtts.length;
+    if (fs.length > room) { fs = fs.slice(0, Math.max(0, room)); setChatMsg(UI_EN() ? 'Up to ' + CHAT_ATT_MAX + ' files at once' : '一度に送れるのは' + CHAT_ATT_MAX + '個までです'); }
+    fs.forEach(function(f) { var a = chatAttCheck(f); if (a) chatAtts.push(a); });
+    renderAttachBar(); chatAttPump();
+}
+// 2つずつ、順に送る（圧縮が重いので、いっぺんにはやらない）
+function chatAttPump() {
+    while (chatAttRun < 2) {
+        var a = chatAtts.filter(function(x) { return x.status === 'wait'; })[0]; if (!a) return;
+        a.status = 'uploading'; chatAttRun++;
+        chatAttUpload(a).finally(function() { chatAttRun--; chatAttPump(); });
+    }
+}
+function chatAttDrop(key) {
+    var a = chatAtts.filter(function(x) { return x.key === key; })[0]; if (!a || a.sent) return;
+    chatAtts = chatAtts.filter(function(x) { return x !== a; }); a.gone = true; if (!chatAtts.length) coBlk = null;
+    if (a.preview) URL.revokeObjectURL(a.preview);
+    if (a.xhr) try { a.xhr.abort(); } catch (e) {}
+    if (a.id) apiCall('DELETE', '/api/chat/videos/' + a.id).catch(function() {});
+    renderAttachBar();
+}
+function chatAttCheck(f) {
     var isSb3 = /\.sb3$/i.test(f.name);
     var isImage = !isSb3 && /^image\/(jpeg|png|webp|gif)$/.test(f.type);
     var isMov = !isSb3 && (f.type === 'video/quicktime' || (!f.type && /\.mov$/i.test(f.name)));
@@ -8252,48 +8285,45 @@ async function chatVideoChosen(inp) {
     var isOther = !isImage && !isVideo && !isSb3;
     if (isOther) {
         var ext = (/\.([A-Za-z0-9]{1,8})$/.exec(f.name) || [])[1];
-        if (ext && CHAT_FILE_DENY.test(ext)) { setChatMsg(ct('e_bad_file_type')); return; }
+        if (ext && CHAT_FILE_DENY.test(ext)) { setChatMsg(f.name + ': ' + ct('e_bad_file_type')); return null; }
         vtype = CHAT_FILE_TYPE;
     }
-    if (f.size < 1) { setChatMsg(ct('e_bad_video_type')); return; }
-    if (isSb3 && f.size > CHAT_VIDEO_MAX) { setChatMsg(ct('e_sb3_too_big')); return; }
-    if (isVideo && f.size > CHAT_VIDEO_SOURCE_MAX) { setChatMsg(ct('e_video_too_big')); return; }
-    if (isOther && f.size > CHAT_VIDEO_MAX) { setChatMsg(ct('e_file_too_big')); return; }
-    if (isImage && f.size > 30 * 1048576) { setChatMsg(ct('e_image_too_big')); return; }
-    if (chatAttach) await chatDiscardAttach();
-    var blob = f, preview = '', uploadName = f.name, phase = 'uploading';
-    chatAttach = { name: f.name, size: f.size, status: 'uploading', phase: isVideo ? 'compressing' : 'uploading', progress: 0, id: '', preview: '', sb3: isSb3, other: isOther };
-    renderAttachBar();
-    var mine = chatAttach;
+    if (f.size < 1) { setChatMsg(f.name + ': ' + ct('e_bad_video_type')); return null; }
+    if (isSb3 && f.size > CHAT_VIDEO_MAX) { setChatMsg(f.name + ': ' + ct('e_sb3_too_big')); return null; }
+    if (isVideo && f.size > CHAT_VIDEO_SOURCE_MAX) { setChatMsg(f.name + ': ' + ct('e_video_too_big')); return null; }
+    if (isOther && f.size > CHAT_VIDEO_MAX) { setChatMsg(f.name + ': ' + ct('e_file_too_big')); return null; }
+    if (isImage && f.size > 30 * 1048576) { setChatMsg(f.name + ': ' + ct('e_image_too_big')); return null; }
+    return { key: ++chatAttKey, f: f, name: f.name, size: f.size, status: 'wait', phase: isVideo ? 'compressing' : 'uploading', progress: 0, id: '', preview: '', sb3: isSb3, other: isOther, isImage: isImage, isVideo: isVideo, vtype: vtype };
+}
+async function chatAttUpload(mine) {
+    var f = mine.f, blob = f, vtype = mine.vtype, stop = function() { if (mine.gone) throw new Error('gone'); };
     try {
-        if (isVideo) {
-            var compressed = await chatCompressVideo(f, function(p) {
-                if (chatAttach !== mine) return;
-                mine.progress = p; mine.phase = 'compressing'; renderAttachBar();
-            });
-            blob = compressed.blob; vtype = compressed.type || vtype; uploadName = compressed.name || f.name;
+        if (mine.isVideo) {
+            var compressed = await chatCompressVideo(f, function(p) { mine.progress = p; mine.phase = 'compressing'; renderAttachBar(); });
+            stop(); blob = compressed.blob; vtype = compressed.type || vtype;
             if (blob.size > CHAT_VIDEO_MAX) throw new Error('video_too_big');
-            mine.name = uploadName; mine.size = blob.size; mine.phase = 'uploading'; mine.progress = 0;
-        } else if (isImage) {
-            blob = await chatCompressImage(f);
-            preview = URL.createObjectURL(blob);
-            mine.preview = preview; mine.size = blob.size;
+            mine.name = compressed.name || f.name; mine.size = blob.size; mine.phase = 'uploading'; mine.progress = 0;
+        } else if (mine.isImage) {
+            blob = await chatCompressImage(f); stop();
+            mine.preview = URL.createObjectURL(blob); mine.size = blob.size;
         }
         renderAttachBar();
-        var st = await apiCall('POST', '/api/chat/videos/start', { size: blob.size, type: isImage ? 'image/jpeg' : vtype, name: (isSb3 || isOther) ? f.name : undefined });
-        mine.id = st.id;
-        await chatPutFile(st.upload_url, st.headers, blob, function(p) { mine.progress = p; mine.phase = 'uploading'; renderAttachBar(); });
-        if (isVideo) {
+        var st = await apiCall('POST', '/api/chat/videos/start', { size: blob.size, type: mine.isImage ? 'image/jpeg' : vtype, name: (mine.sb3 || mine.other) ? f.name : undefined });
+        mine.id = st.id; stop();
+        await chatPutFile(st.upload_url, st.headers, blob, function(p) { mine.progress = p; mine.phase = 'uploading'; renderAttachBar(); }, mine);
+        if (mine.isVideo) {
             var thumbData = await chatUploadVideoThumbnail(st, blob);
-            if (thumbData && chatAttach === mine) { mine.preview = thumbData; renderAttachBar(); }
+            if (thumbData && !mine.gone) mine.preview = thumbData;
         }
-        await apiCall('POST', '/api/chat/videos/' + st.id + '/complete');
-        mine.status = 'ready';
+        await apiCall('POST', '/api/chat/videos/' + st.id + '/complete'); stop();
+        mine.status = 'ready'; mine.f = null;
     } catch (e) {
-        if (chatAttach === mine) chatAttach = null;
         if (mine.id) apiCall('DELETE', '/api/chat/videos/' + mine.id).catch(function() {});
-        if (preview) URL.revokeObjectURL(preview);
-        setChatMsg(chatErr(e));
+        if (!mine.gone) {
+            chatAtts = chatAtts.filter(function(x) { return x !== mine; });
+            if (mine.preview) URL.revokeObjectURL(mine.preview);
+            setChatMsg(mine.name + ': ' + chatErr(e));
+        }
     }
     renderAttachBar();
 }
@@ -8306,13 +8336,11 @@ document.addEventListener('paste', function(e) {
     var cd = e.clipboardData;
     if (!cd || !cd.files || !cd.files.length) return;
     if ((cd.getData('text/plain') || '').trim()) return;
-    var f = null;
-    for (var i = 0; i < cd.files.length; i++) { if (/^image\//.test(cd.files[i].type)) { f = cd.files[i]; break; } }
-    if (!f) return;
+    var fs = Array.prototype.filter.call(cd.files, function(f) { return /^image\//.test(f.type); });
+    if (!fs.length) return;
     e.preventDefault();
-    var ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
     // 添付の取り込みは、ファイルを選んだときと同じ処理を使う（圧縮・アップロード・プレビュー）
-    chatVideoChosen({ files: [new File([f], 'paste-' + Date.now() + '.' + ext, { type: f.type })], value: '' });
+    chatVideoChosen({ files: fs.map(function(f, i) { return new File([f], 'paste-' + Date.now() + '-' + i + '.' + (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg'), { type: f.type }); }), value: '' });
 });
 
 // ===== テーマ（明るい / 暗い / 自動） =====
@@ -8379,8 +8407,7 @@ document.addEventListener('visibilitychange', function() { if (!document.hidden)
         if (!active()) return;
         var fs = ev.dataTransfer.files ? Array.prototype.slice.call(ev.dataTransfer.files) : [];
         if (!fs.length) return;
-        chatVideoChosen({ files: [fs[0]], value: '' });   // 選んだときと同じ処理（圧縮・アップロード・プレビュー）
-        if (fs.length > 1) setChatMsg(t('dropOne'));
+        chatVideoChosen({ files: fs, value: '' });   // 選んだときと同じ処理（圧縮・アップロード・プレビュー）
     });
 })();
 
@@ -8431,13 +8458,9 @@ renderChat = function(msgs, forceScroll) {
     }
 };
 
-async function chatDiscardAttach() {
-    var a = chatAttach;
-    if (!a || a.status === 'uploading') return;
-    chatAttach = null; coBlk = null;
-    if (a.preview) URL.revokeObjectURL(a.preview);
-    renderAttachBar();
-    if (a.id) { try { await apiCall('DELETE', '/api/chat/videos/' + a.id); } catch (e) {} }
+function chatDiscardAttach() {
+    coBlk = null;
+    chatAtts.slice().forEach(function(a) { chatAttDrop(a.key); });
 }
 
 // partialOk のときは、前回より新しいメッセージだけを取る（サーバーの読み取りが軽い）。
@@ -8740,7 +8763,7 @@ function coChatMove(on) {
 function coChatRoomSet(r) {
     chatReplyTo = null; chatEditing = 0; chatEditDraft = '';
     chatAround = 0; chatJumpTo = 0;
-    if (chatAttach) chatDiscardAttach();
+    chatDiscardAttach();
     var ta = document.getElementById('chat-text'); if (ta) ta.value = '';
     chatSearchOn = false; chatSearchAll = false; chatSearchQ = ''; chatSearchItems = []; chatSearchMore = false; chatSearchState = '';
     chatRoom = r;
@@ -9308,7 +9331,8 @@ function chatMsgHTML(m, me, prev) {
                 : '<div class="chat-quote" onclick="chatJump(' + Number(m.reply.id) + ')">↪ @' + esc(m.reply.username) + ': ' + esc(m.reply.content) + '</div>';
         }
         var toMe = !!(loginUser && m.reply && !m.reply.gone && m.user_id !== me && String(m.reply.username).toLowerCase() === String(loginUser.username).toLowerCase());
-        return '<div class="chat-msg' + (m.hidden ? ' hidden' : '') + (cont ? ' cont' : '') + (toMe ? ' to-me' : '') + (chatEditing === id ? ' editing' : '') + '" id="chat-msg-' + Number(m.id) + '">' +
+        var tile = cont && m.image && m.image.url && !m.content && prev && prev.image;   // 続けて送った写真
+        return '<div class="chat-msg' + (m.hidden ? ' hidden' : '') + (cont ? ' cont' : '') + (tile ? ' tile' : '') + (toMe ? ' to-me' : '') + (chatEditing === id ? ' editing' : '') + '" id="chat-msg-' + Number(m.id) + '">' +
             (cont ? '' : avatarImg(m.user_id, 22, m.username) + ' ' + '<span class="chat-name" data-u="' + esc(m.username) + '" onclick="chatMention(this.dataset.u)">' + esc(m.username) + '</span>' + tags) +
             '<span class="chat-time">' + timeA + (m.hidden ? esc(ct('hiddenTag')) : '') + '</span>' + tools + quote +
             (m.content ? chatTextBlockHTML(m) : '') +
@@ -10084,8 +10108,8 @@ async function sendChat() {
     if (chatPostBusy) return;          // Enter と送信ボタンの同時発火も、2回目は必ず捨てる
     var ta = document.getElementById('chat-text');
     if (!ta) return;
-    if (chatAttach && chatAttach.status === 'uploading') return;
-    if (!ta.value.trim() && !chatAttach) return;
+    if (chatAtts.some(function(a) { return a.status !== 'ready'; })) { setChatMsg(UI_EN() ? 'Still uploading. Please wait' : 'アップロードが終わるまで待ってください'); return; }
+    if (!ta.value.trim() && !chatAtts.length) return;
 
     chatPostBusy = true;
     var sendButton = document.getElementById('chat-send-btn');
@@ -10096,10 +10120,10 @@ async function sendChat() {
         if (coBlk && coBlk.room === coJoin && coIn()) { var cb = (content.trim() ? content + '\n' : '') + coBlk.url; if (cb.length <= 300) content = cb; else showToast('文が長いので、ブロックへのリンクは付けずに送ります'); }
         coBlk = null;
         var replyTo = chatReplyTo ? chatReplyTo.id : null;
-        var videoId = chatAttach ? chatAttach.id : null;
+        var videoId = chatAtts.length ? chatAtts[0].id : null;
         var clientId = chatClientIdFor(chatRoom, content, replyTo, videoId);
 
-        if (!chatAttach && loginUser) {   // 文字だけ: すぐ表示する
+        if (!chatAtts.length && loginUser) {   // 文字だけ: すぐ表示する
             var p = { pid: ++chatPendSeq, room: chatRoom, content: content, reply_to: replyTo,
                 reply: chatReplyTo ? { id: chatReplyTo.id, username: chatReplyTo.username, content: chatReplyTo.content } : null,
                 client_id: clientId, t: Date.now(), status: 'sending', err: '' };
@@ -10111,16 +10135,23 @@ async function sendChat() {
             return;
         }
 
-        var payload = { content: content, room: chatRoom, client_id: clientId };
-        if (videoId) payload.video_id = videoId;
-        if (replyTo) payload.reply_to = replyTo;
-        await apiCall('POST', '/api/chat/messages', payload);
-        chatClearClientId(clientId);
-        ta.value = '';
-        chatReplyTo = null;
-        chatAttach = null;
-        renderAttachBar();
-        renderReplyBar();
+        // 1つ目に文章と返信を付け、残りは続けて送る。途中で失敗したら、送れていない分は添付の欄に残る
+        var toRoom = chatRoom, first = true;
+        while (chatAtts.length) {
+            var a = chatAtts[0], text = first ? content : '', cid = first ? clientId : chatClientIdFor(toRoom, '', null, a.id);
+            a.sent = true; renderAttachBar();
+            var payload = { content: text, room: toRoom, client_id: cid, video_id: a.id };
+            if (first && replyTo) payload.reply_to = replyTo;
+            for (var tries = 0; ; tries++) {
+                try { await apiCall('POST', '/api/chat/messages', payload); break; }
+                catch (e2) { if (e2.message !== 'too_fast' || tries >= 25) { a.sent = false; renderAttachBar(); throw e2; } await new Promise(function(r) { setTimeout(r, 2600); }); }
+            }
+            chatClearClientId(cid);
+            chatAtts.shift(); if (a.preview) URL.revokeObjectURL(a.preview);
+            if (first) { first = false; ta = document.getElementById('chat-text') || ta; ta.value = ''; chatReplyTo = null; renderReplyBar(); }
+            renderAttachBar();
+            if (chatAtts.length) { if (toRoom === chatRoom) loadChat(true, true); await new Promise(function(r) { setTimeout(r, CHAT_SEND_GAP); }); }
+        }
         await loadChat(true);
         chatKick();
     } catch (e) {
@@ -10129,6 +10160,7 @@ async function sendChat() {
         chatPostBusy = false;
         var currentButton = document.getElementById('chat-send-btn');
         if (currentButton) currentButton.disabled = false;
+        renderAttachBar();
     }
 }
 

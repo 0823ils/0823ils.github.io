@@ -1,4 +1,4 @@
-/* 埋め込み用の BoostFrog(boostfrog/embed.html)。チャット・リール・作品ページ・解説の中で、作品を動かすだけの小さな画面。
+/* 埋め込み用の BoostFrog(boostfrog/w/embed.html)。チャット・リール・作品ページ・解説の中で、作品を動かすだけの小さな画面。
    embed.html?id=作品番号 か ?project_url=sb3のURL 。&autoplay で、読み込めたらすぐ始める。
    サイトの鍵やデータに触れないよう、隔離した iframe(sandbox に allow-same-origin を付けない)の中で動かす。そのため、保存は、開いている間だけの入れ物にする */
 (function () {
@@ -21,8 +21,9 @@
     kb: '<rect x="2.500" y="6" width="19" height="12" rx="2.500" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6.500 10h.01M10 10h.01M14 10h.01M17.500 10h.01M7 14h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     full: '<path d="M8 4H4v4M16 4h4v4M20 16v4h-4M4 16v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'};
   function svg(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>'; }
-  if (P.get('theme') === 'dark') H.classList.add('bfe-dark'); if (P.has('quiet')) H.classList.add('bfe-quiet');
+  if (P.get('theme') === 'dark') H.classList.add('bfe-dark'); if (P.has('quiet')) H.classList.add('bfe-quiet'); if (P.has('card')) H.classList.add('bfe-card');   // card: チャットなどのカードの中。枠と角の丸みは、外のカードが付ける
   var bar = document.createElement('div'), wait = document.createElement('div'), B = {}; bar.id = 'bfeBar'; wait.id = 'bfeWait'; wait.innerHTML = '<i></i>';
+  if (P.has('card') && /^\d{1,12}$/.test(P.get('id') || '')) wait.style.backgroundImage = 'linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.6)),url(https://cdn2.scratch.mit.edu/get_image/project/' + P.get('id') + '_480x360.png)';   // 待つ間は、作品の絵をうすく出す
   [['run', '始める', 'Start'], ['pause', '一時停止', 'Pause'], ['stop', '止める', 'Stop'], 0, ['in', '中を見る', 'See inside'], ['kb', 'キーボード・ゲームパッド', 'Keyboard and gamepad'], ['on', '音', 'Sound'], ['full', '全画面', 'Full screen']].forEach(function (a) {
     if (!a) { bar.appendChild(document.createElement('i')); return; }
     var b = B[a[0]] = document.createElement('button'); b.type = 'button'; b.className = 'b-' + a[0]; b.disabled = true; if (a[0] === 'in') b.textContent = JA ? a[1] : a[2]; else b.innerHTML = svg(a[0]); b.title = JA ? a[1] : a[2]; b.setAttribute('aria-label', b.title); bar.appendChild(b);
@@ -59,7 +60,9 @@
     function lay() {
       var W = innerWidth, h = innerHeight, w = W, on = kbOn(), r = on && kbEl.getBoundingClientRect();
       if (on && W <= h) h = Math.min(h, r.top - 6); else if (on && !document.body.classList.contains('tw-padmode')) w = Math.max(120, r.left - 6);
-      S('position', 'fixed'); S('left', '0'); S('top', '44px'); S('width', w + 'px'); S('height', Math.max(60, h - 44) + 'px'); S('max-width', 'none'); S('margin', '0'); S('box-sizing', 'border-box'); S('overflow', 'hidden'); S('border', '1px solid var(--line)'); S('border-radius', '10px'); S('box-shadow', 'none'); S('z-index', '5');
+      S('position', 'fixed'); S('left', '0'); S('top', '44px'); S('width', w + 'px'); S('height', Math.max(60, h - 44) + 'px'); S('max-width', 'none'); S('margin', '0'); S('box-sizing', 'border-box'); S('overflow', 'hidden'); var flat = document.fullscreenElement, pad = P.has('card') && !flat ? 8 : 0;   // カードの中では、まわりを少し空けて、四隅を丸く見せる
+      if (pad) { S('left', pad + 'px'); S('width', w - pad * 2 + 'px'); S('height', Math.max(60, h - 44 - (on ? 0 : pad)) + 'px'); }
+       S('border', flat ? '0' : '1px solid var(--line)'); S('border-radius', flat ? '0' : '12px'); S('box-shadow', 'none'); S('z-index', '5');
       requestAnimationFrame(function () { try { window.__scaf.relayout(); } catch (_) {} });
     }
     /* キーの分の高さを、外のページに空けてもらう(全画面のときはいらない) */

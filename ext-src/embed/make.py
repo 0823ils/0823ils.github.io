@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# docs/boostfrog/index.html から、埋め込み用の docs/boostfrog/embed.html を作る(エディタだけが使う大きなデータと部品を抜く)。
+# docs/boostfrog/index.html から、埋め込み用の docs/boostfrog/w/embed.html を作る(エディタだけが使う大きなデータと部品を抜く)。
 # index.html を直したら、python3 ext-src/embed/make.py を動かす
 import os, re
 H = os.path.dirname(os.path.abspath(__file__)); D = os.path.join(H, '..', '..', 'docs', 'boostfrog')
@@ -17,13 +17,15 @@ cut(r'<meta name="color-scheme" content="light dark">', '<meta name="color-schem
 a = s.index('<script type="text/plain" id="tw-sb-core">')
 for i in ('core', 'en', 'locales', 'common-blocks', 'vertical-blocks'):
     b = s.index('<script type="text/plain" id="tw-sb-%s">' % i); e = re.compile(r'(?m)^\s*</script>[ \t]*\r?$').search(s, b); s = s[:b] + s[e.end():]
-for f in ('info', 'cokey', 'aiops', 'collab', 'backpack', 'tools', 'app'):
+for f in ('info', 'cokey', 'aiops', 'collab', 'backpack', 'tools', 'debug', 'app'):
     cut(r'<script src="%s\.js\?v=\d+"></script>' % f, '')
 # 絵(SVG)の大きさを測る場所: 隔離した画面の中では iframe の中身に触れないので、シャドウDOMの箱にする
 cut(r't\.exports=\(\)=>\(e\|\|\(e=document\.createElement\("iframe"\),e\.className="scratch-svg-renderer-sandbox".*?e\.contentDocument\.close\(\)\),e\.contentDocument\.body\)',
     't.exports=()=>{if(!e){const h=document.createElement("div");h.style.cssText="position:absolute;top:-10000px;left:-10000px;width:0;height:0;opacity:0;pointer-events:none";document.body.appendChild(h);e=document.createElement("div");e.style.cssText="all:initial";h.attachShadow({mode:"open"}).appendChild(e)}return e}')
+# w/ に置くので、隣の部品は1つ上から読む
+s = re.sub(r'(<script src="|<link rel="icon" href=")(?=[\w-]+\.(?:js|svg))', r'\1../', s)
 i = re.search(r'<head[^>]*>', s).end()
 s = s[:i] + '\n<meta name="robots" content="noindex">\n<style>' + rd(os.path.join(H, 'early.css')) + '</style>\n<script>' + rd(os.path.join(H, 'embed.js')) + '</script>' + s[i:]
 j = s.rindex('</body>'); s = s[:j] + '<style id="bfe-css">' + rd(os.path.join(H, 'embed.css')) + '</style>\n' + s[j:]
-open(os.path.join(D, 'embed.html'), 'w', encoding='utf-8', newline='').write(s)
+open(os.path.join(D, 'w', 'embed.html'), 'w', encoding='utf-8', newline='').write(s)
 import gzip; print('embed.html', len(s), 'gz', len(gzip.compress(s.encode())))

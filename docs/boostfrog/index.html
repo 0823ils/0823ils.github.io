@@ -46013,7 +46013,7 @@ body:has(#inspectorBackdrop:not(.hidden)) #tws,body:has(#inspectorBackdrop:not(.
  #tw-kb.padmode .kb-pad{position:absolute;inset:0;display:block!important;padding:0!important;pointer-events:none}
  #tw-kb.padmode .kb-dpad{position:absolute;left:calc(14px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));width:min(44vh,190px)!important;height:min(44vh,190px)!important;max-height:none!important;aspect-ratio:1;pointer-events:none;display:grid!important;grid-template-columns:repeat(3,1fr)!important;grid-template-rows:repeat(3,1fr)!important;gap:5px!important}
  #tw-kb.padmode .kb-act{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));width:min(60vh,260px)!important;height:min(40vh,170px)!important;max-height:none!important;aspect-ratio:auto;pointer-events:none;display:grid!important;grid-template-columns:repeat(3,1fr)!important;grid-template-rows:repeat(3,1fr)!important;gap:6px!important}
- #tw-kb.padmode .kb-key{pointer-events:auto;background:rgba(48,62,92,.62)!important;color:#fff;backdrop-filter:blur(2px)}
+ #tw-kb.padmode .kb-key{pointer-events:auto;background:rgba(48,62,92,.62)!important;color:#fff}
  #tw-kb.padmode .kb-key.on{background:rgba(23,149,90,.9)!important}
  #tw-kb.padmode .kb-dpad span{pointer-events:none}
  #tw-kb.padmode .kb-act .kb-key,#tw-kb.padmode .kb-dpad .kb-key{width:100%!important;height:100%!important}
@@ -46035,8 +46035,12 @@ body:has(#inspectorBackdrop:not(.hidden)) #tws,body:has(#inspectorBackdrop:not(.
   function post(key, isDown) {
     try { const vm = window.__scaf && window.__scaf.vm; if (vm) vm.postIOData('keyboard', {key, isDown}); } catch (_) {}
   }
-  function press(key) { const n = (down.get(key) || 0) + 1; down.set(key, n); if (n === 1) post(key, true); }
-  function release(key) { const n = (down.get(key) || 0) - 1; if (n <= 0) { down.delete(key); post(key, false); } else down.set(key, n); }
+  function press(key) { const n = (down.get(key) || 0) + 1; down.set(key, n); if (n === 1) { late.delete(key); at.set(key, stepN()); post(key, true); } }
+  /* 作品が1コマ進む前に離しても、押したことが伝わるようにする(重い作品で、短く押すと反応しないのを防ぐ) */
+  const at = new Map(), late = new Map();
+  const stepN = () => { const R = window.__raster; return R && R.hooked && R.stepN || 0; };
+  function up1(key) { const s = at.get(key); if (stepN() && s === stepN()) { const t0 = performance.now(); const w = () => { if (late.get(key) !== w) return; if (stepN() === s && performance.now() - t0 < 1500) return void setTimeout(w, 4); late.delete(key); post(key, false); }; late.set(key, w); w(); } else post(key, false); }
+  function release(key) { const n = (down.get(key) || 0) - 1; if (n <= 0) { down.delete(key); up1(key); } else down.set(key, n); }
   // 「(…と)聞いて待つ」の入力欄が出ている間は、画面キーボードの文字キーをその入力欄へ打ち込む
   // (ゲームのキー入力としては送らない)。Enter=送信 / ⌫=削除 / ⇧=次の1文字を大文字 / ←→=カーソル移動
   let qShift = false, qCaps = false;
@@ -51763,8 +51767,9 @@ function probe(d){if(R.noCas||!d.createComputePipelineAsync)return d;
   try{t=d.createComputePipelineAsync({layout:'auto',compute:{module:d.createShaderModule({code:'@group(0) @binding(0) var<storage,read_write> a:array<atomic<u32>>;@compute @workgroup_size(1) fn m(@builtin(global_invocation_id) g:vec3u){var o=atomicLoad(&a[g.x]);loop{let r=atomicCompareExchangeWeak(&a[g.x],o,o+1u);if(r.exchanged){break;}o=r.old_value;}}'}),entryPoint:'m'}}).catch(bad);}catch(_){bad();}
   var e=d.popErrorScope().then(function(x){if(x)bad();},function(){});
   return Promise.race([Promise.all([t,e]),w]).then(function(){return d;});}
+R.dv=navigator.gpu?0:2;   // 0=準備中 1=使える 2=使えない
 if(navigator.gpu)navigator.gpu.requestAdapter({powerPreference:'high-performance'}).then(function(a){if(!a)throw new Error('__nogpu');var rq={requiredLimits:{maxStorageBufferBindingSize:a.limits.maxStorageBufferBindingSize,maxBufferSize:a.limits.maxBufferSize}};if(/[?&]gputime/.test(location.search)&&a.features&&a.features.has('timestamp-query')){rq.requiredFeatures=['timestamp-query'];R.ts=true;}return a.requestDevice(rq);}).then(probe).then(function(d){
-  dev=d;d.addEventListener('uncapturederror',function(e){say(e.error.message);});d.lost.then(function(i){say('GPUが停止しました: '+i.message);});}).catch(function(e){if(e&&e.message==='__nogpu')return;say(e.message);});
+  dev=d;R.dv=1;d.addEventListener('uncapturederror',function(e){say(e.error.message);});d.lost.then(function(i){say('GPUが停止しました: '+i.message);});}).catch(function(e){if(!dev)R.dv=2;if(e&&e.message==='__nogpu')return;say(e.message);});
 function translate(target,proc){
   var bl=target.blocks,lists=[],vars=[],temps=[],loop=null,loopExpr='idx',usesPen=false,penA=false,ord=false,n=0,calling={},tinit={},writes={},rcp={},splitUsed=false,wl={},atm={},pat=false;calling[proc]=true;
   function visit(b,fn,seen,stop){for(;b;b=b.next?B(b.next):null){if(stop&&b.id===stop)break;fn(b);var ks=Object.keys(b.inputs);for(var q=0;q<ks.length;q++){var i=b.inputs[ks[q]];if(!i||!i.block)continue;var c=B(i.block);if(ks[q]==='SUBSTACK'||ks[q]==='SUBSTACK2')visit(c,fn,seen);else vexp(c,fn,seen);}
@@ -52150,11 +52155,11 @@ function translate(target,proc){
     if(!atm[i])return;
     code+='fn ldb'+i+'(x:f32)->u32{let i=u32(x)-1u;if'+OK+'{return 0u;}return atomicLoad(&H['+A+']);}\n';
     code+='fn lad'+i+'(x:f32,v:f32){let i=u32(x)-1u;if'+OK+'{return;}let q='+A+';'+(R.noCas?'var w=v;loop{let a=bitcast<f32>(atomicExchange(&H[q],0u))+w;w=bitcast<f32>(atomicExchange(&H[q],bitcast<u32>(a)));if(w==0.0){break;}}':'var old=atomicLoad(&H[q]);loop{let r=atomicCompareExchangeWeak(&H[q],old,bitcast<u32>(bitcast<f32>(old)+v));if(r.exchanged){break;}old=r.old_value;}')+'}\n';
-    code+='fn lm'+i+'(x:f32,v:f32,mx:bool){let i=u32(x)-1u;if'+OK+'{return;}let q='+A+';var old=atomicLoad(&H[q]);loop{let cur=bitcast<f32>(old);if(mx){if(!(v>cur)){break;}}else{if(!(v<cur)){break;}}'+(R.noCas?'var w=v;loop{let o=bitcast<f32>(atomicExchange(&H[q],bitcast<u32>(w)));if(mx){if(!(o>w)){break;}}else{if(!(o<w)){break;}}w=o;}break;}':'let r=atomicCompareExchangeWeak(&H[q],old,bitcast<u32>(v));if(r.exchanged){break;}old=r.old_value;}')+'}\n';});
+    code+='fn lm'+i+'(x:f32,v0:f32,mx:bool){let i=u32(x)-1u;if'+OK+'{return;}let q='+A+';var v=v0;var old=atomicLoad(&H[q]);if(v>=0.0&&old<0x80000000u){if(mx){if(v>bitcast<f32>(old)){atomicMax(&H[q],bitcast<u32>(v));}return;}if(!(v<bitcast<f32>(old))){return;}let b=atomicMin(&H[q],bitcast<u32>(v));if(b<0x80000000u){return;}v=bitcast<f32>(b);old=atomicLoad(&H[q]);}loop{let cur=bitcast<f32>(old);if(mx){if(!(v>cur)){break;}}else{if(!(v<cur)){break;}}'+(R.noCas?'var w=v;loop{let o=bitcast<f32>(atomicExchange(&H[q],bitcast<u32>(w)));if(mx){if(!(o>w)){break;}}else{if(!(o<w)){break;}}w=o;}break;}':'let r=atomicCompareExchangeWeak(&H[q],old,bitcast<u32>(v));if(r.exchanged){break;}old=r.old_value;}')+'}\n';});
   /* 画素の色を混ぜる間だけ、ありえない色(1)を入れて鍵にする */
   var LK=function(x){return 'for(var w=0u;w<4096u;w++){let o=atomicExchange(&C[q],1u);if(o!=1u){atomicStore(&C[q],'+x+');w=4096u;}}';};
   code+='const ONCE='+(pat&&!ord?'false':'true')+';\nvar<private> penx:f32;var<private> peny:f32;var<private> ph:f32;var<private> ps:f32;var<private> pv:f32;var<private> pc:f32;var<private> pmode:bool;var<private> psz:f32;var<private> pa:f32;var<private> pdn:bool;var<private> sdir:f32;var<private> cc0:bool;\nfn pcol()->f32{if(pmode){return pc;}let h6=ph*6.0;let i=floor(h6);let f=h6-i;let p=pv*(1.0-ps);let q=pv*(1.0-ps*f);let t=pv*(1.0-ps*(1.0-f));var r=pv;var g=t;var b=p;let k=i32(i)%6;if(k==1){r=q;g=pv;b=p;}else if(k==2){r=p;g=pv;b=t;}else if(k==3){r=p;g=q;b=pv;}else if(k==4){r=t;g=p;b=pv;}else if(k==5){r=pv;g=p;b=q;}return floor(r*255.0+0.5)*65536.0+floor(g*255.0+0.5)*256.0+floor(b*255.0+0.5);}\nfn smod(a:f32,b:f32)->f32{let r=a-b*floor(a/b);if(b>0.0){if(r>=b){return r-b;}if(r<0.0){return r+b;}}else{if(r<=b){return r-b;}if(r>0.0){return r+b;}}return r;}\nfn fdiv(a:f32,b:f32)->f32{let q=floor(a/b);let r=a-q*b;if(b>0.0){if(r>=b){return q+1.0;}if(r<0.0){return q-1.0;}}else if(b<0.0){if(r<=b){return q+1.0;}if(r>0.0){return q-1.0;}}return q;}\nfn rdeg(x:f32)->f32{return radians(x-360.0*floor(x/360.0+0.5));}\nfn wdir(d:f32)->f32{return d-360.0*floor((d+179.0)/360.0);}\nfn rix(i:f32,j:f32,z:f32)->f32{let a=floor(i);let b=floor(j);if(a<1.0||b<1.0||b>z){return 0.0;}return (a-1.0)*z+b;}\nfn rndn(x:f32,n:f32)->f32{let k=round(exp2(abs(trunc(n))*3.321928094887362));if(trunc(n)>=0.0){let i=floor(x);return i+floor((x-i)*k+0.5)/k;}return floor(x/k+0.5)*k;}\nfn powf(x:f32,y:f32)->f32{if(y==0.0){return 1.0;}if(x>0.0){return pow(x,y);}if(x==0.0){return select(0.0,1.0e30,y<0.0);}let yi=floor(y);if(yi!=y){return 0.0;}let r=pow(-x,y);if(abs(yi-2.0*floor(yi*0.5))==1.0){return -r;}return r;}\nvar<private> rs:u32;fn rf()->f32{rs=rs*747796405u+2891336453u;var w=((rs>>((rs>>28u)+4u))^rs)*277803737u;w=(w>>22u)^w;return f32(w)/4294967296.0;}\nfn rnd(a:f32,b:f32)->f32{let lo=min(a,b);let hi=max(a,b);if(floor(a)==a&&floor(b)==b){return lo+floor(rf()*(hi-lo+1.0));}return lo+rf()*(hi-lo);}\n'+(usesPen?'fn pzc(v:f32)->f32{if(v>0.0){return min(v,1200.0);}return 1.0;}\nfn alp(a:f32)->f32{let v=floor(a);if(v<=0.0||v>=255.0){return 1.0;}return v/255.0;}\nfn setc(c:f32){pmode=true;pc=c;pa=1.0;if(c>=16777216.0){let a=floor(c/16777216.0);pc=c-a*16777216.0;pa=alp(a);}}\nfn hsv(){if(!pmode){return;}pmode=false;let n=u32(clamp(pc,0.0,16777215.0));let r=f32(n>>16u)/255.0;let g=f32((n>>8u)&255u)/255.0;let b=f32(n&255u)/255.0;let x=max(r,max(g,b));let d=x-min(r,min(g,b));pv=x;ps=0.0;ph=0.0;if(d<=0.0){return;}ps=d/x;if(x==r){ph=(g-b)/d;if(ph<0.0){ph+=6.0;}}else if(x==g){ph=(b-r)/d+2.0;}else{ph=(r-g)/d+4.0;}ph/=6.0;}\nfn mix4(e:u32,n:u32,d:f32)->u32{let ea=f32(e>>24u)/255.0*(1.0-d);let oa=d+ea;let m=(vec3f(f32(n>>16u),f32((n>>8u)&255u),f32(n&255u))*d+vec3f(f32((e>>16u)&255u),f32((e>>8u)&255u),f32(e&255u))*ea)/oa+0.5;return (max(1u,u32(oa*255.0+0.5))<<24u)|(u32(m.x)<<16u)|(u32(m.y)<<8u)|u32(m.z);}\nfn plot(px:i32,py:i32,d:f32,c:f32){if(px<0||px>=480||py<0||py>=360||!(d>0.0)){return;}let q=u32(py*480+px);let n=u32(clamp(c,0.0,16777215.0));'+(ord?'if(pno==0u){if(d>=1.0){atomicMax(&Z[q],zk);}return;}if(pno==1u){if(d<1.0||atomicLoad(&Z[q])!=zk){return;}}else if(d>=1.0||atomicLoad(&Z[q])>zk){return;}':'')+(CA&&R.noCas&&!ord?'if(d<1.0&&!cc0){return;}'+LK('select(mix4(o,n,min(d,1.0)),0xff000000u|n,d>=1.0)'):'if(d>=1.0){'+(CA?'atomicStore(&C[q],0xff000000u|n);':'C[q]=0xff000000u|n;')+'return;}if(!cc0){return;}'+(CA&&R.noCas?LK('mix4(o,n,d)'):CA?'var o=atomicLoad(&C[q]);loop{let z=atomicCompareExchangeWeak(&C[q],o,mix4(o,n,d));if(z.exchanged){break;}o=z.old_value;}':'C[q]=mix4(C[q],n,d);'))+'}\n'+(ord?'fn nk(){zs=min(zs+1u,1023u);zk=zi|zs;}':'fn nk(){}')+'\nfn linep(x0:f32,y0:f32,x1:f32,y1:f32,c:f32,dot:bool){nk();let dx=x1-x0;let dy=y1-y0;\nif(psz<=1.0){let a=psz*pa;var lx=i32(floor(clamp(x0,-1.0e6,1.0e6)))+240;var ly=179-i32(floor(clamp(y0,-1.0e6,1.0e6)));if(dot){plot(lx,ly,a,c);return;}\nlet n=ceil(max(abs(dx),abs(dy)));if(!(n>0.0)){return;}var t0=0.0;var t1=1.0;if(dx!=0.0){let a0=(-241.0-x0)/dx;let b0=(241.0-x0)/dx;t0=max(t0,min(a0,b0));t1=min(t1,max(a0,b0));}else if(abs(x0)>241.0){return;}if(dy!=0.0){let a1=(-181.0-y0)/dy;let b1=(181.0-y0)/dy;t0=max(t0,min(a1,b1));t1=min(t1,max(a1,b1));}else if(abs(y0)>181.0){return;}if(t0>t1){return;}\nlet k0=max(1.0,floor(t0*n));let m=i32(min(min(n,ceil(t1*n))-k0,1000.0));for(var i=0;i<=m;i++){let t=(k0+f32(i))/n;let qx=i32(floor(x0+dx*t))+240;let qy=179-i32(floor(y0+dy*t));if(qx!=lx||qy!=ly){plot(qx,qy,a,c);}lx=qx;ly=qy;}return;}\nlet r=psz*0.5;let r2=r*r;let L2=dx*dx+dy*dy;let h=select(0.0,r*sqrt(L2)/abs(dy),dy!=0.0)+1.0;let A=max(-240.0,floor(min(x0,x1)-r));let B=min(239.0,ceil(max(x0,x1)+r));let Y=i32(min(179.0,ceil(max(y0,y1)+r)));\nfor(var iy=i32(max(-180.0,floor(min(y0,y1)-r)));iy<=Y;iy++){let cy=f32(iy)+0.5;var xa=A;var xb=B;if(dy!=0.0){let xc=x0+(cy-y0)*dx/dy;xa=max(xa,floor(xc-h));xb=min(xb,ceil(xc+h));}\nfor(var ix=i32(xa);ix<=i32(xb);ix++){let ux=f32(ix)+0.5-x0;let uy=cy-y0;let s2=ux*ux+uy*uy;if(!dot&&s2<=r2){continue;}var t=0.0;if(L2>0.0){t=clamp((ux*dx+uy*dy)/L2,0.0,1.0);}let vx=ux-dx*t;let vy=uy-dy*t;if(vx*vx+vy*vy<=r2){plot(ix+240,179-iy,pa,c);}}}}\nfn cola(c:f32)->vec2f{if(c>=16777216.0){let a=floor(c/16777216.0);return vec2f(c-a*16777216.0,alp(a));}return vec2f(c,1.0);}\nfn eg(e:f32,dx:f32,dy:f32)->bool{return e>0.0||(e==0.0&&(dy>0.0||(dy==0.0&&dx<0.0)));}\nfn tri(x1:f32,y1:f32,xa:f32,ya:f32,xb:f32,yb:f32,c:vec2f){nk();let s=(xa-x1)*(yb-y1)-(ya-y1)*(xb-x1);if(s==0.0){return;}var x2=xa;var y2=ya;var x3=xb;var y3=yb;if(s<0.0){x2=xb;y2=yb;x3=xa;y3=ya;}\nlet X0=i32(max(-240.0,floor(min(x1,min(x2,x3)))));let X1=i32(min(239.0,ceil(max(x1,max(x2,x3)))));let Y0=i32(max(-180.0,floor(min(y1,min(y2,y3)))));let Y1=i32(min(179.0,ceil(max(y1,max(y2,y3)))));\nfor(var iy=Y0;iy<=Y1;iy++){for(var ix=X0;ix<=X1;ix++){let px=f32(ix)+0.5;let py=f32(iy)+0.5;if(eg((x2-x1)*(py-y1)-(y2-y1)*(px-x1),x2-x1,y2-y1)&&eg((x3-x2)*(py-y2)-(y3-y2)*(px-x2),x3-x2,y3-y2)&&eg((x1-x3)*(py-y3)-(y1-y3)*(px-x3),x1-x3,y1-y3)){plot(ix+240,179-iy,c.y,c.x);}}}}\nfn mv(x:f32,y:f32){if(pdn&&(pass2||ONCE)){linep(penx,peny,x,y,pcol(),false);}penx=x;peny=y;}\n':'')+'';
-  var main=function(name,p2,pno){return '@compute @workgroup_size(64) fn '+name+'(@builtin(global_invocation_id) g3:vec3u){let g=vec2u(g3.x+g3.y*4194240u,0u);let CH=max(1u,u32(P['+(2+vars.length+2*lists.length)+']));let it=g.x/CH;let cc=g.x%CH;let idx=f32(it+1u);if(idx>P[0]){return;}rs=it*2654435761u+u32(P['+(1+vars.length+2*lists.length)+'])*40503u+1013904223u;rs=rs^(rs>>16u);rs=rs*2246822519u;rs=rs^(rs>>13u);penx='+(moves?uni0[0]:'0.0')+';peny='+(moves?uni0[1]:'0.0')+';sdir='+(moves?uni0[2]:'90.0')+';ph=P['+(PE+1)+'];ps=P['+(PE+2)+'];pv=P['+(PE+3)+'];pc=0.0;pmode=false;psz=P['+PE+'];pa=P['+(PE+4)+'];pdn=false;cc0=cc==0u;'+(ord?'pno='+(pno||0)+'u;zs=0u;zi=(it+1u)<<10u;':'')+'pass2='+p2+';\n'+temps.map(function(t,i){return 'var t'+i+':f32;';}).join('')+privN.map(function(k,i){return 'pn'+i+'=0;';}).join('')+pin+temps.map(function(t,i){return 't'+i+'='+(tinit[i]!==undefined?'P['+(1+tinit[i])+']':'0.0')+inds.filter(function(q){return q.i===i;}).map(function(q){return '+(idx-1.0)*'+q.st.x;}).join('')+';';}).join('')+'\n'+body.replace(/\bif\(!pass2\)\{/g,'if('+(p2==='true'?'false':'true')+'){').replace(/\bpass2\|\|ONCE\b/g,p2==='true'?'true':'ONCE')+'}\n';};
+  var main=function(name,p2,pno){return '@compute @workgroup_size(64) fn '+name+'(@builtin(global_invocation_id) g3:vec3u){let g=vec2u(g3.x+g3.y*4194240u,0u);let CH=max(1u,u32(P['+(2+vars.length+2*lists.length)+']));let cc=g.x%CH;let it='+(/\bfor\(/.test(body)&&!/[?&]notile/.test(location.search)?'select(g.x/CH,((g.x>>6u)/60u*8u+((g.x>>3u)&7u))*480u+((g.x>>6u)%60u)*8u+(g.x&7u),P[0]==172800.0&&CH==1u&&g.x<172800u)':'g.x/CH')+';let idx=f32(it+1u);if(idx>P[0]){return;}rs=it*2654435761u+u32(P['+(1+vars.length+2*lists.length)+'])*40503u+1013904223u;rs=rs^(rs>>16u);rs=rs*2246822519u;rs=rs^(rs>>13u);penx='+(moves?uni0[0]:'0.0')+';peny='+(moves?uni0[1]:'0.0')+';sdir='+(moves?uni0[2]:'90.0')+';ph=P['+(PE+1)+'];ps=P['+(PE+2)+'];pv=P['+(PE+3)+'];pc=0.0;pmode=false;psz=P['+PE+'];pa=P['+(PE+4)+'];pdn=false;cc0=cc==0u;'+(ord?'pno='+(pno||0)+'u;zs=0u;zi=(it+1u)<<10u;':'')+'pass2='+p2+';\n'+temps.map(function(t,i){return 'var t'+i+':f32;';}).join('')+privN.map(function(k,i){return 'pn'+i+'=0;';}).join('')+pin+temps.map(function(t,i){return 't'+i+'='+(tinit[i]!==undefined?'P['+(1+tinit[i])+']':'0.0')+inds.filter(function(q){return q.i===i;}).map(function(q){return '+(idx-1.0)*'+q.st.x;}).join('')+';';}).join('')+'\n'+body.replace(/\bif\(!pass2\)\{/g,'if('+(p2==='true'?'false':'true')+'){').replace(/\bpass2\|\|ONCE\b/g,p2==='true'?'true':'ONCE')+'}\n';};
   code+='fn touch(){_=&P;'+(useG?'_=&G;':'')+(useH?'_=&H;':'')+(usesPen?'_=&C;':'')+(ord?'_=&Z;':'')+'}\n';code+=main('depth','false').replace('pass2=false;','pass2=false;touch();')+(pat||ord?main('color','true',1).replace('pass2=true;','pass2=true;touch();'):'')+(ord&&CA?main('blend','true',2).replace('pass2=true;','pass2=true;touch();'):'');
   /* 数字の引数は uniform(定数用の速いメモリ)に置く。4つずつ詰めるので添字を直す */
   code=code.replace(/\bP\[(\d+)\]/g,function(_,q){return 'P['+(q>>2)+']['+(q&3)+']';});
@@ -52229,8 +52234,8 @@ function upFast(r){var sk=r._allSkins[skin],gl=r._gl||r.gl;
     if(R.fastUp===undefined){var fb=gl.createFramebuffer(),px=new Uint8Array(691200),od=gl.getParameter(gl.FRAMEBUFFER_BINDING),ok=true,any=false,d2=c2.getImageData(0,0,480,360).data;gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,sk._texture,0);
       if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)ok=false;else{gl.readPixels(0,0,480,360,gl.RGBA,gl.UNSIGNED_BYTE,px);for(var i=0;i<691200;i+=4){if(d2[i+3])any=true;if(d2[i+3]>0&&d2[i+3]<255)continue;if(Math.abs(px[i]-d2[i])>3||Math.abs(px[i+1]-d2[i+1])>3||Math.abs(px[i+2]-d2[i+2])>3||Math.abs(px[i+3]-d2[i+3])>3){ok=false;R.fastWhy=[i,px.slice(i,i+4).join(),Array.from(d2.slice(i,i+4)).join()];break;}}}
       gl.bindFramebuffer(gl.FRAMEBUFFER,od);gl.deleteFramebuffer(fb);while(gl.getError()){}
-      if(!ok)R.fastUp=false;else if(any)R.fastUp=true;if(!ok)r.updateBitmapSkin(skin,cv2,1);}
-  }catch(e){R.fastUp=false;console.warn('[raster] 直接の転送を使えません:',e.message);r.updateBitmapSkin(skin,cv2,1);}}
+      if(!ok){R.fastUp=false;R.dir=false;}else if(any){R.fastUp=true;try{localStorage.setItem(FU,'1');}catch(_){}}if(!ok)r.updateBitmapSkin(skin,cv2,1);}
+  }catch(e){R.fastUp=false;R.dir=false;try{localStorage.removeItem(FU);}catch(_){}console.warn('[raster] 直接の転送を使えません:',e.message);r.updateBitmapSkin(skin,cv2,1);}}
 if(/[?&]slowup/.test(location.search))R.fastUp=false;
 function show(rt,viaG){var r=rt.renderer;if(viaG&&skin!==null&&R.shT===R.tick&&performance.now()-R.shW<30){return;}R.shT=R.tick;R.shW=performance.now();if(!cv2){cv2=document.createElement('canvas');cv2.width=480;cv2.height=360;c2=cv2.getContext('2d');}
   if(viaG&&skin!==null&&(R.fastUp||(R.fastUp===undefined&&(R.fuN=(R.fuN||0)+1)%10===1))){upFast(r);r.updateDrawableVisible(draw,true);rt.requestRedraw();return;}
@@ -52238,6 +52243,7 @@ function show(rt,viaG){var r=rt.renderer;if(viaG&&skin!==null&&R.shT===R.tick&&p
   if(skin===null){skin=r.createBitmapSkin(cv2,1);try{var sk=r._allSkins&&r._allSkins[skin];if(sk&&sk._silhouette)sk._silhouette.update=function(){};}catch(_){}draw=r.createDrawable('pen');r.updateDrawableSkinId(draw,skin);
     rt.on('PROJECT_STOP_ALL',function(){r.updateDrawableVisible(draw,false);});}
   r.updateBitmapSkin(skin,(viaG||R.nopack)?cv2:(R.img||cv2),1);r.updateDrawableVisible(draw,true);rt.requestRedraw();}
+var FU='tw_gpu_up:'+navigator.userAgent;try{if(!/[?&]slowup/.test(location.search)&&localStorage.getItem(FU)==='1')R.fastUp=true;}catch(_){}
 /* 直接表示(既定): ペン描画の結果を、CPUへ読み戻さずGPUのまま画面へ出す。読み戻し(mapAsync)を待たないので、表示が遅れない。?readback で従来の読み戻し方式 */
 R.dir=!/[?&](readback|nodirect)/.test(location.search);
 var cvG=null,ctxG=null;
@@ -52250,25 +52256,46 @@ R.nopack=false;R.nosplit=/[?&]nosplit/.test(location.search);R.norcp=/[?&]norcp/
 var FORCE=(/[?&]ch=(\d+)/.exec(location.search)||[])[1];
 function capCH(c,n){var cap=Math.max(1,Math.floor(4194240/Math.max(1,n)));while(c>cap)c>>=1;return Math.max(1,c);}
 function chooseCH(k,n){if(R.nosplit)return 1;if(FORCE)return capCH(+FORCE,n);
-  var T=k.tn||(k.tn={i:0,j:0,r:{},best:16,hold:0,cur:16});
-  if(T.hold>0){T.hold--;return capCH(T.best,n);}
-  T.cur=TRY[T.i];return capCH(T.cur,n);}
-/* 4通りを3回ずつ走らせ(1回目は数えない)、いちばん速かった分け方に決める */
-var TRY=[16,64,4,1];
+  var T=k.tn||(k.tn=tn0(k,n));k.tnN=n;
+  if(T.hold>0){T.hold--;return capCH(T.cur=T.best,n);}
+  T.cur=T.i%2?T.nb:T.best;return capCH(T.cur,n);}
+/* はじめは回数から見当を付ける(回数が少ない=1回が大きい三角形など、多い=小さい物がたくさん)。前に同じ作品で調べた答えがあれば、それを使う。
+   調べるのは、しばらく動いてから、今の分け方と、となりの分け方を1コマずつ比べるだけ。遅い分け方を続けて試して画面を止めないため */
+var TRY=[1,4,16,64],CS={};try{CS=JSON.parse(localStorage.getItem('tw_gpu_ch')||'{}')||{};}catch(_){}
+function hs(x){var h=5381;for(var i=0;i<x.length;i+=3)h=(h*33^x.charCodeAt(i))|0;return (h>>>0).toString(36)+x.length;}
+function tn0(k,n){var id=hs(k.code),b=CS[id];if(TRY.indexOf(b)<0)b=n>4000?1:n>600?4:16;return {id:id,i:0,best:b,cur:b,nb:0,up:n<=4000,a:1e9,b:1e9,miss:0,hold:45};}
 function tuneRec(k,ch,dt,cur){var T=k.tn;if(!T||T.hold>0||FORCE||R.nosplit||cur!==T.cur)return;
-  if(T.j++>0)T.r[cur]=Math.min(T.r[cur]||1e9,dt);if(T.j<3)return;T.j=0;if(++T.i<TRY.length)return;
-  T.i=0;T.best=TRY.reduce(function(a,b){return T.r[b]<T.r[a]?b:a;});T.r={};T.hold=(T.tuned=(T.tuned||0)+1)<2?240:20000;}
+  if(!T.nb){var q=TRY.indexOf(T.best)+(T.up?1:-1);if(dt<5||q<0||q>3){T.up=!T.up;T.miss++;T.hold=T.miss>1?(T.miss=0,1800):30;return;}T.nb=TRY[q];T.i=1;T.a=dt;T.b=1e9;T.hold=3;return;}
+  if(T.i%2){T.b=Math.min(T.b,dt);}else T.a=Math.min(T.a,dt);
+  if(++T.i<4&&!(T.b>T.a*1.6&&T.b<1e9)){T.hold=3;return;}
+  if(T.b<T.a*.93){T.best=T.nb;T.miss=0;T.hold=20;CS[T.id]=T.best;try{var ks=Object.keys(CS);if(ks.length>80)delete CS[ks[0]];localStorage.setItem('tw_gpu_ch',JSON.stringify(CS));}catch(_){}}
+  else{T.up=!T.up;T.miss++;T.hold=T.miss>1?(T.miss=0,1800):30;}
+  T.nb=0;T.i=0;}
 R.nosync=/[?&]nosync/.test(location.search);
 /* ?depth=N : GPUに先行させるフレーム数(既定1=今まで通り)。2〜4にすると、完了通知の待ち時間を次のフレームの準備と重ねられる。
    ?multi   : 1回のtickの中で、先行できる分だけ反復を続ける(表示は最後の1枚。計算するfpsは増えるが、見える更新は画面のリフレッシュレートまで) */
-var TOUCH=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches);
-/* スマホ・タブレットは2。GPUの計算が1コマより長いとき、終わりの知らせを待つ間も次のコマを先に渡して、GPUを休ませない */
-R.depth=Math.max(1,Math.min(8,+((/[?&]depth=(\d+)/.exec(location.search)||[])[1]||(TOUCH?2:1))));
+R.depth=Math.max(1,Math.min(8,+((/[?&]depth=(\d+)/.exec(location.search)||[])[1]||1)));
 R.multi=/[?&]multi/.test(location.search);
-R.lim=function(){return Math.min(48,Math.max(3,(R.per||4)*(R.meas&&performance.now()-R.meas<400?1:R.depth)-1));};
+R.lim=function(){return Math.min(48,Math.max(3,(R.per||4)*R.depth-1));};
+function period(rt){var f=rt.frameLoop&&rt.frameLoop.framerate;return f>0?1000/f:16.6;}
+/* GPUの計算が終わったら、次の時計を待たずに、すぐ次のコマへ進む(待たせていて、もう次の時刻になっているときだけ)。
+   先に何コマも渡しておくやり方より、ボタンを押してから画面に出るまでが短い */
+function kick(){var rt=R.hooked;if(!rt||!R.holdT||R.nosync||R.kickQ||document.hidden)return;var w=R.lastX+period(rt)-performance.now();R.kickQ=true;
+  setTimeout(function(){R.kickQ=false;if(!R.holdT||R.pend>R.lim()||R.busyl||R.busyp||document.hidden||(rt.isPaused&&rt.isPaused())||!rt.frameLoop||!rt.frameLoop.running)return;R.kick=false;rt._step();R.kick=true;},Math.max(0,w));}
+/* GPUの準備(端末の取得・プログラムの作成)が終わるまで、作品を進めずに待つ。画面は固まらない */
+function waiting(rt,t){
+  if(R.need&&R.dv===0){if(!R.wt)R.wt=t;if(t-R.wt<10000)return spin(true,t);}
+  if(R.dv===1&&!R.off){var g=rt.targets,ch=false,n=0;for(var i=0;i<g.length;i++){if(g[i].isOriginal===false)continue;var sc=g[i].blocks._cache.scripts;if(WS[n]!==sc){WS[n]=sc;ch=true;}n++;}if(WS.length!==n){WS.length=n;ch=true;}if(ch)try{R.warm(rt);}catch(e){console.warn('[raster]',e.message);}}
+  if(R.wn>0&&t-R.wt<30000)return spin(true,t);
+  return spin(false);}
+var WS=[],sp=null,spT=0;
+function spin(on,t){if(!on){spT=0;if(sp){sp.remove();sp=null;}return false;}if(!spT)spT=t;if(!sp&&t-spT>350){var c=R.hooked&&R.hooked.renderer&&R.hooked.renderer.canvas,h=c&&c.parentElement;if(h){sp=document.createElement('div');sp.style.cssText='position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px;box-sizing:border-box;border-radius:50%;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;z-index:5;pointer-events:none';h.appendChild(sp);if(sp.animate)sp.animate([{transform:'rotate(0)'},{transform:'rotate(360deg)'}],{duration:800,iterations:1/0});}}return true;}
 function syncHook(rt){if(R.hooked===rt||!rt||!rt.sequencer)return;R.hooked=rt;var sq=rt.sequencer,orig=sq.stepThreads;
   /* GPU(三角形/描画)が終わるまで Scratch 側を進めない: ループの速さ=実際に画面へ届く速さ になり、fps も GPU 分を含む */
-  sq.stepThreads=function(){if(R.wn>0&&performance.now()-R.wt<8000)return [];if(!R.nosync&&(R.busyl||R.busyp||R.pend>R.lim())){var t=performance.now();if(!R.holdT)R.holdT=t;if(t-R.holdT<1500)return [];}R.holdT=0;
+  sq.stepThreads=function(){var t=performance.now();if(waiting(rt,t))return [];
+    if(!R.nosync&&(R.busyl||R.busyp||R.pend>R.lim())){if(!R.holdT)R.holdT=t;if(t-R.holdT<1500)return [];}
+    if(R.kick&&t-R.lastX<period(rt)*.5)return [];   // さっき早めに進めた分、このコマは休む(速くなりすぎないように)
+    R.kick=false;R.holdT=0;R.lastX=t;R.stepN=(R.stepN||0)+1;
     try{return orig.apply(this,arguments);}finally{try{flush();}catch(e){say(e.message);}if(R.tmOff){R.tmOff=false;rt.turboMode=true;}}};}
 /* GPUへ仕事を投げたフレームは、そこで終わらせる。
    ターボモードの stepThreads は1回の呼び出しの中で全スレッドを何周もするため、そのままだと
@@ -52359,7 +52386,7 @@ function run(k,target){syncHook(target.runtime);
   ent.forEach(function(e,i){if(k.wl[i]&&(e.vis||cr.has(lo[i].id))&&e.len>0){e.lo=lo[i];if(Q.rb.indexOf(e)<0)Q.rb.push(e);}});
   var T0=performance.now(),tg=0;R.sub=(R.sub||0)+1;if(k.ind){var iv=target.lookupVariableById(k.ind.f.id);if(iv)iv.value=a0+n*k.ind.st.ev(target);}k.inds.forEach(function(q){var v=target.lookupVariableById(q.f.id);if(v)v.value=(+v.value||0)+n*q.st.ev(target);});
   var fini=function(f){if(ME)dev.queue.onSubmittedWorkDone().then(function(){f(0);},function(){f(1);});else qDone(f);};
-  var rec=function(er){R.pend--;if(er)return;var d=performance.now()-T0;R.stat={ch:CH,ms:d,n:n,split:!!k.split,gpu:d,ap:0};(R.sk||(R.sk={}))[k.id]=R.stat;(R.done||(R.done={}))[k.id]=((R.done||{})[k.id]||0)+1;if(ME)tuneRec(k,CH,d,CU);};
+  var rec=function(er){R.pend--;kick();if(er)return;var d=performance.now()-T0;R.stat={ch:CH,ms:d,n:n,split:!!k.split,gpu:d,ap:0};(R.sk||(R.sk={}))[k.id]=R.stat;(R.done||(R.done={}))[k.id]=((R.done||{})[k.id]||0)+1;if(ME)tuneRec(k,CH,d,CU);};
   if(!k.pen||direct){R.pend=(R.pend||0)+1;Q.cb.push(function(){fini(rec);});}
   if(k.pen||tsMb||R.nobatch||ME||Q.n>=32||R.hooked!==target.runtime)flush();
   else if(!Q.mt){Q.mt=1;queueMicrotask(function(){Q.mt=0;try{flush();}catch(e){say(e.message);}});}
@@ -52395,14 +52422,21 @@ var PC=new Map();
 function source(code){var x=PC.get(code);if(x)PC.delete(code);else{x={mod:dev.createShaderModule({code:code}),p:{}};if(PC.size>=64)PC.delete(PC.keys().next().value);}PC.set(code,x);return x;}
 function ready(k){k.es.forEach(function(e){k[e]=k.src.p[e]||(k.src.p[e]=dev.createComputePipeline(pipeDesc(k,e)));});}
 R.wn=0;R.wt=0;
-R.warm=function(rt){if(R.off||!dev||!dev.createComputePipelineAsync||/[?&]nowarm/.test(location.search))return;R.wt=performance.now();var L=[],seen=[];
-  rt.targets.forEach(function(t){if(t.isOriginal===false||seen.indexOf(t.blocks)>=0)return;seen.push(t.blocks);var bs=t.blocks._blocks;for(var id in bs)if(L.length<24&&/^control_(repeat|repeat_until|while|for_each|forVar|forVarRepeat)$/.test(bs[id].opcode)&&R.isGpuLoop(t,bs[id]))L.push([t,'@'+id]);});
-  if(!L.length)return;syncHook(rt);L=L.filter(function(x){try{translate(x[0],x[1]);return true;}catch(_){return false;}});   // 先に全部を訳して、リストの置き場を決める
-  L.forEach(function(x){var c=x[0].blocks._cache,k;try{k=kernel(x[0],x[1],true,true);}catch(_){return;}if(!k||!k.wait)return;R.wn++;k.wait.then(function(){R.wn--;},function(){R.wn--;if(c.__raster&&c.__raster[x[1]]===k)delete c.__raster[x[1]];});});};
+function hold(p,bad){if(!R.wn)R.wt=performance.now();R.wn++;var f=function(){R.wn--;};p.then(f,function(){f();if(bad)bad();});}
+function make(k,e){var x=k.src;return x.w&&x.w[e]||((x.w||(x.w={}))[e]=dev.createComputePipelineAsync(pipeDesc(k,e)).then(function(p){if(!x.p[e])x.p[e]=p;}));}
+function mayAlpha(bl){var bs=bl._blocks;for(var id in bs){var b=bs[id];if(b.opcode==='pen_menu_colorParam'&&b.fields.colorParam&&b.fields.colorParam.value==='transparency')return true;if(b.opcode==='pen_changePenSizeBy')return true;
+    if(b.opcode==='pen_setPenSizeTo'){var i=b.inputs.SIZE,q=i&&i.block&&bs[i.block];if(q&&q.fields.NUM?+q.fields.NUM.value<1:q)return true;}}return false;}
+R.warm=function(rt){if(R.off||!dev||!dev.createComputePipelineAsync||/[?&]nowarm/.test(location.search))return;var L=[],seen=[],al=false;
+  rt.targets.forEach(function(t){if(t.isOriginal===false||seen.indexOf(t.blocks)>=0)return;seen.push(t.blocks);var bs=t.blocks._blocks;if(!R.penA&&!al)al=mayAlpha(t.blocks);for(var id in bs)if(L.length<40&&/^control_(repeat|repeat_until|while|for_each|forVar|forVarRepeat)$/.test(bs[id].opcode)&&R.isGpuLoop(t,bs[id]))L.push([t,'@'+id]);});
+  R.need=L.length>0;L=L.filter(function(x){var c=x[0].blocks._cache,m=c.__raster;return !(m&&c.__rasterS===c.scripts&&x[1] in m);});if(!L.length)return;
+  L=L.filter(function(x){try{x.k=translate(x[0],x[1]);return true;}catch(_){return false;}});   // 先に全部を訳して、リストの置き場を決める
+  /* 半透明のペンや、1より細いペンを使いそうな作品は、そのためのプログラムも先に作る(途中で切りかわったときに止まらないように) */
+  if(al)L.forEach(function(x){if(!x.k.pen||x.k.ca)return;var k;R.penA=true;try{k=translate(x[0],x[1]);}catch(_){return;}finally{R.penA=false;}k.src=source(k.code);k.es.forEach(function(e){if(!k.src.p[e])hold(make(k,e));});});
+  L.forEach(function(x){var c=x[0].blocks._cache,k;try{k=kernel(x[0],x[1],true,true);}catch(_){return;}if(!k||!k.wait)return;hold(k.wait,function(){if(c.__raster&&c.__raster[x[1]]===k)delete c.__raster[x[1]];});});};
 function kernel(target,name,silent,bg){var c=target.blocks._cache;if(c.__rasterS!==c.scripts){c.__rasterS=c.scripts;c.__raster={};R.w={};R.wb={};if(R.d){R.d.remove();R.d=null;}}var m=c.__raster||(c.__raster={}),k0=m[name];if(k0&&k0.gen!==(R.gen||0)){if((k0.pen&&R.penA&&!k0.ca)||k0.lists.some(function(l,i){return R.atomL.has(l.id||l.value)!==k0.place[i];}))delete m[name];else k0.gen=R.gen||0;}if(name in m)return m[name];
   var LB=lab(target,name);
   try{var k=translate(target,name);k.id=LB;dev.pushErrorScope('validation');k.src=source(k.code);
-    k._P=null;k.uid=++ids;if(bg)k.wait=Promise.all(k.es.map(function(e){return k.src.p[e]||dev.createComputePipelineAsync(pipeDesc(k,e)).then(function(p){if(!k.src.p[e])k.src.p[e]=p;});})).then(function(){k.src.ok=true;});else ready(k);
+    k._P=null;k.uid=++ids;if(bg)k.wait=Promise.all(k.es.map(function(e){return k.src.p[e]||make(k,e);})).then(function(){k.src.ok=true;});else ready(k);
     /* auto layout は使わない束縛を省くので、両パスで全束縛を参照させる */
     dev.popErrorScope().then(function(err){if(err){PC.delete(k.code);if(!R.noCas&&/atomicCompareExchangeWeak/.test(k.code)){R.noCas=true;k.bad=true;if(m[name]===k)delete m[name];return;}/* 別の命令で作り直す */k.bad=true;(R.stt||(R.stt={}))[LB]='通常実行(シェーダーエラー)';warn(target,name,'シェーダーエラー: '+((String(err.message).match(/^.*error:.*$/gm)||[String(err.message)]).slice(0,3).join('\n')).slice(0,400));}});m[name]=k;(R.stt||(R.stt={}))[LB]='GPU'+(k.pen?'(ペン描画)':k.pat?'(リスト書き込み・最大値更新)':'(リスト書き込み)');}
   catch(e){warn(target,name,e.message);(R.stt||(R.stt={}))[LB]='通常実行: '+e.message;m[name]=null;}return m[name];}
@@ -52410,7 +52444,8 @@ function kernel(target,name,silent,bg){var c=target.blocks._cache;if(c.__rasterS
 R.L=function(thread,id,args){R._args=args||null;if(R.off||!navigator.gpu||!dev)return false;var t=thread.target,k=kernel(t,'@'+id,true);if(!k||k.bad)return false;if(k.wait){k.wait=null;ready(k);}
   var c0=performance.now();try{return run(k,t)!==false;}catch(e){k.bad=true;say(e.message);return false;}finally{R.cpuMs=(R.cpuMs||0)+performance.now()-c0;R.cpuN=(R.cpuN||0)+1;}};
 /* コンパイルできないスクリプト(ローカル変数を使うものなど)でも、「gpu」の繰り返しはGPUで動かす */
-(function hookInterp(){var rt=window.__scaf&&window.__scaf.vm&&window.__scaf.vm.runtime,Pm=rt&&rt._primitives;if(!Pm||!Pm.control_forVar)return void setTimeout(hookInterp,300);if(Pm.__gpu)return;Object.defineProperty(Pm,'__gpu',{value:1});rt.on('PROJECT_LOADED',function(){var c=0;(function w(){if(!dev&&navigator.gpu&&!R.off&&c++<20)return void setTimeout(w,200);try{R.warm(rt);}catch(e){console.warn('[raster]',e.message);}})();});
+(function hookInterp(){var rt=window.__scaf&&window.__scaf.vm&&window.__scaf.vm.runtime,Pm=rt&&rt._primitives;if(!Pm||!Pm.control_forVar)return void setTimeout(hookInterp,300);if(Pm.__gpu)return;Object.defineProperty(Pm,'__gpu',{value:1});var nd=function(){R.need=!R.off&&R.dv<2&&rt.targets.some(function(t){return t.isOriginal!==false&&Object.keys(t.comments||{}).some(function(i){return /^\s*gpu\s*(\n|$)/i.test(String(t.comments[i].text));});});if(R.need)syncHook(rt);R.wt=0;};
+  rt.on('PROJECT_LOADED',function(){nd();var c=0;(function w(){if(R.dv===0&&c++<50)return void setTimeout(w,200);if(R.need&&dev)try{R.warm(rt);}catch(e){console.warn('[raster]',e.message);}})();});rt.on('PROJECT_START',nd);
   ['control_repeat','control_repeat_until','control_while','control_for_each','control_forVar','control_forVarRepeat'].forEach(function(o){var p0=Pm[o];if(!p0)return;Pm[o]=function(a,u){var f=u.stackFrame;if(f&&f.__gpu===undefined){f.__gpu=0;var t=u.target,id=u.thread.peekStack(),b=t.blocks.getBlock(id);
       if(b&&b.opcode===o&&R.isGpuLoop(t,b)){if(b.fields.VAR){var v=t.lookupVariableById(b.fields.VAR.id);if(v)v.value=a.START;}var th=u.thread;if(R.L(th,id,function(n){return th.getParam?th.getParam(n):null;}))return;}}
     return p0(a,u);};});})();

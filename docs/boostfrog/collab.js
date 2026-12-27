@@ -415,11 +415,26 @@
       B('edit_assets', '変数・リストを画面に出す・隠す。左上が 0, 0（右下が 480, 360）。mode は normal / large / slider（min, max も）。リストは width, height も', [A('action', 'set_monitor'), A('name', '変数の名前'), A('props', '{"x": 5, "y": 5, "mode": "large"}')]),
       B('edit_assets', '作品をSB3に保存して、ダウンロードのリンクを返す', [A('action', 'save_sb3')]),
       B('edit_assets', '絵・音・スプライト・モニターの最後の変更を元に戻す。くり返すと、さらに前へ戻る。コードは undo の道具で戻す', [A('action', 'undo')])
+    ] }, { id: 'gamepad-layout', name: '画面に出るゲームパッドの配置を変える（ボタンの場所・大きさ・キー・文字・形）', menus: {}, blocks: [
+      B('edit_assets', '1. 今の配置を見る', [A('action', 'gamepad')]),
+      B('edit_assets', '2. 変える。書いた物だけになるので、使うボタンを全部書く。作品のコメントに保存され、ほかの人にも同じ配置で出る。結果に、重なりとはみ出しが返る', [A('action', 'gamepad'), A('props', '{"dpads":[{"keys":"arrow","side":"left","x":0.4,"y":0.45,"size":0.7}],"buttons":[{"key":"space","label":"ジャンプ","side":"right","x":0.25,"y":0.35,"size":0.32,"shape":"round"}]}')]),
+      B('edit_assets', '書く値。長さは、パッドの高さを1とする。side は left / right / center（どの端から測るか）、x はその端からボタンの中心まで（center は、まん中から右が＋）、y は下から中心まで（0〜1）、size は高さ（ボタン .08〜.8、十字 .08〜1）。縦向きの画面の幅は約1.6なので、左右それぞれ .8 まで', [A('action', 'gamepad')]),
+      B('edit_assets', 'key は a〜z、0〜9、space、up arrow / down arrow / left arrow / right arrow、Enter、Shift、Control、Tab、Escape、記号。label はボタンに出す文字（12文字まで）。shape は round / square / wide（横に2倍）。dpads の keys は arrow か wasd。ボタンは、作品が「〜キーが押された」で使っているキーに合わせる', [A('action', 'gamepad')]),
+      B('edit_assets', '向き。何も書かなければ、縦向きと横向きの両方が変わる（横向きは、画面に重ねるので自動で小さくなる）。片方だけなら orientation。標準に戻すのは reset', [A('action', 'gamepad'), A('props', '{"orientation": "landscape", "buttons": […]} か {"reset": true}')]),
+      B('info', '【人が自分で変える】中を見るの「設定」→「ゲームパッドの配置を変える」。ボタンを指で動かし、押して選ぶと、キー・文字・大きさ・形を変えられる。終わったら「保存」。標準は「標準」', []),
+      B('edit_assets', '元に戻す', [A('action', 'undo')])
+    ] }, { id: 'boostfrog-guide', name: 'BoostFrogの使い方（スマホ、速さの設定、保存と共有、エディタの道具、対戦）', menus: {}, blocks: [
+      B('info', '【スマホで遊べる作品】タッチはマウスと同じ（sensing_mousedown、sensing_mousex / y、スプライトのクリック）。同時に取れるのは1か所。キーを使う作品は、画面のゲームパッドかキーボードを、ステージの近くのボタンで出して遊ぶ。ゲームパッドは2つ以上のボタンを同時に押せる。配置は gamepad-layout', []),
+      B('info', '【速さと制限】始めは30fps・ターボモードなし（Scratchと同じ）。gpu の繰り返しがある作品は、ターボモードあり。人は「設定」で、30 / 60fps、補間、クローン数の上限、フェンシング、高品質ペンを変えられる。AIからは変えられないので、必要なら人に頼む。30fpsのままでも同じ速さで動くように、timer() で動く量を決めると安全', []),
+      B('info', '【保存と共有】人は「ファイル」→「上書き保存」「名前を付けて保存」。AIは edit_assets の save_sb3。部屋の作品は自動で保存される。部屋へ人を呼ぶのは、部屋の「リンクをコピー」', []),
+      B('info', '【Scratchで動くか】ローカル変数・ローカルリスト・構造体・圧縮・OBJ・gpu の繰り返しは、保存するとScratchの普通のブロックになって動く（gpu は1回ずつなので遅い）。P2P通信・ピクセル・TurboWarpの拡張機能は、Scratchでは動かない', []),
+      B('info', '【エディタの「ツール」】すばやく操作（スプライト・変数・定義を探す）、ブロックを探して追加、作品チェック（使っていない変数や、受け取る所のないメッセージ）、自動保存から戻す、AIの3Dモデル。ブロックをスプライトの絵へドラッグすると、コピーできる。バックパックもある', []),
+      B('info', '【オンライン対戦】拡張機能 twcp2p（P2P通信）を add_extension で入れて、list_extension_blocks の twcp2p で書き方を見る。遊ぶ人どうしが直接つながる', [])
     ] }, { id: 'addable-extensions', name: 'まだ入っていない、追加できる拡張機能の一覧。人に頼まず自分で追加できる', menus: {}, blocks: [
       B('edit_assets', 'TurboWarpの拡張機能もふくめて、全部から探す。name は探す言葉（省略すると全部）。IDかURLと説明が返る', [A('action', 'list_extensions'), A('name', '')])
     ].concat(rest.map(function (x) { return B('edit_assets', x.name + ': ' + x.desc + (x.no ? ' Scratchでは動かない' : ''), [A('action', 'add_extension'), A('name', x.id)]); })) }, { id: '3d-model-maker', name: '3Dモデルを作る道具(Blender)。アニメ風・3DCG映画風・現実風で、キャラ、人、動物、建物、景色、乗り物、家具、機械を何でも形から作り、歩く・走るなどの動きも付ける。OBJを自分で書かずにこれを使う', menus: {}, blocks: [
       B('edit_assets', '1. 最初に action だけで呼ぶ。基本の書き方が返る。続けて name に「書き方 人」のように書くと、分野（人、動物、建物、乗り物・機械、家具、動き）の命令が返る。部屋を開いている人が必要', [M]),
-      B('edit_assets', '人は、体の幅と、顔の輪郭・目・鼻・口の線を、毎回自分で決めて数字で書いて作る(出来合いの体や顔はない)。書き方は name の「書き方 人」で返る。作ると、突き抜けや見本とのずれを調べた「見直し」も返る', [M, A('name', 'ミナ'), A('svg', "b=body('ミナ','female'); hair('髪',b,hairdo(b,back=.5,front=.15),color='#f2c14e'); garment('服',b,'#6a86d8',bottom=.7,sleeve=.3,ease=[(1,.006),(.7,.12)]); pose(b,'wave'); express(b,'smile')"), A('props', '{"obj": 5000}')]),
+      B('edit_assets', '人は、体の幅と、顔の輪郭・目・鼻・口の線を、毎回自分で決めて数字で書いて作る(出来合いの体や顔はない)。書き方は name の「書き方 人」で返る。作ると、突き抜けや見本とのずれを調べた「見直し」も返る', [M, A('name', 'ミナ'), A('svg', "b=body('ミナ','female'); body_lines(b,chin=…,torso=[…],…); face_lines(b,front=[…],eye=[…],…); hair('髪',b,hairdo(b,back=.5,front=.15),color='#f2c14e'); garment('服',b,'#6a86d8',bottom=.7,sleeve=.3,ease=[(1,.006),(.7,.12)]); pose(b,'wave'); express(b,'smile')"), A('props', '{"obj": 5000}')]),
       B('edit_assets', '2. svg に書き方どおりのコードを入れて作る。props の obj は三角形の最大の数で、付けると、作ったモデルが画像と色も一緒に、リスト「名前.obj」として作品に入る。OBJの文章を set_data で送る必要はない', [M, A('name', 'モデルの名前'), A('svg', 'コード全部'), A('props', '{"obj": 5000}')]),
       B('view_costume', '3. 作ったモデルを、全身・顔・手と、変な所のアップで見る。変なら edit_assets の props の edits で直す。顔のアップは name に 顔、動きは name に 動き 歩く', [A('sprite', '3Dモデル')])
     ] }, { id: 'obj-loader', name: 'OBJファイルを読み込む拡張機能（IDは twcobj）。読み込みのコードを自分で書かずにこれを使う', menus: {}, blocks: [

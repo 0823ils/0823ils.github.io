@@ -191,5 +191,41 @@
   }
   function note(t) { var o = document.getElementById('bfToast'); if (o) o.remove(); var n = el('div'); n.id = 'bfToast'; n.style.bottom = 'auto'; n.style.top = '104px'; n.style.width = 'max-content'; n.appendChild(el('span', '', t)); document.body.appendChild(n); setTimeout(function () { n.remove(); }, 5200); }
   document.addEventListener('keydown', function (e) { if (edit && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (edit.sel) select(null); } }, true);
-  window.__twPadEdit = start; window.__twPad = {get: function () { return cur; }, parse: parse};
+  
+  /* ---------- 部屋のAIから配置を決める(aiops.js の gamepad) ---------- */
+  var SIDE = {left: -1, center: 0, right: 1}, SHAPE = ['round', 'square', 'wide'], ALIAS = {space: ' ', 'スペース': ' ', 'up arrow': 'ArrowUp', 'left arrow': 'ArrowLeft', 'down arrow': 'ArrowDown', 'right arrow': 'ArrowRight', up: 'ArrowUp', left: 'ArrowLeft', down: 'ArrowDown', right: 'ArrowRight', ctrl: 'Control', esc: 'Escape'};
+  function keyOf(k) { k = String(k == null ? '' : k); if (k === ' ') return k; var l = k.trim().toLowerCase(); if (ALIAS[l]) return ALIAS[l]; return KEYS.filter(function (x) { return x.toLowerCase() === l; })[0]; }
+  function toAI(a) {
+    var o = {buttons: [], dpads: []}, inv = function (v) { return Object.keys(SIDE).filter(function (k) { return SIDE[k] === v; })[0]; };
+    a.forEach(function (c) { var q = {side: inv(c.x[0]), x: c.x[1], y: c.y, size: c.s}; if (c.t === 'd') o.dpads.push(Object.assign({keys: c.k}, q)); else o.buttons.push(Object.assign({key: c.k === ' ' ? 'space' : c.k}, c.n ? {label: c.n} : {}, q, {shape: SHAPE[c.f || 0]})); });
+    return o;
+  }
+  function fromAI(v) {
+    var bad = [], out = [], one = function (q, d, nm) {
+      q = q || {}; var c = {t: d ? 'd' : 'b'}, k = d ? (/^wasd$/i.test(q.keys || '') ? 'wasd' : !q.keys || /^arrows?$/i.test(q.keys) ? 'arrow' : null) : keyOf(q.key), side = SIDE[q.side || (d ? 'left' : 'right')], s = Number(q.size == null ? d ? .66 : .22 : q.size), f = SHAPE.indexOf(q.shape || 'round');
+      if (!k) bad.push(nm + (d ? 'の keys は "arrow" か "wasd"' : 'の key「' + q.key + '」は使えません（a〜z、0〜9、space、up arrow などの矢印、Enter、Shift、記号）'));
+      if (side == null) bad.push(nm + 'の side は left / center / right'); if (f < 0) bad.push(nm + 'の shape は round / square / wide');
+      if (!isFinite(q.x) || q.x === null || !isFinite(q.y) || q.y === null) bad.push(nm + 'の x と y を数で書いてください'); if (!(s >= .08 && s <= (d ? 1 : .8))) bad.push(nm + 'の size は .08〜' + (d ? '1' : '.8'));
+      c.k = k; c.x = [side, r3(Number(q.x))]; c.y = r3(Number(q.y)); c.s = r3(s); if (!d) { c.f = f; if (q.label) c.n = String(q.label).slice(0, 12); } out.push(c);
+    };
+    [].concat(v.dpads || v.dpad || []).forEach(function (q, i) { one(q, true, '十字キー' + (i + 1)); }); [].concat(v.buttons || []).forEach(function (q, i) { one(q, false, 'ボタン' + (i + 1)); });
+    if (!out.length) bad.push('buttons か dpads に、1つ以上入れてください'); if (out.length > 40) bad.push('全部で40個までです'); if (bad.length) throw new Error('まだ変えていません。直す所:\n' + bad.join('\n')); return out;
+  }
+  function look(a, W, H) {   // はみ出しと重なりを、画面の形ごとに調べる。W, H は、パッドの高さを1とした画面
+    var l = [], b = a.map(function (c) { var w = (c.f === 2 ? 2.08 : 1) * c.s, x = c.x[0] < 0 ? c.x[1] : c.x[0] > 0 ? W - c.x[1] : W / 2 + c.x[1]; return {n: c.n || (c.t === 'd' ? '十字キー' : face(c.k)), x: x, y: c.y, w: w / 2, h: c.s / 2}; });
+    b.forEach(function (p, i) { if (p.x - p.w < -.01 || p.x + p.w > W + .01 || p.y - p.h < -.01 || p.y + p.h > H + .01) l.push('「' + p.n + '」が画面からはみ出す（自動で中へ寄る）'); for (var j = i + 1; j < b.length; j++) { var q = b[j]; if (Math.abs(p.x - q.x) < (p.w + q.w) * .93 && Math.abs(p.y - q.y) < (p.h + q.h) * .93) l.push('「' + p.n + '」と「' + q.n + '」が重なる'); } }); return l;
+  }
+  function ai(v) {
+    v = v || {}; var c = find(), had = c && parse(c.text), old = c ? c.text : '', way = v.orientation || 'both', P = had && (had.p || convert(had.l, 1 / LAND)) || DEF, L = had && (had.l || convert(had.p, LAND)) || convert(DEF, LAND);
+    if (!v.reset && !v.buttons && !v.dpads && !v.dpad) return {msg: (had ? '今の配置（作品に保存ずみ）' : '今は標準の配置') + '\n縦向き: ' + JSON.stringify(toAI(P)) + '\n横向き: ' + JSON.stringify(toAI(L)) + '\n\n変えるには、props に全部のボタンを書く（書かなかったボタンは消える）。くわしくは list_extension_blocks の gamepad-layout'};
+    if (edit) throw new Error('この画面で、人がゲームパッドの配置を編集中です。終わってから、もう一度やってください');
+    if (['both', 'portrait', 'landscape'].indexOf(way) < 0) throw new Error('orientation は both / portrait / landscape');
+    if (v.reset) { write(null); sync(); return {old: old, msg: '標準の配置に戻しました'}; }
+    var a = fromAI(v), out = {v: 1}, w = [];
+    if (way === 'both') out.p = a; else { if (had && had.p) out.p = had.p; if (had && had.l) out.l = had.l; if (way === 'portrait') { if (!out.l) out.l = L; out.p = a; } else { if (!out.p) out.p = P; out.l = a; } }
+    if (way !== 'landscape') w = w.concat(look(a, 1.61, 1).map(function (t) { return '縦向き: ' + t; })); if (way !== 'portrait') w = w.concat(look(way === 'both' ? convert(a, LAND) : a, 1.78, .9).map(function (t) { return '横向き: ' + t; }));
+    if (!write(out)) throw new Error('作品がまだ読み込まれていません'); sync();
+    return {old: old, msg: 'ゲームパッドの配置を変えて、作品に保存しました（' + a.length + '個）' + (w.length ? '\n見直し:\n' + w.join('\n') : '\n重なりとはみ出しは、ありません')};
+  }
+  window.__twPadEdit = start; window.__twPad = {get: function () { return cur; }, parse: parse, ai: ai, put: function (t) { var v = vm(); (v.__twPadWrite || apply).call(v, 'twcpad_' + Math.random().toString(36).slice(2, 10), t); v.runtime.emitProjectChanged(); sync(); }};
 })();

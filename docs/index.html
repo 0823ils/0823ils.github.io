@@ -2480,15 +2480,24 @@ async function initDB() {
 // 知らない人の作品も動かすので、サイトのログインやデータに触れないように隔離する（sandbox に allow-same-origin は付けない）
 function bfEmbedSrc(what, opt) {
     var q = /^\d{1,12}$/.test(String(what)) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    return '/boostfrog/w/embed.html?v=211&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '') + (opt && opt.card ? '&card' : '');
+    return '/boostfrog/w/embed.html?v=212&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '') + (opt && opt.card ? '&card' : '');
 }
 function bfEmbedFrame(what, opt) {
     var f = document.createElement('iframe');
-    f.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-pointer-lock allow-downloads' + (opt && opt.quiet ? '' : ' allow-modals'));
     f.setAttribute('allow', 'autoplay; fullscreen; gamepad');
     f.title = 'BoostFrog'; f.style.border = '0'; f.style.colorScheme = 'light'; f.style.background = 'transparent';
-    f.bfWhat = String(what); f.src = bfEmbedSrc(what, opt);
+    f.bfWhat = String(what); f.bfOpt = opt || {}; bfEmbedGo(f, bfOwn().indexOf(f.bfWhat) >= 0);
     return f;
+}
+// 埋め込みは、ふつうは隔離して動かす。GPUを使い、外から来る拡張機能がない作品だけは、隔離を1つゆるめて開き直す(own)。
+// 隔離したままだと、GPU用に作ったプログラムをブラウザが保存せず、スマホでは毎回長く待つため。
+// own の画面は、内蔵のもの以外の拡張機能を絶対に読み込まない(ext-src/embed/embed.js)。入っていたら 'box' と言ってくるので、隔離に戻す
+var BF_TOUCH = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+function bfOwn(set) { try { if (set) localStorage.setItem('bf_own', JSON.stringify(set.slice(0, 60))); return JSON.parse(localStorage.getItem('bf_own') || '[]'); } catch (e) { return []; } }
+function bfEmbedGo(f, own) {
+    own = own && BF_TOUCH && !f.bfBox; f.bfReady = false;
+    f.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-pointer-lock allow-downloads' + (f.bfOpt.quiet ? '' : ' allow-modals') + (own ? ' allow-same-origin' : ''));
+    f.src = bfEmbedSrc(f.bfWhat, f.bfOpt) + (own ? '&own=1' : BF_TOUCH && !f.bfBox ? '&own=0' : '');
 }
 window.addEventListener('message', function(e) {
     var d = e.data; if (!d || !d.bfe || !e.source) return;
@@ -2496,6 +2505,8 @@ window.addEventListener('message', function(e) {
     if (!f) return;
     if (d.bfe === 'ready') { f.bfReady = true; if (f.bfOnReady) f.bfOnReady(); }
     if (d.bfe === 'error' && f.bfOnReady) f.bfOnReady();
+    if (d.bfe === 'own' && !f.bfBox) { bfOwn([f.bfWhat].concat(bfOwn().filter(function(x) { return x !== f.bfWhat; }))); if (d.want) f.bfOpt.autoplay = true; bfEmbedGo(f, true); return; }
+    if (d.bfe === 'box') { f.bfBox = true; bfOwn(bfOwn().filter(function(x) { return x !== f.bfWhat; })); if (d.want) f.bfOpt.autoplay = true; bfEmbedGo(f, false); return; }
     if (d.bfe === 'inside') bfInside(f.bfWhat);
     if (d.bfe === 'room') bfKbRoom(f, Math.max(0, Math.min(600, Number(d.px) || 0)));
     // sb3 を中から直接取れなかったとき: 自分が渡したURLだけ、代わりに取って渡す
@@ -2536,7 +2547,7 @@ var bfInSkip = false;
 function bfInside(what) {
     if (document.getElementById('bf-inside')) return;
     var q = /^\d+$/.test(what) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    var url = '/boostfrog/?v=214&' + q + '&inside&lang=' + currentLang;
+    var url = '/boostfrog/?v=215&' + q + '&inside&lang=' + currentLang;
     if (window.parent !== window) { window.open(url.replace('&inside', ''), '_blank', 'noopener'); return; }
     var d = document.createElement('div'); d.id = 'bf-inside';
     d.innerHTML = '<iframe title="BoostFrog" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera" allowfullscreen></iframe><button type="button" aria-label="' + esc(ct('sb3Close')) + '"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
@@ -8058,7 +8069,7 @@ function chatSb3CardHTML(f, mb) {
         '<div class="sc-head"><span class="sc-ico">sb3</span><span class="sc-body"><b>' + esc(f.name) + '</b><small>' + mb + '</small></span></div>' +
         '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">' + scRunHTML() + '</button>' +
         '<a class="sc-sub" href="' + esc(f.url) + '" download="' + esc(f.name) + '" target="_blank" rel="noopener">' + scIco('save') + esc(ct('sb3Save')) + '</a>' +
-        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=214&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '" title="' + esc(ct('sb3Open')) + '" aria-label="' + esc(ct('sb3Open')) + '">' + scIco('out') + 'BoostFrog</a></div></div></div>';
+        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=215&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '" title="' + esc(ct('sb3Open')) + '" aria-label="' + esc(ct('sb3Open')) + '">' + scIco('out') + 'BoostFrog</a></div></div></div>';
 }
 
 function scIco(k) {
@@ -8719,7 +8730,7 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=214&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=215&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coVisit(id, { title: (info && info.title) || '' });
@@ -10973,7 +10984,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=214&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=215&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

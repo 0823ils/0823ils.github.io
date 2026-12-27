@@ -46107,19 +46107,30 @@ body:has(#inspectorBackdrop:not(.hidden)) #tws,body:has(#inspectorBackdrop:not(.
   const d=document, root=d.documentElement;
   function fit(){
     let ar0=4/3; try{const rt=window.__scaf.vm.runtime; if(rt.stageWidth&&rt.stageHeight) ar0=rt.stageWidth/rt.stageHeight;}catch(_){} root.style.setProperty('--tw-ar',String(ar0));
-    const b=d.body; if(!b.classList.contains('tw-kbmode')){['--tw-sw','--tw-sh','--tw-aw','--tw-kbh','--tw-kbw','--tw-pr','--tw-pb'].forEach(k=>root.style.removeProperty(k));return;}
+    const b=d.body; if(!b.classList.contains('tw-kbmode')){['--tw-sw','--tw-sh','--tw-aw','--tw-kbh','--tw-kbw','--tw-pr','--tw-pb','--tw-cw','--tw-cl','--tw-coh'].forEach(k=>root.style.removeProperty(k));b.classList.remove('tw-tight','tw-cobar','tw-kbland');redo('');return;}
     const vv=window.visualViewport;const W=Math.min(innerWidth,d.documentElement.clientWidth||innerWidth),H=Math.min(innerHeight,vv?Math.round(vv.height):innerHeight),land=W>H&&!d.body.classList.contains('tw-kb-bot'); if((scrollX||scrollY)&&!((W<H||H>520)&&d.getElementById('twc-info')))scrollTo(0,0);
     let ar=4/3; try{const rt=window.__scaf.vm.runtime; if(rt.stageWidth&&rt.stageHeight) ar=rt.stageWidth/rt.stageHeight;}catch(_){}
-    const bar=d.querySelector('.stage-controlbar'), barH=(bar&&bar.offsetHeight||44)+24;
+    /* 上のバー・操作列・共同編集のバーの高さを先に引いて、残りをステージに使う */
+    const pad=land&&b.classList.contains('tw-padmode'), bar=d.querySelector('.stage-controlbar'), tb=d.querySelector('.topbar'), co=d.getElementById('twc-co-bar');
+    b.classList.toggle('tw-kbland',land);
+    const coH=co&&co.offsetHeight?co.offsetHeight+12:0, wide=land||b.classList.contains('tw-kb-bot'); b.classList.toggle('tw-cobar',!!coH);
+    const barH=(bar&&bar.offsetHeight||44)+(tb&&tb.offsetHeight||0)+(coH?coH+(wide?4:24):land?40:24);
     let kbw=0,kbh=0;
     if(land){kbw=d.body.classList.contains('tw-padmode')?0:d.body.classList.contains('tw-kb-keys')?Math.round(Math.min(Math.max(W*0.5,360),W*0.62)):Math.round(Math.min(Math.max(W*0.36,300),W*0.5));root.style.setProperty('--tw-kbw',kbw+'px');root.style.setProperty('--tw-kbh','100dvh');}
     else{kbh=Math.round(Math.min(Math.max(H*0.36,230),H*0.5));root.style.setProperty('--tw-kbh',kbh+'px');}
-    const aw=W-kbw, ah=H-kbh-barH-(land?16:0);
+    const aw=W-kbw, ah=H-kbh-barH;
     const sw=Math.floor(Math.min(aw,ah*ar)), sh=Math.floor(sw/ar);
     root.style.setProperty('--tw-sw',sw+'px');root.style.setProperty('--tw-sh',sh+'px');root.style.setProperty('--tw-aw',aw+'px');
     root.style.setProperty('--tw-pr',land?kbw+'px':'0px');root.style.setProperty('--tw-pb',land?'0px':kbh+'px');
-    window.dispatchEvent(new Event('tw-fitted'));
+    /* 操作列: 入るだけの幅を使う。ゲームパッドのときは、右上の切りかえボタンの手前まで */
+    let cl=0,cw=Math.min(aw,Math.max(sw,620));
+    if(pad){const kt=d.querySelector('#tw-kb .kb-top'),end=W-((kt&&kt.offsetWidth||240)+18);cl=Math.max(0,Math.round((W-sw)/2));cw=end-cl;if(cw<610){cl=4;cw=end-4;}}
+    const tight=cw<610; if(tight&&pad)cw=Math.min(cw,380);
+    b.classList.toggle('tw-tight',tight);root.style.setProperty('--tw-cw',cw+'px');root.style.setProperty('--tw-cl',cl+'px');root.style.setProperty('--tw-coh',coH+'px');
+    window.dispatchEvent(new Event('tw-fitted')); redo([sw,sh,aw,H].join());
   }
+  /* 大きさが変わったときだけ、ステージの絵もその大きさに合わせ直す */
+  let last=null; function redo(k){if(k===last)return;last=k;requestAnimationFrame(()=>{try{window.__scaf.relayout()}catch(_){last=null}});}
   let busy=false; const run=()=>{if(busy)return;busy=true;requestAnimationFrame(()=>{busy=false;fit();});};
   new MutationObserver(run).observe(d.body,{attributes:true,attributeFilter:['class']});
   addEventListener('resize',run);addEventListener('orientationchange',()=>setTimeout(run,200));
@@ -54147,6 +54158,19 @@ html,html body,html body .main{background:var(--page)!important}
 html[data-theme="dark"] body .blocklySvg,html[data-theme="dark"] body .inspector-block-workspace .blocklySvg{background:var(--page)!important}
 html[data-theme="dark"] body .blocklyZoom{filter:invert(.88) hue-rotate(180deg)}
 </style>
+<style id="tw-kbfit">
+/* 画面のキーボード・ゲームパッドと、操作列・共同編集のバーが重ならないようにする(寸法は fit() が決める) */
+html body.tw-kbmode .stage-controlbar{width:var(--tw-cw,100%)!important;min-width:0!important}
+html body.tw-kbmode.tw-kbland.tw-padmode .stage-controlbar{margin:0 0 0 var(--tw-cl,0px)!important}
+html body.tw-kbmode.tw-kbland .topbar{display:none!important}
+html body.tw-kbmode.tw-tight .stage-controlbar #twRunMore{display:inline-flex!important}
+html body.tw-kbmode.tw-tight .stage-controlbar :is(#twQTurbo,#twQFps,#twcapShot,#twcapRec,#twcapMon){display:none!important}
+html body.tw-kbmode.tw-cobar:is(.tw-kbland,.tw-kb-bot) .main>.project-meta{display:none!important}
+html body.tw-kbmode.tw-kb-bot .stage-controlbar{padding:4px 2px!important}
+@media (max-width:640px){html body.tw-kbmode.tw-kbland.tw-padmode .stage-controlbar,html body.tw-kbmode.tw-kbland.tw-padmode .stage-controls-left{gap:3px!important}html body.tw-kbmode.tw-kbland.tw-padmode .stage-controlbar #inspectButton{padding:0 9px!important;font-size:12px!important}}
+@media (max-width:600px){html body.tw-kbmode.tw-kbland.tw-padmode #tw-kb .kb-top button{padding:0 6px!important;font-size:11px!important}}
+html body.tw-kbmode.tw-cobar.tw-kbland .main{height:calc(100dvh - var(--tw-coh,0px))!important}
+</style>
 <script>(function(){var s=document.getElementById('settingTheme');if(!s)return;var f=function(){s.value=window.__twTheme()};f();window.addEventListener('storage',f)})();</script>
 <style id="tw-phone3">
 /* ===== スマホ横向きの仕上げ ===== */
@@ -54277,8 +54301,8 @@ html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!impor
 <script src="info.js?v=1"></script>
 <script src="cokey.js?v=2"></script>
 <script src="aiops.js?v=1"></script>
-<script src="collab.js?v=105"></script>
-<script src="pad.js?v=3"></script>
+<script src="collab.js?v=106"></script>
+<script src="pad.js?v=4"></script>
 <script src="backpack.js?v=2"></script>
 <script src="tools.js?v=6"></script>
 <script src="app.js?v=7"></script>

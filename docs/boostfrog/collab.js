@@ -67,7 +67,7 @@
     '#twc-co-badge{display:none;position:absolute;top:-2px;right:-2px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:#ff4d4d;color:#fff;font:800 10px/16px system-ui;font-style:normal;text-align:center}' +
     '#twc-co-text .ro b{font:inherit}@media (max-width:380px){#twc-co-bar{left:44px!important;max-width:calc(100vw - 52px)!important}}@media (max-width:700px){body:not(:has(#inspectorBackdrop:not(.hidden))) #twc-co-bar{left:12px!important;max-width:calc(100vw - 24px)!important}}' +
     /* 画面のキーボードやゲームパッドが出ているときは、キーに重ならない所へよける */
-    '@media (orientation:portrait) and (max-width:900px){body.tw-kbmode:not(:has(#inspectorBackdrop:not(.hidden))) #twc-co-bar{bottom:calc(var(--tw-kbh,280px) + 8px)!important}}@media (orientation:landscape) and (max-height:560px){body.tw-kbmode.tw-padmode:not(:has(#inspectorBackdrop:not(.hidden))) #twc-co-bar{left:50%!important;transform:translateX(-50%);bottom:4px!important}}' +
+    'body.tw-kbmode:not(:has(#inspectorBackdrop:not(.hidden))) #twc-co-bar{left:calc(var(--tw-aw,100vw) / 2)!important;transform:translateX(-50%);bottom:calc(var(--tw-pb,0px) + 6px)!important;max-width:calc(var(--tw-aw,100vw) - 12px)!important}body.tw-kbmode:not(:has(#inspectorBackdrop:not(.hidden))) #twc-co-pn{bottom:calc(var(--tw-pb,0px) + 60px);max-height:calc(100dvh - var(--tw-pb,0px) - 72px)}' +
     '#twc-co-bar button.gear{font-size:16px}' + (P.get('nochat') ? '#twc-co-chat{display:none!important}' : '');   // アプリ版には、チャットがない
   document.head.appendChild(barCss);
   function mountBar() { if (document.body && !bar.isConnected) document.body.appendChild(bar); }

@@ -1,4 +1,4 @@
-html:root:root:root{color-scheme:normal!important;background:transparent!important}html:root:root:root body,html:root:root:root body .main{background:transparent!important}
+html:root:root:root{color-scheme:light!important;background:transparent!important}html:root:root:root body,html:root:root:root body .main{background:transparent!important}
 html:not(.bfe-on) body{visibility:hidden!important}
 #bfeBar,#bfeWait{--bs:#fff;--bl:#cfe0d6;--bi:#1f3329;--bb:#17955a}
 .bfe-dark #bfeBar,.bfe-dark #bfeWait{--bs:#18211d;--bl:#34463d;--bi:#e6efea;--bb:#5fd99f}

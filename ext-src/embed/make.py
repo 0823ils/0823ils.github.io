@@ -12,6 +12,7 @@ cut(r'(?m)^    window\.__CS_DOC = "[^\n]*";?\r?$', '    window.__CS_DOC = "";')
 cut(r'(?m)^    window\.__SS_DOC = "[^\n]*";?\r?$', '    window.__SS_DOC = "";')
 cut(r'(?m)^<script>window\.__TW_SCRATCH_MEDIA__=\{[^\n]*$', '<script>window.__TW_SCRATCH_MEDIA__={};</script>')
 cut(r'(?m)^  var ICONS=\{"twcobj"[^\n]*$', '  var ICONS={};')
+cut(r'<meta name="color-scheme" content="light dark">', '<meta name="color-scheme" content="light">')
 # エディタのブロックの部品(文字として置いてあるだけのもの)
 a = s.index('<script type="text/plain" id="tw-sb-core">')
 for i in ('core', 'en', 'locales', 'common-blocks', 'vertical-blocks'):

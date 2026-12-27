@@ -6,6 +6,25 @@
   var P = new URLSearchParams(location.search); window.__twEmbed = 1;
   function box() { var m = {}; return {getItem: function (k) { return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); }, removeItem: function (k) { delete m[k]; }, clear: function () { m = {}; }, key: function (i) { return Object.keys(m)[i] || null; }, get length() { return Object.keys(m).length; }}; }
   ['localStorage', 'sessionStorage'].forEach(function (k) { Object.defineProperty(window, k, {value: box(), configurable: true}); });
+  /* GPUの作品: 隔離した画面では、GPU用に翻訳したプログラムをブラウザが保存しないので、開くたびに作り直しになる(スマホでは長い)。
+     そこで、GPUを使い、外から来る拡張機能がない作品だけ、外のページに頼んで、保存が効く画面(own=1)で開き直してもらう。
+     作品の中でコードを自由に動かせるのは拡張機能だけなので、own=1 では、内蔵のもの以外を絶対に読み込まない。入っていたら、隔離した画面に戻してもらう */
+  var OWN = P.get('own') === '1', NG = function () { throw new DOMException('denied', 'SecurityError'); };
+  if (OWN) {   // 保存場所は、隔離しているときと同じく使わせない(エディタの自動保存などに触れないように)
+    Object.defineProperty(window, 'indexedDB', {value: {open: NG, deleteDatabase: NG, databases: NG}});
+    Object.defineProperty(navigator, 'serviceWorker', {value: undefined});
+  }
+  window.__twEmbedGuard = function (vm) {
+    var em = vm.extensionManager, dz = vm.deserializeProject, lu = em.loadExtensionURL, own = function (u) { return em.isBuiltinExtension(u) || window.__twIsBuiltinExtUrl(u); };
+    var leave = function (k) { tell({bfe: k, want: want}); return new Promise(function () {}); };   // このあと、外のページがこの画面を開き直す
+    if (OWN) Object.defineProperty(em, 'loadExtensionURL', {value: function (u) { return own(u) ? lu.apply(em, arguments) : leave('box'); }});
+    vm.deserializeProject = function (pj) {
+      var us = pj && pj.extensionURLs || {}, safe = Object.keys(us).every(function (k) { return own(us[k]); });
+      if (OWN && !safe) return leave('box');
+      if (P.get('own') === '0' && up && safe && navigator.gpu && (pj && pj.targets || []).some(function (t) { return Object.keys(t.comments || {}).some(function (i) { return /^\s*gpu\s*(\n|$)/i.test(String(t.comments[i].text)); }); })) return leave('own');
+      return dz.apply(this, arguments);
+    };
+  };
   try { navigator.serviceWorker; } catch (_) { Object.defineProperty(navigator, 'serviceWorker', {value: undefined, configurable: true}); }
   localStorage.setItem('tw_kb_on', '0'); localStorage.setItem('tw_kb_view', navigator.maxTouchPoints > 0 ? 'pad' : 'keys');
   if (P.get('theme') === 'dark') localStorage.setItem('twc_theme', 'dark');

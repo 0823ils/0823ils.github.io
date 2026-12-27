@@ -20,8 +20,9 @@ for i in ('core', 'en', 'locales', 'common-blocks', 'vertical-blocks'):
 for f in ('info', 'cokey', 'aiops', 'collab', 'backpack', 'tools', 'debug', 'app'):
     cut(r'<script src="%s\.js\?v=\d+"></script>' % f, '')
 # 絵(SVG)の大きさを測る場所: 隔離した画面の中では iframe の中身に触れないので、シャドウDOMの箱にする
+orig = re.search(r't\.exports=(\(\)=>\(e\|\|\(e=document\.createElement\("iframe"\),e\.className="scratch-svg-renderer-sandbox".*?e\.contentDocument\.close\(\)\),e\.contentDocument\.body\))', s, re.S).group(1)   # own=1(隔離をゆるめた画面)では、本体と同じ、命令の動かない iframe を使う
 cut(r't\.exports=\(\)=>\(e\|\|\(e=document\.createElement\("iframe"\),e\.className="scratch-svg-renderer-sandbox".*?e\.contentDocument\.close\(\)\),e\.contentDocument\.body\)',
-    't.exports=()=>{if(!e){const h=document.createElement("div");h.style.cssText="position:absolute;top:-10000px;left:-10000px;width:0;height:0;opacity:0;pointer-events:none";document.body.appendChild(h);e=document.createElement("div");e.style.cssText="all:initial";h.attachShadow({mode:"open"}).appendChild(e)}return e}')
+    't.exports=/[?&]own=1(&|$)/.test(location.search)?' + orig + ':()=>{if(!e){const h=document.createElement("div");h.style.cssText="position:absolute;top:-10000px;left:-10000px;width:0;height:0;opacity:0;pointer-events:none";document.body.appendChild(h);e=document.createElement("div");e.style.cssText="all:initial";h.attachShadow({mode:"open"}).appendChild(e)}return e}')
 # w/ に置くので、隣の部品は1つ上から読む
 s = re.sub(r'(<script src="|<link rel="icon" href=")(?=[\w-]+\.(?:js|svg))', r'\1../', s)
 i = re.search(r'<head[^>]*>', s).end()

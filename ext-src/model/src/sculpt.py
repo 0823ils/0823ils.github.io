@@ -1,4 +1,4 @@
-# ---- 作り込み: 土台の体に、顔の形・毛束・服・絵を、形から作っていく。作る時はTポーズ、最後に骨で動かす ----
+# ---- 作り込み: people.py で作った体に、毛束・服・絵を、形から作っていく。作る時はTポーズ、最後に骨で動かす ----
 from mathutils.bvhtree import BVHTree as _BVH
 from mathutils.kdtree import KDTree as _KD
 _BD, _AT, _CV = {}, {}, {}
@@ -60,65 +60,12 @@ class _Body:
     def hit(b, o, d, key):   # 外から内へ。最初に当たる所
         r = b.tree(key).ray_cast(Vector(o), Vector(d)); return r[0], r[1]
     def new(b): b.c.clear()
+    def __getattr__(b, k):   # まだ形がない時は、何をすればいいかを言う
+        if k in ('V', 'F', 'G', 'J', 'W', 'M', 'rim', 'mouth', 'jx', 'jn'): raise ValueError('まだ形がない。' + ('body_lines' if b.__dict__.get('L') is None else 'face_lines') + ' を先に書く')
+        raise AttributeError(k)
 
 
 def _bd(b): return b if isinstance(b, _Body) else _BD[b] if b in _BD else list(_BD.values())[-1]
-
-
-def body(name='体', sex='female', height=None, head=1., legs=1., arms=1., shoulders=1., bust=1., waist=1., hips=1., thick=1., hands=1., feet=1., neck=1., skin=None, inner='#f4f2f0', at=(0, 0, 0), rot=0, style='anime', age=25, weight=.45, muscle=None, race='asian', face=None, seed=0, beard=0., beauty=.9, makeup=None):
-    """土台の体と顔。髪も服もない。数は倍率。inner は肌着の色"""
-    if style not in ('anime', 'real'): raise ValueError("style は 'anime' か 'real'。3DCG風は、animeの体に look('cg') を使う")
-    if style == 'real':
-        b = _Body(); b.name, b.sex, b.c = name, sex, {}; _real_body(b, name, sex, height, dict(age=age, weight=weight, muscle=muscle if muscle is not None else .55 if sex == 'male' else .3, race=race, face=dict(face or {}), seed=seed, skin=skin, beard=beard, beauty=beauty, **({} if makeup is None else {'makeup': makeup}), fit=dict(head=head, legs=legs, arms=arms, shoulders=shoulders, thick=thick, waist=waist, hips=hips, hands=hands, feet=feet, neck=neck))); b.skin, b.inner = skin or _hex2(b.base_), inner; b.at, b.rot = tuple(at), rot; b.pose, b.ex, b.ops, b.items = {}, {}, [], {}; b.wear = []; b.hairs = []; b.shade = {}; _BD[name] = b; return b
-    skin = skin or ('#ffe6d6' if sex != 'male' else '#fbdcc8'); head, legs, shoulders = head * (1.05 if sex != 'male' else 1.02), legs * 1.02, shoulders * (1. if sex != 'male' else 1.03)
-    z = np.load(_need('/assets/body_%s.npz' % ('m' if sex == 'male' else 'f'), 'body_m' if sex == 'male' else 'body_f')); b = _Body(); b.name, b.sex, b.c = name, sex, {}
-    b.F, b.G = z['F'].astype(int), z['G'].astype(int); b.UV = z['UV'].astype(float); b.UV[..., 1] = 1 - b.UV[..., 1]; b.jn = [str(x) for x in z['jn']]; b.jp = z['jp'].astype(int); V, J = z['P'].astype(float), z['jt'].astype(float)
-    b.W = np.zeros((len(V), len(b.jn))); np.add.at(b.W, (np.arange(len(V))[:, None], z['ji'].astype(int)), z['jw'] / 255.); b.W /= b.W.sum(1, keepdims=True); b.M = {k[2:]: z[k].astype(float) for k in z.files if k[:2] == 'm_'}; b.jx = {n: i for i, n in enumerate(b.jn)}
-    # 体の比率: 骨ごとに伸び縮みさせる
-    fin = ('Index', 'Middle', 'Ring', 'Little', 'Thumb', 'Hand'); S = np.ones((len(b.jn), 3)); L = np.ones(len(b.jn))
-    for n, i in b.jx.items():
-        if n in ('head', 'leftEye', 'rightEye'): S[i] = head; L[i] = head
-        elif any(q in n for q in fin): S[i] = hands; L[i] = hands
-        elif 'Arm' in n: S[i] = (arms, thick, thick); L[i] = arms
-        elif 'Leg' in n: S[i] = (thick, thick, legs); L[i] = legs
-        elif 'Foot' in n or 'Toes' in n: S[i] = feet; L[i] = feet
-        elif n == 'neck': S[i] = (thick, thick, neck); L[i] = neck
-        else: S[i] = (thick, thick, 1)
-    N = J.copy(); order = sorted(range(len(b.jn)), key=lambda i: (lambda f: f(f, i))(lambda f, k: 0 if b.jp[k] < 0 else 1 + f(f, b.jp[k])))
-    for i in order:
-        p = b.jp[i]
-        if p >= 0: o = J[i] - J[p]; N[i] = N[p] + (o * (shoulders, 1, 1) if 'Shoulder' in b.jn[i] or 'UpperArm' in b.jn[i] else o * (hips, 1, 1) if 'UpperLeg' in b.jn[i] else o * L[p])
-    V2 = np.zeros_like(V)
-    for i in range(len(b.jn)):
-        w = b.W[:, i]; k = w > 0; V2[k] += w[k, None] * ((V[k] - J[i]) * S[i] + N[i])
-    for e in b.M: b.M[e] = b.M[e] * head
-    zc, zh, zs, zu = (N[b.jx[k], 2] for k in ('chest', 'hips', 'spine', 'upperChest')); X = V2; tor = 1 - sum(b.W[:, i] for n, i in b.jx.items() if 'Arm' in n or any(q in n for q in fin) or 'head' == n or 'Eye' in n)
-    g = lambda c, r: np.exp(-((X[:, 2] - c) / r) ** 2) * tor
-    X[:, 0] *= 1 + (waist - 1) * g((zc + zs) / 2, .07) + (hips - 1) * g(zh - .03, .11); y0 = N[b.jx['spine'], 1]; X[:, 1] = y0 + (X[:, 1] - y0) * (1 + (waist - 1) * .8 * g((zc + zs) / 2, .07) + (hips - 1) * .8 * g(zh - .03, .11))
-    fr = X[:, 1] < y0 - .02; mx = X[:, 1].min(initial=0, where=fr & (tor > .9)); bz = X[np.argmin(np.where((tor > .9) & (np.abs(X[:, 2] - (zc + zu) / 2) < .09), X[:, 1], 9)), 2]; k = np.exp(-((X[:, 2] - bz) / .055) ** 2) * tor * np.clip((y0 - .03 - X[:, 1]) / .05, 0, 1); X[:, 1] += (X[:, 1] - y0 + .05) * (bust - 1) * k
-    sk = np.unique(b.F[b.G < 2]); lo = X[sk, 2].min(); X[:, 2] -= lo; N[:, 2] -= lo; k = (height / X[sk, 2].max()) if height else 1.
-    b.V, b.J = X * k, N * k; b.M = {e: m * k for e, m in b.M.items()}; b.k = k * head; b.skin, b.inner = skin, inner; b.at, b.rot = tuple(at), rot; b.pose, b.ex, b.ops, b.items = {}, {}, [], {}; b.wear = []; b.hairs = []
-    b.shade = {}; _BD[name] = b; _rims(b); b.bz = (bz - lo) * k; detail(b, 'face'); b.V0 = b.V.copy(); b.V1 = None; globals()['face'](b, **dict(face or {})); b.V1 = b.V.copy(); return b
-
-
-def _rims(b):   # 目と口のふち
-    if getattr(b, 'real', False): return
-    E = {}
-    for f in b.F[b.G < 2].tolist():
-        for i in range(3): e = (f[i], f[(i + 1) % 3]); E[tuple(sorted(e))] = E.get(tuple(sorted(e)), 0) + 1
-    nb = {}
-    for (p, q), n in E.items():
-        if n == 1: nb.setdefault(p, []).append(q); nb.setdefault(q, []).append(p)
-    seen, L = set(), []; hz = b.J[b.jx['head'], 2]
-    for a in nb:
-        if a in seen or b.V[a, 2] < hz - (.02 if not getattr(b, 'lined', None) else .07 * b.k): continue
-        l = [a]; seen.add(a)
-        while True:
-            q = [x for x in nb[l[-1]] if x not in seen]
-            if not q: break
-            l.append(q[0]); seen.add(q[0])
-        L.append(np.array(l))
-    L.sort(key=lambda l: abs(b.V[l, 0].mean())); b.mouth = L[0]; b.rim = {'L': max(L[1:3], key=lambda l: b.V[l, 0].mean()), 'R': min(L[1:3], key=lambda l: b.V[l, 0].mean())}
 
 
 class _Marks(dict):
@@ -147,9 +94,10 @@ def _hc(b):   # 頭の中心と大きさ
     return b.c['hc']
 
 
+_SPM = {}   # 割った辺 → 新しい点
 def _split(V, F, m, *A):   # m の三角だけを割る。となりとの間にすき間は作らない。Loop のなめらかさつき
     n = len(V); E = np.sort(np.stack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], 1).reshape(-1, 2), 1); e, ei = np.unique(E, axis=0, return_inverse=True); ei = ei.ravel().reshape(-1, 3); cut = np.zeros(len(e), bool); cut[ei[m].ravel()] = True; idx = np.full(len(e), -1); idx[cut] = n + np.arange(cut.sum()); ec = e[cut]
-    cnt = np.bincount(ei.ravel(), minlength=len(e)); op = np.zeros((len(e), 3)); opp = F[:, [2, 0, 1]].ravel(); np.add.at(op, ei.ravel(), V[opp]); inn = cnt == 2; mid = (V[e[:, 0]] + V[e[:, 1]]) / 2; mp = np.where(inn[:, None], mid * .75 + op * .125, mid)
+    _SPM.clear(); _SPM.update(zip(map(tuple, ec.tolist()), range(n, n + len(ec)))); cnt = np.bincount(ei.ravel(), minlength=len(e)); op = np.zeros((len(e), 3)); opp = F[:, [2, 0, 1]].ravel(); np.add.at(op, ei.ravel(), V[opp]); inn = cnt == 2; mid = (V[e[:, 0]] + V[e[:, 1]]) / 2; mp = np.where(inn[:, None], mid * .75 + op * .125, mid)
     full = np.ones(n, bool); full[e[~cut].ravel()] = False; use = np.zeros(n, bool); use[ec.ravel()] = True; bd = np.zeros(n, bool); bd[e[~inn].ravel()] = True; nb = np.concatenate([e, e[:, ::-1]]); S = np.zeros_like(V); np.add.at(S, nb[:, 0], V[nb[:, 1]]); k = np.bincount(nb[:, 0], minlength=n); mv = full & use & ~bd; V1 = V.copy(); q = S / np.maximum(k, 1)[:, None]; V1[mv] = V[mv] * .625 + q[mv] * .375
     out, src, bary = [], [], []; eye = np.eye(3); h = {0: (eye[0] + eye[1]) / 2, 1: (eye[1] + eye[2]) / 2, 2: (eye[2] + eye[0]) / 2}; code = cut[ei]; t = np.arange(len(F)); pat = {0: [(0, 1, 2)]}
     for c in range(8):   # 0〜2 は角、3〜5 は辺の中点(01,12,20)
@@ -172,7 +120,7 @@ def detail(o, where='all', times=1):
                 if where not in g and where != 'all': raise ValueError('detail の where は all face head hand foot か (場所, 半径)')
                 m = b.G < 2 if where == 'all' else b.G == 1 if where == 'face' else (b.G < 2) & (sum(b.W[:, i] for n, i in b.jx.items() if any(q in n for q in g[where]))[b.F].mean(1) > .5)
             else: p = _pt(b, where[0]); m = (b.G < 2) & (np.minimum(np.linalg.norm(c - p, axis=1), np.linalg.norm(c - p * (-1, 1, 1), axis=1)) < where[1])
-            ks = list(b.M); V, F, src, B, A = _split(b.V, b.F, m, b.W, *[b.M[k] for k in ks]); b.UV = np.einsum('tab,tbc->tac', B, b.UV[src]); b.G = b.G[src]; b.V, b.F, b.W = V, F, A[0]; b.M = dict(zip(ks, A[1:])); b.new(); _rims(b)
+            ks = list(b.M); V, F, src, B, A = _split(b.V, b.F, m, b.W, *[b.M[k] for k in ks]); b.UV = np.einsum('tab,tbc->tac', B, b.UV[src]); b.G = b.G[src]; b.V, b.F, b.W = V, F, A[0]; b.M = dict(zip(ks, A[1:])); b.new(); lp = lambda l: np.array([x for p, q in zip(l.tolist(), np.roll(l, -1).tolist()) for x in ([p, _SPM[(min(p, q), max(p, q))]] if (min(p, q), max(p, q)) in _SPM else [p])]); b.mouth = lp(b.mouth); b.rim = {s_: lp(r_) for s_, r_ in b.rim.items()}
         return b
     o = get(o); me = o.data; F, lt = _tris(me, True); V = np.zeros(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', V); V = V.reshape(-1, 3).astype(float); uv = None
     if len(me.uv_layers): L = np.zeros(len(me.loops) * 2, np.float32); me.uv_layers[0].data.foreach_get('uv', L); uv = L.reshape(-1, 2)[lt]
@@ -231,27 +179,6 @@ def sculpt(o, strokes, sym=True):
         V = V + D0
     if B: b.V = V; b.new(); return b
     inv = np.linalg.inv(Mx); me.vertices.foreach_set('co', (V @ inv[:3, :3].T + inv[:3, 3]).astype(np.float32).ravel()); me.update(); return o
-
-
-def face(b=None, eye=1., eye_w=1., eye_h=1., eye_gap=0., eye_y=0., eye_tilt=0., jaw=1., chin=0., chin_w=1., cheek=0., nose=0., nose_y=0., mouth_w=1., mouth_y=0., head_w=1., blush='#ff9a8a60', lip='#d9726c', line='#8a4038', nose_color='#d99a88'):
-    """顔の形。eye* は倍率、eye_gap/eye_y/chin/cheek/nose/mouth_y は動かすmm、eye_tilt は度(+でつり目)。blush lip line nose_color は色(None で描かない)"""
-    b = _bd(b)
-    if getattr(b, 'real', False):   # 現実風は、顔の項目で変える
-        f = dict(b.p['face']); add = lambda k, v: f.__setitem__(k, f.get(k, 0) + v) if v else None; add('eye-scale', (eye - 1) * 3); add('eye-height2', (eye_h - 1) * 3); add('eye-trans', eye_y / 5); add('chin-width', (chin_w - 1) * 3); add('chin-height', chin / 5); add('cheek-volume', cheek / 4); add('nose-scale-depth', nose / 4); add('nose-trans', nose_y / 5); add('mouth-scale-horiz', (mouth_w - 1) * 3); add('mouth-trans', mouth_y / 5); add('head-scale-horiz', (head_w - 1) * 5); add('chin-bones', (jaw - 1) * 4); keep = {k: getattr(b, k) for k in ('hairc',)}; ht = float(b.V[:, 2].max()); b.p['face'] = f; b.c = {}; _real_body(b, b.name, b.sex, ht, b.p); b.__dict__.update(keep); return b
-    if getattr(b, 'V1', None) is not None and b.V1.shape == b.V.shape and np.array_equal(b.V, b.V1): b.V = b.V0.copy(); b.new()   # 初めの顔は、1回だけかける
-    fem = b.sex != 'male'; eye, eye_h, eye_y, eye_tilt, jaw, chin_w, chin, cheek = eye * (1.17 if fem else 1.07), eye_h * (1.02 if fem else .98), eye_y - (1.0 if fem else 0), eye_tilt + (1.5 if fem else 2.5), jaw * (.985 if fem else .97), chin_w * (.96 if fem else .95), chin - (1.2 if fem else -.5), cheek + (.5 if fem else -.5)
-    s = b.k; m = {k: np.array(v) for k, v in marks(b).items()}; mm = .001 * s; S = []
-    if eye != 1 or eye_w != 1 or eye_h != 1: S.append(('scale', m['eye_L'], .062 * s, (1 + (eye * eye_w - 1) * 1.25, 1, 1 + (eye * eye_h - 1) * 1.25)))
-    if eye_tilt: S.append(('turn', m['eye_L'], .06 * s, (0, -eye_tilt * 1.2, 0)))
-    if eye_gap or eye_y: S.append(('grab', m['eye_L'], .07 * s, (eye_gap / 2 * mm * 1.2, 0, eye_y * mm * 1.2)))
-    if mouth_w != 1: S.append(('scale', m['mouth'], .035 * s, (1 + (mouth_w - 1) * 1.3, 1, 1)))
-    if mouth_y: S.append(('grab', m['mouth'], .035 * s, (0, 0, mouth_y * mm)))
-    if nose or nose_y: S.append(('grab', m['nose'], .016 * s, (0, -nose * mm, nose_y * mm)))
-    if cheek: S.append(('puff', m['cheek_L'] - (0, 0, .012 * s), .04 * s, cheek * mm))
-    if S: sculpt(b, S)
-    V = b.V; hc = _hc(b)[0]; hw = b.W[:, b.jx['head']] + b.W[:, b.jx['leftEye']] + b.W[:, b.jx['rightEye']]; ez, cz = m['eye_L'][2], m['chin'][2]; fr = _sm(-(V[:, 1] - hc[1]), -.045 * s, .02 * s)
-    low = hw * _sm(ez - .008 * s - V[:, 2], 0, .03 * s) * fr; V[:, 0] *= 1 + (jaw - 1) * low; tip = hw * _sm(ez - V[:, 2], .3 * (ez - cz), 1.0 * (ez - cz)) * fr; V[:, 0] *= 1 + (chin_w - 1) * tip; V[:, 2] -= chin * mm * tip ** 2; V[:, 0] *= 1 + (head_w - 1) * hw
-    b.new(); b.shade = dict(blush=blush, lip=lip, line=line, nose=nose_color); return b
 
 
 # ---- 絵を描く ----
@@ -581,9 +508,12 @@ def tree(name='木', height=5., kind='round', at=(0, 0, 0), leaf='#4f7f35', bark
 
 def ear(b=None, size=1., point=0., angle=0.):
     """耳の形。size=大きさ、point=とがらせる長さmm(エルフ耳は25〜45)、angle=外への開き度"""
-    b = _bd(b); s = b.k; m = np.array(marks(b)['ear_L']); detail(b, (tuple(m), .036 * s))
-    X = b.V; hd = b.W[:, b.jx['head']] > .5; ex = _hr(b)[0]; k = _sm(np.abs(X[:, 0]), ex + .001 * s, ex + .010 * s) * hd * (np.linalg.norm((X - m)[:, 1:], axis=1) < .05 * s); sg = np.sign(X[:, 0]); c = np.stack([sg * ex, np.full(len(X), m[1] - .006 * s), np.full(len(X), m[2] + .004 * s)], 1); d = X - c
-    X2 = c + d * size; L = point * .001 * s; t = np.clip(d[:, 2] / (.026 * s), 0, 1); q = 1 - .8 * t ** 1.6 * min(1, point / 20); X2[:, 1] = c[:, 1] + d[:, 1] * size * q + L * .55 * t ** 1.5; X2[:, 0] += sg * L * .62 * t ** 1.5; X2[:, 2] += L * .42 * t ** 1.5; a = math.radians(angle); X2[:, 0] += sg * math.sin(a) * np.maximum(d[:, 1], 0); b.V = X + (X2 - X) * k[:, None]; b.new(); return b
+    b = _bd(b); s = b.k; m = np.array(marks(b)['ear_L']); detail(b, (tuple(m), .036 * s)); X = b.V; hd = b.W[:, b.jx['head']] > .5; E = _nbr(b.F[b.G == 1], len(X)); L = point * .001 * s
+    for sg in (1, -1):   # 耳は、頭とは別につながった面
+        on = np.zeros(len(X), bool); on[np.where(hd, X[:, 0] * sg, -9).argmax()] = True; n = 0
+        while on.sum() != n: n = on.sum(); on[E[on[E[:, 0]], 1]] = True
+        P = X[on] * (sg, 1, 1); lo, hi = P.min(0), P.max(0); c = np.array([lo[0], lo[1] + (hi[1] - lo[1]) * .3, (lo[2] + hi[2]) / 2]); d = (P - c) * size; t = np.clip(d[:, 2] / ((hi[2] - lo[2]) / 2 * size), 0, 1); d[:, 1] = (d[:, 1] + (hi[1] - lo[1]) * .2 * t ** 2) * (1 - .75 * t ** 1.8 * min(1, point / 20)); d[:, 1] += L * .60 * t ** 1.4; d[:, 0] += L * .62 * t ** 1.4 + math.sin(math.radians(angle)) * np.maximum(d[:, 1], 0); d[:, 2] += L * .55 * t ** 1.4; X[on] = (c + d) * (sg, 1, 1)
+    b.V = X; b.new(); return b
 
 
 def nails(b=None, color='#f3b3a8', length=0.):
@@ -675,7 +605,7 @@ def wrap(name, b=None, parts='torso', color='#e8e8ee', gap=.006, top=None, botto
         if 'legs' not in ps: s = f(V[:, 2] - (zz - .075) - np.maximum(0, np.abs(V[:, 0]) - .012) * .55)
     else:
         if 'arms' in ps or 'hands' in ps:
-            if not ('legs' in ps or 'feet' in ps): s = f(ax)
+            if not ('legs' in ps or 'feet' in ps): s = f(np.minimum(ax, (q['arm'] - .3) * .1))
         elif 'legs' in ps or 'feet' in ps: s = f(zz - V[:, 2] + .04)
     ar = arm or ((0, 1) if 'arms' in ps and 'hands' not in ps else (.97, 9) if 'hands' in ps and 'arms' not in ps else None); lg = leg or ((0, 1) if 'legs' in ps and 'feet' not in ps else (.92, 9) if 'feet' in ps and 'legs' not in ps else None); arz = (ax > -.03) & (V[:, 2] > zz + .15)
     if ar: s = np.where(arz, np.minimum(s, np.minimum((ar[1] - t['arm']) * a0, (t['arm'] - ar[0]) * a0 if ar[0] > 0 else 9)), s)
@@ -1124,7 +1054,7 @@ def _eyes(b):   # 仕上げの時に、今の顔の形に合わせて作る
         for j in range(int(q['tufts'])):   # はねる毛
             u = .78 + .17 * j / max(1, q['tufts'] - 1); p = C[int(u * 21)]; d = _nz(np.array([sg * (.55 + .4 * j), .25, .75 - .3 * j])); L = q['thick'] * mm * 1.05; e = np.linspace(0, 1, 5)[:, None]; mid = p + d * L * e + np.array([sg, 0, 0]) * mm * .6 * e * e; S = _nz(np.cross(d, fw)) * mm * q['thick'] * .3 * (1 - e); root = np.array([0, 0, -1.2]) * mm * (1 - e); strip('_毛%s%d' % (sd, j), [mid - S + root + fw * .0005 * s, mid + S + root + fw * .0005 * s], q['color'])
         if q['lower']: rib('_下まつ毛' + sd, dn, lambda u: q['thick'] * q['lower'] * _sm(u, .25, .9) + .15, .25, .5, _mul(q['color'], 1.35, .1))
-        if q['crease']: rib('_二重' + sd, up[2:-1] + (up[2:-1] - cen) * (0, 0, .0) + np.array([0, 0, q['thick'] + 2.6]) * mm, lambda u: .75 * np.sin(np.pi * np.clip(u, .02, .98)) + .1, .4, .35, q['crease'])
+        if q['crease'] and max(b.ex.get('blink', 0), b.ex.get('joy', 0), b.ex.get('blink_' + sd.lower(), 0)) < .5: rib('_二重' + sd, up[2:-1] + (up[2:-1] - cen) * (0, 0, .0) + np.array([0, 0, q['thick'] + 2.6]) * mm, lambda u: .75 * np.sin(np.pi * np.clip(u, .02, .98)) + .1, .4, .35, q['crease'])
         w = it['brow']; jy = min(1., b.ex.get('joy', 0) + .5 * b.ex.get('fun', 0) * (b.ex.get('a', 0) > .1))
         if w['thick']:
             if w['points']: Q = np.array([(sg * x, -.2 * s, z) for x, z in w['points']])
@@ -1316,7 +1246,7 @@ def _dress(b):   # 形・絵・骨をまとめて、書き出す形にする
         I, pm, nrm_, Rg = _real_skin(b, m); Q = pm[0]; zl = J[X['leftUpperLeg'], 2]; ax = np.abs(Q[..., 0]); sp = .085 + .02 * (b.sex == 'male'); nk_ = np.where(Q[..., 1] < J[X['neck'], 1], .12, .06); e = np.minimum.reduce([np.where(ax < .35, Q[..., 2] - (zl - (.10 if b.sex != 'male' else .16)), -1), np.where(Q[..., 2] > J[X['neck'], 2] - nk_, np.hypot(ax / sp, (J[X['neck'], 2] + .02 - Q[..., 2]) / (nk_ + .02)) * sp - sp, 1), J[X['leftUpperArm'], 0] - .010 - ax + np.where(Q[..., 2] < zl + .1, 1, 0), J[X['neck'], 2] + .03 - Q[..., 2]]); al = np.clip(e / .002 + .5, 0, 1)[..., None] * pm[2][..., None]; I[..., :3] += (_hex(b.inner) - I[..., :3]) * al; _shorts(b, I, pm)
         for o, side, sym in b.ops: _project(I, pm, o, side, sym, .6 * s / 1024)
         k = 'rskin_%s_%d' % (b.name, len(_M)); mats = [_matimg(k, np.clip(I[..., :3], 0, 1), nrm_, np.dstack([np.ones_like(Rg), Rg, 0 * Rg]))]; _M.pop(k, None); mats = mats * 2; z0 = 0.
-    for g, n in ((0, 512), (1, 1024)) if not real else ():
+    for g, n in ((0, 1024), (1, 1024)) if not real else ():
         f = b.F[b.G == g]; N = _vn(b.V, b.F[b.G < 2]); I = np.ones((n, n, 4), np.float32); I[..., :3] = _hex(b.skin); pm = _posmap(b.V[f], N[f], b.UV[b.G == g], n)
         if g == 0:
             Q = pm[0]; zl = J[X['leftUpperLeg'], 2]; ax = np.abs(Q[..., 0]); e = np.minimum.reduce([Q[..., 2] - (zl - .07) - np.maximum(0, ax - .03) * .75, J[X['upperChest'], 2] + .035 - Q[..., 2] + np.maximum(0, ax - .05) * .6, J[X['leftUpperArm'], 0] - .012 - ax]); al = np.clip(e / .002 + .5, 0, 1)[..., None] * pm[2][..., None]; I[..., :3] += (_hex(b.inner) - I[..., :3]) * al; _shorts(b, I, pm); ops = []

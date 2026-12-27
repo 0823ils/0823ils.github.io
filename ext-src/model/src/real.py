@@ -1,8 +1,4 @@
-# ---- 現実風の体: MakeHuman の CC0 データから、sculpt.py と同じ命令で使える土台を作る ----
-_VB = {'root': 'hips', 'pelvis': 'hips', 'spine05': 'hips', 'spine04': 'spine', 'spine03': 'chest', 'spine02': 'chest', 'breast': 'chest', 'spine01': 'upperChest', 'neck01': 'neck', 'neck02': 'neck', 'neck03': 'neck', 'clavicle': 'Shoulder', 'shoulder01': 'Shoulder', 'upperarm01': 'UpperArm', 'upperarm02': 'UpperArm', 'lowerarm01': 'LowerArm', 'lowerarm02': 'LowerArm', 'wrist': 'Hand', 'upperleg01': 'UpperLeg', 'upperleg02': 'UpperLeg', 'lowerleg01': 'LowerLeg', 'lowerleg02': 'LowerLeg', 'foot': 'Foot'}
-_VJ = dict(hips='spine05', spine='spine04', chest='spine03', upperChest='spine01', neck='neck01', head='head', Shoulder='clavicle', UpperArm='upperarm01', LowerArm='lowerarm01', Hand='wrist', UpperLeg='upperleg01', LowerLeg='lowerleg01', Foot='foot', Toes='toe2-1', Eye='eye')
-_REX = {'joy': {'mouth-corner-puller': .85, 'mouth-upward-retraction': .18, '=mouth-dimples-in': .5, '=l-cheek-volume-incr': .55, '=r-cheek-volume-incr': .55, '=l-cheek-trans-up': .35, '=r-cheek-trans-up': .35, 'eye-left-slit': .55, 'eye-right-slit': .55, 'mouth-open': .10}, 'fun': {'mouth-corner-puller': .55, '=mouth-dimples-in': .35, '=l-cheek-volume-incr': .35, '=r-cheek-volume-incr': .35, '=l-cheek-trans-up': .2, '=r-cheek-trans-up': .2, 'eye-left-slit': .22, 'eye-right-slit': .22, 'eyebrows-left-extern-up': .12, 'eyebrows-right-extern-up': .12}, 'angry': {'eyebrows-left-down': 1, 'eyebrows-right-down': 1, 'mouth-compression': .5, 'nose-compression': .4}, 'sorrow': {'eyebrows-left-inner-up': 1, 'eyebrows-right-inner-up': 1, 'mouth-depression': .7}, 'surprised': {'eyebrows-left-up': 1, 'eyebrows-right-up': 1, 'eye-left-opened-up': .8, 'eye-right-opened-up': .8, 'mouth-open': .45},
-        'blink': {'eye-left-closure': 1, 'eye-right-closure': 1}, 'blink_l': {'eye-left-closure': 1}, 'blink_r': {'eye-right-closure': 1}, 'a': {'mouth-open': .9}, 'i': {'mouth-retraction': .7, 'mouth-open': .15}, 'u': {'mouth-pursing': .8, 'mouth-open': .15}, 'e': {'mouth-retraction': .4, 'mouth-open': .4}, 'o': {'mouth-pursing': .5, 'mouth-open': .6}}
+# ---- 現実風の人: 目玉、まつ毛、肌の絵、毛。どれも計算で作る ----
 
 
 def _blur3(X, E, n):
@@ -17,93 +13,10 @@ def _blur(v, E, n):
 
 
 # 整った顔: 平均の顔に足す量 (beauty=0〜1)
-_BF = {'l-eye-scale-incr': .50, 'r-eye-scale-incr': .50, 'l-eye-height2-incr': .55, 'r-eye-height2-incr': .55, 'l-eye-height1-incr': .25, 'r-eye-height1-incr': .25, 'l-eye-corner2-up': .35, 'r-eye-corner2-up': .35, 'l-eye-bag-decr': .5, 'r-eye-bag-decr': .5, 'l-eye-eyefold-up': .35, 'r-eye-eyefold-up': .35, 'nose-scale-horiz-decr': .45, 'nose-width2-decr': .35, 'nose-width3-decr': .30, 'nose-point-width-decr': .35, 'nose-flaring-decr': .35, 'nose-scale-depth-decr': .12, 'nose-point-up': .15,
-       'mouth-lowerlip-volume-decr': .42, 'mouth-upperlip-volume-decr': .45, 'mouth-scale-depth-decr': .55, 'mouth-trans-backward': .22, 'mouth-scale-horiz-decr': .32, 'mouth-cupidsbow-incr': .30, 'mouth-angles-up': .55, 'mouth-lowerlip-width-decr': .15, 'head-fat-decr': .55, 'chin-width-decr': .62, 'chin-bones-decr': .30, 'l-eye-trans-down': .10, 'r-eye-trans-down': .10, 'head-oval': .35, 'chin-height-decr': .15, 'l-cheek-bones-incr': .25, 'r-cheek-bones-incr': .25, 'neck-scale-horiz-decr': .45}
-_BM = {'l-eye-scale-incr': .30, 'r-eye-scale-incr': .30, 'l-eye-height2-incr': .40, 'r-eye-height2-incr': .40, 'l-eye-height1-incr': .15, 'r-eye-height1-incr': .15, 'l-eye-bag-decr': .5, 'r-eye-bag-decr': .5, 'l-eye-corner2-up': .15, 'r-eye-corner2-up': .15, 'nose-scale-horiz-decr': .50, 'nose-width2-decr': .35, 'nose-width3-decr': .25, 'nose-flaring-decr': .3, 'nose-scale-depth-decr': .60, 'nose-hump-decr': .4, 'mouth-lowerlip-volume-decr': .15, 'mouth-scale-depth-decr': .35, 'mouth-angles-up': .42, 'mouth-scale-horiz-decr': .30, 'head-fat-decr': .60, 'chin-width-decr': .12, 'chin-prominent-incr': .25, 'chin-bones-incr': .20, 'nose-scale-vert-decr': .28, 'l-cheek-bones-incr': .35, 'r-cheek-bones-incr': .35, 'head-oval': .15}
 
 
-def _real_body(b, name, sex, height, p):
-    H = _hd(); V = H['V'].astype(float).copy(); age = max(5, min(90, p['age'])); we, mu = p['weight'], p['muscle']; race = p['race']; race = {'asian': 1 - .42 * p.get('beauty', .9), 'european': .42 * p.get('beauty', .9)} if race == 'asian' else race; sx = [('male' if sex == 'male' else 'female', 1)]
-    ag = [('child', 1)] if age <= 11 else [('child', (22 - age) / 11), ('young', (age - 11) / 11)] if age < 22 else [('young', 1)] if age <= 28 else [('young', max(0, (85 - age) / 57)), ('old', min(1, (age - 28) / 57))]; tri = lambda x, n: [('min' + n, max(0, 1 - 2 * x)), ('average' + n, 1 - abs(2 * x - 1)), ('max' + n, max(0, 2 * x - 1))]; rc = race if isinstance(race, dict) else {race: 1}
-    for s, a in sx:
-        for g, w in ag:
-            for r, c in rc.items(): _target(V, f'{ {"european": "caucasian"}.get(r, r)}-{s}-{g}', w * c / sum(rc.values()))
-            for m, c in tri(mu, 'muscle'):
-                for k, d in tri(we, 'weight'):
-                    if w * c * d > .001: _target(V, f'universal-{s}-{g}-{m}-{k}', w * c * d)
-            if g == 'young': _target(V, s + '-ideal', w * .6)
-    q = _RNG(p['seed'] * 31 + 5)
-    if p['seed']:
-        for t in ('nose-width2', 'nose-scale-vert', 'nose-scale-depth', 'nose-hump', 'mouth-scale-horiz', 'mouth-upperlip-volume', 'mouth-lowerlip-volume', 'chin-width', 'chin-height', 'chin-prominent', 'head-scale-horiz', 'head-fat', '@eye-scale', '@eye-height2', '@cheek-bones', '@cheek-volume', '@ear-scale'):
-            w = float(q.uniform(-.55, .55)); e = '-incr' if w > 0 else '-decr'
-            for z in (('l-', 'r-') if t[0] == '@' else ('',)): _target(V, z + t.lstrip('@') + e, abs(w))
-    for k, w in (_BM if sex == 'male' else _BF).items(): _target(V, k, w * p.get('beauty', .9))
-    for k, w in p['face'].items():
-        ns = [k] if k in H['names'] else [z + k + e for z in ('', 'l-', 'r-') for e in ({True: ('-incr', '-up', '-out', '-convex', '-forward', ''), False: ('-decr', '-down', '-in', '-concave', '-backward')}[w >= 0]) if z + k + e in H['names']]
-        if not ns: raise ValueError(f'顔の項目「{k}」はありません。print(human_faces()) で一覧が見られます')
-        for n in ns: _target(V, n, abs(w))
-    FB, TB = H['F_body'].astype(int), H['T_body'].astype(int); fb = np.unique(FB); hgt = height or (1.08 + (age - 5) * .058 if age < 12 else 1.48 + (age - 12) * .017 if age < 18 else 1.62) + (.13 if sex == 'male' and age >= 16 else 0); sc = hgt * 10 / (V[fb, 1].max() - V[fb, 1].min()); V *= sc; V[:, 1] -= V[fb, 1].min(); bn = [x[0] for x in H['bones']]; bi = H['bi']; D = {}
-    for e, t in _REX.items():
-        X = np.zeros_like(V)
-        for k, w in t.items(): _target(X, k[1:] if k[0] == '=' else 'ex-' + k, w)
-        D[e] = X * sc
-    GR, GT = _skeleton(V, {'base': 'tpose', 'leg_L': (0, 3), 'leg_R': (0, 3), 'hand': 0}); wi, ww = H['wi'], H['ww'].astype(float); ww /= np.maximum(ww.sum(1, keepdims=True), 1e-9); P = _skin(V, wi, ww, GR, GT); foot = P[fb, 1].min(); P[:, 1] -= foot; J = np.array([V[x[2]].mean(0) for x in H['bones']]); JT = np.einsum('nij,nj->ni', GR, J) + GT - (0, foot, 0)
-    # 骨の名前と重みを、同じ形にそろえる
-    names, par = ['hips', 'spine', 'chest', 'upperChest', 'neck', 'head'], [-1, 0, 1, 2, 3, 4]; src = [_VJ[n] for n in names]
-    for s, x in (('left', 'L'), ('right', 'R')):
-        i0 = len(names); names += [s + n for n in ('Shoulder', 'UpperArm', 'LowerArm', 'Hand')]; par += [3, i0, i0 + 1, i0 + 2]; src += [f'{_VJ[n]}.{x}' for n in ('Shoulder', 'UpperArm', 'LowerArm', 'Hand')]
-        for k, f in enumerate(('Thumb', 'Index', 'Middle', 'Ring', 'Little')):
-            for j, g in enumerate(('Proximal', 'Intermediate', 'Distal')): par.append(i0 + 3 if j == 0 else len(names) - 1); names.append(s + f + g); src.append(f'finger{k + 1}-{j + 1}.{x}')
-        i1 = len(names); names += [s + n for n in ('UpperLeg', 'LowerLeg', 'Foot', 'Toes')]; par += [0, i1, i1 + 1, i1 + 2]; src += [f'{_VJ[n]}.{x}' for n in ('UpperLeg', 'LowerLeg', 'Foot', 'Toes')]; names.append(s + 'Eye'); par.append(5); src.append('eye.' + x)
-    jx = {n: i for i, n in enumerate(names)}
-    def to(n):
-        r, _, x = n.partition('.'); s = {'L': 'left', 'R': 'right'}.get(x, '')
-        if r[:6] == 'finger': return s + ('Thumb', 'Index', 'Middle', 'Ring', 'Little')[int(r[6]) - 1] + ('Proximal', 'Intermediate', 'Distal')[int(r[8]) - 1]
-        if r[:3] == 'toe': return s + 'Toes'
-        if r[:4] == 'meta': return s + 'Hand'
-        t = _VB.get(r, 'head'); return s + t if t[0].isupper() else t
-    mp = np.array([jx[to(n)] for n in bn]); W = np.zeros((len(V), len(names))); [np.add.at(W, (np.arange(len(V)), mp[wi[:, k]]), ww[:, k]) for k in range(4)]
-    idx = np.full(len(V), -1); idx[fb] = np.arange(len(fb)); T4 = idx[FB]; b.F = np.concatenate([T4[:, [0, 1, 2]], T4[:, [0, 2, 3]]]); U4 = H['VT'].astype(float)[TB]; b.UV = np.concatenate([U4[:, [0, 1, 2]], U4[:, [0, 2, 3]]]); ok = (b.F[:, 0] != b.F[:, 1]) & (b.F[:, 1] != b.F[:, 2]) & (b.F[:, 0] != b.F[:, 2]); b.F, b.UV = b.F[ok], b.UV[ok]
-    b.jn, b.jp, b.jx, b.J = names, np.array(par), jx, _BL(JT[[bi[s] for s in src]]); b.V, b.W = _BL(P)[fb], W[fb]; b.M = {e: _BL(X)[fb] for e, X in D.items()}; hv = b.W[:, 5] > .5; b.G = np.where(hv[b.F].all(1), 1, 0); b.k = hgt / 1.62 * (.80 if age > 14 else .86)
-    E_ = _nbr(b.F, len(b.V)); bw = np.zeros(len(V)); [np.add.at(bw, np.arange(len(V)), ww[:, k] * np.isin(wi[:, k], [bi['breast.L'], bi['breast.R']])) for k in range(4)]; bw = bw[fb]; z0_ = b.J[jx['leftUpperLeg']][2]; ce_ = [b.V[(bw > bw.max() * .8) & (b.V[:, 0] * g > 0)].mean(0) for g in (1, -1)] if bw.max() > 0 else []; rb_ = .082 * hgt / 1.62; dd_ = np.min([np.hypot(b.V[:, 0] - c[0], b.V[:, 2] - c[2]) for c in ce_], axis=0) / rb_ if len(ce_) else np.ones(len(b.V)) * 9; armw = b.W[:, jx['leftUpperArm']] + b.W[:, jx['rightUpperArm']] + b.W[:, jx['leftShoulder']] * .5 + b.W[:, jx['rightShoulder']] * .5; f0_ = (1 - _sm(dd_, .95, 1.2)) * (b.V[:, 1] < b.J[jx['chest']][1] - .02) * (1 - _sm(armw, .05, .3)); fr_ = np.maximum(0 * f0_, _sm(.075 - np.abs(b.V[:, 0]), 0, .03) * _sm(b.V[:, 2], z0_ - .13, z0_ - .09) * _sm(-b.V[:, 2], -z0_ - .03, -z0_ + .02)); m0 = b.V.copy()
-    si = np.flatnonzero(f0_ > 0); e2 = E_[f0_[E_[:, 0]] > 0]; ix_ = np.unique(np.concatenate([si, e2.ravel()])); mp_ = np.full(len(b.V), -1); mp_[ix_] = np.arange(len(ix_)); e3 = mp_[e2]; q_ = b.V[ix_]; f3_ = f0_[ix_]
-    for i_ in range(700): q_ = _lap(q_, e3, .9, f3_)
-    n_ = _nz(_blur3(_vn(b.V, b.F)[ix_], e3, 20)); h_ = ((b.V[ix_] - q_) * n_).sum(1); u_ = np.clip(1 - (dd_[ix_] * .95) ** 2, 0, 1); dome = u_ ** 1.35 * np.sqrt(f3_); q_ = q_ + n_ * (dome * np.quantile(h_[u_ > .5], .9) * (.62 if sex != 'male' else .35))[:, None] if (u_ > .5).any() else q_; b.V[ix_] = q_
-    for i_ in range(80): b.V = _lap(b.V, E_, .6 if i_ % 2 == 0 else -.5 if i_ < 60 else .3, fr_)   # 体は人形のようになめらかに
-    dom = np.array(bn)[wi[:, 0]]; headv = mp[wi[:, 0]] == 5; el, er = V[np.unique(H['F_helper-l-eye'])], V[np.unique(H['F_helper-r-eye'])]; ec = (el.mean(0) + er.mean(0)) / 2; ed = np.linalg.norm(el.mean(0) - er.mean(0)); U = (V - ec) / ed
-    # 肌の色のもと
-    base = _hex({'pale': '#f4dccf', 'light': '#efd0ba', 'medium': '#d8ab8a', 'tan': '#b98462', 'brown': '#8a5a3d', 'dark': '#5c3a29'}.get(p['skin'] or ({'asian': 'light', 'african': 'dark'}.get(race, 'pale') if isinstance(race, str) else 'light'), p['skin'] or '#efd0ba')).astype(float); y = V[:, 1]; lip = np.clip(_mask(('mouth-upperlip-volume-incr', 'mouth-lowerlip-volume-incr')) * 2.2 - .35, 0, 1); ear_ = np.clip(np.abs(U[:, 0]) * 1.4 - 1.35, 0, 1) * headv; nos = np.clip(1 - np.linalg.norm((U - [0, -.62, .55]) / [.42, .4, .5], axis=1), 0, 1); chk = np.clip(1 - np.linalg.norm((np.abs(U) - [.78, .62, .2]) / [.55, .5, .8], axis=1), 0, 1) * (U[:, 1] < -.1) * headv
-    lid = np.clip(1.15 - np.linalg.norm((np.stack([np.abs(U[:, 0]) - .5, U[:, 1], U[:, 2] - .15], 1)) / [.42, .3, .6], axis=1), 0, 1) * headv; ext = np.isin(dom, [x for x in bn if x[:6] == 'finger' or x[:3] == 'toe']) * 1.; brd = np.clip(1.2 - np.linalg.norm((U - [0, -1.45, .1]) / [1.0, .75, 1.2], axis=1), 0, 1) * headv * (1 - lip) * (U[:, 1] < -.85)
-    ang = np.degrees(np.arctan2(np.abs(U[:, 0]), U[:, 2] + 1.35)); line = np.interp(ang, [0, 22, 38, 52, 62, 80, 100, 130, 180], [1.2, 1.15, .88, .5, .15, -.05, -.75, -1.05, -1.15]); scalp_ = np.clip((U[:, 1] - line) / .16 + .5, 0, 1) * headv
-    C = np.repeat(base[None], len(V), 0); mix = lambda c, col, k: c * (1 - k[:, None]) + col * k[:, None]; C = mix(C, C * [1.01, .74, .68], np.clip(nos * .26 + chk * (.20 if sex != 'male' else .10) + ear_ * .45 + ext * .32 + lid * .2, 0, .75)); C = mix(C, base * ([.90, .60, .59] if sex != 'male' else [.92, .76, .73]), lip * (.72 if sex != 'male' else .60)); C = mix(C, C * .86, lid * .3)
-    b.C = np.concatenate([C, lip[:, None], (nos + lid * .5)[:, None], scalp_[:, None], brd[:, None]], 1)[fb]; b.age, b.real, b.base_, b.p = age, True, base, p; b.hairc = None; b.cap_ = None
-    # 目とまつ毛、口
-    b.eyes_, b.lash_, b.rimi = {}, {}, {}; kd = _KD(len(fb)); PB = _BL(P); [kd.insert(PB[i].tolist(), k) for k, i in enumerate(fb.tolist())]; kd.balance()
-    for sd, x in (('L', 'l'), ('R', 'r')):
-        q_ = P[np.unique(H[f'F_helper-{x}-eye'])]; c = (q_.max(0) + q_.min(0)) / 2; r = (q_.max(0) - q_.min(0)).max() / 2 * .985; b.eyes_[sd] = (_BL(c), r * .1); LF = H[f'F_helper-{x}-eyelashes'].astype(int); u = np.unique(LF); rr = np.linalg.norm(P[u] - c, axis=1); inner = u[rr < np.quantile(rr, .4)]; b.rimi[sd] = np.unique([kd.find(PB[i].tolist())[1] for i in inner]); z_ = np.full(len(V), -1); z_[u] = np.arange(len(u)); q4 = P[LF] - c; R_ = np.linalg.norm(q4, axis=2) / r - 1; lt = np.stack([q4[..., 0] / r * .5 + .5, np.clip((R_ - R_.min()) / (R_.max() - R_.min()), 0, 1)], -1); b.lash_[sd] = (PB[u], z_[LF], lt, {e: _BL(X)[u] for e, X in D.items()})
-    lu, ll = _mask(('mouth-upperlip-volume-incr',))[fb], _mask(('mouth-lowerlip-volume-incr',))[fb]; m_ = np.flatnonzero((lu > .08) & (ll > .08) & (np.abs(b.V[:, 0]) < ed * .06)); b.mouth = m_ if len(m_) > 5 else np.flatnonzero(b.C[:, 3] > .7); b.rim = b.rimi; b.teeth = {g: (PB[np.unique(H['F_helper-' + g])], np.unique(H['F_helper-' + g], return_inverse=True)[1].reshape(H['F_helper-' + g].shape), {e: _BL(X)[np.unique(H['F_helper-' + g])] for e, X in D.items()}) for g in ('upper-teeth', 'lower-teeth', 'tongue')}
-    _fit(b, p.get('fit') or {}, sex, hgt); b.bz = float(b.J[jx['chest']][2] * .45 + b.J[jx['upperChest']][2] * .55); SCENE['look'] = 'real'; return b
 
 
-def _fit(b, q, sex, hgt):   # 体形: 骨ごとの伸び縮み
-    m = sex == 'male'; be = b.p.get('beauty', .9) if b.age > 14 else 0; g = lambda k, d: float(q.get(k, 1.)) * (1 + (d - 1) * be); head, legs, arms, sh, th, wa, hi, hands, feet, nk = (g(k, d) for k, d in (('head', .94), ('legs', 1.075), ('arms', 1.0), ('shoulders', .93 if m else .87), ('thick', .95 if m else .90), ('waist', .94 if m else .90), ('hips', .97 if m else .95), ('hands', .97), ('feet', .95), ('neck', 1.06))); fin = ('Index', 'Middle', 'Ring', 'Little', 'Thumb', 'Hand'); V, J = b.V, b.J; n = len(b.jn); S = np.ones((n, 3)); L = np.ones(n)
-    for k, i in b.jx.items():
-        if k == 'head' or 'Eye' in k: S[i] = head; L[i] = head
-        elif any(z in k for z in fin): S[i] = hands; L[i] = hands
-        elif 'Arm' in k: th_ = th * (.93 if m else .97); S[i] = (arms, th_, th_); L[i] = arms
-        elif 'Leg' in k: S[i] = (th, th, legs); L[i] = legs
-        elif 'Foot' in k or 'Toes' in k: S[i] = feet; L[i] = feet
-        elif k == 'neck': S[i] = (th ** .7, th ** .7, nk); L[i] = nk
-        elif 'Shoulder' in k: S[i] = (sh, (1 + th) / 2, (1 + th) / 2)
-        else: S[i] = ((sh + 1) / 2 if k == 'upperChest' else 1, (1 + th) / 2, 1)
-    N = J.copy()
-    for i in range(n):
-        p = b.jp[i]
-        if p >= 0: o = J[i] - J[p]; N[i] = N[p] + (o * (sh, 1, 1) if 'Shoulder' in b.jn[i] or 'UpperArm' in b.jn[i] else o * (hi, 1, 1) if 'UpperLeg' in b.jn[i] else o * L[p])
-    X = np.zeros_like(V)
-    for i in range(n): w = b.W[:, i]; k = w > 0; X[k] += w[k, None] * ((V[k] - J[i]) * S[i] + N[i])
-    J2 = lambda k: N[b.jx[k], 2]; tor = 1 - sum(b.W[:, i] for k, i in b.jx.items() if 'Arm' in k or any(z in k for z in fin) or k == 'head' or 'Eye' in k); f = lambda c, r: np.exp(-((X[:, 2] - c) / r) ** 2) * tor; cw = (J2('chest') + J2('spine')) / 2; y0 = N[b.jx['spine'], 1]; kx = 1 + (wa - 1) * f(cw, .085) + (hi - 1) * f(J2('hips') - .03, .11); X[:, 0] *= kx; X[:, 1] = y0 + (X[:, 1] - y0) * (1 + (kx - 1) * .7)
-    lo = X[:, 2].min(); k = hgt / (X[:, 2].max() - lo); hj, hn = J[b.jx['head']], N[b.jx['head']]; T = lambda A: ((A - hj) * head + hn - (0, 0, lo)) * k; b.V, b.J = (X - (0, 0, lo)) * k, (N - (0, 0, lo)) * k; hs = head * k; b.M = {e: m_ * hs for e, m_ in b.M.items()}; b.eyes_ = {s: (T(c), r * hs) for s, (c, r) in b.eyes_.items()}; b.lash_ = {s: (T(A), F, u, {e: m_ * hs for e, m_ in M.items()}) for s, (A, F, u, M) in b.lash_.items()}; b.teeth = {g_: (T(A), F, {e: m_ * hs for e, m_ in M.items()}) for g_, (A, F, M) in b.teeth.items()}; b.k *= hs
 
 
 def _strand(col, name):   # 髪の束の絵(4種類): 細い線を重ねる
@@ -330,4 +243,4 @@ def garment(name, b, color='#dfe3e8', top=None, bottom=None, sleeve=None, leg=No
     return out
 
 
-API.update({k: globals()[k] for k in 'body hairdo garment skin shoe sweep union warp displace terrain fbm scatter tree marks sculpt detail extrude inset bevel ear nails fabric toon look face paint art attach wrap around band button sheet loft scalp hair braid iris lash brow pose express'.split()})
+API.update({k: globals()[k] for k in 'body hairdo garment skin shoe sweep union warp displace terrain fbm scatter tree marks sculpt detail extrude inset bevel ear nails fabric toon look paint art attach wrap around band button sheet loft scalp hair braid iris lash brow pose express'.split()})

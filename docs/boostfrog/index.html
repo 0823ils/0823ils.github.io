@@ -38,7 +38,7 @@ window.__bfCalmEditor=function(whole,quiet){
  var b=$('inspectorBackdrop');if(!b)return;if(cur){if(cur.whole)return;cur.fin()}
  var d=cover(''),box=whole?b:$('inspectorContent');d.style.zIndex=9000;
  var each=function(){var r=box.getBoundingClientRect();d.style.left=r.left+'px';d.style.top=r.top+'px';d.style.width=r.width+'px';d.style.height=r.height+'px'};
- each();b.appendChild(d);var me=cur={whole:whole};me.fin=settle(d,b,SEL,{quiet:quiet||(whole?130:90),max:4000,each:each,ready:function(){return !/エディターを読み込み中/.test(($('inspectorContent')||{}).textContent||'')}},function(){if(cur===me)cur=null});
+ each();b.appendChild(d);var me=cur={whole:whole};me.fin=settle(d,b,SEL,{quiet:quiet||(whole?130:90),max:4000,each:each,ready:function(){if(/エディターを読み込み中/.test(($('inspectorContent')||{}).textContent||''))return false;var w=window.__inspWS,p=w&&w.getParentSvg&&w.getParentSvg();return !(w&&w.__bfHold&&p&&p.isConnected&&!p.closest('.inspector-block-workspace').__bfPre)}},function(){if(cur===me)cur=null});
 };
 /* 端末の向きを変えたとき */
 try{matchMedia('(orientation:portrait)').addEventListener('change',function(){var b=$('inspectorBackdrop');if(b&&!b.classList.contains('hidden')){if(cur)cur.fin();window.__bfCalmEditor(true,200)}})}catch(e){}
@@ -43545,8 +43545,8 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
     function twWatchSize(Blockly, host) {
       if (host.__bfSize || !window.ResizeObserver) return; let w = 0;
       host.__bfSize = new ResizeObserver(() => { if (!w) w = requestAnimationFrame(() => {
-        w = 0; const ws = inspectorBlocklyWorkspace, svg = ws && ws.getParentSvg && ws.getParentSvg(); if (!svg || svg.parentNode !== host || !host.offsetWidth || !host.offsetHeight) return;
-        if (svg.cachedWidth_ !== host.offsetWidth || svg.cachedHeight_ !== host.offsetHeight) Blockly.svgResize(ws);
+        w = 0; const ws = inspectorBlocklyWorkspace, svg = ws && ws.getParentSvg && ws.getParentSvg(), box = svg && svg.parentNode; if (!svg || !host.contains(svg) || !box.offsetWidth || !box.offsetHeight) return;
+        if (svg.cachedWidth_ !== box.offsetWidth || svg.cachedHeight_ !== box.offsetHeight) Blockly.svgResize(ws);
       }); });
       host.__bfSize.observe(host);
     }
@@ -44069,7 +44069,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         stage.replaceChildren();
         const workspaceHost = twWS && twWS.host ? twWS.host : document.createElement('div');
         workspaceHost.className = 'inspector-block-workspace';
-        stage.appendChild(workspaceHost);
+        stage.appendChild(workspaceHost); twPreviewEnd(workspaceHost);
 
         const vm = scaffolding && scaffolding.vm;
         if (!vm) throw new Error('Scratch VMに接続できません。');
@@ -44157,6 +44157,10 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         workspace.__bfOwns = g => workspace.getTopBlocks(false).some(b => b.svgGroup_ === g);
         let twTbx = null, twRefBefore = -1;
         try {
+          if (!same && twPick === 'all') {
+            while (loadedCount < children.length && children[loadedCount].nodeName.toLowerCase() === 'variables') { const v = ownerDoc.createElement('xml'); v.appendChild(children[loadedCount++]); Blockly.Xml.domToWorkspace(v, workspace); }
+            twPreview(Blockly, workspace, workspaceHost, children.slice(loadedCount));
+          }
           while (loadedCount < children.length) {
             if (renderToken !== inspectorRenderToken || inspectorBlocklyWorkspace !== workspace) return;
             details.textContent = `${roots.length} ${twT('スクリプト', 'scripts')} · ${count} ${twT('ブロック', 'blocks')} · ${twT('読み込み中', 'loading')} ${loadedCount}/${children.length}`;
@@ -44167,11 +44171,12 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
             let inSlice = 0;
             const long = children[loadedCount]; let sum = 0;
             if (long.nodeName.toLowerCase() === 'block' && (sum = long.getElementsByTagName('block').length) > 250) {
-              let ok = false; try { ok = await twLoadLong(Blockly, long, workspace, () => renderToken === inspectorRenderToken && inspectorBlocklyWorkspace === workspace); if (!ok) return; } catch (e) { console.warn('[editor] まとめて作り直します:', e); }
+              let ok = false; try { ok = await twLoadLong(Blockly, long, workspace, () => renderToken === inspectorRenderToken && inspectorBlocklyWorkspace === workspace, workspaceHost); if (!ok) return; } catch (e) { console.warn('[editor] まとめて作り直します:', e); }
               if (ok) { loadedCount++; if (loadedCount < children.length) await twNextTask(); continue; }
             }
             // 小さなスクリプトは、合わせて150ブロックくらいまでを1回分にする
             do { sum += children[loadedCount].getElementsByTagName('*').length >> 3; part.appendChild(children[loadedCount++]); inSlice++; } while (loadedCount < children.length && inSlice < 40 && sum < 150 && children[loadedCount].getElementsByTagName('block').length < 250);
+            twPreviewStep(workspaceHost, part.getElementsByTagName('block').length);
             const topBefore = new Set(workspace.getTopBlocks(false));
             const dropPartial = () => {
               for (const tb of workspace.getTopBlocks(false)) {
@@ -44274,14 +44279,15 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
           if (inspectorBlocklyWorkspace !== workspace) return;
           if (typeof Blockly.svgResize === 'function') Blockly.svgResize(workspace);
           if (!same) {
-            if (typeof workspace.zoomToFit === 'function') workspace.zoomToFit(24);
-            twSettleZoom(workspace);
+            const pre = workspaceHost.__bfPre; if (pre) workspace.setScale(pre.s); else if (typeof workspace.zoomToFit === 'function') workspace.zoomToFit(24);
+            twSettleZoom(workspace, !!pre);
           }
           twShowBlocks(workspace);
           applyInspectorSearch();
         });
       } catch (error) {
         if (renderToken !== inspectorRenderToken) return;
+        try { twPreviewEnd(twWS && twWS.host); } catch (_) {}
         stage.replaceChildren();
         showInspectorWorkspaceMessage(stage,
           `${error && error.message ? error.message : String(error)}\n\n内蔵Scratch Blocksの初期化またはVM接続に失敗しました。実行機能はそのまま使用できます。`, true);
@@ -44295,8 +44301,44 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       }
     }
 
+    /* 大きい作品: 最初に見える分だけを先に作り、その「写し」を見せておく。全部できたら、同じ位置のまま本物と入れかえる */
+    function twPreview(Blockly, ws, host, nodes) {
+      twPreviewEnd(host); const small = Math.min(innerWidth, innerHeight) < 520, max = small ? 0.55 : 0.75, min = small ? 0.5 : 0.4;
+      const tops = nodes.filter(n => n.nodeName.toLowerCase() === 'block').map(n => ({n, x: parseInt(n.getAttribute('x'), 10) || 0, y: parseInt(n.getAttribute('y'), 10) || 0, c: n.getElementsByTagName('block').length + 1})); if (!tops.length) return;
+      let total = 0, best = tops[0], x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const t of tops) { total += t.c; if (t.y + t.x * 0.5 < best.y + best.x * 0.5) best = t; x0 = Math.min(x0, t.x); y0 = Math.min(y0, t.y); x1 = Math.max(x1, t.x + 320); y1 = Math.max(y1, t.y + 30 * t.c); }
+      const m = ws.getMetrics(); if (total < 350 || !m || !ws.scrollbar) return;
+      const s = Math.max(min, Math.min(max, m.viewWidth / (x1 - x0), m.viewHeight / (y1 - y0))), pad = small ? 12 : 24, padY = small ? 24 : 36, L = best.x - pad / s, T = best.y - padY / s, R = L + m.viewWidth / s, B = T + m.viewHeight / s;
+      const doc = nodes[0].ownerDocument, part = doc.createElement('xml'), st = {all: 600};
+      const strip = e => { e.removeAttribute('id'); for (const q of Array.from(e.getElementsByTagName('*'))) { const k = q.nodeName.toLowerCase(); if (k === 'block' || k === 'shadow') q.removeAttribute('id'); else if (k === 'comment') q.remove(); } return e; };
+      /* 続きと、中に入るブロックは、画面の下に届くところまでで打ち切る */
+      const copy = (e, b) => {
+        const o = e.cloneNode(false); o.removeAttribute('id'); b.left--; st.all--;
+        for (const c of Array.from(e.childNodes)) {
+          if (c.nodeType !== 1) continue; const k = c.nodeName.toLowerCase(), q = c.firstElementChild; if (k === 'comment') continue;
+          if ((k === 'next' || k === 'statement') && q && q.nodeName.toLowerCase() === 'block') { if (b.left > 0 && st.all > 0) { const w = c.cloneNode(false); w.appendChild(copy(q, b)); o.appendChild(w); } }
+          else { const d = c.cloneNode(true); strip(d); st.all -= d.getElementsByTagName('block').length; o.appendChild(d); }
+        }
+        return o;
+      };
+      for (const t of tops.sort((a, b) => (a.y + a.x * 0.5) - (b.y + b.x * 0.5))) { if (st.all <= 0) break; if (t.x > R || t.y > B || t.y + 160 * t.c < T) continue; part.appendChild(copy(t.n, {left: Math.ceil((B - t.y) / 38)})); }
+      const had = new Set(ws.getTopBlocks(false));
+      try {
+        Blockly.Xml.domToWorkspace(part, ws); ws.setScale(s); const q = ws.getMetrics(); ws.scrollbar.set(best.x * s - q.contentLeft - pad, best.y * s - q.contentTop - padY);
+        const cv = ws.getCanvas(), pic = cv.cloneNode(true); if (!ws.__bfSpot) return; pic.classList.add('bf-pre'); pic.querySelectorAll('[data-id]').forEach(e => e.removeAttribute('data-id')); twFixImages(pic); ws.__bfSpot.parentNode.insertBefore(pic, ws.__bfSpot);
+        const lid = document.createElement('div'); lid.className = 'bf-lid'; lid.setAttribute('role', 'status'); lid.style.cssText = 'position:absolute;inset:0;z-index:60;cursor:progress;touch-action:none'; const chip = document.createElement('span'); chip.style.cssText = 'position:absolute;right:14px;top:12px;padding:7px 14px;border-radius:999px;background:var(--surface,#fff);color:var(--ink,#16241d);border:1px solid var(--line,#cfe0d7);box-shadow:0 2px 10px rgba(10,40,25,.18);font:600 13px/1.3 system-ui,sans-serif'; lid.appendChild(chip); host.appendChild(lid);
+        host.__bfPre = {pic, lid, chip, s, n: 0, total}; twPreviewStep(host, 0);
+      } catch (e) { console.warn('[editor] 先に見せる分を作れません:', e && e.message); twPreviewEnd(host); }
+      finally { for (const b of ws.getTopBlocks(false)) if (!had.has(b)) try { b.dispose(false); } catch (_) {} }
+    }
+    function twPreviewStep(host, n) { const p = host && host.__bfPre; if (!p) return; p.n += n; p.chip.textContent = twT('読み込み中 ', 'Loading ') + Math.min(99, Math.floor(p.n / p.total * 100)) + '%'; }
+    function twPreviewEnd(host) { const p = host && host.__bfPre; if (!p) return; host.__bfPre = null; p.pic.remove(); p.lid.remove(); }
+
     /* 隠していたブロックを、見える分だけ出す */
     function twShowBlocks(ws) {
+      try { twShowBlocks1(ws); } finally { twPreviewEnd(ws.getParentSvg().closest('.inspector-block-workspace')); }
+    }
+    function twShowBlocks1(ws) {
       ws.__bfHold = false; ws.__bfHid = ws.__bfHid || new Set();
       try { ws.intersectionObserver.checkForIntersections(); } catch (e) { console.warn('[editor]', e); }
       const cv = ws.getCanvas(); if (!ws.__bfSpot) return;
@@ -44318,7 +44360,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       cv.insertBefore(g, n);
     }
     /* 長いスクリプト1本を、途中で手を休めながら作る(中身は Blockly.Xml.domToWorkspace と同じ) */
-    async function twLoadLong(Blockly, node, ws, alive) {
+    async function twLoadLong(Blockly, node, ws, alive, host) {
       let t = performance.now(); const rest = async () => { if (performance.now() - t < 40) return true; await twNextTask(); t = performance.now(); return alive(); };
       let b = null; Blockly.Field.startCache(); ws.setResizesEnabled(false);
       try {
@@ -44327,8 +44369,9 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         try { b = Blockly.Xml.domToBlockHeadless_(node, ws); } finally { window.setTimeout = st; }
         const d = b.getDescendants(false); if (!await rest()) return false;
         b.setConnectionsHidden(true);
-        for (let i = d.length - 1; i >= 0; i--) { d[i].initSvg(); if (!(i & 15) && !await rest()) return false; }
-        for (let i = d.length - 1; i >= 0; i--) { d[i].render(false); if (!(i & 15) && !await rest()) return false; }
+        const n = node.getElementsByTagName('block').length + 1, k = 16 * n / Math.max(1, d.length) / 2;   // 進みぐあいは、作る・描くを半分ずつで数える
+        for (let i = d.length - 1; i >= 0; i--) { d[i].initSvg(); if (!(i & 15)) { twPreviewStep(host, k); if (!await rest()) return false; } }
+        for (let i = d.length - 1; i >= 0; i--) { d[i].render(false); if (!(i & 15)) { twPreviewStep(host, k); if (!await rest()) return false; } }
         setTimeout(() => { if (b.workspace) b.setConnectionsHidden(false); }, 1); b.updateDisabled();
         const x = parseInt(node.getAttribute('x'), 10), y = parseInt(node.getAttribute('y'), 10);
         b.moveBy(isNaN(x) ? 10 : x, isNaN(y) ? 10 : y);
@@ -44340,12 +44383,12 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
     }
 
     /* 開いた時: 大きすぎ・小さすぎない倍率にして、左上のスクリプトの先頭を見せる */
-    function twSettleZoom(ws) {
+    function twSettleZoom(ws, kept) {
       try {
         const small = Math.min(innerWidth, innerHeight) < 520, max = small ? 0.55 : 0.75, min = small ? 0.5 : 0.4;
         const tops = ws.getTopBlocks(false); if (!tops.length) { ws.setScale(max); return; }
-        const s = Math.max(min, Math.min(max, ws.scale)); if (s === ws.scale && !small) return;
-        ws.setScale(s);
+        const s = kept ? ws.scale : Math.max(min, Math.min(max, ws.scale)); if (s === ws.scale && !small && !kept) return;
+        if (s !== ws.scale) ws.setScale(s);
         let b = null, best = Infinity;
         for (const t of tops) { const q = t.getRelativeToSurfaceXY(), k = q.y + q.x * 0.5; if (k < best) { best = k; b = q; } }
         const pad = small ? 12 : 24, m = ws.getMetrics(); if (!m || !ws.scrollbar || !b) return;
@@ -52008,11 +52051,12 @@ var EN=function(){try{return window.__twcLang&&window.__twcLang()==='en';}catch(
 function say(m){console.warn('[raster]',m);if(!dev||/Instance reference|device (is|was) lost|Device is lost|unmapped before|destroyed before/i.test(m))return;if(R.d&&R.d.isConnected)R.d.remove();R.d=R.note((EN()?'GPU error: ':'GPUのエラー: ')+m,'bad');}
 /* 一部のiPad/iPhoneのSafariは atomicCompareExchangeWeak を含む計算を作れない(Metalへの変換エラー)。最初に試し、だめなら別の命令で同じ計算をする */
 R.noCas=/[?&]nocas/.test(location.search);
-function probe(d){if(R.noCas||!d.createComputePipelineAsync)return d;
-  var bad=function(){R.noCas=true;},w=new Promise(function(r){setTimeout(r,4000);}),t;d.pushErrorScope('validation');
+var CK='tw_gpu_cas:'+navigator.userAgent,CV=null;try{CV=localStorage.getItem(CK);}catch(_){}
+function probe(d){if(CV==='0')R.noCas=true;if(CV||R.noCas||!d.createComputePipelineAsync)return d;   // 結果は端末ごとに同じなので、2回目からは調べない
+  var keep=function(v){CV=v;try{localStorage.setItem(CK,v);}catch(_){}},bad=function(){R.noCas=true;keep('0');},w=new Promise(function(r){setTimeout(r,4000);}),t;d.pushErrorScope('validation');
   try{t=d.createComputePipelineAsync({layout:'auto',compute:{module:d.createShaderModule({code:'@group(0) @binding(0) var<storage,read_write> a:array<atomic<u32>>;@compute @workgroup_size(1) fn m(@builtin(global_invocation_id) g:vec3u){var o=atomicLoad(&a[g.x]);loop{let r=atomicCompareExchangeWeak(&a[g.x],o,o+1u);if(r.exchanged){break;}o=r.old_value;}}'}),entryPoint:'m'}}).catch(bad);}catch(_){bad();}
   var e=d.popErrorScope().then(function(x){if(x)bad();},function(){});
-  return Promise.race([Promise.all([t,e]),w]).then(function(){return d;});}
+  return Promise.race([Promise.all([t,e]).then(function(){if(!R.noCas&&R.lostN===undefined)keep('1');}),w]).then(function(){return d;});}
 R.dv=navigator.gpu?0:2;   // 0=準備中 1=使える 2=使えない
 function acquire(){return navigator.gpu.requestAdapter({powerPreference:'high-performance'}).then(function(a){if(!a)throw new Error('__nogpu');var rq={requiredLimits:{maxStorageBufferBindingSize:a.limits.maxStorageBufferBindingSize,maxBufferSize:a.limits.maxBufferSize}};if(/[?&]gputime/.test(location.search)&&a.features&&a.features.has('timestamp-query')){rq.requiredFeatures=['timestamp-query'];R.ts=true;}return a.requestDevice(rq);}).then(probe).then(function(d){
   dev=d;R.dv=1;R._d=d;d.addEventListener('uncapturederror',function(e){say(e.error.message);});d.lost.then(function(i){if(dev===d)lost(i);});});}
@@ -52410,13 +52454,15 @@ function translate(target,proc){
   var place=lists.map(function(l){return AL.has(key(l));}),useG=place.indexOf(false)>=0,useH=place.indexOf(true)>=0,PN=Math.ceil((8+vars.length+2*lists.length)/4),PE=3+vars.length+2*lists.length;   // PE から5つは、繰り返しに入る前のペンの太さ・色・鮮やかさ・明るさ・濃さ
   if(ord&&lists.some(function(l,i){return wl[i];}))throw Error('「三角形を塗りつぶす」と、リストへの書き込みは、同じGPUの繰り返しに入れられません。繰り返しを2つに分けてください');
   var CA=usesPen&&(penA||!!R.penA);   // 半透明は、ほかのスレッドと同じマスに塗っても混ざり方が落ちないように、排他で書く
-  var code='@group(0)@binding(1) var<uniform> P:array<vec4f,'+PN+'>;\n'+(useG?'@group(0)@binding(0) var<storage,read_write> G:array<f32>;\n':'')+(useH?'@group(0)@binding(2) var<storage,read_write> H:array<'+(hasAt?'atomic<u32>':'f32')+'>;\n':'')+(usesPen?'@group(0)@binding(3) var<storage,read_write> C:array<'+(CA?'atomic<u32>':'u32')+'>;\n':'')+(ord?'@group(0)@binding(4) var<storage,read_write> Z:array<atomic<u32>>;\nvar<private> pno:u32;var<private> zk:u32;var<private> zs:u32;var<private> zi:u32;\n':'')+'var<private> pass2:bool;\n';
+  /* 読むだけのリストは「読むだけ」と伝える。GPUが、一度読んだ値を覚えておけるようになる */
+  var gw=lists.some(function(l,i){return !place[i]&&new RegExp('\\blw'+i+'\\(').test(body);});
+  var code='@group(0)@binding(1) var<uniform> P:array<vec4u,'+PN+'>;\n'+(useG?'@group(0)@binding(0) var<storage,'+(gw?'read_write':'read')+'> G:array<f32>;\n':'')+(useH?'@group(0)@binding(2) var<storage,read_write> H:array<'+(hasAt?'atomic<u32>':'f32')+'>;\n':'')+(usesPen?'@group(0)@binding(3) var<storage,read_write> C:array<'+(CA?'atomic<u32>':'u32')+'>;\n':'')+(ord?'@group(0)@binding(4) var<storage,read_write> Z:array<atomic<u32>>;\nvar<private> pno:u32;var<private> zk:u32;var<private> zs:u32;var<private> zi:u32;\n':'')+'var<private> pass2:bool;\n';
   privN.forEach(function(k,i){code+='var<private> pl'+i+':array<f32,64>;var<private> pn'+i+':i32;\nfn pi'+i+'(x:f32)->f32{let i=i32(floor(x));if(i<1||i>pn'+i+'){return 0.0;}return pl'+i+'[i-1];}\nfn pa'+i+'(v:f32){if(pn'+i+'<64){pl'+i+'[pn'+i+']=v;pn'+i+'+=1;}}\nfn pd'+i+'(x:f32){let i=i32(floor(x));if(i<1||i>pn'+i+'){return;}for(var j=i;j<pn'+i+';j++){pl'+i+'[j-1]=pl'+i+'[j];}pn'+i+'-=1;}\nfn pw'+i+'(x:f32,v:f32){let i=i32(floor(x));if(i<1||i>pn'+i+'){return;}pl'+i+'[i-1]=v;}\nfn pf'+i+'(v:f32)->f32{for(var j=0;j<pn'+i+';j++){if(pl'+i+'[j]==v){return f32(j+1);}}return 0.0;}\nfn pq'+i+'(x:f32,v:f32){let i=i32(floor(x));if(i<1||i>pn'+i+'+1||pn'+i+'>=64){return;}for(var j=pn'+i+';j>=i;j--){pl'+i+'[j]=pl'+i+'[j-1];}pl'+i+'[i-1]=v;pn'+i+'+=1;}\n';});
   var base=1+vars.length;
   lists.forEach(function(l,i){var o=base+2*i,A='u32(P['+o+'])+i',OK='(i>=u32(P['+(o+1)+']))';
     var AT=place[i]&&hasAt,V=place[i]?'H':'G',LD=function(a){return AT?'bitcast<f32>(atomicLoad(&H['+a+']))':V+'['+a+']';},ST=function(a,v){return AT?'atomicStore(&H['+a+'],bitcast<u32>('+v+'));':V+'['+a+']='+v+';';};
-    code+='fn len'+i+'()->f32{return P['+(o+1)+'];}\nfn item'+i+'(x:f32)->f32{let i=u32(x)-1u;if'+OK+'{return 0.0;}return '+LD(A)+';}\n';
-    code+='fn ix'+i+'(v:f32)->f32{let n=i32(P['+(o+1)+']);let q=u32(P['+o+'])-1u;for(var k=1;k<=n;k=k+1){if('+LD('q+u32(k)')+'==v){return f32(k);}}return 0.0;}\nfn lw'+i+'(x:f32,v:f32){let i=u32(x)-1u;if'+OK+'{return;}'+ST(A,'v')+'}\n';
+    code+='fn len'+i+'()->f32{return P['+(o+1)+'];}\nfn item'+i+'(x:f32)->f32{let i=u32(x)-1u;return select(0.0,'+LD(A)+',i<u32(P['+(o+1)+']));}\n';   // 枝分かれにしない(何百回も読むので、準備も計算も重くなる)。範囲の外は、読んでも捨てる
+    code+='fn ix'+i+'(v:f32)->f32{let n=i32(P['+(o+1)+']);let q=u32(P['+o+'])-1u;for(var k=1;k<=n;k=k+1){if('+LD('q+u32(k)')+'==v){return f32(k);}}return 0.0;}\n'+(place[i]||gw?'fn lw'+i+'(x:f32,v:f32){let i=u32(x)-1u;if'+OK+'{return;}'+ST(A,'v')+'}\n':'');
     if(!atm[i])return;
     code+='fn ldb'+i+'(x:f32)->u32{let i=u32(x)-1u;if'+OK+'{return 0u;}return atomicLoad(&H['+A+']);}\n';
     code+='fn lad'+i+'(x:f32,v:f32){let i=u32(x)-1u;if'+OK+'{return;}let q='+A+';'+(R.noCas?'var w=v;loop{let a=bitcast<f32>(atomicExchange(&H[q],0u))+w;w=bitcast<f32>(atomicExchange(&H[q],bitcast<u32>(a)));if(w==0.0){break;}}':'var old=atomicLoad(&H[q]);loop{let r=atomicCompareExchangeWeak(&H[q],old,bitcast<u32>(bitcast<f32>(old)+v));if(r.exchanged){break;}old=r.old_value;}')+'}\n';
@@ -52427,7 +52473,9 @@ function translate(target,proc){
   var main=function(name,p2,pno){return '@compute @workgroup_size(64) fn '+name+'(@builtin(global_invocation_id) g3:vec3u){let g=vec2u(g3.x+g3.y*4194240u,0u);let CH=max(1u,u32(P['+(2+vars.length+2*lists.length)+']));let cc=g.x%CH;let it='+(/\bfor\(/.test(body)&&R.tile?'select(g.x/CH,((g.x>>6u)/60u*8u+((g.x>>3u)&7u))*480u+((g.x>>6u)%60u)*8u+(g.x&7u),P[0]==172800.0&&CH==1u&&g.x<172800u)':'g.x/CH')+';let idx=f32(it+1u);if(idx>P[0]){return;}rs=it*2654435761u+u32(P['+(1+vars.length+2*lists.length)+'])*40503u+1013904223u;rs=rs^(rs>>16u);rs=rs*2246822519u;rs=rs^(rs>>13u);penx='+(moves?uni0[0]:'0.0')+';peny='+(moves?uni0[1]:'0.0')+';sdir='+(moves?uni0[2]:'90.0')+';ph=P['+(PE+1)+'];ps=P['+(PE+2)+'];pv=P['+(PE+3)+'];pc=0.0;pmode=false;psz=P['+PE+'];pa=P['+(PE+4)+'];pdn=false;cc0=cc==0u;'+(ord?'pno='+(pno||0)+'u;zs=0u;zi=(it+1u)<<10u;':'')+'pass2='+p2+';\n'+temps.map(function(t,i){return 'var t'+i+':f32;';}).join('')+privN.map(function(k,i){return 'pn'+i+'=0;';}).join('')+pin+temps.map(function(t,i){return 't'+i+'='+(tinit[i]!==undefined?'P['+(1+tinit[i])+']':'0.0')+inds.filter(function(q){return q.i===i;}).map(function(q){return '+(idx-1.0)*'+q.st.x;}).join('')+';';}).join('')+'\n'+body.replace(/\bif\(!pass2\)\{/g,'if('+(p2==='true'?'false':'true')+'){').replace(/\bpass2\|\|ONCE\b/g,p2==='true'?'true':'ONCE')+'}\n';};
   code+='fn touch(){_=&P;'+(useG?'_=&G;':'')+(useH?'_=&H;':'')+(usesPen?'_=&C;':'')+(ord?'_=&Z;':'')+'}\n';code+=main('depth','false').replace('pass2=false;','pass2=false;touch();')+(pat||ord?main('color','true',1).replace('pass2=true;','pass2=true;touch();'):'')+(ord&&CA?main('blend','true',2).replace('pass2=true;','pass2=true;touch();'):'');
   /* 数字の引数は uniform(定数用の速いメモリ)に置く。4つずつ詰めるので添字を直す */
-  code=code.replace(/\bP\[(\d+)\]/g,function(_,q){return 'P['+(q>>2)+']['+(q&3)+']';});
+  /* リストの場所と長さは整数のまま、ほかは小数の形のまま渡す(読むたびに変換しない) */
+  var LE=base+2*lists.length,PA=function(q){return 'P['+(q>>2)+']['+(q&3)+']';},isL=function(q){return q>=base&&q<LE;};
+  code=code.replace(/\bu32\(P\[(\d+)\]\)/g,function(m,q){return isL(+q)?'\u0002'+q+'\u0003':m;}).replace(/\bP\[(\d+)\]/g,function(_,q){return isL(+q)?'f32('+PA(q)+')':'bitcast<f32>('+PA(q)+')';}).replace(/\u0002(\d+)\u0003/g,function(_,q){return PA(q);});
   /* 繰り返し回数は CPU 側で評価 */
   return {code:code,lists:lists,vars:vars,count:count,ind:ind,inds:inds,pen:usesPen,split:splitUsed,wl:wl,pat:pat,es:pat||ord?(ord&&CA?['depth','color','blend']:['depth','color']):['depth'],ord:ord,ca:CA,place:place,useG:useG,useH:useH,gen:R.gen||0};
 }
@@ -52632,8 +52680,8 @@ function run(k,target){syncHook(target.runtime);
   lo.forEach(function(lobj,i){var l=lobj.value,e=alloc(lobj,l.length,k.place[i]),mo=ms.get(lobj.id),vis=!!(mo&&mo.get&&mo.get('visible'));if(k.wl[i]&&!e.gw)e.gw=true;
     if(!e.clean||e.len!==l.length||(lobj._monitorUpToDate!==true&&!vis)||(vis&&!e.gw)){upload(e,l);if(!vis)lobj._monitorUpToDate=true;e.clean=true;e.len=l.length;}
     e.vis=vis;e.lo=lobj;ent.push(e);});
-  var nv=k.vars.length,nl=lo.length,PL=Math.ceil((8+nv+2*nl)/4)*4,P=(k._P&&k._P.length===PL)?k._P:(k._P=new Float32Array(PL));P[0]=n;R.fr=((R.fr||0)+1)%16000000;P[1+nv+2*nl]=R.fr;var CH=k.split?chooseCH(k,n):1,ME=!!k.split&&!FORCE&&k.tn&&!(k.tn.hold>0),CU=ME?k.tn.cur:0;if(ME)R.meas=performance.now();P[2+nv+2*nl]=CH;if(k.pen)penNow(target,P,3+nv+2*nl);
-  kc.vo.forEach(function(f,i){P[1+i]=+f.value||0;});ent.forEach(function(e,i){P[1+nv+2*i]=e.off;P[2+nv+2*i]=e.len;});
+  var nv=k.vars.length,nl=lo.length,PL=Math.ceil((8+nv+2*nl)/4)*4,P=(k._P&&k._P.length===PL)?k._P:(k._PU=null,k._P=new Float32Array(PL)),PU=k._PU||(k._PU=new Uint32Array(P.buffer));P[0]=n;R.fr=((R.fr||0)+1)%16000000;P[1+nv+2*nl]=R.fr;var CH=k.split?chooseCH(k,n):1,ME=!!k.split&&!FORCE&&k.tn&&!(k.tn.hold>0),CU=ME?k.tn.cur:0;if(ME)R.meas=performance.now();P[2+nv+2*nl]=CH;if(k.pen)penNow(target,P,3+nv+2*nl);
+  kc.vo.forEach(function(f,i){P[1+i]=+f.value||0;});ent.forEach(function(e,i){PU[1+nv+2*i]=e.off;PU[2+nv+2*i]=e.len;});
   var U=GPUBufferUsage,S2=U.STORAGE|U.COPY_DST;
   /* 分担数を測っている間は、ほかの計算と混ぜずに1つだけで投入する */
   if(R.nobatch||ME)flush();
@@ -54470,7 +54518,7 @@ html body #twxMini .twxm-size>button.is-selected{background:var(--tint)!importan
  mq.addEventListener('change',function(){setTimeout(function(){
   var ws=window.__inspWS,m=document.querySelector('#inspectorBackdrop .scratchCategoryMenu');if(!mq.matches||!ws||!m||!m.offsetParent)return;
   try{var l=Infinity;ws.getTopBlocks(false).forEach(function(b){var r=b.getSvgRoot().getBoundingClientRect();if(r.width)l=Math.min(l,r.left)});
-   var want=m.getBoundingClientRect().right+12,q=ws.getMetrics();if(l<want-8&&isFinite(l)&&ws.scrollbar)ws.scrollbar.set(q.viewLeft-q.contentLeft-(want-l),q.viewTop-q.contentTop)}catch(_){}
+   var want=m.getBoundingClientRect().right+12,q=ws.getMetrics();if(l<want-8&&want-l<240&&isFinite(l)&&ws.scrollbar)ws.scrollbar.set(q.viewLeft-q.contentLeft-(want-l),q.viewTop-q.contentTop)}catch(_){}
  },1100)});
  function find(){var i=document.getElementById('sa-find-input');if(i&&mq.matches&&/ \(Ctrl/.test(i.placeholder))i.placeholder=i.placeholder.replace(/ \(Ctrl.*/,'')}
  function tick(){try{find()}catch(_){}var bd=document.getElementById('inspectorBackdrop');if(!bd||bd.classList.contains('hidden'))return;placeZoom();palette();shift();fixFrames();reveal()}

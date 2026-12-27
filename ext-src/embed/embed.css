@@ -1,0 +1,16 @@
+html,body{height:100%!important;min-height:0!important;overflow:hidden!important;background:transparent!important}
+html body .topbar,html body .stage-controlbar,html body .main>.project-meta,html body .main>.hint,html body #tw-kb,html body #tw-kb-toggle,html body #twRunMenu{display:none!important}
+html body .main{padding:0!important;background:transparent!important}
+#bfeBar{position:fixed;left:0;right:0;top:0;height:44px;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:0 6px;background:var(--surface);z-index:6}
+#bfeBar i{flex:1}
+#bfeBar button{width:36px;height:34px;padding:0;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer}
+#bfeBar button svg{width:20px;height:20px}
+#bfeBar button:disabled{opacity:.4}
+#bfeBar button:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+#bfeBar [data-a=runButton]{color:var(--brand-ink)}
+#bfeBar [data-a=stopButton]{color:#d9534f}
+html.bf-running #bfeBar [data-a=runButton]{background:color-mix(in srgb,var(--brand) 26%,var(--surface));border-color:var(--brand)}
+#bfeGo{position:absolute;left:50%;top:50%;width:72px;height:72px;margin:-36px 0 0 -36px;padding:0;border:0;border-radius:50%;background:var(--brand);color:#fff;box-shadow:0 4px 18px rgba(0,0,0,.3);z-index:20;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#bfeGo svg{width:36px;height:36px}
+#bfeGo[hidden],#bfeErr[hidden]{display:none}
+#bfeErr{position:absolute;inset:0;z-index:21;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--surface);color:var(--ink);font:600 13px/1.6 system-ui,sans-serif;text-align:center}

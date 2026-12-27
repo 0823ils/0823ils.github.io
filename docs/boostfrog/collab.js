@@ -48,6 +48,7 @@
   barCss.textContent =
     '#twc-co-bar{display:flex;align-items:center;gap:4px;height:46px;box-sizing:border-box;padding:0 6px 0 12px;border-radius:999px;background:rgba(22,30,48,.9);color:#fff;font:600 12px/1.2 system-ui,-apple-system,sans-serif;box-shadow:0 8px 28px rgba(10,20,50,.28),0 0 0 1px rgba(255,255,255,.07) inset;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);max-width:calc(100vw - 92px)}' +
     '#twc-co-bar .dot{width:8px;height:8px;border-radius:50%;background:#f5a623;flex:none;margin-right:8px;box-shadow:0 0 0 3px rgba(255,255,255,.08)}' +
+    'body.twc-inroom:not(.bfh-open):not(.tw-kbmode){--cob:58px}body.twc-inroom:not(.bfh-open):not(.tw-kbmode) .main{padding-bottom:64px!important}body.twc-inroom:not(.bfh-open):not(.tw-kbmode) .stage-controlbar{min-width:min(100%,600px)!important}' +   // バーの分だけ、実行画面と作品の名前を上に寄せる
     '#twc-co-bar .sep{width:1px;height:20px;background:rgba(255,255,255,.16);margin:0 6px;flex:none}' +
     '#twc-co-text{display:flex;align-items:center;min-width:0;overflow:hidden;padding:4px;margin:-4px}' +
     '#twc-co-text .av.ai{background:#7c4dff;font-size:11px;letter-spacing:.02em}#twc-co-text .av.ai.idle{background:#4b4270;color:#bdb2e0}' +
@@ -72,7 +73,7 @@
     '#twc-co-model.work::after{content:"";position:absolute;inset:1px;border-radius:50%;border:2.5px solid rgba(255,255,255,.18);border-top-color:#38d26b;animation:twcMd 1s linear infinite}@keyframes twcMd{to{transform:rotate(360deg)}}#twc-co-model.new::before{content:"";position:absolute;right:3px;top:3px;width:9px;height:9px;border-radius:50%;background:#38d26b;box-shadow:0 0 0 2px #16302a}' +
     '#twc-co-bar button.gear{font-size:16px}' + (P.get('nochat') ? '#twc-co-chat{display:none!important}' : '');   // アプリ版には、チャットがない
   document.head.appendChild(barCss);
-  function mountBar() { if (document.body && !bar.isConnected) document.body.appendChild(bar); }
+  function mountBar() { if (document.body && !bar.isConnected) document.body.appendChild(bar); if (document.body) document.body.classList.toggle('twc-inroom', bar.isConnected); }
   if (document.body) mountBar(); else document.addEventListener('DOMContentLoaded', mountBar);
   var statusMsg = '';
   // Scratch のアイコン: 名前から Scratch のユーザーIDを調べて表示する（いない名前や、つながらないときは、頭文字のまま）

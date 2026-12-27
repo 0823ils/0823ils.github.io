@@ -111,6 +111,7 @@
         else if (u.o === 'sren') { var r = find(u.n); if (r) vm.renameSprite(r.id, u.to); }
         else if (u.o === 'sadd') { if (find(u.n)) { said.push('同じ名前のスプライトがあるので、「' + u.n + '」は別の名前で戻しました'); } await vm.addSprite((await X.getAsset(u.key)).slice().buffer); await X.idle(); await order(u.order); }
         else if (u.o === 'order') await order(u.names);
+        else if (u.o === 'pad') window.__twPad.put(u.t);
         else if (u.o === 'mon') await monSet(u.mon, u.on, u.m, u.pos);
         else if (u.o === 'ldel') { var v = listVar(u.n); if (v) rt.getTargetForStage().deleteVariable(v.id); }
         else if (u.o === 'lset') { var w = rt.getTargetForStage().variables[u.id]; if (w) { w.value = JSON.parse(text(await X.getAsset(u.key))); w._monitorUpToDate = false; window.__twSendList(rt.getTargetForStage(), w); } }
@@ -137,6 +138,9 @@
     }
 
     var OPS = {
+      gamepad: async function (p, u) {
+        if (!window.__twPad || !window.__twPad.ai) throw new Error('この画面では、ゲームパッドを使えません'); var r = window.__twPad.ai(p.props); if (r.old != null) u.push({ o: 'pad', t: r.old }); return r.msg;
+      },
       add_costume: async function (p, u) {
         var tg = need(p.sprite), l = list(tg), i = p.target ? l.findIndex(function (c) { return c.name === p.target; }) : -1; if (p.target && i < 0) throw new Error('「' + p.target + '」がありません（' + l.map(function (c) { return c.name; }).join(', ') + '）'); var c = await costume(p); c.o.name = String(p.name || p.target || 'コスチューム').slice(0, 60);
         if (i >= 0) { await X.sendAsset(l[i]); var old = X.info(l[i]); await put(tg, c.o, false, i, true); u.push({ o: 'cset', s: nameOf(tg), n: list(tg)[i].name, c: old }); return 'コスチューム「' + list(tg)[i].name + '」を入れ替えました。' + c.about; }

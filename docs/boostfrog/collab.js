@@ -7,7 +7,7 @@
   var P = new URLSearchParams(location.search);
   var ROOM = P.get('collab');
   if (!ROOM || !/^[a-z0-9]{6,16}$/.test(ROOM)) return;
-  var API = String(P.get('api') || '').replace(/\/+$/, '');
+  var API = String(P.get('api') || (location.hostname === '0823ils.github.io' ? 'https://macbook-pro.tail11d08f.ts.net' : '')).replace(/\/+$/, '');
   var SAFE = /^(https:\/\/macbook-pro\.tail11d08f\.ts\.net|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(API);   // ログインの署名や、部屋の鍵を渡してよいサーバー
   var NAME = String(P.get('name') || 'ゲスト').slice(0, 20);      // 画面に出る名前
   var USER = String(P.get('user') || NAME).slice(0, 20);           // ログイン名。編集できる人かどうかは、こちらで決まる

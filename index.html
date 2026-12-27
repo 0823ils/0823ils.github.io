@@ -241,7 +241,7 @@
 
 
         /* ===== ログイン ===== */
-        .header-login-btn { display: flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 16px; border: none; background: rgba(255,255,255,0.18); color: white; font-size: 12px; font-weight: bold; cursor: pointer; flex-shrink: 0; max-width: 150px; white-space: nowrap; transition: all 0.2s; }
+        .header-login-btn { display: flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 16px; border: none; background: rgba(255,255,255,0.18); color: white; font-size: 12px; font-weight: bold; cursor: pointer; flex-shrink: 0; max-width: 150px; white-space: nowrap; transition: background 0.2s; }
         .header-login-btn:hover { background: rgba(255,255,255,0.3); }
         .header-login-btn.logged-in { background: var(--surface); color: var(--brand-ink); }
         .header-login-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -756,7 +756,7 @@
         .pg-sb3-box { container-type:inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface2); }
         .pg-sb3-tag { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 26px; border-radius: 6px; background: var(--tint); color: var(--ink2); font-size: 11px; font-weight: 900; }
         .pg-sb3-name { flex: 1; min-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink2); font-size: 12px; }
-        .pg-sb3-frame { display: block; flex: 0 0 100%; width: 100%; height:calc(75cqw + 44px); aspect-ratio: auto; border: 0; border-radius: 0; background: transparent; color-scheme: normal; }
+        .pg-sb3-frame { display: block; flex: 0 0 100%; width: 100%; height:calc(75cqw + 44px); aspect-ratio: auto; border: 0; border-radius: 0; background: transparent; color-scheme: light; }
         .pg-sb3-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
         .pg-upd-actions { display: inline-flex; align-items: center; gap: 10px; }
         .pg-upd-actions button { padding: 2px 5px; }
@@ -782,7 +782,7 @@
         #chat-section.pg-list .pg-list-sb3-go { position:absolute; inset:0; width:100%; height:100%; border:0; background:var(--tint); color:var(--ink); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; cursor:pointer; font:inherit; padding:12px; box-sizing:border-box; }
         #chat-section.pg-list .pg-list-sb3-go span { width:56px; height:56px; border-radius:50%; background:var(--brand); color:#fff; font-size:22px; display:flex; align-items:center; justify-content:center; }
         #chat-section.pg-list .pg-list-sb3-go b { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
-        #chat-section.pg-list .pg-list-sb3-frame { position:absolute; inset:0; display:block; width:100%; height:100%; border:0; background:transparent; color-scheme:normal; }
+        #chat-section.pg-list .pg-list-sb3-frame { position:absolute; inset:0; display:block; width:100%; height:100%; border:0; background:transparent; color-scheme:light; }
         @supports not (height:calc(75cqw + 44px)) {
             #chat-section.pg-list .pg-list-sb3-player { height:auto; aspect-ratio:480/404; }
             .pg-sb3-frame { height:auto; aspect-ratio:480/404; }
@@ -1138,6 +1138,8 @@
         .chat-file .cf-body { display: flex; flex-direction: column; min-width: 0; }
         .chat-file .cf-body b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .chat-file .cf-body small { color: var(--mute); font-size: 11px; }
+        .chat-image[data-nosize] { width: min(100%, 360px); aspect-ratio: 4 / 3; }
+        .gd-img[data-nosize] { width: 100%; aspect-ratio: 16 / 10; background: var(--tint); }
         .chat-image { display: block; max-width: min(100%, 360px); max-height: 300px; margin-top: 6px; border-radius: 10px; cursor: zoom-in; background: var(--fill); object-fit: contain; }
         #img-lightbox { position: fixed; inset: 0; z-index: 3000; background: rgba(0,0,0,0.85); display: flex; align-items: center; justify-content: center; cursor: zoom-out; padding: 16px; }
         #img-lightbox img { max-width: 100%; max-height: 100%; border-radius: 6px; }
@@ -1738,7 +1740,9 @@
 <style>/* 最初の画面が決まるまでは、見出しと丸い印だけを出す(別の画面のタブや説明文を、一瞬見せない) */
 .site-boot :is(#header-mode-nav>*,.header-login-btn,#about){visibility:hidden!important}
 .site-boot .container{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
-.site-boot body{overflow:hidden}</style>
+.site-boot body{overflow:hidden}
+/* 中身が届く前と後で、枠の高さが変わらないようにする */
+body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:calc(100dvh - 150px);box-sizing:border-box}</style>
 </head>
 <body>
 <!-- ===== サイトヘッダー ===== -->
@@ -2474,13 +2478,13 @@ async function initDB() {
 // 知らない人の作品も動かすので、サイトのログインやデータに触れないように隔離する（sandbox に allow-same-origin は付けない）
 function bfEmbedSrc(what, opt) {
     var q = /^\d{1,12}$/.test(String(what)) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    return '/boostfrog/embed.html?v=194&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '');
+    return '/boostfrog/embed.html?v=195&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '');
 }
 function bfEmbedFrame(what, opt) {
     var f = document.createElement('iframe');
     f.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-pointer-lock allow-downloads' + (opt && opt.quiet ? '' : ' allow-modals'));
     f.setAttribute('allow', 'autoplay; fullscreen; gamepad');
-    f.title = 'BoostFrog'; f.style.border = '0'; f.style.colorScheme = 'normal'; f.style.background = 'transparent';
+    f.title = 'BoostFrog'; f.style.border = '0'; f.style.colorScheme = 'light'; f.style.background = 'transparent';
     f.bfWhat = String(what); f.src = bfEmbedSrc(what, opt);
     return f;
 }
@@ -4240,7 +4244,7 @@ function gdInline(s, imgs) {
     s = s.replace(/!\[([^\]\n]*)\]\((?:img|vid|sb3):([a-f0-9]{32})\)/g, function(_, alt, id) {
         var f = imgs && imgs[id];
         if (!f) return '';
-        return f.kind === 'image' ? put('<img class="gd-img" loading="lazy" src="' + esc(f.url) + '" alt="' + esc(alt) + '" onclick="gdZoom(this.src)">') : put(esc(alt || f.name || f.kind));
+        return f.kind === 'image' ? put('<img class="gd-img" loading="lazy"' + imgSizeAttr(f.url) + ' src="' + esc(f.url) + '" alt="' + esc(alt) + '" onclick="gdZoom(this.src)">') : put(esc(alt || f.name || f.kind));
     });
     var link = function(text, url) {
         var m = /^https?:\/\/(?:www\.)?scratch\.mit\.edu\/projects\/(\d{1,12})/i.exec(url);
@@ -4257,7 +4261,7 @@ function gdInline(s, imgs) {
 function gdFileHTML(f, alt) {
     if (!f) return '';
     var cap = alt ? '<figcaption>' + esc(alt) + '</figcaption>' : '';
-    if (f.kind === 'image') return '<figure class="gd-fig"><img class="gd-img" loading="lazy" src="' + esc(f.url) + '" alt="' + esc(alt) + '" onclick="gdZoom(this.src)">' + cap + '</figure>';
+    if (f.kind === 'image') return '<figure class="gd-fig"><img class="gd-img" loading="lazy"' + imgSizeAttr(f.url) + ' src="' + esc(f.url) + '" alt="' + esc(alt) + '" onclick="gdZoom(this.src)">' + cap + '</figure>';
     if (f.kind === 'video') return '<figure class="gd-fig">' + twcVideoHTML(String(f.url).replace(/#.*$/, ''), f.thumbnail_url || '', 'gd-vid', gt('bVid')) + cap + '</figure>';
     if (f.kind === 'sb3') return '<div class="gd-sb3">' + chatSb3CardHTML({ url: f.url, name: alt || f.name || 'project.sb3', size: f.size || 0 }, chatFmtSize(f.size || 0)) + '</div>';
     return '';
@@ -7785,10 +7789,29 @@ function chatEmbedPlay(el) {
     el.appendChild(f);
 }
 
+// 写真の大きさを覚えておき、読み込む前から同じ場所を空けておく（読み込むたびに、まわりがずれないように）
+var imgSizes = null;
+function imgSizeMap() { if (!imgSizes) { try { imgSizes = JSON.parse(localStorage.getItem('twc_img_wh') || '{}') || {}; } catch (e) { imgSizes = {}; } } return imgSizes; }
+function imgSizeKey(url) { try { return new URL(url, location.href).pathname.slice(-80); } catch (e) { return ''; } }
+function imgSizeCss(w, h, maxW, maxH) { return 'aspect-ratio:' + w + '/' + h + ';width:min(100%,' + Math.round(Math.min(w, maxW, maxH * w / h)) + 'px)'; }
+function imgSizeAttr(url, chat) {
+    var z = imgSizeMap()[imgSizeKey(url)];
+    return z ? ' style="' + imgSizeCss(z[0], z[1], chat ? 360 : 4000, chat ? 300 : 4000) + '"' : ' data-nosize="1"';
+}
+document.addEventListener('load', function(e) {
+    var im = e.target; if (!im || im.tagName !== 'IMG' || !im.naturalWidth || !im.matches('.chat-image,.gd-img')) return;
+    var chat = im.matches('.chat-image'), k = imgSizeKey(im.currentSrc || im.src), m = imgSizeMap(), w = im.naturalWidth, h = im.naturalHeight;
+    if (!(m[k] && m[k][0] === w && m[k][1] === h) && k) { delete m[k]; m[k] = [w, h]; var ks = Object.keys(m); while (ks.length > 400) delete m[ks.shift()]; try { localStorage.setItem('twc_img_wh', JSON.stringify(m)); } catch (err) {} }
+    if (!im.dataset.nosize) return;
+    delete im.dataset.nosize; im.style.cssText = imgSizeCss(w, h, chat ? 360 : 4000, chat ? 300 : 4000);
+    if (chat && chatPinned) chatScrollBottom();   // いちばん下を見ているときは、下のまま
+}, true);
+var chatPinned = true;
+document.addEventListener('scroll', function(e) { var b = e.target; if (b && b.id === 'chat-list') chatPinned = b.scrollHeight - b.scrollTop - b.clientHeight < 40; }, true);
 function chatImageHTML(v) {
     if (!v) return '';
     if (v.expired || !v.url) return '<div class="chat-video-gone">' + esc(ct('imageGone')) + '</div>';
-    return '<img class="chat-image" loading="lazy" alt="" src="' + esc(v.url) + '" onclick="chatImageOpen(this.src)">';
+    return '<img class="chat-image" loading="lazy" alt=""' + imgSizeAttr(v.url, true) + ' src="' + esc(v.url) + '" onclick="chatImageOpen(this.src)">';
 }
 
 function chatImageOpen(src) {
@@ -8500,7 +8523,7 @@ function coPaint() {
             '<div class="co-rooms-h"><span>部屋</span><a href="boostfrog/ai.html" target="_blank" rel="noopener">AIとつなぐ</a></div>' +
             '<div class="co-find"><input id="co-q" type="search" maxlength="40" placeholder="部屋を検索" aria-label="部屋を検索" autocomplete="off" value="' + esc(coQ) + '" oninput="coQ=this.value;coPaintRooms()">' +
             '<div class="co-sort" role="group" aria-label="並び順">' + [['updated', '更新順'], ['created', '新しい順']].map(function(x) { return '<button type="button" data-sort="' + x[0] + '" aria-pressed="' + (coSort() === x[0]) + '" onclick="coSortSet(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div></div>' +
-            '<div id="co-rooms"></div>' +
+            '<div id="co-rooms" style="min-height:60vh"></div>' +
             '<label class="co-f co-me"><b>画面に出る名前</b><input id="co-name-in" maxlength="20" placeholder="' + esc(coUser()) + '" value="' + esc(nm) + '" oninput="coNameSet(this.value)"><small id="co-name-n"></small></label></div>';
     }
     coNameSync(); coPaintRooms();
@@ -9136,7 +9159,7 @@ function renderChat(msgs, forceScroll) {
         msgs.map(function(m, i) { return chatMsgHTML(m, me, i > 0 ? msgs[i - 1] : null); }).join('') +
         pend.map(chatPendHTML).join('');
     }
-    if (atBottom) box.scrollTop = box.scrollHeight;
+    if (atBottom) { box.scrollTop = box.scrollHeight; chatPinned = true; }
     chatCardsMeta(box);
     if (chatEditing) {
         var nt = document.getElementById('chat-edit-text');
@@ -10385,6 +10408,9 @@ function renderProfileAccount() {
     if (old) old.remove();
     if (loginUser && profileUser && String(loginUser.username).toLowerCase() === String(profileUser).toLowerCase()) {
         head.insertAdjacentHTML('beforeend', '<div class="profile-account"><button class="profile-acct-btn" onclick="openLogin()">' + esc(nt('pAccount')) + '</button></div>');
+        // 切り替えのボタンの場所を先に空けておく
+        var hs = document.getElementById('profile-head');
+        if (hs && !document.getElementById('pf-switch')) hs.insertAdjacentHTML('beforeend', '<div class="pf-switch" id="pf-switch" style="visibility:hidden"><button class="pf-sw-btn"><span class="pf-av"></span><span class="pf-sw-t"><span>' + esc(loginUser.username) + '</span><small>' + esc(nt('pfSwitch')) + '</small></span></button></div>');
         pfAcctLoad();
     } else {
         var sw = document.getElementById('pf-switch'); if (sw) sw.remove();
@@ -10422,7 +10448,7 @@ async function pfAcctLoad() {
                 im.src = 'https://uploads.scratch.mit.edu/get_image/user/' + encodeURIComponent(id) + '_90x90.png';
             }).catch(function() {});
         });
-    } catch (e) {}
+    } catch (e) { var ps = document.getElementById('pf-switch'); if (ps && ps.style.visibility === 'hidden') ps.remove(); }
 }
 function pfMenuToggle(e) {
     if (e) e.stopPropagation();
@@ -10465,7 +10491,7 @@ async function renderProfile() {
     var cell = function(v, l) { return '<div class="stat-box"><b>' + esc(String(v)) + '</b><span>' + esc(l) + '</span></div>'; };
     var statsEl = document.getElementById('profile-stats');
     statsEl.className = 'profile-stats';
-    statsEl.innerHTML = cell(cnt.c, nt('pProjects')) + cell(cnt.l, nt('pLoves'));
+    statsEl.innerHTML = cell(cnt.c, nt('pProjects')) + cell(cnt.l, nt('pLoves')) + (apiEnabled() ? cell('–', nt('pAvg')) + cell('–', nt('pPosts')) + cell('–', nt('pGiven')) : '');
     profileLoad();
     if (!apiEnabled()) return;
     try {

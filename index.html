@@ -1107,31 +1107,30 @@
         .chat-embed { position: relative; display: block; max-width: 400px; aspect-ratio: 16 / 9; margin-top: 6px; border-radius: 10px; overflow: hidden; background: #1f392c; cursor: pointer; }
         .chat-embed.scratch { aspect-ratio: 4 / 3; max-width: 360px; }
         /* Scratch URL / .sb3 添付カード。影や発光を使わず、フラットな表示にする */
-        .sb3-card { width: min(100%, 380px); margin-top: 6px; padding: 12px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 14px; background: var(--tint); transition: width .2s; }
-        .sb3-card.open { width: min(100%, 560px); }
-        .sb3-card .sc-head { display: flex; align-items: center; gap: 12px; }
-        .sb3-card .sc-ico { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 11px; background: #ff9d24; color: #fff; font-weight: 800; font-size: 13px; letter-spacing: .3px; display: flex; align-items: center; justify-content: center; box-shadow: none; }
-        .sb3-card .sc-body { min-width: 0; display: flex; flex-direction: column; }
-        .sb3-card .sc-body b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .sb3-card .sc-body small { color: var(--mute); font-size: 12px; }
-        .sb3-card .sc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 10px; }
-        .sb3-card .sc-run { border: 0; border-radius: 999px; padding: 8px 18px; background: var(--brand); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: none; }
-        .sb3-card .sc-run:hover { background: var(--brand); }
-        .sb3-card.open .sc-run { background: var(--tint); color: var(--mute); box-shadow: none; }
-        .sb3-card .sc-sub { padding: 8px 12px; border-radius: 999px; color: var(--mute); font-size: 12px; text-decoration: none; }
+        .sb3-card { width: min(100%, 420px); margin-top: 6px; box-sizing: border-box; border: 1px solid var(--line2); border-radius: 14px; background: var(--surface); overflow: hidden; }
+        .sb3-card.open { width: min(100%, 520px); }
+        /* 上に画面、下に名前と操作。実行しても、画面の場所は変わらない */
+        .sb3-card .sc-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 10px 10px 14px; }
+        .sb3-card .sc-thumb + .sc-stage + .sc-foot, .sb3-card.open .sc-foot { border-top: 1px solid var(--line); }
+        .sb3-card .sc-head { display: flex; align-items: center; gap: 10px; flex: 1 1 130px; min-width: 0; }
+        .sb3-card .sc-ico { flex: none; width: 38px; height: 38px; border-radius: 10px; background: #ff9d24; color: #fff; font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+        .sb3-card .sc-body, .sb3-card .sc-meta { min-width: 0; display: flex; flex-direction: column; line-height: 1.4; }
+        .sb3-card .sc-meta { flex: 1 1 110px; }
+        .sb3-card .sc-body b, .sb3-card .sc-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 14.5px; font-weight: 700; }
+        .sb3-card .sc-body small, .sb3-card .sc-meta small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mute); font-size: 12px; }
+        .sb3-card .sc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-left: auto; }
+        .sb3-card .sc-run { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-left: 4px; border: 0; border-radius: 10px; padding: 0 14px; background: var(--brand); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; order: 1; }
+        .sb3-card .sc-run:hover { background: var(--brand2); }
+        .sb3-card.open .sc-run { background: var(--fill); color: var(--ink2); }
+        .sb3-card.open .sc-run:hover { background: var(--tint2); }
+        .sb3-card .sc-run svg { flex: none; }
+        .chat-text .sb3-card a.sc-sub, .sb3-card .sc-sub { display: inline-flex; align-items: center; min-height: 36px; padding: 0 9px; border-radius: 10px; color: var(--ink2); font-size: 12.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
         .sb3-card .sc-sub:hover { background: var(--tint); color: var(--brand-ink); }
-        .sb3-card .sc-stage { margin-top: 10px; }
-        .sb3-card .sc-thumb { position: relative; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; cursor: pointer; background: var(--tint); }
+        .sb3-card .sc-thumb { position: relative; aspect-ratio: 4 / 3; overflow: hidden; cursor: pointer; background: var(--fill); }
         .sb3-card .sc-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .sb3-card .sc-play { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--brand-ink); font-size: 24px; display: flex; align-items: center; justify-content: center; padding-left: 4px; box-sizing: border-box; box-shadow: none; transition: transform .15s; }
-        .sb3-card .sc-thumb:hover .sc-play { transform: scale(1.08); }
+        .sb3-card .sc-play { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; background: var(--brand); color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px rgba(255,255,255,.75); transition: transform .15s; }
+        .sb3-card .sc-thumb:hover .sc-play { transform: scale(1.06); }
         .sb3-card.open .sc-thumb { display: none; }
-        .sb3-card .sc-meta { margin: 10px 2px 0; font-size: 13px; font-weight: 700; color: var(--ink2); }
-        .sb3-card .sc-meta small { margin-left: 6px; font-weight: 400; color: var(--mute); font-size: 12px; }
-        .sb3-card .sc-meta { display: flex; align-items: baseline; gap: 0; overflow: hidden; white-space: nowrap; }
-        .sb3-card .sc-meta .sc-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-        .sb3-card .sc-meta small { flex: 0 0 auto; }
-        .sb3-card .sc-thumb + .sc-meta + .sc-actions { margin-top: 6px; }
         .sb3-card .sc-stage:empty { display: none; }
         .sb3-card .sc-stage iframe { width: 100%; height: 100%; border: 0; display: block; }
         .chat-embed img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0.9; }
@@ -1419,10 +1418,6 @@
             .chat-file { max-width: 100%; }
             .chat-file .cf-body b { font-size: 13.5px; }
             .chat-file .cf-body small { font-size: 11px; }
-            .sb3-card { padding: 10px; }
-            .sb3-card .sc-body b { font-size: 13.5px; }
-            .sb3-card .sc-run { padding: 7px 15px; font-size: 12.5px; }
-            .sb3-card .sc-sub { padding: 7px 10px; font-size: 11.5px; }
             .chat-typing { height: 18px; line-height: 18px; margin: 0 0 2px; font-size: 11.5px; }
         }
         .chat-quote { border-left-color: var(--line); }
@@ -1627,20 +1622,7 @@
         .gd-jsx[data-math-index] iframe { cursor:default; }
         @media (max-width: 760px) { .jx-main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
         .gd-sc { margin: 0 0 1em; }
-        /* 記事の中の実行カード: 実行前も実行中も、上に画面・下に名前と操作。幅も同じ */
-        .gd-md .sb3-card, .gd-md .sb3-card.open { width: min(100%, 560px); margin-top: 0; display: flex; flex-direction: column; background: var(--surface); border-color: var(--line); padding: 10px; }
-        .gd-md .sb3-card .sc-thumb, .gd-md .sb3-card .sc-stage { order: 1; }
-        .gd-md .sb3-card .sc-head, .gd-md .sb3-card .sc-meta { order: 2; }
-        .gd-md .sb3-card .sc-actions { order: 3; }
-        .gd-md .sb3-card .sc-stage { margin: 0 0 10px; background: transparent; }
-        .gd-md .sb3-card .sc-stage iframe { background: transparent; }
-        .gd-md .sb3-card .sc-thumb { margin: 0; border-radius: 12px; }
-        .gd-md .sb3-card .sc-head { padding: 2px 2px 0; }
-        .gd-md .sb3-card .sc-meta { margin: 10px 2px 0; }
-        .gd-md .sb3-card .sc-actions { margin-top: 8px; }
-        .gd-md .sb3-card .sc-actions .sc-run { padding: 8px 20px; }
-        .gd-md .sb3-card.open .sc-run { background: var(--surface); border: 1px solid var(--line); color: var(--brand-ink); }
-        .gd-md .sb3-card.open .sc-run:hover { background: var(--tint); }
+        .gd-md .sb3-card, .gd-md .sb3-card.open { width: min(100%, 560px); margin-top: 0; }
         .gd-scratch { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 1em; padding: 12px 16px; border-radius: 12px; background: var(--b-fff7e8); border: 1px solid var(--l-ffd9a0); color: var(--t-8a5a00); text-decoration: none; }
         .gd-scratch span { font-size: 13px; }
         .gd-none { color: var(--mute); }
@@ -2496,7 +2478,7 @@ async function initDB() {
 // 知らない人の作品も動かすので、サイトのログインやデータに触れないように隔離する（sandbox に allow-same-origin は付けない）
 function bfEmbedSrc(what, opt) {
     var q = /^\d{1,12}$/.test(String(what)) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    return '/boostfrog/embed.html?v=207&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '');
+    return '/boostfrog/embed.html?v=208&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '') + (opt && opt.card ? '&card' : '');
 }
 function bfEmbedFrame(what, opt) {
     var f = document.createElement('iframe');
@@ -2552,7 +2534,7 @@ var bfInSkip = false;
 function bfInside(what) {
     if (document.getElementById('bf-inside')) return;
     var q = /^\d+$/.test(what) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    var url = '/boostfrog/?v=212&' + q + '&inside&lang=' + currentLang;
+    var url = '/boostfrog/?v=213&' + q + '&inside&lang=' + currentLang;
     if (window.parent !== window) { window.open(url.replace('&inside', ''), '_blank', 'noopener'); return; }
     var d = document.createElement('div'); d.id = 'bf-inside';
     d.innerHTML = '<iframe title="BoostFrog" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera" allowfullscreen></iframe><button type="button" aria-label="' + esc(ct('sb3Close')) + '"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
@@ -7806,12 +7788,12 @@ function chatEmbedsHTML(content) {
         if (e.k === 'scratch') {
             var sid = encodeURIComponent(e.id);
             html += '<div class="sb3-card" data-pid="' + sid + '" data-src="' + sid + '">' +
-                '<div class="sc-thumb" onclick="chatCardToggle(this)"><img loading="lazy" alt="" referrerpolicy="no-referrer" src="https://cdn2.scratch.mit.edu/get_image/project/' + sid + '_480x360.png" onerror="this.style.display=\'none\'"><span class="sc-play">▶</span></div>' +
-                '<div class="sc-meta">' + esc(ct('scTitle')) + '<small>#' + esc(e.id) + '</small></div>' +
-                '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">▶ ' + esc(ct('sb3Run')) + '</button>' +
+                '<div class="sc-thumb" onclick="chatCardToggle(this)"><img loading="lazy" alt="" referrerpolicy="no-referrer" src="https://cdn2.scratch.mit.edu/get_image/project/' + sid + '_480x360.png" onerror="this.style.display=\'none\'"><span class="sc-play"><svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M7 4.500v15l12-7.500z"/></svg></span></div>' +
+                '<div class="sc-stage"></div><div class="sc-foot">' +
+                '<div class="sc-meta"><span class="sc-title">' + esc(ct('scTitle')) + '</span><small>#' + esc(e.id) + '</small></div>' +
+                '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">' + scRunHTML() + '</button>' +
                 (e.site ? '<a class="sc-sub" href="' + esc(projectUrl(sid)) + '">' + esc(ct('scSite')) + '</a>' : '') +
-                '<a class="sc-sub" target="_blank" rel="noopener" href="https://scratch.mit.edu/projects/' + sid + '/">' + esc(ct('scOpen')) + ' ↗</a></div>' +
-                '<div class="sc-stage"></div></div>';
+                '<a class="sc-sub" target="_blank" rel="noopener" href="https://scratch.mit.edu/projects/' + sid + '/">' + esc(ct('scOpen')) + ' ↗</a></div></div></div>';
             return;
         }
         var thumb = e.k === 'yt' ? 'https://i.ytimg.com/vi/' + e.id + '/mqdefault.jpg' : '';
@@ -7851,7 +7833,7 @@ function chatCardsMeta(root) {
         if (!scMetaCache[id]) scMetaCache[id] = scProjectMeta(id);
         scMetaCache[id].then(function(t) {
             var el = t && card.querySelector('.sc-meta');
-            if (el) el.innerHTML = '<span class="sc-title">' + esc(t.title) + '</span><small>' + (t.author ? 'by ' + esc(t.author) + ' · ' : '') + '#' + esc(id) + '</small>';
+            if (el) el.innerHTML = '<span class="sc-title">' + esc(t.title) + '</span><small>' + (t.author ? esc(t.author) : '#' + esc(id)) + '</small>';
         });
     });
 }
@@ -8070,14 +8052,14 @@ function chatFileHTML(f) {
 
 // 添付した .sb3 をチャット内で実行できるカードにする。実行するまではiframeを読み込まない。
 function chatSb3CardHTML(f, mb) {
-    return '<div class="sb3-card" data-src="' + esc(f.url) + '">' +
+    return '<div class="sb3-card" data-src="' + esc(f.url) + '"><div class="sc-stage"></div><div class="sc-foot">' +
         '<div class="sc-head"><span class="sc-ico">sb3</span><span class="sc-body"><b>' + esc(f.name) + '</b><small>' + mb + '</small></span></div>' +
-        '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">▶ ' + esc(ct('sb3Run')) + '</button>' +
+        '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">' + scRunHTML() + '</button>' +
         '<a class="sc-sub" href="' + esc(f.url) + '" download="' + esc(f.name) + '" target="_blank" rel="noopener">' + esc(ct('sb3Save')) + '</a>' +
-        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=212&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '">' + esc(ct('sb3Open')) + ' ↗</a></div>' +
-        '<div class="sc-stage"></div></div>';
+        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=213&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '">' + esc(ct('sb3Open')) + ' ↗</a></div></div></div>';
 }
 
+function scRunHTML() { return '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M7 4.500v15l12-7.500z"/></svg>' + esc(ct('sb3Run')); }
 // Scratchリンクカードと.sb3添付カードで共通の実行・停止処理
 function chatCardToggle(el) {
     var card = el.closest('.sb3-card');
@@ -8090,17 +8072,17 @@ function chatCardToggle(el) {
         stage.innerHTML = '';
         stage.style.height = '';
         card.classList.remove('open');
-        btn.textContent = '▶ ' + ct('sb3Run');
+        btn.innerHTML = scRunHTML();
         return;
     }
     card.classList.add('open');
-    btn.textContent = '■ ' + ct('sb3Close');
+    btn.textContent = ct('sb3Close');
     chatEmbedFrame(stage, card.dataset.src);
 }
 
 // BoostFrogの埋め込みをカード幅に合わせる。カードを閉じるときは呼び出し元で破棄する。
 function chatEmbedFrame(el, src) {
-    var f = bfEmbedFrame(src, { autoplay: true });
+    var f = bfEmbedFrame(src, { autoplay: true, card: true });
     el.onclick = null;
     el.innerHTML = '';
     el.classList.add('running');
@@ -8731,7 +8713,7 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=212&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=213&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coVisit(id, { title: (info && info.title) || '' });
@@ -10985,7 +10967,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=212&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=213&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

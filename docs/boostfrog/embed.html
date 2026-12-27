@@ -3,25 +3,28 @@
 <head>
 <meta name="robots" content="noindex">
 <style>html:root:root:root{color-scheme:light!important;background:transparent!important}html:root:root:root body,html:root:root:root body .main{background:transparent!important}
+html:root:root:root:fullscreen{background:#e8f0ec!important}html.bfe-dark:root:root:root:fullscreen{background:#27342e!important}
 html:not(.bfe-on) body{visibility:hidden!important}
 #bfeBar,#bfeWait{--bs:#fff;--bl:#cfe0d6;--bi:#1f3329;--bb:#17955a}
 .bfe-dark #bfeBar,.bfe-dark #bfeWait{--bs:#18211d;--bl:#34463d;--bi:#e6efea;--bb:#5fd99f}
-#bfeBar{position:fixed;left:0;right:0;top:0;height:44px;box-sizing:border-box;display:flex;align-items:flex-start;gap:6px;padding:2px 1px 0;z-index:6}
+#bfeBar{position:fixed;left:0;right:0;top:0;height:44px;box-sizing:border-box;display:flex;align-items:center;gap:2px;padding:0 5px;border:1px solid var(--bl);border-bottom:0;border-radius:12px 12px 0 0;background:var(--bs);z-index:6}
 #bfeBar i{flex:1}
-#bfeBar button{box-sizing:border-box;width:36px;height:34px;margin:0;padding:0;border:1px solid var(--bl);border-radius:9px;background:var(--bs);color:var(--bi);display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
-#bfeBar svg{width:20px;height:20px}
-#bfeBar button:disabled>svg{opacity:.4}
-#bfeBar button:focus-visible{outline:2px solid var(--bb);outline-offset:-1px}
+#bfeBar button{box-sizing:border-box;width:38px;height:36px;margin:0;padding:0;border:0;border-radius:9px;background:none;color:var(--bi);display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#bfeBar button:not(:disabled):hover{background:color-mix(in srgb,var(--bi) 9%,transparent)}
+#bfeBar svg{width:21px;height:21px}
+#bfeBar button:disabled>svg{opacity:.35}
+#bfeBar button:focus-visible{outline:2px solid var(--bb);outline-offset:-2px}
 #bfeBar .b-run{color:var(--bb)}#bfeBar .b-stop{color:#d9534f}
-html.bf-running #bfeBar .b-run{background:color-mix(in srgb,var(--bb) 26%,var(--bs));border-color:var(--bb)}
-#bfeWait{position:fixed;left:0;right:0;top:44px;bottom:0;box-sizing:border-box;border:1px solid var(--bl);border-radius:10px;background:var(--bs);z-index:7;display:flex;align-items:center;justify-content:center}
+html.bf-running #bfeBar .b-run{background:color-mix(in srgb,var(--bb) 20%,transparent)}
+#bfeWait{position:fixed;left:0;right:0;top:44px;bottom:0;box-sizing:border-box;border:1px solid var(--bl);border-radius:0 0 12px 12px;background:var(--bs) center/cover no-repeat;z-index:7;display:flex;align-items:center;justify-content:center}
 .bfe-quiet #bfeWait{background:transparent;border-color:transparent}
 #bfeWait i{width:34px;height:34px;box-sizing:border-box;border:4px solid var(--bl);border-top-color:var(--bb);border-radius:50%;animation:bfeS .8s linear infinite}
 @keyframes bfeS{to{transform:rotate(1turn)}}
-#bfeBar .b-in{width:auto;padding:0 9px;font:700 12px/1 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;white-space:nowrap;background:#17955a;border-color:#17955a;color:#fff}
+#bfeBar .b-in{width:auto;padding:0 10px;font:700 12.5px/1 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;white-space:nowrap;color:var(--bb)}
 #bfeBar .b-in:disabled{opacity:.4}
-#bfeBar .b-kb.on{background:color-mix(in srgb,var(--bb) 26%,var(--bs));border-color:var(--bb);color:var(--bb)}
-@media (max-width:345px){#bfeBar{gap:3px}#bfeBar button{width:32px}#bfeBar .b-in{padding:0 5px;font-size:11px}}
+#bfeBar .b-kb.on{background:color-mix(in srgb,var(--bb) 20%,transparent);color:var(--bb)}
+.bfe-card #bfeBar,.bfe-card #bfeWait{border-width:0;border-radius:0}.bfe-card #bfeBar{border-bottom-width:1px;border-bottom-style:solid}
+@media (max-width:345px){#bfeBar{gap:0;padding:0 3px}#bfeBar button{width:35px}#bfeBar .b-in{padding:0 6px;font-size:12px}}
 </style>
 <script>/* 埋め込み用の BoostFrog(boostfrog/embed.html)。チャット・リール・作品ページ・解説の中で、作品を動かすだけの小さな画面。
    embed.html?id=作品番号 か ?project_url=sb3のURL 。&autoplay で、読み込めたらすぐ始める。
@@ -46,8 +49,9 @@ html.bf-running #bfeBar .b-run{background:color-mix(in srgb,var(--bb) 26%,var(--
     kb: '<rect x="2.500" y="6" width="19" height="12" rx="2.500" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6.500 10h.01M10 10h.01M14 10h.01M17.500 10h.01M7 14h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     full: '<path d="M8 4H4v4M16 4h4v4M20 16v4h-4M4 16v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'};
   function svg(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>'; }
-  if (P.get('theme') === 'dark') H.classList.add('bfe-dark'); if (P.has('quiet')) H.classList.add('bfe-quiet');
+  if (P.get('theme') === 'dark') H.classList.add('bfe-dark'); if (P.has('quiet')) H.classList.add('bfe-quiet'); if (P.has('card')) H.classList.add('bfe-card');   // card: チャットなどのカードの中。枠と角の丸みは、外のカードが付ける
   var bar = document.createElement('div'), wait = document.createElement('div'), B = {}; bar.id = 'bfeBar'; wait.id = 'bfeWait'; wait.innerHTML = '<i></i>';
+  if (P.has('card') && /^\d{1,12}$/.test(P.get('id') || '')) wait.style.backgroundImage = 'linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.6)),url(https://cdn2.scratch.mit.edu/get_image/project/' + P.get('id') + '_480x360.png)';   // 待つ間は、作品の絵をうすく出す
   [['run', '始める', 'Start'], ['pause', '一時停止', 'Pause'], ['stop', '止める', 'Stop'], 0, ['in', '中を見る', 'See inside'], ['kb', 'キーボード・ゲームパッド', 'Keyboard and gamepad'], ['on', '音', 'Sound'], ['full', '全画面', 'Full screen']].forEach(function (a) {
     if (!a) { bar.appendChild(document.createElement('i')); return; }
     var b = B[a[0]] = document.createElement('button'); b.type = 'button'; b.className = 'b-' + a[0]; b.disabled = true; if (a[0] === 'in') b.textContent = JA ? a[1] : a[2]; else b.innerHTML = svg(a[0]); b.title = JA ? a[1] : a[2]; b.setAttribute('aria-label', b.title); bar.appendChild(b);
@@ -84,7 +88,7 @@ html.bf-running #bfeBar .b-run{background:color-mix(in srgb,var(--bb) 26%,var(--
     function lay() {
       var W = innerWidth, h = innerHeight, w = W, on = kbOn(), r = on && kbEl.getBoundingClientRect();
       if (on && W <= h) h = Math.min(h, r.top - 6); else if (on && !document.body.classList.contains('tw-padmode')) w = Math.max(120, r.left - 6);
-      S('position', 'fixed'); S('left', '0'); S('top', '44px'); S('width', w + 'px'); S('height', Math.max(60, h - 44) + 'px'); S('max-width', 'none'); S('margin', '0'); S('box-sizing', 'border-box'); S('overflow', 'hidden'); S('border', '1px solid var(--line)'); S('border-radius', '10px'); S('box-shadow', 'none'); S('z-index', '5');
+      S('position', 'fixed'); S('left', '0'); S('top', '44px'); S('width', w + 'px'); S('height', Math.max(60, h - 44) + 'px'); S('max-width', 'none'); S('margin', '0'); S('box-sizing', 'border-box'); S('overflow', 'hidden'); var flat = P.has('card') || document.fullscreenElement; S('border', flat ? '0' : '1px solid var(--line)'); S('border-radius', flat ? '0' : '0 0 12px 12px'); S('box-shadow', 'none'); S('z-index', '5');
       requestAnimationFrame(function () { try { window.__scaf.relayout(); } catch (_) {} });
     }
     /* キーの分の高さを、外のページに空けてもらう(全画面のときはいらない) */

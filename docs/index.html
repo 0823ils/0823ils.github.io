@@ -1118,14 +1118,15 @@
         .sb3-card .sc-meta { flex: 1 1 110px; }
         .sb3-card .sc-body b, .sb3-card .sc-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 14.5px; font-weight: 700; }
         .sb3-card .sc-body small, .sb3-card .sc-meta small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mute); font-size: 12px; }
-        .sb3-card .sc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-left: auto; }
-        .sb3-card .sc-run { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-left: 4px; border: 0; border-radius: 10px; padding: 0 14px; background: var(--brand); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; order: 1; }
-        .sb3-card .sc-run:hover { background: var(--brand2); }
-        .sb3-card.open .sc-run { background: var(--fill); color: var(--ink2); }
-        .sb3-card.open .sc-run:hover { background: var(--tint2); }
-        .sb3-card .sc-run svg { flex: none; }
-        .chat-text .sb3-card a.sc-sub, .sb3-card .sc-sub { display: inline-flex; align-items: center; min-height: 36px; padding: 0 9px; border-radius: 10px; color: var(--ink2); font-size: 12.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
-        .sb3-card .sc-sub:hover { background: var(--tint); color: var(--brand-ink); }
+        /* ボタンは、全部同じ高さ・形・アイコンつき。「実行」だけ色を付ける */
+        .sb3-card .sc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+        .sb3-card .sc-run, .chat-text .sb3-card a.sc-sub, .sb3-card a.sc-sub { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 36px; margin: 0; padding: 0 12px 0 9px; border: 1px solid var(--line2); border-radius: 999px; background: var(--surface); color: var(--ink2); font: 650 12.5px/1 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+        .sb3-card .sc-run { order: 1; border-color: var(--brand); background: var(--brand); color: #fff; }
+        .sb3-card .sc-run:hover { border-color: var(--brand2); background: var(--brand2); }
+        .sb3-card.open .sc-run { border-color: var(--line2); background: var(--surface); color: var(--ink2); }
+        .sb3-card.open .sc-run:hover, .chat-text .sb3-card a.sc-sub:hover, .sb3-card a.sc-sub:hover { border-color: var(--brand); background: var(--tint); color: var(--brand-ink); }
+        .sb3-card .sc-actions :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+        .sb3-card .sc-actions svg { flex: none; }
         .sb3-card .sc-thumb { position: relative; aspect-ratio: 4 / 3; overflow: hidden; cursor: pointer; background: var(--fill); }
         .sb3-card .sc-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
         .sb3-card .sc-play { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; background: var(--brand); color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px rgba(255,255,255,.75); transition: transform .15s; }
@@ -2478,7 +2479,7 @@ async function initDB() {
 // 知らない人の作品も動かすので、サイトのログインやデータに触れないように隔離する（sandbox に allow-same-origin は付けない）
 function bfEmbedSrc(what, opt) {
     var q = /^\d{1,12}$/.test(String(what)) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    return '/boostfrog/embed.html?v=208&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '') + (opt && opt.card ? '&card' : '');
+    return '/boostfrog/embed.html?v=209&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '') + (opt && opt.card ? '&card' : '');
 }
 function bfEmbedFrame(what, opt) {
     var f = document.createElement('iframe');
@@ -7792,8 +7793,8 @@ function chatEmbedsHTML(content) {
                 '<div class="sc-stage"></div><div class="sc-foot">' +
                 '<div class="sc-meta"><span class="sc-title">' + esc(ct('scTitle')) + '</span><small>#' + esc(e.id) + '</small></div>' +
                 '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">' + scRunHTML() + '</button>' +
-                (e.site ? '<a class="sc-sub" href="' + esc(projectUrl(sid)) + '">' + esc(ct('scSite')) + '</a>' : '') +
-                '<a class="sc-sub" target="_blank" rel="noopener" href="https://scratch.mit.edu/projects/' + sid + '/">' + esc(ct('scOpen')) + ' ↗</a></div></div></div>';
+                (e.site ? '<a class="sc-sub" href="' + esc(projectUrl(sid)) + '">' + scIco('page') + esc(ct('scSite')) + '</a>' : '') +
+                '<a class="sc-sub" target="_blank" rel="noopener" href="https://scratch.mit.edu/projects/' + sid + '/" title="' + esc(ct('scOpen')) + '" aria-label="' + esc(ct('scOpen')) + '">' + scIco('out') + 'Scratch</a></div></div></div>';
             return;
         }
         var thumb = e.k === 'yt' ? 'https://i.ytimg.com/vi/' + e.id + '/mqdefault.jpg' : '';
@@ -8055,10 +8056,14 @@ function chatSb3CardHTML(f, mb) {
     return '<div class="sb3-card" data-src="' + esc(f.url) + '"><div class="sc-stage"></div><div class="sc-foot">' +
         '<div class="sc-head"><span class="sc-ico">sb3</span><span class="sc-body"><b>' + esc(f.name) + '</b><small>' + mb + '</small></span></div>' +
         '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">' + scRunHTML() + '</button>' +
-        '<a class="sc-sub" href="' + esc(f.url) + '" download="' + esc(f.name) + '" target="_blank" rel="noopener">' + esc(ct('sb3Save')) + '</a>' +
-        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=213&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '">' + esc(ct('sb3Open')) + ' ↗</a></div></div></div>';
+        '<a class="sc-sub" href="' + esc(f.url) + '" download="' + esc(f.name) + '" target="_blank" rel="noopener">' + scIco('save') + esc(ct('sb3Save')) + '</a>' +
+        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=213&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '" title="' + esc(ct('sb3Open')) + '" aria-label="' + esc(ct('sb3Open')) + '">' + scIco('out') + 'BoostFrog</a></div></div></div>';
 }
 
+function scIco(k) {
+    var d = { out: 'M14 5h5v5M19 5l-8 8M18 14v4a1.500 1.500 0 0 1-1.500 1.500h-10A1.500 1.500 0 0 1 5 18V7.500A1.500 1.500 0 0 1 6.500 6H10', x: 'M6.500 6.500l11 11M17.500 6.500l-11 11', save: 'M12 4v10.500M7.500 10.500L12 15l4.500-4.500M5 19.500h14', page: 'M5 4.500h14v15H5zM5 9h14' }[k];
+    return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
+}
 function scRunHTML() { return '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M7 4.500v15l12-7.500z"/></svg>' + esc(ct('sb3Run')); }
 // Scratchリンクカードと.sb3添付カードで共通の実行・停止処理
 function chatCardToggle(el) {
@@ -8076,7 +8081,7 @@ function chatCardToggle(el) {
         return;
     }
     card.classList.add('open');
-    btn.textContent = ct('sb3Close');
+    btn.innerHTML = scIco('x') + esc(ct('sb3Close'));
     chatEmbedFrame(stage, card.dataset.src);
 }
 

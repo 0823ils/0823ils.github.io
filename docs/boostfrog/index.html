@@ -43467,12 +43467,63 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       items.sort((a, b) => a.y - b.y || a.x - b.x);
       return items;
     }
-    function twReuseWorkspace(Blockly, host, toolbox) {
+    /* 見えない所のブロックは描かない。元からある「画面の外のスクリプトを隠す」に加えて、長いスクリプト1本の中でも、
+       画面より下の続きを、丸ごと隠す。位置の計算はブロックの持つ座標だけで行い、画面には聞かない */
+    function twPatchCulling(Blockly) {
+      const IO = Blockly.IntersectionObserver && Blockly.IntersectionObserver.prototype; if (!IO || IO.__bf) return; IO.__bf = true;
+      const st = document.createElement('style'); st.textContent = '.bfCut{display:none!important}'; document.head.appendChild(st);
+      const check = IO.checkForIntersections, root = b => b.svgGroup_, PAD = 300;
+      IO.checkForIntersections = function () {
+        const ws = this.workspace; if (!ws || ws.__bfHold) { this.intersectionCheckQueued = false; return; }
+        check.call(this); if (ws !== inspectorBlocklyWorkspace && !ws.__bfHid) return;
+        if (ws.__bfWait) for (const b of ws.getTopBlocks(false)) if (b.intersects_ && ws.__bfWait.has(b.svgGroup_)) twAttach(ws, b.svgGroup_);
+        const cut = new Set(), old = ws.__bfHid || new Set();
+        if (ws === inspectorBlocklyWorkspace) {
+          const svg = ws.getParentSvg(), H = svg.height.baseVal.value, o = Blockly.utils.getRelativeXY(ws.isDragSurfaceActive_ ? ws.workspaceDragSurface_.SVG_ : ws.getCanvas()), lo = (-o.y - PAD) / ws.scale, hi = (H - o.y + PAD) / ws.scale;
+          /* 隠す・出すのたびに並べ直しが起きるので、切れ目は1画面ほどの幅に1回だけ動かす(近くまで来たら、次の1画面分を先に出しておく) */
+          const step = Math.max(400, H) / ws.scale, far = hi + step;
+          const walk = (b, y) => {
+            for (; b; b = b.getNextBlock()) {
+              if (y == null) y = b.previousConnection.y_;
+              if (y > far || (y > hi && old.has(root(b)))) { cut.add(root(b)); return; }
+              const n = b.getNextBlock(), end = n ? n.previousConnection.y_ : y + b.height;
+              if (end >= lo) for (const i of b.inputList) if (i.type === Blockly.NEXT_STATEMENT) { const t = i.connection && i.connection.targetBlock(); if (t && t.previousConnection) walk(t, null); }
+              y = null;
+            }
+          };
+          for (const b of ws.getTopBlocks(false)) {
+            if (!b.intersects_ || !b.rendered || root(b).parentNode !== ws.getCanvas()) continue;   // 持ち上げている間は、全部見せる
+            const y = b.getRelativeToSurfaceXY().y; if (y + b.getHeightWidth().height > hi) walk(b, y);
+          }
+        }
+        for (const g of old) if (!cut.has(g)) g.classList.remove('bfCut');
+        for (const g of cut) if (!old.has(g)) g.classList.add('bfCut');
+        ws.__bfHid = cut;
+      };
+      const P = Blockly.BlockSvg.prototype, W = Blockly.WorkspaceSvg.prototype;
+      const wrap = (o, k, f) => { const old = o[k]; o[k] = function () { const r = old.apply(this, arguments); f.call(this); return r; }; };
+      wrap(P, 'moveToDragSurface_', function () { const q = this.workspace && this.workspace.intersectionObserver; if (q && this.workspace.__bfHid) q.checkForIntersections(); });
+      wrap(P, 'moveOffDragSurface_', function () { if (this.workspace && this.workspace.queueIntersectionCheck) this.workspace.queueIntersectionCheck(); });
+      wrap(W, 'resizeContents', function () { if (this.__bfHid && !this.__bfHold) this.queueIntersectionCheck(); });   // ブロックが増えたり、動いたりしたとき
+    }
+
+    /* 全部のブロックを消す。1つ消すたびに、つなぎ目の一覧から探して抜くのと、ページから外すのが重いので、先にまとめて外し、一覧は最後に作り直す */
+    function twClearFast(Blockly, ws) {
+      const cv = ws.getCanvas(), DB = Blockly.ConnectionDB, rm = DB.prototype.removeConnection_, spot = document.createComment('blocks');
+      ws.__bfWait = ws.__bfAll = null; ws.__bfHid = ws.__bfHid ? new Set() : ws.__bfHid;
+      if (ws.__bfSpot || !cv.parentNode) { ws.clear(); return; }
+      cv.replaceWith(spot);
+      DB.prototype.removeConnection_ = function (c) { c.inDB_ = false; };
+      const G = window.goog && goog.dom, rn = G && G.removeNode; if (rn) G.removeNode = n => n && !n.isConnected ? n : rn(n);   // 外した中の部品は、1つずつ抜かず、最後にまとめて捨てる
+      try { ws.clear(); } finally { if (rn) G.removeNode = rn; if (!ws.getTopBlocks(false).length) cv.textContent = ''; DB.prototype.removeConnection_ = rm; if (!ws.getTopBlocks(false).length) DB.init(ws); spot.replaceWith(cv); }
+    }
+
+    function twReuseWorkspace(Blockly, host, toolbox, keep) {
       if (!twWS || !twWS.workspace) return null;
       const ws = twWS.workspace;
       if (twWS.listener) { try { ws.removeChangeListener(twWS.listener); } catch (_) {} twWS.listener = null; }
       Blockly.Events.disable();
-      try { ws.clear(); } finally { Blockly.Events.enable(); }
+      try { if (!keep) twClearFast(Blockly, ws); } finally { Blockly.Events.enable(); }
       try { window.__twSkipFlyout = true; ws.updateToolbox(toolbox); } catch (e) { console.warn('updateToolbox failed', e); } finally { window.__twSkipFlyout = false; }
       try { Blockly.hideChaff && Blockly.hideChaff(); } catch (_) {}
       return ws;
@@ -43611,20 +43662,22 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         default: return '';
       }
     }
-    function twFixImages(root) {
-      for (const im of root.querySelectorAll('image')) {
+    function twFixImages(root, list) {
+      for (const im of list || root.querySelectorAll('image')) {
         const h = im.getAttribute('href') || im.getAttributeNS(TW_XLINK, 'href') || '';
         if (h.indexOf('tw-scratch-media/') < 0 || h.indexOf('data:') === 0) continue;
         const u = twMediaURL(h);
         if (u) { im.setAttribute('href', u); im.setAttributeNS(TW_XLINK, 'xlink:href', u); }
       }
     }
+    window.__bfFixImages = twFixImages;
     function twWatchImages(host) {
       if (host.__twImgObs) return;
-      let timer = 0;
-      host.__twImgObs = new MutationObserver(() => {
-        if (timer) return;
-        timer = setTimeout(() => { timer = 0; try { twFixImages(host); } catch (_) {} }, 200);
+      let timer = 0, added = [];
+      host.__twImgObs = new MutationObserver(rs => {   // 増えた所だけを見る(ブロックが多いと、全部を見直すのは重い)
+        for (const r of rs) for (const n of r.addedNodes) if (n.nodeType === 1) added.push(n);
+        if (timer || !added.length) return;
+        timer = setTimeout(() => { timer = 0; const a = added; added = []; try { for (const n of a) twFixImages(host, n.localName === 'image' ? [n] : n.querySelectorAll('image')); } catch (_) {} }, 200);
       });
       host.__twImgObs.observe(host, {childList: true, subtree: true});
     }
@@ -43984,7 +44037,11 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         // mutations, comments and variable IDs are preserved exactly.
         const xmlText = buildInspectorWorkspaceXML(target);
         const toolbox = buildInspectorToolbox(target, Blockly);
-        const workspace = twReuseWorkspace(Blockly, workspaceHost, toolbox) || Blockly.inject(workspaceHost, {
+        twPatchCulling(Blockly);
+        // 閉じて開き直しただけで、中身が前と同じなら、作り直さない
+        const wsKey = target.id + '|' + twPick + '|' + twLang(), same = !!twWS && !!twWS.workspace && twWS.key === wsKey && twWS.xml === xmlText;
+        if (twWS) twWS.key = '';
+        const workspace = twReuseWorkspace(Blockly, workspaceHost, toolbox, same) || Blockly.inject(workspaceHost, {
           toolbox,
           comments: true,
           collapse: false,
@@ -44013,6 +44070,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         window.__inspWS = workspace;
         try { window.__twApplyFlyoutScale && window.__twApplyFlyoutScale(workspace); setTimeout(function(){ try{ window.__twApplyFlyoutScale(workspace); }catch(_){} }, 700); } catch (_) {}
         twWatchImages(workspaceHost);
+        if (window.__bfWatchDrag) window.__bfWatchDrag(workspaceHost);
         twFixImages(workspaceHost);
         if (!twWS || twWS.workspace !== workspace) twWS = {workspace, host: workspaceHost, listener: null};
         const trashSprite = embeddedScratchMedia('sprites.png');
@@ -44027,7 +44085,8 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         }
         await twNextTask();
         if (renderToken !== inspectorRenderToken || inspectorBlocklyWorkspace !== workspace) return;
-        const dom = Blockly.Xml.textToDom(xmlText);
+        if (!same) { workspace.__bfHold = true; const cv = workspace.getCanvas(); if (!workspace.__bfSpot && cv.parentNode) cv.replaceWith(workspace.__bfSpot = document.createComment('blocks')); }   // 作っている間は描かない(途中で何度も並べ直すと、とても遅い)
+        const dom = Blockly.Xml.textToDom(same ? '<xml></xml>' : xmlText);
         // 六角形(真偽値)の穴に残った数値の影ブロックは表示を崩すので取り除く
         const twBool = {control_if: ['CONDITION'], control_if_else: ['CONDITION'], control_repeat_until: ['CONDITION'], control_wait_until: ['CONDITION'],
           operator_and: ['OPERAND1', 'OPERAND2'], operator_or: ['OPERAND1', 'OPERAND2'], operator_not: ['OPERAND']};
@@ -44044,28 +44103,31 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         const children = Array.from(dom.childNodes).filter(n => n.nodeType === 1 &&
           (twPick === 'all' || n.nodeName.toLowerCase() !== 'block' || n.getAttribute('id') === twPick));
         const loadStart = performance.now();
-        let loadedCount = 0;
+        let loadedCount = 0, shownAt = 0;
         let skippedScripts = 0;
         let relaxedScripts = 0;
         try { window.__twMissBlocks(); } catch (e) { console.warn('[ext]', e); }
         Blockly.Events.disable();
         // 変数を1個作るたびにパレット全体が作り直されると固まるので、読み込み中は止める。
-        workspace.setToolboxRefreshEnabled(false);
+        workspace.setToolboxRefreshEnabled(false); workspace.__bfWait = workspace.__bfAll = null;
+        workspace.__bfOwns = g => workspace.getTopBlocks(false).some(b => b.svgGroup_ === g);
         let twTbx = null, twRefBefore = -1;
         try {
           while (loadedCount < children.length) {
             if (renderToken !== inspectorRenderToken || inspectorBlocklyWorkspace !== workspace) return;
             details.textContent = `${roots.length} ${twT('スクリプト', 'scripts')} · ${count} ${twT('ブロック', 'blocks')} · ${twT('読み込み中', 'loading')} ${loadedCount}/${children.length}`;
-            await twPaintFrame();
+            if (!loadedCount || performance.now() - shownAt > 200) { await twPaintFrame(); shownAt = performance.now(); } else await twNextTask();
             if (renderToken !== inspectorRenderToken || inspectorBlocklyWorkspace !== workspace) return;
             const part = ownerDoc.createElement('xml');
             const sliceStart = performance.now();
             let inSlice = 0;
-            while (loadedCount < children.length && inSlice < 6) {
-              part.appendChild(children[loadedCount++]);
-              inSlice++;
-              if (performance.now() - sliceStart > 12) break;
+            const long = children[loadedCount]; let sum = 0;
+            if (long.nodeName.toLowerCase() === 'block' && (sum = long.getElementsByTagName('block').length) > 250) {
+              let ok = false; try { ok = await twLoadLong(Blockly, long, workspace, () => renderToken === inspectorRenderToken && inspectorBlocklyWorkspace === workspace); if (!ok) return; } catch (e) { console.warn('[editor] まとめて作り直します:', e); }
+              if (ok) { loadedCount++; if (loadedCount < children.length) await twNextTask(); continue; }
             }
+            // 小さなスクリプトは、合わせて150ブロックくらいまでを1回分にする
+            do { sum += children[loadedCount].getElementsByTagName('*').length >> 3; part.appendChild(children[loadedCount++]); inSlice++; } while (loadedCount < children.length && inSlice < 40 && sum < 150 && children[loadedCount].getElementsByTagName('block').length < 250);
             const topBefore = new Set(workspace.getTopBlocks(false));
             const dropPartial = () => {
               for (const tb of workspace.getTopBlocks(false)) {
@@ -44163,11 +44225,15 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         }
         addInspectorEditorToolbar(toolbar, workspace, Blockly, target);
         patchScratchMedia(Blockly);
+        if (!skippedScripts && !relaxedScripts && !window.__twMissingExts?.size) { twWS.key = wsKey; twWS.xml = xmlText; }
         requestAnimationFrame(() => {
           if (inspectorBlocklyWorkspace !== workspace) return;
           if (typeof Blockly.svgResize === 'function') Blockly.svgResize(workspace);
-          if (typeof workspace.zoomToFit === 'function') workspace.zoomToFit(24);
-          twSettleZoom(workspace);
+          if (!same) {
+            if (typeof workspace.zoomToFit === 'function') workspace.zoomToFit(24);
+            twSettleZoom(workspace);
+          }
+          twShowBlocks(workspace);
           applyInspectorSearch();
         });
       } catch (error) {
@@ -44178,10 +44244,55 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         console.error('TurboWarp Scratch Blocks inspector:', error);
       } finally {
         if (window.__twLoadingWS && window.__twLoadingWS.token === renderToken) window.__twLoadingWS = null;
+        { const w = inspectorBlocklyWorkspace; if (w && w.__bfHold && renderToken === inspectorRenderToken) setTimeout(() => { if (w.__bfHold && w === inspectorBlocklyWorkspace) twShowBlocks(w); }, 400); }
         if (pausedByEditor) {
           try { if (pausedByEditor.isPaused()) pausedByEditor.setPaused(false); } catch (_) {}
         }
       }
+    }
+
+    /* 隠していたブロックを、見える分だけ出す */
+    function twShowBlocks(ws) {
+      ws.__bfHold = false; ws.__bfHid = ws.__bfHid || new Set();
+      try { ws.intersectionObserver.checkForIntersections(); } catch (e) { console.warn('[editor]', e); }
+      const cv = ws.getCanvas(); if (!ws.__bfSpot) return;
+      twFixImages(cv);
+      /* 見えないスクリプトは、いったん外しておき、手が空いたときに少しずつ付ける(一度に付けると固まる) */
+      const all = Array.from(cv.children), wait = new Map();
+      for (const b of ws.getTopBlocks(false)) { const g = b.svgGroup_; if (g && !b.intersects_ && g.parentNode === cv) wait.set(g, all.indexOf(g)); }
+      for (const g of wait.keys()) g.remove();
+      ws.__bfWait = wait; ws.__bfAll = all;
+      ws.__bfSpot.replaceWith(cv); ws.__bfSpot = null;
+      const go = () => { if (ws.__bfWait !== wait) return; const t = performance.now(); for (const g of Array.from(wait.keys())) { twAttach(ws, g); if (performance.now() - t > 8) break; } if (wait.size) setTimeout(go, 30); else ws.__bfWait = ws.__bfAll = null; };
+      setTimeout(go, 250);
+    }
+    /* 外しておいたスクリプト1つを、元の重なり順の所に付ける。消された・よそへつながれたものは、そのままにする */
+    function twAttach(ws, g) {
+      const w = ws.__bfWait, cv = ws.getCanvas(); if (!w || !w.has(g)) return;
+      const i = w.get(g), all = ws.__bfAll; w.delete(g); if (g.parentNode || !ws.__bfOwns(g)) return;
+      let n = null; for (let k = i + 1; k < all.length; k++) if (all[k].parentNode === cv) { n = all[k]; break; }
+      cv.insertBefore(g, n);
+    }
+    /* 長いスクリプト1本を、途中で手を休めながら作る(中身は Blockly.Xml.domToWorkspace と同じ) */
+    async function twLoadLong(Blockly, node, ws, alive) {
+      let t = performance.now(); const rest = async () => { if (performance.now() - t < 40) return true; await twNextTask(); t = performance.now(); return alive(); };
+      let b = null; Blockly.Field.startCache(); ws.setResizesEnabled(false);
+      try {
+        const later = [], st = window.setTimeout;   // コメントは「描き終わったあとに開く」と予約される。区切って描くので、本当に描き終わるまで待たせる
+        window.setTimeout = function (f) { later.push(f); return 0; };
+        try { b = Blockly.Xml.domToBlockHeadless_(node, ws); } finally { window.setTimeout = st; }
+        const d = b.getDescendants(false); if (!await rest()) return false;
+        b.setConnectionsHidden(true);
+        for (let i = d.length - 1; i >= 0; i--) { d[i].initSvg(); if (!(i & 15) && !await rest()) return false; }
+        for (let i = d.length - 1; i >= 0; i--) { d[i].render(false); if (!(i & 15) && !await rest()) return false; }
+        setTimeout(() => { if (b.workspace) b.setConnectionsHidden(false); }, 1); b.updateDisabled();
+        const x = parseInt(node.getAttribute('x'), 10), y = parseInt(node.getAttribute('y'), 10);
+        b.moveBy(isNaN(x) ? 10 : x, isNaN(y) ? 10 : y);
+        setTimeout(() => { if (b.workspace) for (const f of later) try { f(); } catch (e) { console.warn('[editor]', e); } }, 1);
+        if (b.comment && typeof b.comment === 'object') { const q = b.comment.getXY(); b.comment.moveTo(q.x, q.y); }
+        return true;
+      } catch (e) { if (b) try { b.dispose(false); } catch (_) {} throw e; }
+      finally { Blockly.Field.stopCache(); ws.setResizesEnabled(true); }
     }
 
     /* 開いた時: 大きすぎ・小さすぎない倍率にして、左上のスクリプトの先頭を見せる */
@@ -44221,11 +44332,12 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       placeholder.value = '';
       placeholder.textContent = twT('② 変え先を選ぶ…', '2. Choose new block…');
       typeSelect.appendChild(placeholder);
-      for (const [cat, items] of Object.entries(twBlockChoices(Blockly, target))) {
+      const fillTypes = () => { if (typeSelect.options.length > 1) return; for (const [cat, items] of Object.entries(twBlockChoices(Blockly, target))) {
         const group = document.createElement('optgroup'); group.label = cat;
         for (const [type, text] of items) { const o = document.createElement('option'); o.value = type; o.textContent = text; group.appendChild(o); }
         typeSelect.appendChild(group);
-      }
+      } };
+      for (const n of ['pointerdown', 'touchstart', 'mousedown', 'focus', 'keydown']) typeSelect.addEventListener(n, fillTypes);   // 一覧は長いので、使うときに作る
 
       const replace = document.createElement('button');
       replace.type = 'button';
@@ -45899,7 +46011,7 @@ body.tw-kbmode{padding-right:var(--tw-pr,0)!important;padding-bottom:var(--tw-pb
  #tw-kb .kb-key.fn{font-size:10px!important;letter-spacing:-.5px}
  #tw-kb .kb-row .kb-key{height:auto!important;max-height:110px}
 }
-html:has(body.tw-kbmode){overflow:hidden!important;height:100%}
+html.bfh-kb{overflow:hidden!important;height:100%}
 #tw-kb{box-sizing:border-box}
 #tw-kb .kb-top{gap:4px}
 #tw-kb .kb-top button{flex:1 1 0;min-width:0;padding:0 4px!important;font-size:12px!important;white-space:nowrap;overflow:hidden;text-overflow:clip}
@@ -45957,7 +46069,7 @@ body:not(.tw-kbmode) .stage-shell{min-height:0!important;aspect-ratio:var(--tw-a
  .inspector-content:not(.inspector-content-workspace){display:flex!important;flex-direction:column}
  .inspector-content>.tw-ed{flex:1 1 0;min-height:0;height:auto!important}
 }
-body:has(#inspectorBackdrop:not(.hidden)) #tws,body:has(#inspectorBackdrop:not(.hidden)) #twb{display:none!important}
+body.bfh-open:not(#_) #tws,body.bfh-open:not(#_) #twb{display:none!important}
 /* ===== inspector: landscape only ===== */
 @media (orientation:portrait) and (max-width:900px) and (max-aspect-ratio:3/5){
  .inspector-dialog{display:none!important}
@@ -46199,9 +46311,9 @@ body:has(#inspectorBackdrop:not(.hidden)) #tws,body:has(#inspectorBackdrop:not(.
  .inspector-tabs{padding-top:2px!important}
  .inspector-tab{height:26px!important}
  #twEdZoom{display:none;gap:2px;margin-right:4px}
- .inspector-dialog:has(.tw-ed) #twEdZoom{display:inline-flex}
+ .inspector-dialog.bfh-ed #twEdZoom{display:inline-flex}
  #twEdZoom .twsc{display:none}
- .inspector-dialog:has(.inspector-tab.is-active[data-inspector-tab="sounds"]) #twEdZoom .twsc{display:inline-block}
+ .inspector-dialog.bfh-snd.bfh-snd.bfh-snd #twEdZoom .twsc{display:inline-block}
  #twEdZoom button{height:26px;min-width:30px;border:1px solid var(--line);background:var(--surface);border-radius:7px;font-size:12px;font-weight:700;padding:0 4px}
  .inspector-header{padding:2px 8px!important;min-height:0!important}
  .inspector-title{font-size:12px!important}
@@ -46223,35 +46335,35 @@ body:has(#inspectorBackdrop:not(.hidden)) #tws,body:has(#inspectorBackdrop:not(.
  .inspector-workspace-toolbar .grp{padding:1px!important}
  .inspector-workspace-toolbar .grp button,.inspector-workspace-toolbar .grp select{height:20px!important}
  .tb-replace summary{line-height:22px!important;font-size:11px!important}
- .inspector-dialog:has(.tw-ed){width:100vw!important;height:100dvh!important;border-radius:0!important}
- .inspector-dialog:has(.tw-ed) .inspector-header{padding:2px 8px!important;min-height:0!important;flex-wrap:nowrap!important}
- .inspector-dialog:has(.tw-ed) .inspector-title{font-size:12px!important}
- .inspector-dialog:has(.tw-ed) .inspector-project-name{display:none!important}
- .inspector-dialog:has(.tw-ed) #inspectorSearch{height:24px!important;flex:0 1 110px!important;min-width:60px}
- .inspector-dialog:has(.tw-ed) #closeInspectorButton,.inspector-dialog:has(.tw-ed) .tw-find-btn{width:26px!important;height:26px!important}
- .inspector-dialog:has(.tw-ed) .inspector-body{display:block!important}
- .inspector-dialog:has(.tw-ed) .inspector-sidebar{display:none!important}
- .inspector-dialog:has(.tw-ed) .inspector-target-meta{padding:0 8px!important;border-bottom:0!important;min-height:0!important}
- .inspector-dialog:has(.tw-ed) .inspector-tab{height:24px!important;padding:0 8px!important;font-size:12px!important}
- .inspector-dialog:has(.tw-ed) .inspector-meta-detail{display:none!important}
- .inspector-dialog:has(.tw-ed) .inspector-content{padding:2px!important;overflow:hidden!important;min-height:0!important}
- .inspector-dialog:has(.tw-ed) .inspector-main{display:grid!important;grid-template-rows:auto minmax(0,1fr)!important;height:100%}
- .inspector-dialog:has(.tw-ed) .inspector-tabs{padding:0 6px!important}
- .inspector-dialog:has(.tw-ed) .tw-ed{grid-template-columns:104px minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important;gap:4px!important;height:100%!important}
- .inspector-dialog:has(.tw-ed) .tw-ed-list{display:block!important;max-height:none!important;overflow-y:auto!important;overflow-x:hidden!important;padding:3px!important}
- .inspector-dialog:has(.tw-ed) .tw-ed-actions{display:flex!important;flex-wrap:wrap!important;gap:2px!important;margin-bottom:3px!important}
- .inspector-dialog:has(.tw-ed) .tw-ed-actions .tw-btn{padding:1px 5px!important;font-size:10px!important}
- .inspector-dialog:has(.tw-ed) .tw-ed-item{min-width:0!important;max-width:none!important;padding:2px!important;gap:3px!important;font-size:10px!important}
- .inspector-dialog:has(.tw-ed) .tw-ed-item img{width:28px!important;height:28px!important}
- .inspector-dialog:has(.tw-ed) .tw-ed-item .n{display:none}
- .inspector-dialog:has(.tw-ed) .tw-ed-main{min-height:0!important;height:100%!important;overflow:hidden!important}
- .inspector-dialog:has(.tw-ed) .tw-ed-main iframe{width:calc(100% / var(--edz,.5))!important;height:calc(100% / var(--edz,.5))!important;min-height:0!important;transform:scale(var(--edz,.5))!important;transform-origin:0 0!important}
+ .inspector-dialog.bfh-ed{width:100vw!important;height:100dvh!important;border-radius:0!important}
+ .inspector-dialog.bfh-ed .inspector-header{padding:2px 8px!important;min-height:0!important;flex-wrap:nowrap!important}
+ .inspector-dialog.bfh-ed .inspector-title{font-size:12px!important}
+ .inspector-dialog.bfh-ed .inspector-project-name{display:none!important}
+ .inspector-dialog.bfh-ed #inspectorSearch{height:24px!important;flex:0 1 110px!important;min-width:60px}
+ .inspector-dialog.bfh-ed #closeInspectorButton,.inspector-dialog.bfh-ed .tw-find-btn{width:26px!important;height:26px!important}
+ .inspector-dialog.bfh-ed .inspector-body{display:block!important}
+ .inspector-dialog.bfh-ed .inspector-sidebar{display:none!important}
+ .inspector-dialog.bfh-ed .inspector-target-meta{padding:0 8px!important;border-bottom:0!important;min-height:0!important}
+ .inspector-dialog.bfh-ed .inspector-tab{height:24px!important;padding:0 8px!important;font-size:12px!important}
+ .inspector-dialog.bfh-ed .inspector-meta-detail{display:none!important}
+ .inspector-dialog.bfh-ed .inspector-content{padding:2px!important;overflow:hidden!important;min-height:0!important}
+ .inspector-dialog.bfh-ed .inspector-main{display:grid!important;grid-template-rows:auto minmax(0,1fr)!important;height:100%}
+ .inspector-dialog.bfh-ed .inspector-tabs{padding:0 6px!important}
+ .inspector-dialog.bfh-ed .tw-ed{grid-template-columns:104px minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important;gap:4px!important;height:100%!important}
+ .inspector-dialog.bfh-ed .tw-ed-list{display:block!important;max-height:none!important;overflow-y:auto!important;overflow-x:hidden!important;padding:3px!important}
+ .inspector-dialog.bfh-ed .tw-ed-actions{display:flex!important;flex-wrap:wrap!important;gap:2px!important;margin-bottom:3px!important}
+ .inspector-dialog.bfh-ed .tw-ed-actions .tw-btn{padding:1px 5px!important;font-size:10px!important}
+ .inspector-dialog.bfh-ed .tw-ed-item{min-width:0!important;max-width:none!important;padding:2px!important;gap:3px!important;font-size:10px!important}
+ .inspector-dialog.bfh-ed .tw-ed-item img{width:28px!important;height:28px!important}
+ .inspector-dialog.bfh-ed .tw-ed-item .n{display:none}
+ .inspector-dialog.bfh-ed .tw-ed-main{min-height:0!important;height:100%!important;overflow:hidden!important}
+ .inspector-dialog.bfh-ed .tw-ed-main iframe{width:calc(100% / var(--edz,.5))!important;height:calc(100% / var(--edz,.5))!important;min-height:0!important;transform:scale(var(--edz,.5))!important;transform-origin:0 0!important}
  .scratchCategoryMenu{width:34px!important;overflow-y:auto!important}
  .scratchCategoryMenuItem{padding:2px 0!important;line-height:1!important;font-size:0!important}
  .scratchCategoryMenuItemLabel{display:none!important}
  .scratchCategoryItemBubble,.scratchCategoryItemIcon{width:clamp(10px,calc((100dvh - 130px)/12),20px)!important;height:clamp(10px,calc((100dvh - 130px)/12),20px)!important;margin:0 auto!important}
- .inspector-dialog:has(.inspector-tab.is-active[data-inspector-tab="sounds"]) .tw-ed-main{overflow:auto!important}
- .inspector-dialog:has(.inspector-tab.is-active[data-inspector-tab="sounds"]) .tw-ed-main>iframe{height:max(calc(100% / var(--edz,.5)),calc(780px))!important}
+ .inspector-dialog.bfh-snd.bfh-snd.bfh-snd .tw-ed-main{overflow:auto!important}
+ .inspector-dialog.bfh-snd.bfh-snd.bfh-snd .tw-ed-main>iframe{height:max(calc(100% / var(--edz,.5)),calc(780px))!important}
 }
 </style>
 <script>(function(){var z=0.6;try{z=parseFloat(localStorage.getItem('twEdz'))||.6}catch(e){}
@@ -46273,6 +46385,24 @@ add();document.addEventListener('DOMContentLoaded',add)})();</script>
     var VF=B.VerticalFlyout.prototype,FP=B.Flyout.prototype,TP=B.Toolbox.prototype;
     var omq=matchMedia('(orientation:portrait) and (max-width:700px)'),over=function(){return omq.matches};
     function area(f){try{return B.svgSize(f.targetWorkspace_.getParentSvg())}catch(e){return null}}
+    /* ブロック一覧は500個ほどあり、作るのも並べるのも重い。エディタを開くまでに何度も作り直していたので、
+       読み込み中と、スマホで一覧をしまっている間は「あとで作る」と覚えておき、見せるときに1回だけ作る */
+    var lazy=null,showAll=TP.showAll_;
+    function pics(t){try{window.__bfFixImages(t.flyout_.svgGroup_)}catch(e){}}   // ▼などの絵の住所を、すぐ直す
+    function shown(){if(window.__twLoadingWS)return false;if(!omq.matches)return true;var h=document.getElementById('inspectorContent');return !h||!h.classList.contains('inspector-content-workspace')||!!h.querySelector('#twPal')&&!h.classList.contains('tw-pal-off')}
+    TP.showAll_=function(){
+      if(!shown()&&(this.workspace_===window.__inspWS||window.__twLoadingWS)){lazy=this;var f=this.flyout_;f.categoryScrollPositions=f.categoryScrollPositions||[];f.setVisible(true);return}
+      if(lazy===this)lazy=null;var r=showAll.apply(this,arguments);pics(this);return r;
+    };
+    /* force: 一覧の中身を調べる機能(検索など)が、しまったままでも使うとき */
+    var flush=window.__bfPalNow=function(force){
+      var t=lazy;if(!t||!force&&!shown())return;lazy=null;if(!t.workspace_||t.workspace_!==window.__inspWS||!t.flyout_)return;
+      showAll.call(t);pics(t);t.flyout_.__twxCat=null;var s=t.getSelectedItem&&t.getSelectedItem();if(s&&s.id_)t.scrollToCategoryById(s.id_);
+      if(force&&!shown())lazy=t;   // しまっている間に変わるかもしれないので、見せるときに作り直す
+    };
+    var lz=function(){try{flush()}catch(e){console.warn('[palette]',e)}},hc=document.getElementById('inspectorContent');
+    if(hc)new MutationObserver(lz).observe(hc,{attributes:true,attributeFilter:['class'],childList:true});
+    omq.addEventListener('change',lz);setInterval(function(){if(lazy)lz()},300);
     var origShow=FP.show;
     FP.show=function(a){
       try{
@@ -47900,7 +48030,7 @@ window.__twxSwitchTarget=function(id){var b=document.querySelector('.inspector-t
   '.twx-f{box-sizing:border-box;width:100%;height:28px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font:12px system-ui,sans-serif;background:var(--surface);color:var(--ink);margin:2px 0 4px}',
   '.twx-f.sm{height:24px;font-size:11px}',
   '#twxPal{flex:0 0 120px;width:120px;margin:0}',
-  '#twEdZoom{display:none}.inspector-dialog:has(.tw-ed) #twEdZoom{display:inline-flex}#twEdZoom .twsc{display:none}.inspector-dialog:has(.inspector-tab.is-active[data-inspector-tab="sounds"]) #twEdZoom .twsc{display:inline-block}',
+  '#twEdZoom{display:none}.inspector-dialog.bfh-ed #twEdZoom{display:inline-flex}#twEdZoom .twsc{display:none}.inspector-dialog.bfh-snd.bfh-snd.bfh-snd #twEdZoom .twsc{display:inline-block}',
   '.twx-hide{display:none!important}',
   '.tw-script-find{width:110px!important;flex:0 0 110px;margin:0!important}',
   '@media (max-height:620px){.twx-f{height:22px;font-size:11px;margin:1px 0 2px}#twxPal{flex:0 0 100px;width:100px}}'
@@ -47976,7 +48106,7 @@ window.__twxSwitchTarget=function(id){var b=document.querySelector('.inspector-t
     try{
       if(!q){window.__twxRefreshToolbox&&window.__twxRefreshToolbox();return}
       if(!ws.__twxAll){ // snapshot the full palette once per toolbox build
-        var fws=ws.getFlyout().getWorkspace();
+        if(window.__bfPalNow)window.__bfPalNow(true);var fws=ws.getFlyout().getWorkspace();
         ws.__twxAll=fws.getTopBlocks(true).map(function(b){return {xml:window.Blockly.Xml.blockToDom(b),text:blockText(b),cb:b.checkboxInFlyout_||false,type:b.type}});
       }
       var hits=ws.__twxAll.filter(function(x){return x.text.indexOf(q)>=0&&(!pred||pred(x))}).map(function(x){return x.xml});
@@ -48178,9 +48308,9 @@ var ro=null,cur=null;function hook(){var h=document.querySelector('.inspector-he
 </style>
 <style id="tw-v32">
 @media (orientation:landscape) and (max-height:620px){
- html body .inspector-dialog:has(.tw-ed) .inspector-body{display:flex!important;flex-direction:row!important;min-height:0}
- html body .inspector-dialog:has(.tw-ed) .inspector-sidebar{display:block!important;flex:0 0 84px!important;width:84px!important}
- html body .inspector-dialog:has(.tw-ed) .inspector-main{flex:1 1 0!important;min-width:0!important}
+ html body .inspector-dialog.bfh-ed .inspector-body{display:flex!important;flex-direction:row!important;min-height:0}
+ html body .inspector-dialog.bfh-ed .inspector-sidebar{display:block!important;flex:0 0 84px!important;width:84px!important}
+ html body .inspector-dialog.bfh-ed .inspector-main{flex:1 1 0!important;min-width:0!important}
 }
 </style>
 <style id="tw-v37">
@@ -48219,7 +48349,7 @@ function stripIds(x){
 /* ---------- block catalogue (from the palette itself) ---------- */
 function catalogue(){
   var w=ws(),B=window.Blockly; if(!w||!w.toolbox_||!w.toolbox_.flyout_)return [];
-  var fl=w.toolbox_.flyout_; if(fl.__twxCat)return fl.__twxCat;
+  if(window.__bfPalNow)window.__bfPalNow(true); var fl=w.toolbox_.flyout_; if(fl.__twxCat)return fl.__twxCat;
   var out=[];
   try{ fl.workspace_.getTopBlocks(true).forEach(function(b){
       var t='';try{t=b.toString()}catch(e){}
@@ -48775,6 +48905,7 @@ class BlockTypeInfo {
    * @returns {BlockTypeInfo[]}
    */
   static getBlocks(Blockly, vm, workspace, locale) {
+    if (window.__bfPalNow) window.__bfPalNow(true);
     const flyoutWorkspace = workspace.getToolbox()?.flyout_.getWorkspace();
     if (!flyoutWorkspace) return [];
 
@@ -51371,7 +51502,7 @@ function emode(){return mode}
 function apply(){
   var bd=BD();if(!bd)return;var open=!bd.classList.contains('hidden');
   var btn=document.getElementById('twxModeBtn');
-  if(btn)btn.textContent=mode==='mini'?'ミニ':'フル';
+  var bt=mode==='mini'?'ミニ':'フル';if(btn&&btn.textContent!==bt)btn.textContent=bt;
   var on=bd.classList.contains('twx-minion')||bd.classList.contains('twx-port');
   if(on&&bd.classList.contains('twx-port')!==port()){leave();on=false}   // 縦と横を切り替えたとき
   if(open&&emode()==='mini'&&!on)enter();
@@ -51417,7 +51548,7 @@ html body #inspectorSearch:focus{outline:0;background:var(--surface)!important;b
 html body .tw-find-count{order:1;min-width:34px;font-size:11.5px;font-weight:700;color:var(--ed-mute)}
 html body .tw-find-btn{order:2;width:var(--ed-h)!important;padding:0!important}
 html body #twEdZoom{display:none;gap:4px}
-html body .inspector-dialog:has(.tw-ed) #twEdZoom{display:inline-flex}
+html body .inspector-dialog.bfh-ed #twEdZoom{display:inline-flex}
 /* tabs */
 html body .inspector-tabs{gap:2px!important;padding:0 14px!important;border-bottom:1px solid var(--ed-line)!important;background:var(--surface)!important}
 html body .inspector-tab{height:40px!important;padding:0 14px!important;font-size:13px!important;font-weight:700!important;color:var(--ed-mute)!important;border:0!important;border-bottom:3px solid transparent!important;border-radius:0!important;background:transparent!important}
@@ -51465,8 +51596,8 @@ html body .inspector-dialog *{scrollbar-width:thin;scrollbar-color:#c4cfdd trans
  .inspector-heading{display:none!important}
  .inspector-header-actions{flex:0 0 auto!important;flex-wrap:nowrap!important;gap:4px!important;overflow:visible!important}
  .inspector-header-actions>*{height:32px!important;margin:0!important;white-space:nowrap}
- .inspector-header-actions #inspectorSearch,.inspector-dialog:has(.tw-ed) #inspectorSearch{width:120px!important;flex:0 0 120px!important;height:30px!important}
- .inspector-dialog:has(.tw-ed) #inspectorSearch{display:none!important}
+ .inspector-header-actions #inspectorSearch,.inspector-dialog.bfh-ed #inspectorSearch{width:120px!important;flex:0 0 120px!important;height:30px!important}
+ .inspector-dialog.bfh-ed #inspectorSearch{display:none!important}
  .inspector-dialog #closeInspectorButton{width:36px!important;height:32px!important}
  .inspector-dialog .inspector-tabs{height:36px!important;padding:2px 4px 0!important}
  .inspector-dialog .inspector-tab{height:33px!important}
@@ -51501,8 +51632,8 @@ html body .inspector-dialog *{scrollbar-width:thin;scrollbar-color:#c4cfdd trans
  #twMore>#twEdZoom{display:contents}
  #twMore #twEdZoom button{min-height:40px}
  #twMore .twsc{display:block}
- .inspector-dialog:has(.tw-ed) .tw-ed-actions .tw-btn{min-height:30px;min-width:44px;font-size:11px!important}
- .inspector-dialog:has(.tw-ed) .tw-ed-item{min-height:36px}
+ .inspector-dialog.bfh-ed .tw-ed-actions .tw-btn{min-height:30px;min-width:44px;font-size:11px!important}
+ .inspector-dialog.bfh-ed .tw-ed-item{min-height:36px}
 }
 @media not all and (orientation:landscape) and (max-height:520px){#twPal{display:none!important}}
 @media not all and (max-width:700px),(orientation:landscape) and (min-height:521px){#twMoreBtn,#twMore{display:none!important}}
@@ -53646,7 +53777,7 @@ html body #inspectorBackdrop:not(.twx-minion) #inspectorTargets{overflow-y:visib
 html body #inspectorBackdrop.twx-minion .inspector-workspace-toolbar .tb-info{display:none!important}
 
 /* --- ブロックをスプライトへドラッグ: 一覧の上まで表示する --- */
-html body #inspectorBackdrop:has(.blocklyBlockDragSurface[style*="display: block"]) :is(.injectionDiv,.inspector-block-workspace,.inspector-workspace-stage,.inspector-content,.inspector-main,.inspector-body){overflow:visible!important}
+html body #inspectorBackdrop.bfh-drag.bfh-drag :is(.injectionDiv,.inspector-block-workspace,.inspector-workspace-stage,.inspector-content,.inspector-main,.inspector-body){overflow:visible!important}
 html body #inspectorBackdrop.tw-dragging .blocklyBlockDragSurface{z-index:2000!important}
 html body #inspectorBackdrop.tw-dragging.tw-over .blocklyBlockDragSurface{opacity:.55}
 html body #inspectorBackdrop.tw-dragging #inspectorTargets .inspector-target-button:not(.is-selected){outline:2px dashed var(--brand);outline-offset:2px}
@@ -53966,10 +54097,10 @@ html body #inspectorProjectName::after{content:none}
 html body #inspectorBackdrop :is(#inspectorFindPrev,#inspectorFindNext,#inspectorSearchCount,#twSu,#twSd){display:none!important}
 html body .inspector-header :is(button,input){white-space:nowrap}
 html body #inspectorBackdrop :is(.inspector-target-button,.inspector-tab,.tw-btn,.tw-ed-item,.inspector-header-actions button){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-html body #inspectorBackdrop.twx-minion .inspector-dialog:has(.tw-ed) .inspector-meta-detail{display:none!important}
+html body #inspectorBackdrop.twx-minion .inspector-dialog.bfh-ed .inspector-meta-detail{display:none!important}
 /* 絵・音の画面の拡大縮小: タブの横に置く */
 html body #inspectorBackdrop #twEdZoom{display:none!important}
-html body #inspectorBackdrop .inspector-dialog:has(.tw-ed) .inspector-tabs>#twEdZoom{display:inline-flex!important;align-items:center;align-self:center;gap:0!important;margin:0 0 0 10px!important;height:28px;border:1px solid var(--ed-line);border-radius:8px;background:var(--surface);overflow:hidden;flex:none}
+html body #inspectorBackdrop .inspector-dialog.bfh-ed .inspector-tabs>#twEdZoom{display:inline-flex!important;align-items:center;align-self:center;gap:0!important;margin:0 0 0 10px!important;height:28px;border:1px solid var(--ed-line);border-radius:8px;background:var(--surface);overflow:hidden;flex:none}
 html body #inspectorBackdrop .inspector-tabs>#twEdZoom button{width:28px!important;min-width:28px!important;height:26px!important;min-height:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:var(--ed-text)!important;font:700 15px/1 system-ui!important;cursor:pointer}
 html body #inspectorBackdrop .inspector-tabs>#twEdZoom button:hover{background:var(--tint)!important}
 html body #inspectorBackdrop .inspector-tabs>#twEdZoom i{font:700 11px/26px system-ui;color:var(--ed-mute);min-width:38px;text-align:center}
@@ -54040,8 +54171,8 @@ html body #twxMini .twxm-size>button.is-selected{background:var(--tint)!importan
  html body #inspectorBackdrop .inspector-header-actions .sa-find-bar{order:4!important;margin:0 0 0 auto!important}
  html body #inspectorBackdrop #closeInspectorButton{order:99!important}
  html body #inspectorBackdrop .inspector-header-actions:has(.sa-find-dropdown-out:not([style*="none"])) #closeInspectorButton{margin-left:4px!important}
- html body #inspectorBackdrop .inspector-dialog:not(:has(.inspector-workspace-toolbar)) #closeInspectorButton{margin-left:auto!important}
- html body #inspectorBackdrop .inspector-dialog:not(:has(.inspector-workspace-toolbar)) .sa-find-bar{display:none!important}
+ html body #inspectorBackdrop .inspector-dialog:not(.bfh-bar) #closeInspectorButton{margin-left:auto!important}
+ html body #inspectorBackdrop .inspector-dialog:not(.bfh-bar) .sa-find-bar{display:none!important}
 }
 /* スマホ共通: 絵・音の一覧は1行 [＋追加][操作][一覧→] */
 @media (max-width:700px),(max-height:520px){
@@ -54072,9 +54203,9 @@ html body #twxMini .twxm-size>button.is-selected{background:var(--tint)!importan
  html body #inspectorBackdrop #inspectorTargetMeta{display:none!important}
  html body #inspectorBackdrop .inspector-tabs{display:flex!important;width:100%!important;padding:0 4px!important;box-sizing:border-box;grid-column:1/-1!important}
  html body #inspectorBackdrop .inspector-tab{flex:1 1 auto!important;min-width:0!important;padding:0 2px!important;font-size:12.5px!important;white-space:nowrap}
- html body #inspectorBackdrop .inspector-dialog:has(.tw-ed) .inspector-tabs>#twEdZoom{margin:0 2px 0 4px!important}
+ html body #inspectorBackdrop .inspector-dialog.bfh-ed .inspector-tabs>#twEdZoom{margin:0 2px 0 4px!important}
  html body #inspectorBackdrop .inspector-tabs>#twEdZoom i{display:none}
- html body #inspectorBackdrop .inspector-dialog:not(:has(.tw-ed)) .inspector-tabs>#twEdZoom{display:inline-flex!important;visibility:hidden;margin:0 2px 0 4px!important;height:28px;border:1px solid transparent}
+ html body #inspectorBackdrop .inspector-dialog:not(.bfh-ed) .inspector-tabs>#twEdZoom{display:inline-flex!important;visibility:hidden;margin:0 2px 0 4px!important;height:28px;border:1px solid transparent}
  /* ブロック画面のツールバー: よく使う物だけで1行に収める */
  html body #inspectorBackdrop .inspector-workspace-toolbar{gap:5px!important;padding:4px 6px!important}
  html body #inspectorBackdrop .inspector-workspace-toolbar #twPal{display:inline-flex!important;align-items:center;justify-content:center;order:-3;min-width:56px!important;padding:0 6px!important}
@@ -54234,6 +54365,22 @@ html body #twxMini .twxm-size>button.is-selected{background:var(--tint)!importan
  document.addEventListener('click',function(e){var bd=document.getElementById('inspectorBackdrop');if(bd&&e.target===bd&&down&&down!==bd){e.stopImmediatePropagation();e.preventDefault()}},true);
  document.addEventListener('click',function(){setTimeout(tick,60)},true);
 })();</script>
+<script id="bf-marks">/* 見た目のルール(CSS)で「中に何があるか」を見る代わりの印。
+   :has() で書くと、ブロックが1つ変わるたびに画面全体を調べ直すので、ブロックの多い作品でとても遅くなる */
+(function(){
+ var H=document.documentElement,B=document.body,bd=document.getElementById('inspectorBackdrop'),dg=document.querySelector('.inspector-dialog'),ct=document.getElementById('inspectorContent'),tabs=document.querySelector('.inspector-tabs');
+ function set(e,k,on){if(e&&e.classList.contains(k)!==on)e.classList.toggle(k,on)}
+ function open(){set(B,'bfh-open',!!bd&&!bd.classList.contains('hidden'))}
+ function body(){var i=!!document.getElementById('twc-info');set(H,'bfh-kb',B.classList.contains('tw-kbmode'));set(H,'bfh-info',i);set(B,'bfh-info',i)}
+ function inner(){if(!dg)return;set(dg,'bfh-ed',!!ct.querySelector(':scope>.tw-ed,:scope>*>.tw-ed'));set(dg,'bfh-bar',!!ct.querySelector(':scope>.inspector-workspace-toolbar'));
+  var s=dg.querySelector('.inspector-tab.is-active');set(dg,'bfh-snd',!!s&&s.dataset.inspectorTab==='sounds')}
+ function watch(e,o,f){if(e)new MutationObserver(f).observe(e,o);f()}
+ watch(bd,{attributes:true,attributeFilter:['class']},open);
+ watch(B,{attributes:true,attributeFilter:['class'],childList:true},body);
+ watch(ct,{childList:true},inner);watch(tabs,{subtree:true,attributes:true,attributeFilter:['class']},inner);
+ /* ドラッグ中の絵を、枠の外にも出す。ブロックの画面ができたときに呼ぶ */
+ window.__bfWatchDrag=function(host){var s=host&&host.querySelector('.blocklyBlockDragSurface');if(!s||s.__bf)return;s.__bf=1;watch(s,{attributes:true,attributeFilter:['style']},function(){set(bd,'bfh-drag',s.style.display==='block')})};
+})();</script>
 <style id="tw-theme">
 /* ===== 色の一覧(サイトと共通)。ここを変えるとエディタ全体の色が変わる。上が明るいテーマ、下が暗いテーマ ===== */
 :root{--page:#eef4f0;--surface:#ffffff;--surface2:#f5f9f7;--fill:#e8f0ec;--tint:#e3f5eb;--tint2:#c9ead8;--brand:#17955a;--brand2:#117a49;--brand-ink:#11794a;--line:#d9e5de;--line2:#b4d1c2;--ink:#1f3329;--ink2:#465950;--mute:#687b71;--faint:#7d9087;--head:#17955a;--b-ffe9de:#ffe9de;--b-fff0f0:#fff0f0;--b-fff1e0:#fff1e0;--l-f2b8b8:#f2b8b8;--t-4cbf56:#4cbf56;--t-8a55d7:#8a55d7;--t-9258c6:#9258c6;--t-9b4b00:#9b4b00;--t-b42318:#b42318;--t-b45309:#b45309;--t-b45f00:#b45f00;--t-bb42c3:#bb42c3;--t-c0392b:#c0392b;--t-c0471a:#c0471a;--t-c9961a:#c9961a;--t-d6483b:#d6483b;--t-d9534f:#d9534f;--t-d9561f:#d9561f;--t-d95757:#d95757;--t-dd3333:#dd3333;--t-e08a00:#e08a00;--t-e1a400:#e1a400;--t-e5484d:#e5484d;--t-e8861a:#e8861a;--t-ffbbbb:#ffbbbb;--t-ffe2a8:#ffe2a8;--t-ffff80:#ffff80}
@@ -54284,8 +54431,8 @@ html body .stage-controlbar .stage-controls-left{flex:none!important}
 @media (orientation:landscape) and (max-height:520px) and (max-width:700px){html body.tw-kbmode{--rb:26px}html body.tw-kbmode .stage-controlbar,html body.tw-kbmode .stage-controlbar .stage-controls-left{gap:4px!important}}
 /* 作品ページ: キーボードを出したままでも、下の説明文までスクロールできる */
 @media (orientation:portrait),(min-height:521px){
- html:has(body.tw-kbmode #twc-info){overflow-y:auto!important;height:auto!important}
- html body.tw-kbmode:has(#twc-info){overflow:visible!important;padding-bottom:calc(var(--tw-pb,0px) + 12px)!important}
+ html.bfh-kb.bfh-info:not(#_){overflow-y:auto!important;height:auto!important}
+ html body.tw-kbmode.bfh-info:not(#_){overflow:visible!important;padding-bottom:calc(var(--tw-pb,0px) + 12px)!important}
 }
 /* ゲームパッド: 縦向きではみ出さない / 横向きでは画面に重ねる形だけにする */
 @media (orientation:portrait){
@@ -54407,7 +54554,7 @@ html body.tw-kbmode.tw-cobar.tw-kbland .main{height:calc(100dvh - var(--tw-coh,0
  html body #inspectorBackdrop.twx-port #twxMini :is(.twxm-bar>button,.twxm-size>button){display:grid!important;place-items:center!important;width:42px!important;height:auto!important;min-height:24px!important;max-height:40px;flex:1 1 34px!important;padding:0!important;border:1px solid var(--line)!important;border-radius:9px!important;background:var(--surface)!important}
  html body #inspectorBackdrop.twx-port #twxMini .twxm-size>button>*{display:block;width:22px!important;height:22px!important;max-width:22px!important;max-height:22px!important;margin:0!important;object-fit:contain}
  /* 絵・音を編集するときは、描く場所を広く取るため、実行画面をたたむ */
- html body #inspectorBackdrop.twx-port .inspector-dialog:has(.tw-ed) #twxMini{display:none!important}
+ html body #inspectorBackdrop.twx-port .inspector-dialog.bfh-ed #twxMini{display:none!important}
  html body #inspectorBackdrop.twx-port #twxMini #twInfo{display:none!important}
  html body #inspectorBackdrop.twx-port #twxMini .twxm-size>button.is-selected{display:none!important}
  html body #inspectorBackdrop.twx-port .inspector-sidebar{padding:4px 8px!important}
@@ -54447,7 +54594,7 @@ html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!impor
 <script src="info.js?v=1"></script>
 <script src="cokey.js?v=2"></script>
 <script src="aiops.js?v=3"></script>
-<script src="collab.js?v=116"></script>
+<script src="collab.js?v=117"></script>
 <script src="pad.js?v=6"></script>
 <script src="backpack.js?v=2"></script>
 <script src="tools.js?v=10"></script>

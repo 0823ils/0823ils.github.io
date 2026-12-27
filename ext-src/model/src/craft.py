@@ -513,6 +513,7 @@ def clear():
 API = {k: globals()[k] for k in 'light view sky chara mat box cyl lathe ball prism tube mesh text get cut rough bend mirror copies group join move grid clear noise'.split()}
 API.update(smooth=round_, bpy=bpy, bmesh=bmesh, math=math, np=np, Vector=Vector, Matrix=Matrix, pi=math.pi, sin=lambda d: math.sin(math.radians(d)), cos=lambda d: math.cos(math.radians(d)))
 #HUMAN#
+API.update(_LINES)
 G = {}
 
 

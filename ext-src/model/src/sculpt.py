@@ -111,7 +111,7 @@ def _rims(b):   # 目と口のふち
         if n == 1: nb.setdefault(p, []).append(q); nb.setdefault(q, []).append(p)
     seen, L = set(), []; hz = b.J[b.jx['head'], 2]
     for a in nb:
-        if a in seen or b.V[a, 2] < hz - .02: continue
+        if a in seen or b.V[a, 2] < hz - (.02 if not getattr(b, 'lined', None) else .07 * b.k): continue
         l = [a]; seen.add(a)
         while True:
             q = [x for x in nb[l[-1]] if x not in seen]
@@ -130,11 +130,11 @@ def marks(b=None):
     b = _bd(b); V, J, X = b.V, b.J, b.jx; m = {}; f = np.unique(b.F[b.G == 1]); r = b.rim['L']; e = V[r]
     m['eye_L'] = e.mean(0); m['eye_in_L'] = e[e[:, 0].argmin()]; m['eye_out_L'] = e[e[:, 0].argmax()]; m['eye_top_L'] = e[e[:, 2].argmax()]; m['eye_low_L'] = e[e[:, 2].argmin()]
     mo = V[b.mouth]; m['mouth'] = np.array([0, mo[:, 1].min(), mo[:, 2].mean()]); m['mouth_L'] = mo[mo[:, 0].argmax()]; mid = f[np.abs(V[f, 0]) < .006 * b.k]
-    q = mid[(V[mid, 2] > m['mouth'][2] + .008 * b.k) & (V[mid, 2] < m['eye_L'][2])]; m['nose'] = V[q[V[q, 1].argmin()]]; q = mid[V[mid, 2] < m['mouth'][2] - .006 * b.k]; m['chin'] = V[q[(V[q, 1] + V[q, 2]).argmin()]]
+    q = mid[(V[mid, 2] > m['mouth'][2] + .008 * b.k) & (V[mid, 2] < m['eye_L'][2])]; q = q if len(q) else mid[[np.abs(V[mid, 2] - (m['mouth'][2] + m['eye_L'][2]) / 2).argmin()]]; m['nose'] = V[q[V[q, 1].argmin()]]; q = mid[V[mid, 2] < m['mouth'][2] - .006 * b.k]; q = q if len(q) else mid[[V[mid, 2].argmin()]]; m['chin'] = V[q[(V[q, 1] + V[q, 2]).argmin()]]
     def ray(x, z, k='noarm'): h, _ = b.hit((x, -1, z), (0, 1, 0), k); return np.array(h) if h else np.array([x, 0, z])
     s = b.k; m['cheek_L'] = ray(m['eye_L'][0] * 1.1, m['nose'][2] - .004 * s); hc = _hc(b)[0]; m['jaw_L'] = ray(.05 * s, (m['chin'][2] + m['mouth'][2]) / 2 + .012 * s); m['forehead'] = ray(0, m['eye_L'][2] + .05 * s)
     h = V[np.unique(b.F[b.G < 2])]; hh = h[h[:, 2] > J[X['head'], 2] + .03 * s]; m['head_top'] = np.array([0, hc[1], hh[:, 2].max()]); m['head_back'] = np.array([0, hh[:, 1].max(), hc[2]]); m['ear_L'] = hh[hh[:, 0].argmax()]; m['head_center'] = hc
-    m['neck'] = ray(0, J[X['neck'], 2] + .02); m['chest'] = ray(0, b.bz); m['bust_L'] = ray(.055, b.bz); m['waist'] = ray(0, (J[X['chest'], 2] + J[X['spine'], 2]) / 2); m['back'] = np.array([0, b.hit((0, 1, J[X['upperChest'], 2]), (0, -1, 0), 'noarm')[0][1], J[X['upperChest'], 2]]); m['hip_L'] = np.array([V[(np.abs(V[:, 2] - J[X['hips'], 2] + .04) < .03)][:, 0].max(), 0, J[X['hips'], 2] - .04]); m['crotch'] = np.array([0, 0, J[X['leftUpperLeg'], 2] - .06])
+    m['neck'] = ray(0, J[X['neck'], 2] + .02); m['chest'] = ray(0, b.bz); m['bust_L'] = ray(.055, b.bz); m['waist'] = ray(0, getattr(b, 'wz', None) or (J[X['chest'], 2] + J[X['spine'], 2]) / 2); m['back'] = np.array([0, b.hit((0, 1, J[X['upperChest'], 2]), (0, -1, 0), 'noarm')[0][1], J[X['upperChest'], 2]]); m['hip_L'] = np.array([V[(np.abs(V[:, 2] - J[X['hips'], 2] + .04) < .03)][:, 0].max(), 0, J[X['hips'], 2] - .04]); m['crotch'] = np.array([0, 0, J[X['leftUpperLeg'], 2] - .06])
     for a, n in dict(shoulder_L='leftUpperArm', elbow_L='leftLowerArm', wrist_L='leftHand', palm_L='leftMiddleProximal', knee_L='leftLowerLeg', ankle_L='leftFoot', toe_L='leftToes').items():
         if n in X: m[a] = J[X[n]]
     for k in list(m):
@@ -1206,6 +1206,7 @@ def _bones(b):
 
 
 def _dress(b):   # 形・絵・骨をまとめて、書き出す形にする
+    _need_lines(b)
     real = getattr(b, 'real', False); ex0 = dict(b.ex)
     if real and 'blink' in b.M: b.ex['blink'] = min(1., b.ex.get('blink', 0) + .05 * (1 - min(1., b.ex.get('surprised', 0) * 2 + b.ex.get('joy', 0))))
     made = _real_face(b) + (_nails(b) if not any('手' in n for n in b.wear) or 'nails' in b.items else []) if real else _eyes(b) + (_nails(b) if not any('手' in n for n in b.wear) or 'nails' in b.items else []); R, P = _bones(b); T = P - np.einsum('jab,jb->ja', R, b.J); d0 = sum((b.M[e] * v for e, v in b.ex.items()), np.zeros_like(b.V)); V = b.V + d0; it = b.items.get('iris') or {}; s = b.k; keep = []

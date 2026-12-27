@@ -6,3 +6,5 @@
 - AIとの共同開発: 部屋の設定で「AIがこの部屋を読んだり編集したりできるようにする」をONにすると、合言葉が出ます。
   AIの側（claude.aiならカスタムコネクタ）に <サーバーのURL>/api/collab/mcp を登録して、合言葉を伝えます。
   AIの機能は collab-ai.mjs に入っています（collab.mjs と同じフォルダに置く。なくても、共同編集は動きます）。
+- 新しい版にするとき（Mac）は、ターミナルで次の1行を実行します。部屋・作品・設定は変わりません。
+  curl -fsSL https://raw.githubusercontent.com/0823ils/0823ils.github.io/main/homeserver/chat-host/mac/update.sh | bash

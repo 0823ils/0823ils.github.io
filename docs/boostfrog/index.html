@@ -8,8 +8,10 @@
 if(window.__twEmbed)return;
 var H=document.documentElement,ticks=[],SI=window.setInterval,loading=true;
 /* この HTML の中の「ときどき見て直す」処理を覚えておき、画面が変わったときは、次の番を待たずに動かす */
-window.setInterval=function(f,ms){var id=SI.apply(window,arguments),c=document.currentScript;if(loading&&typeof f==='function'&&ms>=300&&ms<=800&&c&&!c.src)ticks.push(f);return id};
-function kick(){try{window.__bfFly&&window.__bfFly()}catch(e){}for(var i=0;i<ticks.length;i++)try{ticks[i]()}catch(e){}}
+window.setInterval=function(f,ms){var id=SI.apply(window,arguments),c=document.currentScript;if(loading&&typeof f==='function'&&ms>=300&&ms<=800&&c&&!c.src)ticks.push({f:f,id:id});return id};
+/* 終わった処理(clearInterval されたもの)は外す。外さないと、1回だけの準備が何度も動いて、一覧の検索らんなどが増える */
+['clearInterval','clearTimeout'].forEach(function(k){var o=window[k];window[k]=function(id){if(id!=null)ticks=ticks.filter(function(t){return t.id!==id});return o.apply(window,arguments)}});
+function kick(){try{window.__bfFly&&window.__bfFly()}catch(e){}ticks.slice().forEach(function(t){if(ticks.indexOf(t)>=0)try{t.f()}catch(e){}})}
 window.__bfKick=kick;
 function cover(cls){var d=document.createElement('div');d.className='bf-calm '+cls;d.setAttribute('aria-hidden','true');d.innerHTML='<i></i>';return d}
 /* 見えている部品の位置と数。同じ値が続いたら、落ち着いたとみなす */
@@ -24,12 +26,12 @@ function settle(d,root,sel,opt,end){
 }
 /* 起動 */
 var t='light';try{t=localStorage.getItem('twc_theme')||'light'}catch(e){}if(t==='dark'||t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches)H.classList.add('bf-dark0');
-var boot=cover('boot');H.appendChild(boot);
+var INS=window.parent!==window&&/[?&]inside\b/.test(location.search),boot=cover('boot');H.appendChild(boot);
 function $(i){return document.getElementById(i)}
 document.addEventListener('DOMContentLoaded',function(){
  setTimeout(function(){loading=false;H.appendChild(boot);
-  settle(boot,document,'.topbar button,.topbar input,.stage-controlbar button,#stageShell,.project-meta,#tw-kb .kb-key,#tw-kb button',{quiet:150,max:6000,ready:function(){var i=$('inspectButton'),l=$('loadingOverlay'),s=$('status');return i&&!i.disabled||l&&!l.classList.contains('hidden')&&(/\d/.test(location.hash)||/[?&](id|p|project\w*)=/.test(location.search))||s&&s.classList.contains('error')||/[?&](collab|new=none)/.test(location.search)}})},0)});
-setTimeout(function(){boot.remove()},15000);
+  settle(boot,document,'.topbar button,.topbar input,.stage-controlbar button,#stageShell,.project-meta,#tw-kb .kb-key,#tw-kb button',{quiet:150,max:INS?60000:6000,ready:function(){if(INS){var q=$('inspectorBackdrop'),e=$('status');return q&&!q.classList.contains('hidden')&&!cur||e&&e.classList.contains('error')}var i=$('inspectButton'),l=$('loadingOverlay'),s=$('status');return i&&!i.disabled||l&&!l.classList.contains('hidden')&&(/\d/.test(location.hash)||/[?&](id|p|project\w*)=/.test(location.search))||s&&s.classList.contains('error')||/[?&](collab|new=none)/.test(location.search)}})},0)});
+setTimeout(function(){boot.remove()},INS?62000:15000);
 /* エディタ: 開くとき(全体)と、タブやスプライトを変えたとき(中身だけ) */
 var SEL='button,select,iframe,.inspector-main,.blocklyFlyout,.blocklyToolboxDiv,.blocklySvg,#twxMini,#stageShell,.inspector-workspace-toolbar,.tw-ed',cur=null;
 window.__bfCalmEditor=function(whole,quiet){
@@ -45182,7 +45184,13 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       ui.closeInspector.focus();
     }
 
+    /* ?inside: サイトのチャットやリールから「中を見る」で開いたとき。読み込めたらすぐエディタを出し、閉じると元のページに戻る */
+    const INSIDE = window.parent !== window && /[?&]inside\b/.test(location.search);
     function closeInspector() {
+      if (INSIDE) {
+        if (window.__bfDirty && !confirm('変えた内容は残りません。閉じますか？\n残すときは、先にファイルのメニューから保存してください。')) return;
+        window.__bfDirty = false; window.parent.postMessage({ twc: 'insideClose' }, location.origin); return;
+      }
       disposeInspectorWorkspace();
       // 閉じたあともブロックの画面が裏に残っていると、変数の表示が変わるたびに見た目の計算が走り、実行が遅くなる。
       // 画面から外しておく（次に開くときに、付け直して中身を作り直す）
@@ -45438,6 +45446,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
           applyRuntimeSettings();
         }
         projectLoaded = true; loadedOK = true; if (window.__twPadSync) try { window.__twPadSync(); } catch (_) {}
+        if (INSIDE) { window.__bfDirty = false; setTimeout(() => { openInspector(); window.parent.postMessage({ twc: 'insideReady' }, location.origin); setTimeout(() => { window.__bfDirty = false; if (!runner.vm.__bfIn) { runner.vm.__bfIn = 1; runner.vm.on('PROJECT_CHANGED', () => { window.__bfDirty = true; }); } }, 1500); }, 0); }
         inspectorState.selectedTarget = null;
         inspectorState.tab = 'scripts';
         updatePauseControls();
@@ -45547,7 +45556,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
             // 収録していない作品でも、作者・使い方などをステージの下に出す
             if (opened || !projectLoaded) try { window.__twcInfo && window.__twcInfo.show(id, scratchMeta.get(id)); } catch (e) { console.warn(e); }
           }
-          try { if (window.parent !== window) window.parent.postMessage({ twcProjectLink: String(id), title: scratchTitles.get(id) || '' }, location.origin); } catch (_) {}
+          try { if (window.parent !== window && !INSIDE) window.parent.postMessage({ twcProjectLink: String(id), title: scratchTitles.get(id) || '' }, location.origin); } catch (_) {}
         } else {
           let directUrl = value;
           if (!/^https?:\/\//i.test(directUrl)) directUrl = `https://${directUrl}`;

@@ -7,7 +7,7 @@
   function box() { var m = {}; return {getItem: function (k) { return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); }, removeItem: function (k) { delete m[k]; }, clear: function () { m = {}; }, key: function (i) { return Object.keys(m)[i] || null; }, get length() { return Object.keys(m).length; }}; }
   ['localStorage', 'sessionStorage'].forEach(function (k) { Object.defineProperty(window, k, {value: box(), configurable: true}); });
   try { navigator.serviceWorker; } catch (_) { Object.defineProperty(navigator, 'serviceWorker', {value: undefined, configurable: true}); }
-  localStorage.setItem('tw_kb_on', '0');
+  localStorage.setItem('tw_kb_on', '0'); localStorage.setItem('tw_kb_view', navigator.maxTouchPoints > 0 ? 'pad' : 'keys');
   if (P.get('theme') === 'dark') localStorage.setItem('twc_theme', 'dark');
   if (P.has('quiet')) window.confirm = function (t) { return !/制限なし/.test(t) && /隔離/.test(t); };   // リールでは聞かない: 隔離して動かせるものだけ動かす
 
@@ -18,13 +18,14 @@
     stop: '<path d="M7 3.800h10l4.200 4.200v8l-4.200 4.200H7L2.800 16V8z" fill="currentColor"/>',
     on: '<path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3z"/><path d="M15 9a4 4 0 0 1 0 6M17.500 6.500a7.500 7.500 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     off: '<path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3z"/><path d="M16 9.500l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    kb: '<rect x="2.500" y="6" width="19" height="12" rx="2.500" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6.500 10h.01M10 10h.01M14 10h.01M17.500 10h.01M7 14h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     full: '<path d="M8 4H4v4M16 4h4v4M20 16v4h-4M4 16v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'};
   function svg(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>'; }
   if (P.get('theme') === 'dark') H.classList.add('bfe-dark'); if (P.has('quiet')) H.classList.add('bfe-quiet');
   var bar = document.createElement('div'), wait = document.createElement('div'), B = {}; bar.id = 'bfeBar'; wait.id = 'bfeWait'; wait.innerHTML = '<i></i>';
-  [['run', '始める', 'Start'], ['pause', '一時停止', 'Pause'], ['stop', '止める', 'Stop'], 0, ['on', '音', 'Sound'], ['full', '全画面', 'Full screen']].forEach(function (a) {
+  [['run', '始める', 'Start'], ['pause', '一時停止', 'Pause'], ['stop', '止める', 'Stop'], 0, ['in', '中を見る', 'See inside'], ['kb', 'キーボード・ゲームパッド', 'Keyboard and gamepad'], ['on', '音', 'Sound'], ['full', '全画面', 'Full screen']].forEach(function (a) {
     if (!a) { bar.appendChild(document.createElement('i')); return; }
-    var b = B[a[0]] = document.createElement('button'); b.type = 'button'; b.className = 'b-' + a[0]; b.disabled = true; b.innerHTML = svg(a[0]); b.title = JA ? a[1] : a[2]; b.setAttribute('aria-label', b.title); bar.appendChild(b);
+    var b = B[a[0]] = document.createElement('button'); b.type = 'button'; b.className = 'b-' + a[0]; b.disabled = true; if (a[0] === 'in') b.textContent = JA ? a[1] : a[2]; else b.innerHTML = svg(a[0]); b.title = JA ? a[1] : a[2]; b.setAttribute('aria-label', b.title); bar.appendChild(b);
   });
   H.appendChild(bar); H.appendChild(wait);
 
@@ -52,8 +53,23 @@
     H.appendChild(bar); H.appendChild(wait);   // body のあとに並べ直す
     document.querySelectorAll('.topbar,.stage-controlbar,.main>.project-meta,.main>.hint').forEach(function (e) { e.style.setProperty('display', 'none', 'important'); });
     var S = function (k, v) { shell.style.setProperty(k, v, 'important'); };
-    function lay() { var f = document.fullscreenElement === shell; S('position', 'fixed'); S('left', '0'); S('top', f ? '0' : '44px'); S('width', innerWidth + 'px'); S('height', innerHeight - (f ? 0 : 44) + 'px'); S('max-width', 'none'); S('margin', '0'); S('box-sizing', 'border-box'); S('overflow', 'hidden'); S('border', f ? '0' : '1px solid var(--line)'); S('border-radius', f ? '0' : '10px'); S('box-shadow', 'none'); S('z-index', '5'); requestAnimationFrame(function () { try { window.__scaf.relayout(); } catch (_) {} }); }
-    B.run.onclick = function () { start(); }; B.stop.onclick = function () { $('stopButton').click(); }; B.pause.onclick = function () { $('pauseToggle').click(); }; B.full.onclick = function () { $('fullscreenButton').click(); };
+    /* 置き場所: 上に操作列、その下に実行画面。キーを出しているときは、縦長なら下に、横長なら右か、画面に重ねて置く */
+    var kbEl = $('tw-kb');
+    function kbOn() { return document.body.classList.contains('tw-kbmode'); }
+    function lay() {
+      var W = innerWidth, h = innerHeight, w = W, on = kbOn(), r = on && kbEl.getBoundingClientRect();
+      if (on && W <= h) h = Math.min(h, r.top - 6); else if (on && !document.body.classList.contains('tw-padmode')) w = Math.max(120, r.left - 6);
+      S('position', 'fixed'); S('left', '0'); S('top', '44px'); S('width', w + 'px'); S('height', Math.max(60, h - 44) + 'px'); S('max-width', 'none'); S('margin', '0'); S('box-sizing', 'border-box'); S('overflow', 'hidden'); S('border', '1px solid var(--line)'); S('border-radius', '10px'); S('box-shadow', 'none'); S('z-index', '5');
+      requestAnimationFrame(function () { try { window.__scaf.relayout(); } catch (_) {} });
+    }
+    /* キーの分の高さを、外のページに空けてもらう(全画面のときはいらない) */
+    var asked = 0;
+    function room() { var n = kbOn() && !document.fullscreenElement ? Math.round(Math.max(230, (innerHeight - asked) * .5625)) : 0; if (!!n === !!asked) return; asked = n; tell({bfe: 'room', px: n}); }
+    new MutationObserver(function () { B.kb.classList.toggle('on', kbOn()); room(); lay(); }).observe(document.body, {attributes: true, attributeFilter: ['class']});
+    window.addEventListener('tw-fitted', lay);
+    B.run.onclick = function () { start(); }; B.stop.onclick = function () { $('stopButton').click(); }; B.pause.onclick = function () { $('pauseToggle').click(); }; B.kb.onclick = function () { var on = !kbOn(); window.__twKB.setMode(on); if (on && innerWidth > innerHeight && innerHeight < 420 && !document.fullscreenElement && H.requestFullscreen) H.requestFullscreen().catch(function () {}); };   // 横向きの小さな枠では狭すぎるので、全画面にする
+    B.in.onclick = function () { halt(); if (document.fullscreenElement) document.exitFullscreen(); tell({bfe: 'inside'}); };
+    B.full.onclick = function () { if (document.fullscreenElement) document.exitFullscreen(); else if (H.requestFullscreen) H.requestFullscreen().catch(function () {}); };
     B.on.onclick = function () { var v = $('volumeInput'), off = v.value !== '0'; v.value = off ? 0 : 100; v.dispatchEvent(new Event('input')); B.on.innerHTML = svg(off ? 'off' : 'on'); };
     new MutationObserver(function () { var p = $('pauseToggle').classList.contains('is-paused'); B.pause.innerHTML = svg(p ? 'play' : 'pause'); }).observe($('pauseToggle'), {attributes: true, attributeFilter: ['class']});
     function shown() { H.classList.add('bfe-on'); wait.remove(); for (var k in B) B[k].disabled = !ready; }

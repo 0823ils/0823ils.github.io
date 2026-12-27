@@ -1,4 +1,4 @@
-/* エディタの便利ツール: 自動保存 / バックパック / すばやく操作 / 作品チェック / 選んだブロックの操作バー / キー操作 */
+/* エディタの便利ツール: 自動保存 / バックパック / 作品チェック / 選んだブロックの操作バー / キー操作 */
 (function () {
   'use strict';
   var P = new URLSearchParams(location.search);
@@ -26,7 +26,6 @@
     '.bf-row{display:flex;align-items:center;gap:8px;padding:9px 8px;border-top:1px solid var(--line)}.bf-row .t{flex:1;min-width:0}.bf-row .t b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bf-row .t small{display:block;color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.bf-row i{flex:none;align-self:stretch;width:5px;border-radius:3px}.bf-row.go{cursor:pointer;border-radius:9px;border-top-color:transparent}.bf-row.go:hover,.bf-row.on{background:var(--tint)}' +
     '.bf-row kbd{flex:none;font:600 12px system-ui,sans-serif;color:var(--ink2);background:var(--fill);border-radius:6px;padding:3px 8px}' +
-    '.bf-q{box-sizing:border-box;width:calc(100% - 24px);margin:12px;flex:none;height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:10px;background:var(--surface2);color:var(--ink);font:500 16px system-ui,sans-serif;outline:0}.bf-q:focus{border-color:var(--brand)}' +
     '#bfToast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483001;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:9px 10px 9px 16px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--line2);box-shadow:0 8px 28px rgba(10,40,25,.26);font:500 13px/1.45 system-ui,sans-serif}' +
     '#bfToast button{flex:none;height:34px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink2);font:600 13px system-ui,sans-serif;cursor:pointer}#bfToast button.bfgo{background:var(--brand);border-color:var(--brand);color:#fff}' +
     '#bfSplit{position:absolute;left:-5px;top:0;bottom:0;width:10px;cursor:col-resize;touch-action:none;z-index:5}#bfSplit::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:2px;background:transparent}#bfSplit:hover::after,#bfSplit.on::after{background:var(--brand)}' +
@@ -182,47 +181,25 @@
     a.slice(0, 300).forEach(function (x) { var r = row(body, x.title, x.sub); r.classList.add('go'); r.onclick = function () { closePanel(); if (x.b) goBlock(x.t, x.b); else { goTarget(x.t); setTimeout(function () { tab('variables'); }, 150); } }; });
   }
 
-  /* ---------- すばやく操作 (Ctrl+K) ---------- */
+  /* ---------- キー操作 ---------- */
   var MAC = /Mac|iP(hone|ad)/.test(navigator.platform), C = MAC ? '⌘' : 'Ctrl+', A = MAC ? '⌥' : 'Alt+';
-  function press(txt) { var b = [].filter.call(document.querySelectorAll('.inspector-workspace-toolbar button'), function (x) { return x.textContent.trim() === txt || x.title === txt; })[0]; if (b) b.click(); }
   var acts = [
     [T('実行', 'Run'), function () { click('runButton'); }, C + 'Enter'], [T('止める', 'Stop'), function () { click('stopButton'); }, C + '.'],
-    [T('ブロックを探して追加', 'Find a block to add'), function () { tab('scripts'); setTimeout(function () { window.__twxMcpOpen && window.__twxMcpOpen(); }, 120); }, C + 'Space'],
-    [T('バックパックを開く・閉じる', 'Toggle backpack'), function () { window.__twBackpack.toggle(); }, C + 'B'], [T('作品チェック', 'Project check'), openCheck, ''], [T('自動保存から戻す', 'Autosave'), openBackups, ''],
+    [T('名前検索', 'Find a block by name'), function () { tab('scripts'); setTimeout(function () { window.__twxMcpOpen && window.__twxMcpOpen(); }, 120); }, C + 'Space'],
+    [T('バックパックを開く・閉じる', 'Toggle backpack'), function () { window.__twBackpack.toggle(); }, C + 'B'],
     [T('上書き保存', 'Save'), function () { window.__twSaveSb3 && window.__twSaveSb3('overwrite'); }, C + 'S'],
-    [T('全体を見る', 'Zoom to fit'), function () { press(T('全体', 'Fit')); }, ''], [T('スクリプトを整理', 'Clean up'), function () { press('整理'); }, ''],
-    [T('ミニとフルを切り替える', 'Toggle stage'), function () { click('twxModeBtn'); }, ''], [T('拡張機能を追加', 'Add extension'), function () { click('twxExtBtn'); }, ''],
-    [T('スクリプト', 'Scripts'), function () { tab('scripts'); }, A + '1'], [T('変数・リスト', 'Variables'), function () { tab('variables'); }, A + '2'], [T('コスチューム', 'Costumes'), function () { tab('costumes'); }, A + '3'], [T('サウンド', 'Sounds'), function () { tab('sounds'); }, A + '4'],
-    [T('キー操作の一覧', 'Keyboard shortcuts'), openKeys, '']
+    [T('スクリプト', 'Scripts'), function () { tab('scripts'); }, A + '1'], [T('変数・リスト', 'Variables'), function () { tab('variables'); }, A + '2'], [T('コスチューム', 'Costumes'), function () { tab('costumes'); }, A + '3'], [T('サウンド', 'Sounds'), function () { tab('sounds'); }, A + '4']
   ];
-  function norm(s) { return String(s).normalize('NFKC').toLowerCase().replace(/[\u30a1-\u30f6]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 96); }); }
-  function openQuick() {
-    if (!isOpen()) return;
-    var body = openPanel('', 'top'), q = el('input', 'bf-q'), sel = 0, list = [], rows = []; q.placeholder = T('スプライト、変数、定義、操作を探す', 'Search sprites, variables, blocks, actions'); q.setAttribute('aria-label', q.placeholder);
-    body.panel.insertBefore(q, body);
-    var all = originals().map(function (t) { return [tname(t), function () { goTarget(t.id); }, '', T('スプライト', 'Sprite')]; }).concat(acts.map(function (a) { return a.concat([T('操作', 'Action')]); }));
-    originals().forEach(function (t) {
-      var B = t.blocks._blocks, seen = {};
-      Object.keys(B).forEach(function (id) { var b = B[id], k, x;
-        if (b.opcode === 'procedures_prototype' && b.mutation) all.push([b.mutation.proccode.replace(/%[snb]/g, '( )'), function () { goBlock(t.id, b.parent || id); }, '', T('定義　', 'Block  ') + tname(t)]);
-        for (k in b.fields) { x = b.fields[k]; if (/^(VARIABLE|LIST)$/.test(k) && x.id && !seen[x.id]) { seen[x.id] = 1; (function (n) { all.push([n, function () { goBlock(t.id, id); }, '', T('変数　', 'Variable  ') + tname(t)]); })(x.value); } } });
-    });
-    function draw() { var s = norm(q.value.trim()); list = all.filter(function (a) { return !s || norm(a[0]).indexOf(s) >= 0; }).sort(function (a, b) { return s ? (norm(a[0]).indexOf(s) ? 1 : 0) - (norm(b[0]).indexOf(s) ? 1 : 0) : 0; }).slice(0, 60); body.textContent = ''; sel = 0;
-      rows = list.map(function (a) { var r = row(body, a[0], a[3]); r.classList.add('go'); if (a[2]) r.appendChild(el('kbd', '', a[2])); r.onclick = function () { closePanel(); a[1](); }; return r; }); if (!list.length) body.appendChild(el('p', 'bf-note', T('見つかりません', 'No matches'))); mark(); }
-    function mark() { rows.forEach(function (r, i) { r.classList.toggle('on', i === sel); }); if (rows[sel]) rows[sel].scrollIntoView({block: 'nearest'}); }
-    q.oninput = draw; q.onkeydown = function (e) { if (e.isComposing) return; if (e.key === 'ArrowDown') { sel = Math.min(rows.length - 1, sel + 1); mark(); } else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); mark(); } else if (e.key === 'Enter') { if (rows[sel]) rows[sel].click(); } else return; e.preventDefault(); e.stopPropagation(); };
-    draw(); q.focus();
-  }
   function openKeys() {
     var body = openPanel(T('キー操作', 'Keyboard shortcuts')); body.classList.add('bf-keys');
-    [[T('すばやく操作', 'Quick actions'), null, C + 'K']].concat(acts.filter(function (a) { return a[2]; }), [[T('前・次のスプライト', 'Previous / next sprite'), null, A + '↑ ↓'], [T('検索', 'Find'), null, C + 'F'], [T('元に戻す', 'Undo'), null, C + 'Z'], [T('ブロックを複製してつかむ', 'Duplicate and drag'), null, A + T('ドラッグ', 'drag')]])
+    acts.concat([[T('前・次のスプライト', 'Previous / next sprite'), null, A + '↑ ↓'], [T('検索', 'Find'), null, C + 'F'], [T('元に戻す', 'Undo'), null, C + 'Z'], [T('ブロックを複製してつかむ', 'Duplicate and drag'), null, A + T('ドラッグ', 'drag')]])
       .forEach(function (a) { row(body, a[0]).appendChild(el('kbd', '', a[2])); });
   }
   document.addEventListener('keydown', function (e) {
     if (panel && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closePanel(); return; }
     if (e.isComposing || !isOpen()) return;
     var mod = (e.ctrlKey || e.metaKey) && !e.altKey, t = e.target, typing = t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable), f = null;
-    if (mod && !e.shiftKey) f = {KeyK: openQuick, KeyB: function () { window.__twBackpack.toggle(); }, Enter: acts[0][1], Period: acts[1][1]}[e.code];
+    if (mod && !e.shiftKey) f = {KeyB: function () { window.__twBackpack.toggle(); }, Enter: acts[0][1], Period: acts[1][1]}[e.code];
     else if (e.altKey && !e.ctrlKey && !e.metaKey && !typing) {
       var i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code), d = {ArrowUp: -1, ArrowDown: 1}[e.code];
       if (i >= 0) f = function () { tab(['scripts', 'variables', 'costumes', 'sounds'][i]); };
@@ -236,18 +213,17 @@
   /* ---------- ヘッダーの「ツール」 ---------- */
   var ICON = {
     heat: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-1.8.8-3 1.7-4 .3 1.5 1 2.2 1.8 2.5C10.3 8.5 10.5 5.5 12 3z"/>', stop: '<circle cx="12" cy="12" r="8.5"/><path d="M10 9v6M14 9v6"/>',
-    check: '<rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4h6v2.5H9zM8.8 13.5l2.2 2.2 4.2-4.4"/>', find: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M11 8.5v5M8.5 11h5"/>',
+    check: '<rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4h6v2.5H9zM8.8 13.5l2.2 2.2 4.2-4.4"/>',
     cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>', back: '<path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 8v4.5l3 1.8"/>',
-    quick: '<path d="M13 3L5 13.5h6L10.5 21 19 10.5h-6z"/>', keys: '<rect x="3" y="6.5" width="18" height="11.5" rx="2.5"/><path d="M7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14.5h8"/>', app: '<path d="M12 4v10M8 10.5l4 4 4-4M5 19.5h14"/>', co: '<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.4-3.3 2.5-5 5.5-5s5.1 1.7 5.5 5M15.5 6.2a3 3 0 0 1 0 5.7M17.5 14.5c1.8.7 2.8 2.2 3 4.5"/>'
+    keys: '<rect x="3" y="6.5" width="18" height="11.5" rx="2.5"/><path d="M7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14.5h8"/>', app: '<path d="M12 4v10M8 10.5l4 4 4-4M5 19.5h14"/>', co: '<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.4-3.3 2.5-5 5.5-5s5.1 1.7 5.5 5M15.5 6.2a3 3 0 0 1 0 5.7M17.5 14.5c1.8.7 2.8 2.2 3 4.5"/>'
   };
   function toolList() {
     var g = [[T('直す・速くする', 'Fix and speed up'), []], [T('作る', 'Make'), []], [T('そのほか', 'More'), []]], d = window.__bfDebug, add = function (i, icon, name, sub, fn) { g[i][1].push({icon: icon, name: name, sub: sub, fn: fn}); };
     if (d) { add(0, 'heat', T('重い所を色で表示', 'Show slow blocks'), T('カクカクの原因のブロックを赤くする', 'Paints slow blocks red'), d.heat); add(0, 'stop', T('止めて調べる', 'Stop and inspect'), T('好きな所で止めて、変数の中身を見る', 'Pause anywhere and see variables'), d.debug); }
     add(0, 'check', T('作品チェック', 'Project check'), T('使っていない変数や、つなぎ忘れを探す', 'Finds unused or disconnected parts'), openCheck);
-    add(1, 'find', T('ブロックを探して追加', 'Find a block'), T('名前で探して、すぐ置く', 'Search by name and place it'), acts[2][1]);
     if (window.__twMd) add(1, 'cube', T('AIの3Dモデル', 'AI 3D models'), T('AIが作ったモデルを見る・入れる', 'View and insert AI models'), function () { window.__twMd.show(); });
     if (window.__bfApp && window.__bfCoEdit) add(1, 'co', T('共同編集', 'Co-edit'), T('友だちと一緒に作る', 'Build together'), window.__bfCoEdit);
-    add(2, 'back', T('自動保存から戻す', 'Autosave'), T('前の状態に戻す', 'Go back to an earlier state'), openBackups); add(2, 'quick', T('すばやく操作', 'Quick actions'), T('スプライト・変数・定義へ飛ぶ', 'Jump to sprites, variables, blocks'), openQuick);
+    add(2, 'back', T('自動保存から戻す', 'Autosave'), T('前の状態に戻す', 'Go back to an earlier state'), openBackups);
     if (!matchMedia('(pointer:coarse)').matches) add(2, 'keys', T('キー操作の一覧', 'Shortcuts'), '', openKeys);
     if (!window.__bfApp) add(2, 'app', T('アプリ版', 'Get the app'), T('Windows・Mac・Android', 'Windows, Mac, Android'), function () { window.open('/app/', '_blank'); });
     return g;

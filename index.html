@@ -752,11 +752,11 @@
         .pg-update-media-image .chat-image { display:block; width:100%; height:100%; max-width:100%; max-height:none; object-fit:contain; object-position:center center; margin:0; border-radius:0; background:#000; }
         .pg-update-media-video .pg-video { display:block; width:100%; height:100%; max-height:none; aspect-ratio:4/3; object-fit:contain; object-position:center center; margin:0; border-radius:0; background:#000; }
         .pg-update-media-sb3 .pg-sb3-box { background:var(--surface2); border-color:var(--line); }
-        .pg-update-media-sb3 .pg-sb3-frame { height:calc(75cqw + 50px); aspect-ratio:auto; background:#000; }
+        .pg-update-media-sb3 .pg-sb3-frame { height:calc(75cqw + 44px); aspect-ratio:auto; background:#000; }
         .pg-sb3-box { container-type:inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface2); }
         .pg-sb3-tag { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 26px; border-radius: 6px; background: var(--tint); color: var(--ink2); font-size: 11px; font-weight: 900; }
         .pg-sb3-name { flex: 1; min-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink2); font-size: 12px; }
-        .pg-sb3-frame { display: block; flex: 0 0 100%; width: 100%; height:calc(75cqw + 50px); aspect-ratio: auto; border: 0; border-radius: 0; background: #000; color-scheme: auto; }
+        .pg-sb3-frame { display: block; flex: 0 0 100%; width: 100%; height:calc(75cqw + 44px); aspect-ratio: auto; border: 0; border-radius: 0; background: #000; color-scheme: auto; }
         .pg-sb3-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
         .pg-upd-actions { display: inline-flex; align-items: center; gap: 10px; }
         .pg-upd-actions button { padding: 2px 5px; }
@@ -778,11 +778,14 @@
         #chat-section.pg-list .pg-list-image .chat-image { display:block; width:100%; height:100%; max-width:100%; max-height:none; object-fit:contain; object-position:center center; margin:0; border-radius:0; background:#000; cursor:zoom-in; }
         #chat-section.pg-list .pg-list-image .chat-video-gone { padding:12px; color:var(--mute); font-size:13px; }
         #chat-section.pg-list .pg-list-video { display:block; width:100%; max-width:100%; height:100%; max-height:none; aspect-ratio:4/3; object-fit:contain; object-position:center center; margin:0; border-radius:0; background:#000; }
-        #chat-section.pg-list .pg-list-sb3-player { position:relative; width:100%; height:100%; aspect-ratio:482/412; overflow:hidden; background:#000; }
+        #chat-section.pg-list .pg-list-sb3-player { position:relative; width:100%; height:100%; aspect-ratio:480/404; overflow:hidden; background:#000; }
+        #chat-section.pg-list .pg-list-sb3-go { position:absolute; inset:0; width:100%; height:100%; border:0; background:var(--tint); color:var(--ink); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; cursor:pointer; font:inherit; padding:12px; box-sizing:border-box; }
+        #chat-section.pg-list .pg-list-sb3-go span { width:56px; height:56px; border-radius:50%; background:var(--brand); color:#fff; font-size:22px; display:flex; align-items:center; justify-content:center; }
+        #chat-section.pg-list .pg-list-sb3-go b { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
         #chat-section.pg-list .pg-list-sb3-frame { position:absolute; inset:0; display:block; width:100%; height:100%; border:0; background:#000; color-scheme:auto; }
-        @supports not (height:calc(75cqw + 50px)) {
-            #chat-section.pg-list .pg-list-sb3-player { height:auto; aspect-ratio:482/412; }
-            .pg-sb3-frame { height:auto; aspect-ratio:482/412; }
+        @supports not (height:calc(75cqw + 44px)) {
+            #chat-section.pg-list .pg-list-sb3-player { height:auto; aspect-ratio:480/404; }
+            .pg-sb3-frame { height:auto; aspect-ratio:480/404; }
         }
         #chat-section.pg-list .pg-list-sb3-error { padding:12px; color:var(--mute); font-size:13px; background:var(--surface2); }
         #chat-section.pg-list .pg-chip { margin-right:4px; }
@@ -1014,9 +1017,9 @@
         #short-section { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: var(--fill); }
         .sh-feed { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; }
         .sh-slide { height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 8px; box-sizing: border-box; }
-        /* TurboWarp埋め込みは、上に操作バー(約48px)が付く。その分を足した高さにして、横にも縦にもずれないようにする */
+        /* 埋め込みは、上に操作バー(44px)が付く。その分を足した高さにして、横にも縦にもずれないようにする */
         .sh-slide { --shw: min(96vw, calc((var(--sh-h, 600px) - 208px) * 1.3333)); }
-        .sh-stage { position: relative; width: var(--shw); height: calc(var(--shw) * 0.75 + 48px); background: transparent; border-radius: 10px; overflow: hidden; }
+        .sh-stage { position: relative; width: var(--shw); height: calc(var(--shw) * 0.75 + 44px); background: transparent; border-radius: 10px; overflow: hidden; }
         .sh-stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
         .sh-thumb { position: absolute; left: 0; right: 0; top: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
                 .sh-info { width: var(--shw); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -1763,7 +1766,7 @@
             </button>
             <div class="header-menu" id="header-menu" onclick="event.stopPropagation()">
                 <div class="header-menu-row">
-                    <span class="header-tw-label" data-i18n="twToggleLabel">TurboWarp で開く</span>
+                    <span class="header-tw-label" data-i18n="twToggleLabel">BoostFrog で開く</span>
                     <label class="tw-toggle">
                         <input type="checkbox" id="tw-toggle-cb" onchange="saveTWPref()">
                         <span class="tw-slider"></span>
@@ -2073,13 +2076,13 @@
         <h3>主な機能</h3>
         <p>・scratch技術作品をプロジェクト名・ユーザー名で検索<br>
            ・技術力順・いいね順・新しい順・古い順・ランダムで並び替え<br>
-           ・作品をTurboWarpまたはScratchで開く<br>
+           ・作品をBoostFrogまたはScratchで開く<br>
            ・気になった作品の保存、技術力の評価</p>
         <h3>ユーザー別・作品別ページ</h3>
         <p><a href="authors.html">収録ユーザー一覧</a>から、ユーザーごとのscratch技術作品ページを見られます。</p>
         </div>
         <h3>About</h3>
-        <p>scratch-TWC (also written scratch TWC; Scratch Technical Works Collection) is a searchable collection of technically impressive Scratch projects. Browse and search Scratch technical works by project name or creator, and open them in Scratch or TurboWarp.</p>
+        <p>scratch-TWC (also written scratch TWC; Scratch Technical Works Collection) is a searchable collection of technically impressive Scratch projects. Browse and search Scratch technical works by project name or creator, and open them in Scratch or BoostFrog.</p>
     </section>
 
 <script>
@@ -2088,7 +2091,7 @@ const LANG = {
     ja: {
         loading: 'データベースを読み込み中...',
         loadError: '読み込みエラー: ',
-        twToggleLabel: 'TurboWarp で開く',
+        twToggleLabel: 'BoostFrog で開く',
         trAutoLabel: 'チャットを自動翻訳',
         soundLabel: '通知音（新着・通話）', themeLabel: 'テーマ', themeLight: '明るい', themeDark: '暗い', themeAuto: '自動', onlineLabel: 'オンライン', onlineNone: 'いまオンラインの人はいません', dropHere: 'ここにドロップして添付', dropOne: '添付は、1つずつです。最初の1つだけ入れました',
         navExploreGroup: '見る・探す', navTalkGroup: '話す', navGuideGroup: '作り方・解説', navLinkGroup: 'Scratch連携', appDl: 'BoostFrogをダウンロード', appDlSub: '作品を速く動かせるアプリ。Windows・Mac・Android、無料',
@@ -2138,7 +2141,7 @@ const LANG = {
         error: 'エラー: ',
         twWarnTitle: 'Scratchで開きますか？',
         twWarnBody: 'この作品の説明欄にTurboWarpのリンクが含まれています。\nScratchで動かすと重い・正常に動作しない可能性があります。',
-        twWarnOpenTw: 'TurboWarp で開く',
+        twWarnOpenTw: 'BoostFrog で開く',
         twWarnOpenScratch: 'Scratch で開く',
         twWarnCancel: 'キャンセル',
         loginBtn: 'ログイン',
@@ -2213,7 +2216,7 @@ const LANG = {
     en: {
         loading: 'Loading database...',
         loadError: 'Load error: ',
-        twToggleLabel: 'Open in TurboWarp',
+        twToggleLabel: 'Open in BoostFrog',
         trAutoLabel: 'Auto-translate chat',
         soundLabel: 'Notification sounds', themeLabel: 'Theme', themeLight: 'Light', themeDark: 'Dark', themeAuto: 'Auto', onlineLabel: 'Online', onlineNone: 'Nobody is online right now', dropHere: 'Drop here to attach', dropOne: 'One attachment at a time. Only the first file was added',
         navExploreGroup: 'Explore & Discover', navTalkGroup: 'Talk', navGuideGroup: 'How-tos & Guides', navLinkGroup: 'Scratch link', appDl: 'Download BoostFrog', appDlSub: 'Runs projects fast. Free for Windows, Mac and Android',
@@ -2263,7 +2266,7 @@ const LANG = {
         error: 'Error: ',
         twWarnTitle: 'Open in Scratch?',
         twWarnBody: "This project's description contains a TurboWarp link.\nIt may run slowly or not work correctly on Scratch.",
-        twWarnOpenTw: 'Open in TurboWarp',
+        twWarnOpenTw: 'Open in BoostFrog',
         twWarnOpenScratch: 'Open in Scratch',
         twWarnCancel: 'Cancel',
         loginBtn: 'Log in',
@@ -2461,6 +2464,33 @@ async function initDB() {
 }
 
 
+// ===== 作品をその場で動かす（BoostFrogの埋め込み画面） =====
+// 知らない人の作品も動かすので、サイトのログインやデータに触れないように隔離する（sandbox に allow-same-origin は付けない）
+function bfEmbedSrc(what, opt) {
+    var q = /^\d{1,12}$/.test(String(what)) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
+    return '/boostfrog/embed.html?v=192&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '');
+}
+function bfEmbedFrame(what, opt) {
+    var f = document.createElement('iframe');
+    f.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-pointer-lock allow-downloads' + (opt && opt.quiet ? '' : ' allow-modals'));
+    f.setAttribute('allow', 'autoplay; fullscreen; gamepad');
+    f.title = 'BoostFrog'; f.style.border = '0'; f.style.colorScheme = 'auto';
+    f.bfWhat = String(what); f.src = bfEmbedSrc(what, opt);
+    return f;
+}
+window.addEventListener('message', function(e) {
+    var d = e.data; if (!d || !d.bfe || !e.source) return;
+    var f = Array.prototype.filter.call(document.querySelectorAll('iframe'), function(x) { return x.bfWhat && x.contentWindow === e.source; })[0];
+    if (!f) return;
+    if (d.bfe === 'ready') { f.bfReady = true; if (f.bfOnReady) f.bfOnReady(); }
+    if (d.bfe === 'error' && f.bfOnReady) f.bfOnReady();
+    // sb3 を中から直接取れなかったとき: 自分が渡したURLだけ、代わりに取って渡す
+    if (d.bfe === 'need' && !/^\d+$/.test(f.bfWhat)) {
+        fetch(new URL(f.bfWhat, location.href).href).then(function(r) { if (!r.ok) throw 0; return r.arrayBuffer(); })
+            .then(function(b) { e.source.postMessage({ bfeData: b }, '*', [b]); }, function() { e.source.postMessage({ bfeData: null }, '*'); });
+    }
+});
+
 // ===== 作品ページ =====
 var ppId = null, ppDist = null, ppPlaying = false, ppFailed = false;
 window.addEventListener('message', function(e) {
@@ -2532,7 +2562,7 @@ function ppPlay() {
     ppPlaying = !ppPlaying;
     var box = document.getElementById('pp-embed'), b = document.getElementById('pp-play-btn'), th = document.querySelector('#pp-body .pp-thumb');
     if (ppPlaying) {
-        box.innerHTML = '<iframe src="https://turbowarp.org/' + Number(ppId) + '/embed?autoplay" allowfullscreen allow="autoplay; fullscreen" loading="lazy"></iframe>';
+        box.innerHTML = ''; box.appendChild(bfEmbedFrame(Number(ppId), { autoplay: true }));
         if (b) b.innerText = nt('ppStop');
         if (th) th.style.display = 'none';
     } else {
@@ -2640,7 +2670,7 @@ function renderProjectPage() {
         '<img class="pp-thumb" src="https://cdn2.scratch.mit.edu/get_image/project/' + Number(p.id) + '_480x360.png" alt="" onclick="ppPlay()"></div></div>' +
         '<div class="pp-btns"><button class="tw-warn-btn tw-warn-btn-scratch" id="pp-play-btn" onclick="ppPlay()">' + esc(nt('ppPlay')) + '</button>' +
         '<a class="tw-warn-btn tw-warn-btn-cancel" target="_blank" rel="noopener" href="https://scratch.mit.edu/projects/' + Number(p.id) + '">' + esc(nt('ppScratch')) + '</a>' +
-        '<a class="tw-warn-btn tw-warn-btn-cancel" target="_blank" rel="noopener" href="https://turbowarp.org/' + Number(p.id) + '">' + esc(nt('ppTW')) + '</a>' +
+        '<a class="tw-warn-btn tw-warn-btn-cancel" href="' + esc(siteBase() + 'project/' + Number(p.id)) + '">' + esc(nt('ppTW')) + '</a>' +
         '<label class="pp-auto"><input type="checkbox" id="pp-auto-cb"' + (ppAutoPref() ? ' checked' : '') + ' onchange="ppSetAuto(this.checked)"> ' + esc(nt('ppAuto')) + '</label></div></div>' +
         '<div class="pp-side" id="pp-info"></div></div>' +
         '<div class="pp-card" id="pp-rate"></div>';
@@ -2652,9 +2682,8 @@ function renderProjectPage() {
 
 
 // ===== ショート（縦スクロールで次々に作品を見る） =====
-var SHORT_RANGE = 3;                       // いま見ている作品の前後、この数だけ読み込んでおく
+var SHORT_RANGE = 1;                       // いま見ている作品の前後、この数だけ読み込んでおく
 var shortIds = [], shortCur = 0, shortObs = null, shortTimer = null, shortReady = false, shortWait = null;
-function shortSrc(id, run) { return 'https://turbowarp.org/' + Number(id) + '/embed' + (run ? '?autoplay' : ''); }
 function shortAppend(n) {
     var feed = document.getElementById('short-feed');
     if (!db || !feed) return;
@@ -2720,36 +2749,37 @@ async function shortLoadRatings() {
     await loadRatings(box);
     box.querySelectorAll('[data-rate-id]').forEach(function(d) { shortStars(d.getAttribute('data-rate-id')); });
 }
-function shortMode() { return 'auto'; }   // ショートは自動実行のみ
-// 前後 SHORT_RANGE 本は「読み込み済みの停止状態」で持つ。
-//  見ている作品だけ、自動実行つきで作り直す（読み込み中は停止状態の画面を残す）
+// 前後 SHORT_RANGE 本は「読み込み済みの停止状態」で持ち、見る番になったら「始める」と伝えるだけにする。
+// 見ている作品を先に読み込み、それが終わってから、となりを1つずつ読み込む
 function shortSync() {
     var feed = document.getElementById('short-feed'); if (!feed) return;
-    var auto = shortMode() === 'auto';
-    feed.querySelectorAll('.sh-slide').forEach(function(sl) {
-        var i = Number(sl.getAttribute('data-i')), box = sl.querySelector('.sh-embed');
-        var near = Math.abs(i - shortCur) <= SHORT_RANGE, run = auto && i === shortCur;
-        sl.classList.toggle('cur', i === shortCur);
-        var cur = box.querySelector('iframe:last-child');
-        if (!near) { if (cur) box.innerHTML = ''; return; }
-        if (cur && cur.getAttribute('data-run') === (run ? '1' : '0')) return;
-        // src を書き換えると「戻る」の履歴が増えるので、作り直す
-        var old = box.querySelector('iframe');
-        var fr = document.createElement('iframe');
-        fr.setAttribute('data-run', run ? '1' : '0');
-        fr.setAttribute('allow', 'autoplay; fullscreen; local-network-access; local-network; loopback-network'); fr.setAttribute('allowfullscreen', '');
-        if (old) fr.style.visibility = 'hidden';
-        // 読み込めたら、自分より前（古い）のものだけ外す。後から作った新しいものを消さない
-        var done = function() {
-            if (!fr.parentNode) return;
-            fr.style.visibility = '';
-            var fs = Array.prototype.slice.call(box.querySelectorAll('iframe'));
-            fs.slice(0, fs.indexOf(fr)).forEach(function(f) { f.remove(); });
-        };
-        fr.addEventListener('load', done); setTimeout(done, 5000);
-        fr.src = shortSrc(sl.getAttribute('data-id'), run);
-        box.appendChild(fr);
+    var slides = Array.prototype.slice.call(feed.querySelectorAll('.sh-slide')), at = shortCur, busy = false;
+    slides.forEach(function(sl) {
+        var i = Number(sl.getAttribute('data-i')), box = sl.querySelector('.sh-embed'), fr = box.querySelector('iframe'), run = i === at;
+        sl.classList.toggle('cur', run);
+        if (Math.abs(i - at) > SHORT_RANGE) { if (fr) box.innerHTML = ''; return; }
+        if (!fr) { if (run) busy = shortFrame(sl, true); return; }
+        if (fr.bfRun !== run) { fr.bfRun = run; shortTell(fr); }
+        if (run && !fr.bfDone) busy = true;
     });
+    if (!busy) shortNext();
+}
+function shortTell(fr) { if (fr.bfReady && fr.contentWindow) fr.contentWindow.postMessage({ bfe: fr.bfRun ? 'run' : 'stop' }, '*'); }
+function shortFrame(sl, run) {
+    var fr = bfEmbedFrame(sl.getAttribute('data-id'), { quiet: true });
+    fr.bfRun = run; fr.style.visibility = 'hidden';
+    var done = function() { if (fr.bfDone) return; fr.bfDone = true; fr.style.visibility = ''; if (fr.bfRun) shortTell(fr); if (currentMode === 'short' && fr.isConnected) shortNext(); };
+    fr.bfOnReady = done; setTimeout(done, 20000);
+    sl.querySelector('.sh-embed').appendChild(fr);
+    return true;
+}
+function shortNext() {
+    var feed = document.getElementById('short-feed'); if (!feed) return;
+    for (var n = 1; n <= SHORT_RANGE; n++) for (var k = 0; k < 2; k++) {
+        var sl = feed.querySelector('.sh-slide[data-i="' + (shortCur + (k ? -n : n)) + '"]'), fr = sl && sl.querySelector('.sh-embed iframe');
+        if (sl && !fr) { shortFrame(sl, false); return; }
+        if (fr && !fr.bfDone) return;
+    }
 }
 function shortSetCur(i) {
     if (i === shortCur && shortReady) return;
@@ -2845,7 +2875,7 @@ function openProject(id, hasTw) { goProject(id); }
 function openProjectExternal(id, hasTw) {
     const tw = document.getElementById('tw-toggle-cb').checked;
     if (tw) {
-        window.open('https://turbowarp.org/' + id, '_blank', 'noopener');
+        window.open(siteBase() + 'project/' + Number(id), '_blank', 'noopener');
         return;
     }
     if (hasTw) {
@@ -2862,7 +2892,7 @@ function showTWWarn(id) {
         closeTWWarn();
     };
     document.getElementById('tw-warn-open-tw').onclick = function() {
-        window.open('https://turbowarp.org/' + id, '_blank', 'noopener');
+        window.open(siteBase() + 'project/' + Number(id), '_blank', 'noopener');
         closeTWWarn();
     };
     document.getElementById('tw-warn-overlay').style.display = 'flex';
@@ -4318,7 +4348,7 @@ function gdMd(src, imgs, anchors) {
             while (i < lines.length && re.test(lines[i])) li.push('<li>' + gdInline(lines[i++].replace(re, ''), imgs) + '</li>');
             out.push((ol ? '<ol>' : '<ul>') + li.join('') + (ol ? '</ol>' : '</ul>')); continue;
         }
-        // 作品のURL・.sb3のURLだけの行は、その場で実行できるカードにする（「実行」で、TurboWarpが記事の中で動く）
+        // 作品のURL・.sb3のURLだけの行は、その場で実行できるカードにする（「実行」で、BoostFrogが記事の中で動く）
         if ((m = /^\s*(?:\[[^\]\n]*\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/\S+))\s*$/.exec(l))) {
             var lu = (m[1] || m[2]).replace(/[)\]、。，．!?,.]+$/, ''), card = '';
             if (/^https?:\/\/[^?#\s]+\.sb3(?:[?#]\S*)?$/i.test(lu) && /^https:/i.test(lu)) {
@@ -7272,7 +7302,7 @@ var CHAT_T = {
           call_e_kicked: '通話から外されました。しばらく入れません', call_e_banned: 'この部屋は使えません', call_e_too_fast: '操作が早すぎます。少し待ってください', call_e_insecure: '安全な接続（https）でないため、マイクを使えません',
           call_e_stream: 'サーバーにつながりません。もう一度試してください', call_e_lost: '通話が切れました。もう一度参加してください', call_e_other: '通話に参加できませんでした。もう一度試してください',
           copyLink: 'この部屋のリンクをコピー', roomNotifOn: 'この部屋の通知: オン（押すとオフ）', roomNotifOff: 'この部屋の通知: オフ（押すとオン）', roomNotifOnMsg: 'この部屋の通知をオンにしました', roomNotifOffMsg: 'この部屋の通知をオフにしました', room_general: '一般', room_3d: '3D', room_math: '数学', room_physics: '物理', room_spec: '仕様', room_music: '音楽', room_lite: '軽量化', room_video: '動画', room_triangle: '三角形', room_feedback: '意見・要望', title: 'チャット', rooms: 'ルーム',
-          attachTitle: 'ファイルを添付（{mb}MBまで）', attAll: 'すべて', attPhoto: '写真', attVideo: '動画', attSb3: 'sb3', attFile: 'そのほかのファイル', sb3Run: '実行', sb3Close: '閉じる', sb3Save: '保存', sb3Open: 'TurboWarpで開く', scTitle: 'Scratchの作品', scSite: '作品ページ', scOpen: 'Scratchで開く', uploading: 'アップロード中', attached: '添付済み',
+          attachTitle: 'ファイルを添付（{mb}MBまで）', attAll: 'すべて', attPhoto: '写真', attVideo: '動画', attSb3: 'sb3', attFile: 'そのほかのファイル', sb3Run: '実行', sb3Close: '閉じる', sb3Save: '保存', sb3Open: 'BoostFrogで開く', scTitle: 'Scratchの作品', scSite: '作品ページ', scOpen: 'Scratchで開く', uploading: 'アップロード中', attached: '添付済み',
           e_video_too_big: '動画は{mb}MBまでです', e_sb3_too_big: 'sb3は{mb}MBまでです', e_file_too_big: 'ファイルは{mb}MBまでです', e_file_limit: 'ファイルは1日10個までです', e_bad_file_type: '実行ファイル（exe・bat・jarなど）と、HTML・SVGは送れません', e_storage_full: 'サーバーの保存場所がいっぱいです。しばらくしてからやり直してください', e_sb3_limit: 'sb3は1日5個までです', fileGone: 'ファイルは保存期間が過ぎたためダウンロードできません', fileDownload: 'ダウンロード', e_bad_video_type: 'このファイルは送れません', e_image_too_big: '写真が大きすぎます', e_image_limit: '写真は1日10枚までです', e_bad_image: '写真を読み込めませんでした', imageGone: '写真は保存期間が過ぎたため見られません', e_video_limit: '今日送れる動画の数の上限に達しました。24時間たつと、また送れます',
           e_video_disabled: '動画機能は現在使えません', e_not_uploaded: 'アップロードが完了していません', e_upload_failed: 'アップロードに失敗しました。時間をおいてやり直してください',
           e_video_not_found: '添付した動画が見つかりません', e_storage_error: '動画の保存先に接続できませんでした', e_bad_video: '動画を確認できませんでした',
@@ -7301,7 +7331,7 @@ var CHAT_T = {
           call_e_kicked: 'You were removed from the call and cannot rejoin for a while', call_e_banned: 'You cannot use this room', call_e_too_fast: 'Too fast. Please wait a moment', call_e_insecure: 'The microphone needs a secure (https) connection',
           call_e_stream: 'Cannot reach the server. Please try again', call_e_lost: 'Disconnected from the call. Please join again', call_e_other: 'Could not join the call. Please try again',
           copyLink: 'Copy a link to this room', roomNotifOn: 'Notifications for this room: on (click to turn off)', roomNotifOff: 'Notifications for this room: off (click to turn on)', roomNotifOnMsg: 'Notifications on for this room', roomNotifOffMsg: 'Notifications off for this room', room_general: 'General', room_3d: '3D', room_math: 'Math', room_physics: 'Physics', room_spec: 'Spec', room_music: 'Music', room_lite: 'Lightweight', room_video: 'Video', room_triangle: 'Triangles', room_feedback: 'Feedback', title: 'Chat', rooms: 'ROOMS',
-          attachTitle: 'Attach a file (up to {mb}MB)', attAll: 'All', attPhoto: 'Photo', attVideo: 'Video', attSb3: 'sb3', attFile: 'Other file', sb3Run: 'Run', sb3Close: 'Close', sb3Save: 'Save', sb3Open: 'Open in TurboWarp', scTitle: 'Scratch project', scSite: 'Project page', scOpen: 'Open on Scratch', uploading: 'Uploading', attached: 'Attached',
+          attachTitle: 'Attach a file (up to {mb}MB)', attAll: 'All', attPhoto: 'Photo', attVideo: 'Video', attSb3: 'sb3', attFile: 'Other file', sb3Run: 'Run', sb3Close: 'Close', sb3Save: 'Save', sb3Open: 'Open in BoostFrog', scTitle: 'Scratch project', scSite: 'Project page', scOpen: 'Open on Scratch', uploading: 'Uploading', attached: 'Attached',
           e_video_too_big: 'Videos can be up to {mb}MB', e_sb3_too_big: '.sb3 files can be up to {mb}MB', e_file_too_big: 'Files can be up to {mb}MB', e_file_limit: 'You can send up to 10 files a day', e_bad_file_type: "Programs (exe, bat, jar…) and HTML/SVG files can't be sent", e_storage_full: 'The server storage is full. Please try again later', e_sb3_limit: 'You can send up to 5 .sb3 files a day', fileGone: 'This file has expired and can no longer be downloaded', fileDownload: 'Download', e_bad_video_type: "This file can't be sent", e_image_too_big: 'That photo is too large', e_image_limit: 'You can send up to 10 photos a day', e_bad_image: "Couldn't read that photo", imageGone: 'This photo has expired', e_video_limit: 'You have reached the daily video limit. You can send more after 24 hours',
           e_video_disabled: 'Video is not available right now', e_not_uploaded: 'The upload has not finished', e_upload_failed: 'Upload failed. Please try again later',
           e_video_not_found: 'The attached video was not found', e_storage_error: "Couldn't reach the video storage", e_bad_video: "Couldn't verify the video",
@@ -7659,8 +7689,10 @@ function chatEmbedOf(url) {
     // このサイト自身の作品ページ（?m=p&id=作品番号）も、同じカードにする
     try {
         var su = new URL(url);
-        var sp = su.pathname.match(/^\/p\/(\d{1,12})\.html$/);
-        if (sp && (su.host === '0823ils.github.io' || su.host === location.host)) return { k: 'scratch', id: sp[1], site: true };
+        var ours = su.host === '0823ils.github.io' || su.host === location.host;
+        var sp = su.pathname.match(/^\/(?:p|project)\/(\d{1,12})(?:\.html)?\/?$/) || (/^\/boostfrog\/(?:index\.html)?$/.test(su.pathname) && su.hash.match(/^#\/?(\d{1,12})$/));
+        if (sp && ours) return { k: 'scratch', id: sp[1], site: true };
+        if (su.host === 'turbowarp.org' && (sp = su.pathname.match(/^\/(\d{1,12})(?:\/|$)/))) return { k: 'scratch', id: sp[1] };
         if ((su.host === '0823ils.github.io' || su.host === location.host) && su.searchParams.get('m') === 'p' && /^\d{1,12}$/.test(su.searchParams.get('id') || ''))
             return { k: 'scratch', id: su.searchParams.get('id'), site: true };
     } catch (err) {}
@@ -7681,7 +7713,7 @@ function chatEmbedsHTML(content) {
         n++;
         if (e.k === 'scratch') {
             var sid = encodeURIComponent(e.id);
-            html += '<div class="sb3-card" data-pid="' + sid + '" data-src="https://turbowarp.org/' + sid + '/embed?autoplay">' +
+            html += '<div class="sb3-card" data-pid="' + sid + '" data-src="' + sid + '">' +
                 '<div class="sc-thumb" onclick="chatCardToggle(this)"><img loading="lazy" alt="" referrerpolicy="no-referrer" src="https://cdn2.scratch.mit.edu/get_image/project/' + sid + '_480x360.png" onerror="this.style.display=\'none\'"><span class="sc-play">▶</span></div>' +
                 '<div class="sc-meta">' + esc(ct('scTitle')) + '<small>#' + esc(e.id) + '</small></div>' +
                 '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">▶ ' + esc(ct('sb3Run')) + '</button>' +
@@ -7734,8 +7766,7 @@ function chatCardsMeta(root) {
 
 function chatEmbedPlay(el) {
     var k = el.dataset.k, id = el.dataset.id;
-    var src = k === 'scratch' ? 'https://turbowarp.org/' + encodeURIComponent(id) + '/embed'
-            : k === 'yt' ? 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) + '?autoplay=1'
+    var src = k === 'yt' ? 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) + '?autoplay=1'
             : 'https://embed.nicovideo.jp/watch/' + encodeURIComponent(id);
     var f = document.createElement('iframe');
     f.src = src;
@@ -7911,11 +7942,11 @@ function chatFileHTML(f) {
 
 // 添付した .sb3 をチャット内で実行できるカードにする。実行するまではiframeを読み込まない。
 function chatSb3CardHTML(f, mb) {
-    return '<div class="sb3-card" data-src="' + esc('https://turbowarp.org/embed?autoplay&project_url=' + encodeURIComponent(f.url)) + '">' +
+    return '<div class="sb3-card" data-src="' + esc(f.url) + '">' +
         '<div class="sc-head"><span class="sc-ico">sb3</span><span class="sc-body"><b>' + esc(f.name) + '</b><small>' + mb + '</small></span></div>' +
         '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">▶ ' + esc(ct('sb3Run')) + '</button>' +
         '<a class="sc-sub" href="' + esc(f.url) + '" download="' + esc(f.name) + '" target="_blank" rel="noopener">' + esc(ct('sb3Save')) + '</a>' +
-        '<a class="sc-sub" target="_blank" rel="noopener" href="https://turbowarp.org/?project_url=' + encodeURIComponent(f.url) + '">' + esc(ct('sb3Open')) + ' ↗</a></div>' +
+        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=192&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '">' + esc(ct('sb3Open')) + ' ↗</a></div>' +
         '<div class="sc-stage"></div></div>';
 }
 
@@ -7939,22 +7970,15 @@ function chatCardToggle(el) {
     chatEmbedFrame(stage, card.dataset.src);
 }
 
-// TurboWarp iframeをカード幅に合わせる。カードを閉じるときは呼び出し元で破棄する。
+// BoostFrogの埋め込みをカード幅に合わせる。カードを閉じるときは呼び出し元で破棄する。
 function chatEmbedFrame(el, src) {
-    var f = document.createElement('iframe');
-    f.src = src;
-    f.setAttribute('allowfullscreen', '');
-    f.setAttribute('allowtransparency', 'true');
-    f.setAttribute('allow', 'autoplay; fullscreen; local-network-access; local-network; loopback-network');
-    f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-    f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-presentation');
-    f.style.colorScheme = 'auto';
+    var f = bfEmbedFrame(src, { autoplay: true });
     el.onclick = null;
     el.innerHTML = '';
     el.classList.add('running');
     var fit = function() {
         var w = el.clientWidth || 360;
-        el.style.height = Math.round((w - 2) * 3 / 4 + 56) + 'px';
+        el.style.height = Math.round(w * 3 / 4 + 44) + 'px';
     };
     fit();
     el.appendChild(f);
@@ -8785,8 +8809,11 @@ function pgListSB3Embed(file) {
     var url;
     try { url = new URL(file.url, location.href); } catch (e) { return '<div class="pg-list-sb3-error">SB3を読み込めません</div>'; }
     if (url.protocol !== 'https:' && url.origin !== location.origin) return '<div class="pg-list-sb3-error">SB3を読み込めません</div>';
-    var src = 'https://turbowarp.org/embed?project_url=' + encodeURIComponent(url.href);
-    return '<div class="pg-list-sb3-player"><iframe class="pg-list-sb3-frame" src="' + esc(src) + '" title="' + esc(file.name || 'TurboWarp project') + '" width="482" height="412" loading="lazy" allow="fullscreen; autoplay" allowtransparency="true" frameborder="0" scrolling="no" allowfullscreen style="color-scheme:auto" referrerpolicy="no-referrer"></iframe></div>';
+    return '<div class="pg-list-sb3-player" data-url="' + esc(url.href) + '"><button type="button" class="pg-list-sb3-go" onclick="pgListSb3Run(this)" aria-label="' + esc(ct('pg_run_sb3')) + '"><span>▶</span><b>' + esc(file.name || 'project.sb3') + '</b></button></div>';
+}
+function pgListSb3Run(btn) {
+    var box = btn.parentNode, f = bfEmbedFrame(box.dataset.url, { autoplay: true });
+    f.className = 'pg-list-sb3-frame'; box.innerHTML = ''; box.appendChild(f);
 }
 function pgSb3Embed(file, key) {
     return '<div class="pg-sb3-box" id="pg-sb3-' + esc(key) + '" data-url="' + esc(file.url) + '" data-name="' + esc(file.name || 'project.sb3') + '">' +
@@ -8809,13 +8836,7 @@ function pgSb3Open(key) {
     var raw = box.getAttribute('data-url') || '', url;
     try { url = new URL(raw, location.href); } catch (e) { return; }
     if (url.protocol !== 'https:' && url.origin !== location.origin) return;
-    var frame = document.createElement('iframe');
-    frame.src = 'https://turbowarp.org/embed?project_url=' + encodeURIComponent(url.href);
-    frame.title = 'TurboWarp SB3 player'; frame.loading = 'lazy'; frame.allow = 'fullscreen; autoplay';
-    frame.allowFullscreen = true; frame.referrerPolicy = 'no-referrer'; frame.className = 'pg-sb3-frame';
-    frame.setAttribute('width', '482'); frame.setAttribute('height', '412');
-    frame.setAttribute('allowtransparency', 'true'); frame.setAttribute('frameborder', '0');
-    frame.setAttribute('scrolling', 'no'); frame.style.colorScheme = 'auto';
+    var frame = bfEmbedFrame(url.href, { autoplay: true }); frame.className = 'pg-sb3-frame';
     var close = document.createElement('button'); close.type = 'button'; close.className = 'pg-btn';
     close.textContent = ct('pg_close_player'); close.onclick = function() { pgSb3Close(key); };
     box.innerHTML = ''; box.appendChild(frame);
@@ -10215,7 +10236,7 @@ var NT = {
     pProjects: '作品', pLoves: '合計 ♥', pAvg: '受けた評価', pPosts: 'チャット投稿', pGiven: 'つけた評価', pScratch: 'Scratchで見る', pAccount: 'アカウント / ログアウト', pNone: '収録されている作品はありません', pNoUser: 'このユーザーは収録されていません', pMore: 'もっと見る',
     aApps: '申請', aReports: '通報', aBans: '投稿禁止', aEmpty: 'ありません', aHide: '隠す', aRestore: '戻す', aDelete: '削除', aBan: '投稿禁止', aUnban: '解除', aBanName: 'ユーザー名', aBanAdd: '禁止する', aDone: '反映しました', aFail: '失敗しました', aReports2: '通報数', aHidden: '（非表示中）',
     sortLoves: 'ハート順', sortNewest: '新しい順', sortOldest: '古い順',
-    ppBy: '作者', ppHow: '使い方', shLink: 'この作品のリンクをコピー', lnkCopy: 'リンクをコピー', shPage: '作品ページ', shTap: '▶ 旗をタップで開始', shModeTap: 'タップで開始（速い）', shModeAuto: '自動実行', shInfo: '使い方・メモ', shOpen: 'ショートで見る', shBtn: 'ショート', ppAuto: '開いたらすぐ実行', ppInfoFail: '読み込めませんでした', ppNotes: 'メモとクレジット', ppPlay: '▶ ここで実行（TurboWarp）', ppStop: '■ 停止', ppScratch: 'Scratchで開く', ppTW: 'TurboWarpで開く', ppRate: 'この作品を評価', ppDist: '評価の内訳', ppPeople: function(n) { return n + '人'; }, ppNoRate: 'まだ評価がありません', ppLoginRate: '評価するにはログインしてください', ppRemove: '評価を取り消す', ppNotFound: 'この作品は収録されていません', ppSaved: '評価しました', ppFail: '評価できませんでした', ppAvg: function(a, c) { return '★' + a + '（' + c + '件）'; }, ppLogout: 'ログアウト' },
+    ppBy: '作者', ppHow: '使い方', shLink: 'この作品のリンクをコピー', lnkCopy: 'リンクをコピー', shPage: '作品ページ', shTap: '▶ 旗をタップで開始', shModeTap: 'タップで開始（速い）', shModeAuto: '自動実行', shInfo: '使い方・メモ', shOpen: 'ショートで見る', shBtn: 'ショート', ppAuto: '開いたらすぐ実行', ppInfoFail: '読み込めませんでした', ppNotes: 'メモとクレジット', ppPlay: '▶ ここで実行', ppStop: '■ 停止', ppScratch: 'Scratchで開く', ppTW: 'BoostFrogで開く', ppRate: 'この作品を評価', ppDist: '評価の内訳', ppPeople: function(n) { return n + '人'; }, ppNoRate: 'まだ評価がありません', ppLoginRate: '評価するにはログインしてください', ppRemove: '評価を取り消す', ppNotFound: 'この作品は収録されていません', ppSaved: '評価しました', ppFail: '評価できませんでした', ppAvg: function(a, c) { return '★' + a + '（' + c + '件）'; }, ppLogout: 'ログアウト' },
   en: { back: '← Back', rankWeek: 'This week', rankAll: 'All time', rankEmpty: 'No ratings this week yet', rankStat: function(a, c, s) { return '★' + a + ' (' + c + ')' + (s ? ' · saved ' + s : ''); },
     genreAll: 'All genres', genreTitle: 'Genres (pick any that fit; confirmed with 2 votes or one from staff)', genreErr: 'Could not save genre', genreMax: 'Vote limit reached',
     g_3d: '3D', g_physics: 'Physics', g_engine: 'Game engine', g_render: 'Rendering', g_algorithm: 'Algorithm', g_math: 'Math', g_tool: 'Tool', g_media: 'Image / video', g_audio: 'Audio', g_ai: 'AI / ML', g_other: 'Other',
@@ -10223,7 +10244,7 @@ var NT = {
     pProjects: 'Projects', pLoves: 'Total ♥', pAvg: 'Ratings received', pPosts: 'Chat posts', pGiven: 'Ratings given', pScratch: 'View on Scratch', pAccount: 'Account / Log out', pNone: 'No projects included', pNoUser: 'This user is not included', pMore: 'Load more',
     aApps: 'Applications', aReports: 'Reports', aBans: 'Banned', aEmpty: 'Nothing here', aHide: 'Hide', aRestore: 'Restore', aDelete: 'Delete', aBan: 'Ban', aUnban: 'Unban', aBanName: 'Username', aBanAdd: 'Ban', aDone: 'Done', aFail: 'Failed', aReports2: 'Reports', aHidden: ' (hidden)',
     sortLoves: 'Most loved', sortNewest: 'Newest', sortOldest: 'Oldest',
-    ppBy: 'By', ppHow: 'Instructions', shLink: 'Copy link to this project', lnkCopy: 'Copy link', shPage: 'Project page', shTap: '▶ Tap the flag to start', shModeTap: 'Tap to start (fast)', shModeAuto: 'Auto-run', shInfo: 'How to / Notes', shOpen: 'Watch as Shorts', shBtn: 'Shorts', ppAuto: 'Run on open', ppInfoFail: 'Could not load', ppNotes: 'Notes and Credits', ppPlay: '▶ Play here (TurboWarp)', ppStop: '■ Stop', ppScratch: 'Open on Scratch', ppTW: 'Open on TurboWarp', ppRate: 'Rate this project', ppDist: 'Rating breakdown', ppPeople: function(n) { return String(n); }, ppNoRate: 'No ratings yet', ppLoginRate: 'Log in to rate', ppRemove: 'Remove my rating', ppNotFound: 'This project is not included', ppSaved: 'Rated', ppFail: 'Could not rate', ppAvg: function(a, c) { return '★' + a + ' (' + c + ')'; }, ppLogout: 'Log out' }
+    ppBy: 'By', ppHow: 'Instructions', shLink: 'Copy link to this project', lnkCopy: 'Copy link', shPage: 'Project page', shTap: '▶ Tap the flag to start', shModeTap: 'Tap to start (fast)', shModeAuto: 'Auto-run', shInfo: 'How to / Notes', shOpen: 'Watch as Shorts', shBtn: 'Shorts', ppAuto: 'Run on open', ppInfoFail: 'Could not load', ppNotes: 'Notes and Credits', ppPlay: '▶ Play here', ppStop: '■ Stop', ppScratch: 'Open on Scratch', ppTW: 'Open in BoostFrog', ppRate: 'Rate this project', ppDist: 'Rating breakdown', ppPeople: function(n) { return String(n); }, ppNoRate: 'No ratings yet', ppLoginRate: 'Log in to rate', ppRemove: 'Remove my rating', ppNotFound: 'This project is not included', ppSaved: 'Rated', ppFail: 'Could not rate', ppAvg: function(a, c) { return '★' + a + ' (' + c + ')'; }, ppLogout: 'Log out' }
 };
 function nt(k, a, b, c) { var v = (NT[currentLang] || NT.ja)[k]; if (v === undefined) return k; return typeof v === 'function' ? v(a, b, c) : v; }
 
@@ -11132,7 +11153,7 @@ maybeShowPushBanner();   // ページを開いた直後
         <div class="tw-warn-title" id="tw-warn-title-text">Scratchで開きますか？</div>
         <div class="tw-warn-body" id="tw-warn-body"></div>
         <div class="tw-warn-btns">
-            <button class="tw-warn-btn tw-warn-btn-tw" id="tw-warn-open-tw">TurboWarp で開く</button>
+            <button class="tw-warn-btn tw-warn-btn-tw" id="tw-warn-open-tw">BoostFrog で開く</button>
             <button class="tw-warn-btn tw-warn-btn-scratch" id="tw-warn-open-scratch">Scratch で開く</button>
             <button class="tw-warn-btn tw-warn-btn-cancel" id="tw-warn-cancel-btn" onclick="closeTWWarn()">キャンセル</button>
         </div>

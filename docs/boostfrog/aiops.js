@@ -70,7 +70,7 @@
     async function model(b, k, p, undo) {
       var nm = String(p.name || 'モデル').replace(/\.(obj|glb|gltf|zip)$/i, '').slice(0, 50), full = nm + '.obj', v = p.props || {}, was = listVar(full), info; undo.push(was ? { o: 'lset', id: was.id, key: await keep(JSON.stringify(was.value)) } : { o: 'ldel', n: full });
       var fs = k === 'glb' ? [] : await files(b, k, full), g = k === 'glb' ? b : null; if (k === 'zip') { var gf = fs.filter(function (f) { return /\.glb$/i.test(f.name); })[0]; if (gf && !fs.some(function (f) { return /\.obj$/i.test(f.name); })) g = new Uint8Array(await gf.arrayBuffer()); }
-      if (g) { var c = await X.mdOpen(nm); await c.load(g, nm); info = await c.put(nm, v.image !== false); return '3Dモデルをリスト「' + full + '」に入れました。三角形 ' + info.tris + '、画像 ' + info.images + '枚' + (info.items > 200000 ? '。項目が ' + info.items + ' 個あり、Scratchの上限20万個を超えています' : ''); }
+      if (g) { var c = await X.mdOpen(nm); await c.load(g, nm); info = await c.put(nm, v.image !== false); await X.mdKeep(); return '3Dモデルをリスト「' + full + '」に入れました。三角形 ' + info.tris + '、画像 ' + info.images + '枚' + (info.items > 200000 ? '。項目が ' + info.items + ' 個あり、Scratchの上限20万個を超えています' : ''); }
       var T = function (x) { return new Response(x).text(); }, ob = fs.filter(function (f) { return /\.obj$/i.test(f.name); })[0], mt = ''; if (!ob) throw new Error('ZIPの中に、OBJかGLBがありません');
       for (var f of fs) if (/\.mtl$/i.test(f.name)) mt += await T(f) + '\n'; if (p.mtl_url) mt += text(await bytesOf({ url: p.mtl_url })); var im = fs.filter(function (f) { return /\.(png|jpe?g|webp|bmp|gif)$/i.test(f.name); }); for (var u of [].concat(p.images || v.images || []).slice(0, 32)) im.push(new File([await bytesOf({ url: u })], decodeURIComponent(new URL(u).pathname.split('/').pop())));
       var r = await window.__twObjPack(await T(ob), mt, im), tris = 0; r.lines.forEach(function (x) { if (/^f /i.test(x)) tris += x.split(' ').length - 3; }); if (!tris) throw new Error('OBJの中に、形のデータがありません'); await window.__twObjPut(nm, r.lines);
@@ -91,6 +91,27 @@
       }
       done = X.sprites().filter(function (x) { return before.indexOf(x) < 0; }); done.forEach(function (x) { undo.unshift({ o: 'sdel', n: x.sprite.name }); });
       return 'スプライトを入れました: ' + done.map(nameOf).join(', ') + (k === 'sb3' ? '\nステージの背景とコードは入れていません' : '');
+    }
+
+    /* ---- OBJのリスト → ほかのソフトで開ける OBJ・MTL・PNG ---- */
+    async function objZip(lines, name) {
+      var O = ['mtllib model.mtl'], M = [], T = [], used = 0, all = '', cur = null, mat = {}, tris = 0;
+      var add = function (n) { cur = mat[n]; if (!cur) { cur = mat[n] = { n: n, kd: '0.8 0.8 0.8', t: '' }; M.push(cur); } };
+      for (var i = 0; i < lines.length; i++) {
+        var x = String(lines[i]), m;
+        if ((m = /^_tex (\d+) (\d+)/.exec(x))) {
+          var w = +m[1], h = +m[2], c = document.createElement('canvas'); c.width = w; c.height = h; var g = c.getContext('2d'), d = g.createImageData(w, h); for (var k = 0; k < w * h; k++) { var v = Number(lines[i + 1 + k]), q = ((h - 1 - Math.floor(k / w)) * w + k % w) * 4; if (v >= 0) { d.data[q] = v >> 16 & 255; d.data[q + 1] = v >> 8 & 255; d.data[q + 2] = v & 255; d.data[q + 3] = 255; } }
+          g.putImageData(d, 0, 0); T.push(await new Promise(function (r) { c.toBlob(r, 'image/png'); })); i += w * h;
+        } else if ((m = /^newmtl (.*)/i.exec(x))) add(m[1]);
+        else if ((m = /^kd (.*)/i.exec(x))) { if (!cur) add('default'); cur.kd = m[1]; }
+        else if ((m = /^map_kd (.*)/i.exec(x))) { if (cur) cur.t = m[1]; else all = m[1]; }
+        else if ((m = /^usemtl (.*)/i.exec(x))) { used = 1; if (!mat[m[1]]) { var keepCur = cur; add(m[1]); cur = keepCur; } O.push(x); }
+        else if (/^(v|vt) /i.test(x)) O.push(x);
+        else if (/^f /i.test(x)) { if (!used) { used = 1; if (!mat['default']) { var kc = cur; add('default'); cur = kc; } O.push('usemtl default'); } tris += x.trim().split(' ').length - 3; O.push(x); }
+      }
+      if (!tris) throw new Error('「' + name + '」の中に、形のデータがありません');
+      var z = new vm.exports.JSZip(); z.file('model.obj', O.join('\n') + '\n'); z.file('model.mtl', M.map(function (a) { var t = a.t || all; return 'newmtl ' + a.n + '\nKd ' + a.kd + (t ? '\nmap_Kd texture' + t + '.png' : ''); }).join('\n\n') + '\n'); T.forEach(function (b, j) { z.file('texture' + (j + 1) + '.png', b); });
+      return { b: await z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }), tris: tris, images: T.length, mats: M.length };
     }
 
     /* ---- 画面に出す変数・リスト ---- */
@@ -196,6 +217,14 @@
         var m = monOf(p), w = monNow(m), v = p.props || {}, pos = Object.assign({}, w.pos), on = v.visible == null ? true : !!v.visible, mode = m.op === 'data_variable' ? { normal: 'default', 'default': 'default', large: 'large', slider: 'slider' }[v.mode] || w.m : 'list';
         var set = function (k, to, a, b) { if (v[k] == null) return; if (!isFinite(v[k])) throw new Error(k + ' は数で書いてください'); pos[to] = Math.max(a, Math.min(b, Number(v[k]))); }; set('x', 'x', 0, 479); set('y', 'y', 0, 359); set('width', 'width', 20, 480); set('height', 'height', 20, 360); set('min', 'sliderMin', -1e9, 1e9); set('max', 'sliderMax', -1e9, 1e9);
         await monSet(m, on, mode, pos); u.push({ o: 'mon', mon: m, on: w.on, m: w.m, pos: w.pos }); var q = monNow(m); return '「' + p.name + '」を' + (q.on ? '出しました（x ' + q.pos.x + '、y ' + q.pos.y + '。左上が 0, 0）' : '隠しました');
+      },
+      model_share: async function (p) {   // この端末にだけあるモデルを、部屋に置く
+        if (!await X.mdLoad(String(p.name || ''))) throw new Error('モデル「' + p.name + '」がありません'); var r = await X.mdKeep(); if (!r.ok) throw new Error('モデルを部屋に置けませんでした（' + r.error + '）'); return 'ok';
+      },
+      model_file: async function (p) {
+        var n = String(p.name || '').replace(/\.obj$/i, ''), v = p.props || {}, l = null, li = listVar(n + '.obj'), from = '作品のリスト「' + n + '.obj」';
+        if (v.from !== 'list' && await X.mdLoad(n)) { var c = await X.mdOpen(n), q = await c.toObj(Math.max(0, Number(v.max_tris) || 0), !v.max_tris); l = q.lines || q.text.trim().split('\n'); from = 'モデル「' + n + '」'; } else if (li) l = li.value; if (!l) throw new Error('モデルも、リスト「' + n + '.obj」もありません');
+        var z = await objZip(l, n), k = 'export-' + rand() + '.zip'; await X.putAsset(k, z.b); return JSON.stringify({ key: k, bytes: z.b.length, tris: z.tris, images: z.images, mats: z.mats, from: from });
       },
       save_sb3: async function () {
         var b = await vm.saveProjectSb3('arraybuffer'), k = 'export-' + rand() + '.sb3'; if (b instanceof Blob) b = await b.arrayBuffer(); await X.putAsset(k, new Uint8Array(b)); return 'SB3に保存しました（' + (b.byteLength / 1048576).toFixed(1) + 'MB。Scratchでも開ける形に変えてあります）。このリンクを使う人に渡してください。リンクを知っている人は、だれでもダウンロードできます:\n' + X.url('asset', 'room=' + X.ROOM + '&key=' + k);

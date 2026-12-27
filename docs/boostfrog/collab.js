@@ -844,9 +844,28 @@
   }
   function mdLast(n) { var k = 'bf_model_last_' + ROOM; try { if (n) localStorage.setItem(k, n); else return localStorage.getItem(k) || ''; } catch (_) {} return n || ''; }
   function mdName(n) { mdl.name = n || ''; mdl.t.firstChild.textContent = n || '3Dモデル'; if (n) mdLast(n); }
-  function mdKeep(c) { var o = c.out, n = mdl.name; if (o && n) mdDb(function (st) { return st.put({ glb: o.glb, rep: o.rep, t: Date.now() }, ROOM + '/' + n); }); }
+  /* できた形とコードは、部屋(サーバー)にも置く。ほかの人・ほかの端末・AIの自動の画面からも、同じモデルを出せる */
+  function mdKeys(n, v) { var k = 'bf_model_keys_' + ROOM, o = {}; try { o = JSON.parse(localStorage.getItem(k) || '{}') || {}; if (v !== undefined) { if (v) o[n] = v; else delete o[n]; localStorage.setItem(k, JSON.stringify(o)); } } catch (_) {} return o[n] || ''; }
+  async function mdKeep(c) {      // 戻り値: 部屋に置けたか { ok } / { error }
+    var o = c.out, n = mdl.name, code = mdStore()[n] || ''; if (!o || !n) return { error: '形がありません' }; mdKeys(n, 'local');
+    var saved = mdDb(function (st) { return st.put({ glb: o.glb, rep: o.rep, t: Date.now() }, ROOM + '/' + n); }), r = await mdShare(n, code, o.glb, o.rep); await saved; return r;
+  }
+  async function mdShare(n, code, glb, rep) {
+    try {
+      var h = new TextEncoder().encode(JSON.stringify({ name: n, code: code, rep: rep || null })), b = new Uint8Array(4 + h.length + glb.length); new DataView(b.buffer).setUint32(0, h.length, true); b.set(h, 4); b.set(glb, 4 + h.length);
+      var r = await fetch(url('model', 'room=' + ROOM + '&cid=' + CID), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: b }), j = await r.json().catch(function () { return {}; });
+      if (!r.ok || !j.key) return { error: r.status === 404 ? 'サーバーが古いため' : j.why || 'サーバーが受け取りませんでした' }; mdKeys(n, j.key); return { ok: 1 };
+    } catch (_) { return { error: '通信できませんでした' }; }
+  }
+  async function mdRoom() { try { var r = await fetch(url('models', 'room=' + ROOM + '&cid=' + CID)); return r.ok ? (await r.json()).items || [] : []; } catch (_) { return []; } }   // 新しい順
+  async function mdSync(n) {      // 部屋の方が新しければ、この端末の分を入れかえて true
+    try {
+      if (mdKeys(n) === 'local') return false; var r = await fetch(url('model', 'room=' + ROOM + '&cid=' + CID + '&name=' + encodeURIComponent(n))); if (!r.ok) return false; var m = await r.json(); if (!m.key || mdKeys(n) === m.key) return false;
+      var g = await getAsset(m.key); delete assetCache[m.key]; var s = mdStore(); s[n] = m.code; mdStore(s); await mdDb(function (st) { return st.put({ glb: g, rep: m.rep, t: Date.now() }, ROOM + '/' + n); }); mdKeys(n, m.key); return true;
+    } catch (_) { return false; }
+  }
   async function mdLoad(n) {      // 取っておいた形を出す。なければ false
-    var c = await mdOpen(); if (c.busy) return false; var d = await mdDb(function (st) { return st.get(ROOM + '/' + n); });
+    var c = await mdOpen(); if (c.busy) return false; await mdSync(n); var d = await mdDb(function (st) { return st.get(ROOM + '/' + n); });
     if (!d || !d.glb) return false; mdName(n); c.code = mdStore()[n] || ''; await c.load(d.glb, n, d.rep); return true;
   }
   var mdIc = { full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', small: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/>', down: '<path d="M6 9l6 6 6-6"/>' };
@@ -876,18 +895,19 @@
   function mdHide() { if (!mdl) return; mdMenu(false); mdl.el.classList.add('off'); mdl.el.inert = true; try { localStorage.setItem('bf_md_hide', '1'); } catch (_) {} try { if (!mdJob || mdJob.end) mdl.f.contentWindow.craft.stopMove(); } catch (_) {} mdBtn(); }
   async function mdShow() {       // 人がボタンで出す。最後に見ていたモデルをそのまま出す
     var fresh = !mdl; mdOpen().catch(function () {}); if (!mdl) return; mdl.el.classList.remove('off'); mdl.el.inert = false; mdFit(); try { localStorage.removeItem('bf_md_hide'); } catch (_) {} mdBtn();
-    if (!fresh || mdl.name) return; var all = Object.keys(mdStore()), n = mdLast(); if (all.indexOf(n) < 0) n = all[all.length - 1]; if (n) mdPick(n);
+    if (!fresh || mdl.name) return; var all = Object.keys(mdStore()), n = mdLast(); if (all.indexOf(n) < 0) n = all[all.length - 1]; if (!n) { var rm = (await mdRoom())[0]; n = rm && rm.n; } if (n) mdPick(n);
   }
   async function mdPick(n) {      // 一覧から選ぶ。形が残っていなければ、コードから作り直す
     mdMenu(false); if (mdJob && !mdJob.end) return void status('いま作っているので、終わってから選んでください');
     try { if (await mdLoad(n)) return; var code = mdStore()[n], c = await mdOpen(); if (!code || mdJob && !mdJob.end) return; mdName(n); var j = mdJob = { end: false, me: true }; mdBtn(); j.p = c.make(code, n).then(function (r) { if (r.ok) mdKeep(c); return ''; }, function () { return ''; }).then(function (x) { j.end = true; if (mdJob === j) mdJob = null; mdBtn(); return x; }); } catch (_) {}
   }
-  function mdMenu(on) {
+  async function mdMenu(on, rm) {
     if (!mdl) return; var o = mdl.el.querySelector('.ml'); if (o) o.remove(); mdl.t.setAttribute('aria-expanded', on ? 'true' : 'false'); if (!on) return;
-    var all = Object.keys(mdStore()).reverse(), m = document.createElement('div'); m.className = 'ml'; if (!all.length) { m.textContent = 'まだモデルはありません'; m.classList.add('no'); }
+    if (!rm) mdRoom().then(function (l) { if (mdl && mdl.el.querySelector('.ml')) mdMenu(true, l); });   // 部屋にある分は、届いてから足す
+    var all = Object.keys(mdStore()).reverse(), m = document.createElement('div'); (rm || []).forEach(function (x) { if (all.indexOf(x.n) < 0) all.push(x.n); }); m.className = 'ml'; if (!all.length) { m.textContent = 'まだモデルはありません'; m.classList.add('no'); }
     all.forEach(function (n) {
       var w = document.createElement('div'), b = document.createElement('button'), d = document.createElement('button'); b.type = d.type = 'button'; b.className = 'nm' + (n === mdl.name ? ' cur' : ''); b.textContent = n; b.onclick = function () { mdPick(n); };
-      d.innerHTML = mdSvg('bin'); d.title = '消す'; d.setAttribute('aria-label', n + ' を消す'); d.onclick = function () { if (!confirm('モデル「' + n + '」を消しますか？')) return; var s = mdStore(); delete s[n]; mdStore(s); mdDb(function (st) { return st.delete(ROOM + '/' + n); }); if (mdl.name === n) { mdName(''); try { mdl.f.contentWindow.craft.clear(); } catch (_) {} } mdMenu(true); };
+      d.innerHTML = mdSvg('bin'); d.title = '消す'; d.setAttribute('aria-label', n + ' を消す'); d.onclick = function () { if (!confirm('モデル「' + n + '」を消しますか？' + ((rm || []).some(function (x) { return x.n === n; }) ? '\n部屋からも消えます。作品に入れた分と、作った人の端末にある分は残ります。' : ''))) return; mdKeys(n, ''); jpost('model_del', { room: ROOM, cid: CID, name: n }).catch(function () {}).then(function () { if (mdl && mdl.el.querySelector('.ml')) mdMenu(true); }); var s = mdStore(); delete s[n]; mdStore(s); mdDb(function (st) { return st.delete(ROOM + '/' + n); }); if (mdl.name === n) { mdName(''); try { mdl.f.contentWindow.craft.clear(); } catch (_) {} } };
       w.append(b, d); m.appendChild(w);
     });
     mdl.el.appendChild(m);
@@ -918,6 +938,7 @@
   function mdDone() { mdBtn(); var b = document.getElementById('twc-co-model'); if (b && !mdShown()) b.classList.add('new'); }
   window.__twMd = { show: mdShow, hide: mdHide, shown: mdShown, toggle: function () { if (mdShown()) mdHide(); else mdShow(); }, _load: mdLoad, _keep: mdKeep, _name: mdName, _open: mdOpen };
   async function aiModel(p) {
+    if (p.name && p.svg == null && !(p.props && p.props.code) && !/^書き方/.test(p.name)) { if (await mdSync(String(p.name).slice(0, 60)) && mdl && mdl.name === String(p.name).slice(0, 60)) mdl.name = ''; }   // ほかの人が直した後なら、新しい方を使う
     var all = mdStore(), nm = String(p.name || p.target || 'モデル').slice(0, 60), pr = p.props || {}, code = p.svg != null ? p.svg : pr.code, ed = p.edits || pr.edits;
     if (code == null && !ed && /^書き方/.test(p.name || '')) { var gt = await mdOpen(); return gt.guideOf(p.name) || '分野は ' + gt.topics.join('、'); }
     if (code == null && !ed && !mdJob && !pr.ref && !(p.name && all[nm])) { var g = await mdOpen(); return g.guideBase.replace(/^.*\n/, '').trim() + '\n\n分野ごとの命令は、作る前に必ず読む: edit_assets の action: "model", name: "書き方 人"。分野は ' + g.topics.join('、') + '。いくつか一緒に読むなら "書き方 人 動き"。寸法を書くだけで仕上がる命令は全部ここにある' + (g.hasRef() ? '\n\n見本の絵が入っています。先に view_costume の sprite: "3Dモデル", name: "見本" で見てください。' : '') + '\n\n使い方: edit_assets の action: "model", name: モデルの名前, svg: コード全部 → 作って結果を返す。一部だけ直すときは svg の代わりに props: {"edits": [{"old": "今の文字", "new": "新しい文字"}]}（old は1か所だけにあること。短く済むので、直しはこちら）。name だけで今のコードを読む。\n見た目は view_costume の sprite: "3Dモデル" で、全身4方向・顔・手（物なら上・下・アップ）と、突き抜けた所のアップが1枚で返る。動きは name: "動き 歩く" で8コマが並ぶ。人の顔と髪は name: "顔" で前・斜め・横・後ろのアップが返る（何人もいる時は "顔 名前"）。物の名前を name に書くと、その物だけを大きく4方向から写す（名前の一部でもよい）。view() で作った視点は name: 視点の名前 で見られる。name: "見本" は、見本の絵と今のモデルを重ねて、足りない所を赤、はみ出した所を青で返す。見本は、人が画面の「見本の絵」で入れるか、props: {"ref": "スプライト名/コスチューム名"} で作品の絵を使う。作ったら必ず見て、直す。コードはこの画面の端末に保存される。\n作品に入れる: props: {"obj": true}（三角形はへらさず、作ったままの形で入る。軽くしたい時は、コードのほうで細かさを下げて作る）。拡張機能「OBJ」が入り、リスト「名前.obj」ができる。twcobj_load のブロックで、点・三角形・色・UV・画像のリストに分ける。描く処理は自分で作る。' + (Object.keys(all).length ? '\n今あるモデル: ' + Object.keys(all).join('、') : ''); }
@@ -937,14 +958,14 @@
       if (mdJob && !mdJob.end) throw new Error('前のモデルを作っている途中です。少し待ってから、もう一度ためしてください');
       var c = await mdOpen(); all[nm] = code = String(code); mdStore(all); mdName(nm);
       var hid = null; try { hid = localStorage.getItem('bf_md_hide'); } catch (_) {} if (!mdShown() && !hid && !mdPhone()) mdShow();   // 自分で閉じた後は、勝手に出さない
-      var j = mdJob = { end: false }; mdBtn(); j.p = c.make(code, nm).then(async function (r) { if (r.ok) mdKeep(c); var ad = r.ok && pr.obj != null ? await putIt(c) : ''; j.end = true; mdDone(); var rv = null, df = null; if (r.ok) try { rv = await c.review(); df = c.diff(); } catch (_) {} mdRev = rv; return c.brief(r) + (rv ? '\n見直し: ' + (rv.text.length ? rv.text.join('、') + '（わざとでなければ直す）' : '突き抜けなし') : '') + (df ? '\n見本との違い:\n' + df.join('\n') : '') + (rv ? '\n次に: view_costume の sprite: "3Dモデル"' + (df ? ', name: "見本"' : '') + ' で絵を1回見て、悪い所を props の edits で直す' : '') + ad + (r.out ? '\nprint の結果:\n' + r.out : ''); }, function (e) { j.end = true; mdBtn(); return 'エラー ' + (e && e.message || e); });
+      var j = mdJob = { end: false }; mdBtn(); j.p = c.make(code, nm).then(async function (r) { var sh = r.ok ? await mdKeep(c) : null, ad = r.ok && pr.obj != null ? await putIt(c) : ''; if (sh) ad += sh.ok ? '\n部屋に保存しました。GLBやOBJのファイルは action: "get_model", name: "' + nm + '" で受け取れます' : '\n注意: 部屋に保存できませんでした（' + sh.error + '）。この画面の端末にだけあります'; j.end = true; mdDone(); var rv = null, df = null; if (r.ok) try { rv = await c.review(); df = c.diff(); } catch (_) {} mdRev = rv; return c.brief(r) + (rv ? '\n見直し: ' + (rv.text.length ? rv.text.join('、') + '（わざとでなければ直す）' : '突き抜けなし') : '') + (df ? '\n見本との違い:\n' + df.join('\n') : '') + (rv ? '\n次に: view_costume の sprite: "3Dモデル"' + (df ? ', name: "見本"' : '') + ' で絵を1回見て、悪い所を props の edits で直す' : '') + ad + (r.out ? '\nprint の結果:\n' + r.out : ''); }, function (e) { j.end = true; mdBtn(); return 'エラー ' + (e && e.message || e); });
     }
     var job = mdJob, r = await Promise.race([job.p, sleep(33000)]); if (r == null) return 'まだ途中です（' + (await mdOpen()).state() + '）。初めてのときは、Blenderの読み込みに時間がかかります。action: "model" だけでもう一度呼ぶと、続きを待ちます';
     if (mdJob === job) mdJob = null; return '「' + nm + '」: ' + r;
   }
   async function aiModelView(what) {
     if (/^見本$|^ref/i.test(what || '')) { var cr = await mdOpen(), rb = await cr.compare(); if (!rb) throw new Error('見本の絵がありません。画面の「見本の絵」で選んでもらうか、edit_assets の action: "model", props: {"ref": "スプライト名/コスチューム名"} で入れてください'); var bm = await createImageBitmap(rb), ru = await new Promise(function (ok) { var f = new FileReader(); f.onload = function () { ok(f.result); }; f.readAsDataURL(rb); }), ro = { name: '見本', cur: 1, fmt: 'jpg', w: bm.width, h: bm.height, cx: 0, cy: 0 }; return { list: [ro], one: ro, image: ru.split(',')[1] }; }
-    if (!(mdl && mdl.name) && !(mdLast() && await mdLoad(mdLast()))) throw new Error('まだモデルがありません。先に edit_assets の action: "model" で作ってください');
+    if (!(mdl && mdl.name)) { var ln = mdLast() || ((await mdRoom())[0] || {}).n; if (!ln || !await mdLoad(ln)) throw new Error('まだモデルがありません。先に edit_assets の action: "model" で作ってください'); }
     var pq = null, rw = null, c = await mdOpen(), mv = /^動き\s*(.*)/.exec(what || ''); if (mv && !c.moves().length) throw new Error('このモデルに動きはありません。コードに gait か motion を書いてください'); var fc = !mv && /顔|face/i.test(what || ''), vw = !mv && !fc && what && c.views().indexOf(what) >= 0, b = await (mv ? c.moveSheet(mv[1].trim()) : fc ? c.face(what.replace(/顔|face/i, '').trim()) : vw ? c.viewShot(what, 960) : what ? (pq = await c.part(String(what))) || c.sheet(480) : (rw = await c.review()) && rw.blob); mdRev = rw || mdRev; if (!b) throw new Error('まだモデルがありません'); var u = await new Promise(function (ok) { var f = new FileReader(); f.onload = function () { ok(f.result); }; f.readAsDataURL(b); });
     var o = { name: mdl.name, cur: 1, fmt: 'jpg', w: rw ? 1200 : fc || pq ? 880 : 960, h: rw ? (rw.bad ? 900 : 600) : fc || pq ? 880 : vw ? 614 : 788, cx: 0, cy: 0 }; return { list: [o], one: o, image: u.split(',')[1] };
   }
@@ -1041,6 +1062,7 @@
       setProps: function (tg, p) { depth++; try { applyProps(tg, p); } finally { depth--; } sendProps(tg); },
       sendVm: function (e) { reserve(function () { return e; }); }, refresh: uiRefresh, applyMon: function (e) { applyMon(e); monBase = null; }, sendMonFull: function (m, on) { sendMon(m, on); },
       mdOpen: async function (nm) { var c = await mdOpen(); mdName(nm); return c; },
+      mdKeep: function () { return mdOpen().then(mdKeep); }, mdLoad: mdLoad, mdShown: function () { return mdl && mdl.name || ''; },
       svgCostume: function (t, p) { var s = aiSvg(t); return { name: '', dataFormat: 'svg', asset: s.as, md5: s.as.assetId + '.svg', assetId: s.as.assetId, rotationCenterX: p.center_x != null ? Number(p.center_x) : s.w / 2, rotationCenterY: p.center_y != null ? Number(p.center_y) : s.h / 2, bitmapResolution: 1 }; } }));
   }
 

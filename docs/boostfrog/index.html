@@ -9,7 +9,7 @@ if(window.__twEmbed)return;
 var H=document.documentElement,ticks=[],SI=window.setInterval,loading=true;
 /* この HTML の中の「ときどき見て直す」処理を覚えておき、画面が変わったときは、次の番を待たずに動かす */
 window.setInterval=function(f,ms){var id=SI.apply(window,arguments),c=document.currentScript;if(loading&&typeof f==='function'&&ms>=300&&ms<=800&&c&&!c.src)ticks.push(f);return id};
-function kick(){for(var i=0;i<ticks.length;i++)try{ticks[i]()}catch(e){}}
+function kick(){try{window.__bfFly&&window.__bfFly()}catch(e){}for(var i=0;i<ticks.length;i++)try{ticks[i]()}catch(e){}}
 window.__bfKick=kick;
 function cover(cls){var d=document.createElement('div');d.className='bf-calm '+cls;d.setAttribute('aria-hidden','true');d.innerHTML='<i></i>';return d}
 /* 見えている部品の位置と数。同じ値が続いたら、落ち着いたとみなす */
@@ -17,7 +17,7 @@ function sign(root,sel){var o=[],l=root.querySelectorAll(sel);for(var i=0;i<l.le
 function settle(d,root,sel,opt,end){
  var t0=performance.now(),old='',since=t0,n=0,out=false;
  function fin(){if(out)return;out=true;d.remove();end&&end()}
- function step(){if(out)return;var now=performance.now();n++;if(n===1||n===4)kick();if(opt.each)opt.each();
+ function step(){if(out)return;var now=performance.now();n++;if(n===1||n===4||n===10)kick();if(opt.each)opt.each();
   var s=(opt.ready&&!opt.ready()?'x'+n:'')+sign(root,sel);if(s!==old){old=s;since=now;opt.count=0}else opt.count=(opt.count||0)+1;
   if(opt.count>=4&&now-since>=opt.quiet||now-t0>opt.max)return fin();requestAnimationFrame(step)}
  requestAnimationFrame(step);setTimeout(fin,opt.max+300);return fin;
@@ -38,6 +38,8 @@ window.__bfCalmEditor=function(whole,quiet){
  var each=function(){var r=box.getBoundingClientRect();d.style.left=r.left+'px';d.style.top=r.top+'px';d.style.width=r.width+'px';d.style.height=r.height+'px'};
  each();b.appendChild(d);var me=cur={whole:whole};me.fin=settle(d,b,SEL,{quiet:quiet||(whole?130:90),max:4000,each:each,ready:function(){return !/エディターを読み込み中/.test(($('inspectorContent')||{}).textContent||'')}},function(){if(cur===me)cur=null});
 };
+/* 端末の向きを変えたとき */
+try{matchMedia('(orientation:portrait)').addEventListener('change',function(){var b=$('inspectorBackdrop');if(b&&!b.classList.contains('hidden')){if(cur)cur.fin();window.__bfCalmEditor(true,200)}})}catch(e){}
 })();</script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
@@ -46295,6 +46297,7 @@ add();document.addEventListener('DOMContentLoaded',add)})();</script>
     if(w<700&&h>w*1.1)return Math.round(Math.max(.36,Math.min(.6,(0.5*w-26)/364))*50)/50; return Math.round(Math.max(0.2,Math.min(0.75,h/700,w/1400,(0.5*w-26)/430))*50)/50; }
   function hasSaved(){ try{const v=parseFloat(localStorage.getItem('tw_flyout_scale')); return v>0.15&&v<1.6;}catch(_){return false} }
   window.__twFlyoutSaved = hasSaved;
+  window.__bfFly=function(){ if(!hasSaved()&&window.__inspWS)window.__twApplyFlyoutScale(window.__inspWS) };   // 幕をかけている間に、先に合わせる
   let rzT=0; window.addEventListener('resize',function(){ if(hasSaved())return; clearTimeout(rzT); rzT=setTimeout(function(){ try{ window.__inspWS&&window.__twApplyFlyoutScale(window.__inspWS) }catch(_){} },260); });
   function get(){ try{const v=parseFloat(localStorage.getItem('tw_flyout_scale')); if(v>0.15&&v<1.6) return v;}catch(_){} return defScale(); }
   window.__twFlyoutScale = get;

@@ -1023,6 +1023,11 @@
         .sh-stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
         .sh-thumb { position: absolute; left: 0; right: 0; top: 44px; width: 100%; height: calc(100% - 44px); object-fit: cover; border-radius: 10px; }
                 .sh-info { width: var(--shw); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        @media (orientation: landscape) and (max-height: 520px) {
+            .sh-slide { flex-direction: row; gap: 16px; --shw: min(58vw, calc((var(--sh-h, 300px) - 60px) * 1.3333)); }
+            .sh-slide .sh-stage { flex: none; }
+            .sh-slide .sh-info { flex: 0 1 300px; width: auto; min-width: 0; }
+        }
         .sh-title { font-weight: bold; font-size: 15px; flex: 1 1 100%; cursor: pointer; }
         .sh-sub { color: var(--ink2); font-size: 13px; flex: 1; }
         .sh-stars { display: flex; align-items: center; gap: 2px; }
@@ -2478,7 +2483,7 @@ async function initDB() {
 // 知らない人の作品も動かすので、サイトのログインやデータに触れないように隔離する（sandbox に allow-same-origin は付けない）
 function bfEmbedSrc(what, opt) {
     var q = /^\d{1,12}$/.test(String(what)) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    return '/boostfrog/embed.html?v=195&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '');
+    return '/boostfrog/embed.html?v=196&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '');
 }
 function bfEmbedFrame(what, opt) {
     var f = document.createElement('iframe');
@@ -7808,6 +7813,22 @@ document.addEventListener('load', function(e) {
 }, true);
 var chatPinned = true;
 document.addEventListener('scroll', function(e) { var b = e.target; if (b && b.id === 'chat-list') chatPinned = b.scrollHeight - b.scrollTop - b.clientHeight < 40; }, true);
+// 通話に入る・出る、向きを変えるなどで一覧の大きさが変わっても、いちばん下を見ていたなら下のまま。選んでいるタブも見える所へ
+document.addEventListener('DOMContentLoaded', function() {
+    var box = document.getElementById('chat-list'); if (!box || !window.ResizeObserver) return;
+    var w = 0, h = 0;
+    new ResizeObserver(function() {
+        var nw = box.clientWidth, nh = box.clientHeight; if (!nh || (nw === w && nh === h)) return;
+        w = nw; h = nh; if (chatPinned) chatScrollBottom();
+    }).observe(box);
+});
+if (window.matchMedia) matchMedia('(orientation: portrait)').addEventListener('change', function() {
+    setTimeout(function() {
+        var a = Array.prototype.filter.call(document.querySelectorAll('#header-mode-nav .active'), function(x) { return x.offsetWidth; })[0];
+        for (var n = a && a.parentElement; n && n.id !== 'header-mode-nav'; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 2) { n.scrollLeft += a.getBoundingClientRect().left - n.getBoundingClientRect().left - (n.clientWidth - a.offsetWidth) / 2; break; }
+        if (n && n.id === 'header-mode-nav') n.scrollLeft += a.getBoundingClientRect().left - (n.clientWidth - a.offsetWidth) / 2;
+    }, 60);
+});
 function chatImageHTML(v) {
     if (!v) return '';
     if (v.expired || !v.url) return '<div class="chat-video-gone">' + esc(ct('imageGone')) + '</div>';
@@ -7975,7 +7996,7 @@ function chatSb3CardHTML(f, mb) {
         '<div class="sc-head"><span class="sc-ico">sb3</span><span class="sc-body"><b>' + esc(f.name) + '</b><small>' + mb + '</small></span></div>' +
         '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">▶ ' + esc(ct('sb3Run')) + '</button>' +
         '<a class="sc-sub" href="' + esc(f.url) + '" download="' + esc(f.name) + '" target="_blank" rel="noopener">' + esc(ct('sb3Save')) + '</a>' +
-        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=194&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '">' + esc(ct('sb3Open')) + ' ↗</a></div>' +
+        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=195&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '">' + esc(ct('sb3Open')) + ' ↗</a></div>' +
         '<div class="sc-stage"></div></div>';
 }
 
@@ -8616,7 +8637,7 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=194&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=195&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coVisit(id, { title: (info && info.title) || '' });
@@ -10861,7 +10882,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=194&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=195&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

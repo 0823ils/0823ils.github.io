@@ -19,7 +19,10 @@
     '#bfDbgBar button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 13px;border:0;border-radius:11px;background:var(--fill,#e8f0ec);color:var(--ink,#1f3329);font:650 13px system-ui,sans-serif;cursor:pointer;white-space:nowrap}#bfDbgBar button:hover{background:var(--tint2,#c9ead8)}#bfDbgBar button:focus-visible{outline:2px solid var(--brand,#17955a);outline-offset:2px}#bfDbgBar button.go{background:var(--brand,#17955a);color:#fff}#bfDbgBar button.go:hover{background:var(--brand2,#117a49)}#bfDbgBar button:disabled{opacity:.42;cursor:default}#bfDbgBar button.x{flex:none;align-self:flex-start;width:42px;padding:0;background:transparent;color:var(--mute,#687b71)}' +
     '#bfDbgBar .btn{display:flex;gap:6px;padding:0 12px 12px}#bfDbgBar .btn button{flex:1 1 0;min-width:0;padding:0 6px}#bfDbgBar .btn.step button{flex-direction:column;gap:2px;min-height:54px;font-size:12px}' +
     '#bfDbgBar .leg{display:flex;align-items:center;gap:8px;padding:0 12px 10px;color:var(--mute,#687b71);font-size:12px}#bfDbgBar .leg i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,rgb(226,150,20),rgb(205,20,20))}' +
-    '#bfDbgBar .vars{max-height:min(26vh,230px);overflow:auto;padding:2px 12px 10px;border-top:1px solid var(--line,#d9e5de);overscroll-behavior:contain}#bfDbgBar .vars div{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid var(--line,#d9e5de)}#bfDbgBar .vars span{flex:0 1 40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2,#465950)}#bfDbgBar .vars code{flex:1;min-width:0;font:650 13px ui-monospace,Menlo,monospace;overflow-wrap:anywhere;max-height:3em;overflow:hidden}#bfDbgBar .vars .new code{color:#c2410c}#bfDbgBar .vars h4{margin:9px 0 1px;font:700 12px system-ui,sans-serif;color:var(--mute,#687b71)}#bfDbgBar .vars button{min-height:36px;margin-top:9px}' +
+    '#bfDbgBar .vh{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line,#d9e5de);padding:2px 6px 2px 4px}#bfDbgBar .vh button{min-height:40px;background:transparent;padding:0 8px}#bfDbgBar .vh .t{flex:1;min-width:0;justify-content:flex-start}#bfDbgBar .vh .t span{overflow:hidden;text-overflow:ellipsis}#bfDbgBar .vh .t svg{flex:none;transition:transform .15s}#bfDbgBar .vh .t[aria-expanded=true] svg{transform:rotate(180deg)}#bfDbgBar .vh .all{color:var(--brand-ink,#11794a)}' +
+    '#bfDbgBar .vars{max-height:min(30vh,240px);overflow:auto;padding:0 12px 10px;overscroll-behavior:contain}#bfDbgBar .vars .v{display:flex;align-items:baseline;gap:10px;width:100%;height:auto;min-height:36px;padding:7px 0;border-radius:0;background:transparent;border-bottom:1px solid var(--line,#d9e5de);text-align:left;white-space:normal}#bfDbgBar .vars .v>span{flex:0 0 38%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--ink2,#465950)}#bfDbgBar .vars code{flex:1;min-width:0;font:650 13px/1.5 ui-monospace,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bfDbgBar .vars em{font:600 12px system-ui,sans-serif;color:var(--mute,#687b71);margin-right:7px}#bfDbgBar .vars .new code{color:#c2410c}' +
+    '#bfDbgBar .vars .v.open{display:block;gap:3px;align-items:stretch}#bfDbgBar .vars .v.open>span{display:block;white-space:normal;overflow-wrap:anywhere}#bfDbgBar .vars .v.open code{display:block;max-height:150px;overflow:auto;white-space:normal;overflow-wrap:anywhere}#bfDbgBar .vars p{margin:8px 0;color:var(--mute,#687b71)}' +
+    '@media (max-width:700px){#bfDbgBar .top{padding:8px 4px 6px 10px}#bfDbgBar .top small{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}#bfDbgBar .top.hot small{-webkit-line-clamp:1}#bfDbgBar .btn{padding:0 10px 9px}#bfDbgBar .btn.step button{min-height:48px;font-size:11.5px;gap:0}#bfDbgBar .vars{max-height:min(34vh,260px)}}' +
     'html.bf-pick .blocklyWorkspace .blocklyDraggable,html.bf-pick .blocklyWorkspace .blocklyDraggable *{cursor:pointer!important}html.bf-pick .blocklyBlockCanvas .blocklyDraggable:hover>.blocklyPath{stroke:#e02020;stroke-width:3px}' +
     '.bf-heatt{font:700 17px system-ui,sans-serif;fill:#a01212;stroke:#fff;stroke-width:4px;paint-order:stroke;pointer-events:none}.bf-bp{pointer-events:none}' +
     '.bf-stop>.blocklyPath{stroke:#ffd400!important;stroke-width:5px!important}';
@@ -27,12 +30,25 @@
 
   var mode = '', bar = null, tick = 0;
 
+  /* 止まったブロックを、パネルにかくれない所へ動かす。左はしから読めるように、左に寄せる */
+  function reveal() {
+    var w = ws(), a = D.at, b = w && a && a.b && w.getBlockById(a.b); if (!b || !bar || !w.scrollbar) return;
+    var r = b.svgPath_.getBoundingClientRect(), q = w.getParentSvg().getBoundingClientRect(), z = bar.getBoundingClientRect(), m = w.getMetrics(), top = q.top, end = bar.style.top ? q.bottom : Math.min(q.bottom, z.top); if (bar.style.top) top = z.bottom;
+    var left = q.left + (m.absoluteLeft || 0) + 18, y = top + Math.max(10, Math.min(60, (end - top) * .3)), wide = innerWidth <= 900 || r.left < left || r.right > q.right;
+    try { w.scrollbar.set(m.viewLeft - m.contentLeft + (wide ? r.left - left : 0), m.viewTop - m.contentTop + r.top - y); } catch (_) {}
+  }
   /* sampler を、SharedArrayBuffer なしで使う */
   function engine(pc, hit) {
     var s = vm().runtime.sampler; s.pc = pc || new Int32Array(1); s.hit = hit || null; s.enableBasic = s.enableCommands = !!pc; vm().runtime.resetAllCaches();
   }
+  /* ほかの人のカーソルや枠を、パネルの所だけ切り抜く(パネルの字にかぶらないように) */
+  function shade() {
+    var o = document.getElementById('twc-co-ov'), z = bar && bar.getBoundingClientRect(), c = z ? 'path(evenodd, "M-9999-9999H9999V9999H-9999ZM' + z.left + ' ' + z.top + 'H' + z.right + 'V' + z.bottom + 'H' + z.left + 'Z")' : '';
+    if (o && o.__bfC !== c) { o.__bfC = c; o.style.clipPath = c; }
+  }
+  setInterval(shade, 200);
   function mkBar() { if (bar) bar.remove(); bar = el('div'); bar.id = 'bfDbgBar'; bar.setAttribute('role', 'region'); document.body.appendChild(bar); return bar; }
-  var IC = { play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>', into: '<path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5"/><path d="M6 20h12"/>', over: '<path d="M4 14a8 8 0 0 1 15-3.5M19.5 5.5v5.5H14"/><circle cx="12" cy="17.5" r="1.8" fill="currentColor"/>', out: '<path d="M12 20V9M7.5 13L12 8.5l4.5 4.5"/><path d="M6 4h12"/>', list: '<path d="M4 6h16M4 12h11M4 18h6"/>', again: '<path d="M20 12a8 8 0 1 1-2.5-5.8L20 8.5M20 4v4.5h-4.5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>' };
+  var IC = { play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>', into: '<path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5"/><path d="M6 20h12"/>', over: '<path d="M4 14a8 8 0 0 1 15-3.5M19.5 5.5v5.5H14"/><circle cx="12" cy="17.5" r="1.8" fill="currentColor"/>', out: '<path d="M12 20V9M7.5 13L12 8.5l4.5 4.5"/><path d="M6 4h12"/>', down: '<path d="M6 9.5l6 6 6-6"/>', list: '<path d="M4 6h16M4 12h11M4 18h6"/>', again: '<path d="M20 12a8 8 0 1 1-2.5-5.8L20 8.5M20 4v4.5h-4.5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>' };
   function icon(k) { return window.__bfIcon ? window.__bfIcon(IC[k] || k) : ''; }
   function btn(p, label, fn, cls, ic) { var b = el('button', cls || ''); if (ic) b.innerHTML = icon(ic); b.appendChild(el('span', '', label)); b.onclick = fn; p.appendChild(b); return b; }
   function head(ic, title, sub, hot) { var t = el('div', 'top' + (hot ? ' hot' : '')), i = el('span', 'ic'), d = el('div'), x = el('button', 'x'); i.innerHTML = icon(ic); d.appendChild(el('b', '', title)); d.appendChild(el('small', '', sub)); x.innerHTML = icon('x'); x.title = T('終わる', 'Close'); x.setAttribute('aria-label', x.title); x.onclick = off; t.appendChild(i); t.appendChild(d); t.appendChild(x); bar.appendChild(t); t.b = d.firstChild; t.s = d.lastChild; return t; }
@@ -152,12 +168,12 @@
     if (D.at && !vm().isPaused()) { D.at = null; D.s = null; drawDebug(); marks(); }          // 上の再生ボタンや旗で動き出した
     if (D.s && (D.s.th.status === 4 || vm().runtime.threads.indexOf(D.s.th) < 0) && !vm().isPaused()) { D.s = null; drawDebug(T('このスクリプトは、最後まで動きました', 'This script has finished')); }
   }
-  function go(s) { snap(); D.at = null; D.s = s; drawDebug(); marks(); if (vm().isPaused()) toggle(); }
+  function go(s) { snap(); top0 = 0; D.at = null; D.s = s; drawDebug(); marks(); if (vm().isPaused()) toggle(); }
   function showStop() {
-    var a = D.at; if (!a || mode !== 'debug') return; var L = vm().runtime.sampler.locations[a.loc]; a.t = L.spriteId; a.b = L.blockId; drawDebug(); U().goBlock(a.t, a.b); [60, 350].forEach(function (n) { setTimeout(function () { marks(); place(); }, n); });
+    var a = D.at; if (!a || mode !== 'debug') return; var L = vm().runtime.sampler.locations[a.loc]; a.t = L.spriteId; a.b = L.blockId; drawDebug(); U().goBlock(a.t, a.b); [60, 300].forEach(function (n) { setTimeout(function () { marks(); reveal(); place(); }, n); });
   }
   function show(v) { if (Array.isArray(v)) return T('リスト ', 'list ') + v.length + T('個: ', ': ') + v.slice(0, 20).map(one).join(', ') + (v.length > 20 ? ' …' : ''); return one(v); }
-  function one(v) { return typeof v === 'object' && v ? '{…}' : String(v).slice(0, 200); }
+  function one(v, n) { return typeof v === 'object' && v ? '{…}' : String(v).slice(0, n || 200); }
   var all = false, picking = false, last = {};
   /* 印を付ける間は、ブロックを押すだけで付く・消える(ブロックは動かない) */
   function pick(on) { picking = on; document.documentElement.classList.toggle('bf-pick', on); }
@@ -173,11 +189,11 @@
   function drawDebug(msg) {
     if (!bar) return; bar.textContent = ''; var a = D.at, b = el('div', 'btn'), t = a && a.b && vm().runtime.getTargetById(a.t);
     if (t) {
-      head('stop', T('止まっています', 'Stopped'), label(t, a.b) + T(' の直前（', ' (') + U().tname(t) + (a.th.target.isOriginal ? '' : T('のクローン', ' clone')) + T('）', ')'), true); b.className = 'btn step';
+      head('stop', label(t, a.b), T('この直前で停止中 ・ ', 'Stopped before this ・ ') + U().tname(t) + (a.th.target.isOriginal ? '' : T('のクローン', ' clone')) + ' ・ ' + where(t, a.b), true); b.className = 'btn step';
       btn(b, T('1つ進む', 'Step'), function () { go({ th: a.th, d: -1 }); }, 'go', 'into');
       btn(b, T('定義を飛ばす', 'Step over'), function () { go({ th: a.th, d: depth(a.th) }); }, '', 'over');
       if (depth(a.th)) btn(b, T('定義を出る', 'Step out'), function () { go({ th: a.th, d: depth(a.th) - 1 }); }, '', 'out');
-      btn(b, T('続ける', 'Continue'), function () { go(null); }, '', 'play'); bar.appendChild(b); bar.appendChild(vars(a, t)); return place();
+      btn(b, T('続ける', 'Continue'), function () { go(null); }, '', 'play'); bar.appendChild(b); vars(a, t); return place();
     }
     if (picking) head('stop', bps.size ? T('印を ' + bps.size + ' か所に付けました', bps.size + ' marked') : T('止めたいブロックを押してください', 'Tap a block to stop at'), bps.size ? T('もう一度押すと消えます。よければ「動かす」へ', 'Tap again to remove, then press Run') : T('赤い印が付き、作品がそこで止まるようになります', 'The project will stop there'));
     else head('stop', msg || T('印の所まで動かしています', 'Running to the mark'), msg ? T('もう一度動かすか、印を変えてください', 'Run again or change marks') : T('止まらないときは、その場面まで操作してください', 'Play until it gets there'));
@@ -185,14 +201,26 @@
     if (!picking) btn(b, T('印を変える', 'Change marks'), function () { pick(true); drawDebug(); }); else if (bps.size) btn(b, T('印を全部消す', 'Clear'), function () { bps.clear(); bpChanged(); });
     bar.appendChild(b); place();
   }
+  /* 変数の一覧。1つ1行で、押すと全部見える。スマホでは、はじめは閉じておく */
+  var openV = {}, showV = innerWidth > 700, top0 = 0;
+  function val(v, full) {
+    var c = el('code'), n = full ? 300 : 20; if (!Array.isArray(v)) { c.textContent = full ? String(one(v, 3000)) : one(v); if (c.textContent === '') c.appendChild(el('em', '', T('空の文字', 'empty'))); return c; }
+    c.appendChild(el('em', '', v.length ? v.length + T('個', ' items') : T('空のリスト', 'empty list'))); c.appendChild(document.createTextNode(v.slice(0, n).map(function (x) { return one(x); }).join(', ') + (v.length > n ? ' …' : ''))); return c;
+  }
   function vars(a, t) {
-    var box = el('div', 'vars'), tg = a.th.target, st = vm().runtime.getTargetForStage(), used = {}, add = function (n, v, id) { var r = el('div', id && last[id] !== undefined && last[id] !== show(v) ? 'new' : ''), s = el('span', '', n); s.title = n; r.appendChild(s); r.appendChild(el('code', '', show(v))); box.appendChild(r); }, cap = function (x) { box.appendChild(el('h4', '', x)); };
-    var fr = a.th.__bfSt && a.th.__bfSt[a.th.__bfSt.length - 1];
-    if (fr && fr.args.length) { cap(T('引数', 'Arguments')); var pn = (t.blocks.getProcedureParamNamesIdsAndDefaults(fr.code) || [[]])[0]; fr.args.forEach(function (v, i) { add(pn[i] || '#' + (i + 1), v); }); }
+    var hd = el('div', 'vh'), box = el('div', 'vars'), tg = a.th.target, st = vm().runtime.getTargetForStage(), used = {}, list = [], fr = a.th.__bfSt && a.th.__bfSt[a.th.__bfSt.length - 1];
+    if (fr) { var pn = (t.blocks.getProcedureParamNamesIdsAndDefaults(fr.code) || [[]])[0]; fr.args.forEach(function (v, i) { list.push(['@' + i, (pn[i] || '#' + (i + 1)) + T('（引数）', ' (argument)'), v, false]); }); }
     var top = topOf(t, a.b); (function walk(id) { for (var x = t.blocks.getBlock(id); x; x = t.blocks.getBlock(x.next)) { for (var k in x.fields) if (x.fields[k].id) used[x.fields[k].id] = 1; for (var j in x.inputs) { walk(x.inputs[j].block); } } })(top && top.id);
-    var list = []; [tg, st].forEach(function (o, i) { if (i && o === tg) return; Object.keys(o.variables).forEach(function (id) { var v = o.variables[id]; if (v.type !== 'broadcast_msg' && (all || used[id])) list.push([id, v]); }); });
-    cap(all ? T('すべての変数・リスト', 'All variables') : T('このスクリプトで使う変数・リスト', 'Variables used here')); list.slice(0, 200).forEach(function (x) { add(x[1].name, x[1].value, x[0]); }); if (!list.length) box.appendChild(el('small', '', T('ありません', 'None')));
-    var m = el('button', '', all ? T('使うものだけ見る', 'Only used') : T('すべて見る', 'Show all')); m.onclick = function () { all = !all; drawDebug(); }; box.appendChild(m); return box;
+    var vs = []; [tg, st].forEach(function (o, i) { if (i && o === tg) return; Object.keys(o.variables).forEach(function (id) { var v = o.variables[id]; if (v.type !== 'broadcast_msg' && (all || used[id])) vs.push([id, v.name, v.value, last[id] !== undefined && last[id] !== show(v.value)]); }); });
+    vs.sort(function (x, y) { return y[3] - x[3]; }); list = list.concat(vs); var ch = vs.filter(function (x) { return x[3]; });   // 変わった物を上に
+    var tb = btn(hd, T('変数・リスト ', 'Variables ') + list.length + (ch.length ? T('　変わった: ', '  changed: ') + ch.slice(0, 3).map(function (x) { return x[1]; }).join(', ') : ''), function () { showV = !showV; drawDebug(); reveal(); place(); }, 't', 'down'); tb.setAttribute('aria-expanded', showV);
+    if (showV) { var m = btn(hd, all ? T('使う物だけ', 'Used only') : T('すべて', 'All'), function () { all = !all; top0 = 0; drawDebug(); }, 'all'); m.title = T('このスクリプトで使わない変数も見る', 'Include variables not used here'); }
+    bar.appendChild(hd); if (!showV) return;
+    list.slice(0, 200).forEach(function (x) { var r = el('button', 'v' + (x[3] ? ' new' : '') + (openV[x[0]] ? ' open' : '')), s = el('span', '', x[1]); r.appendChild(s); r.appendChild(val(x[2], openV[x[0]])); r.title = x[1]; r.onclick = function () { openV[x[0]] = !openV[x[0]]; r.classList.toggle('open', openV[x[0]]); r.replaceChild(val(x[2], openV[x[0]]), r.lastChild); r.scrollIntoView({ block: 'nearest' }); }; box.appendChild(r); });
+    if (!list.length) box.appendChild(el('p', '', T('このスクリプトで使う変数はありません', 'No variables used here')));
+    bar.appendChild(box);
+    var q = ws() && ws().getParentSvg().getBoundingClientRect(); if (q && q.height) box.style.maxHeight = Math.max(96, Math.min(260, innerHeight * .34, innerHeight - 14 - q.top - 116 - (bar.offsetHeight - box.offsetHeight))) + 'px';   // ブロックが見える分は、必ず残す
+    box.scrollTop = top0; box.onscroll = function () { top0 = box.scrollTop; };
   }
 
   /* ---------- ブロックのメニュー ---------- */

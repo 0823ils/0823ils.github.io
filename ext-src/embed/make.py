@@ -22,7 +22,7 @@ for f in ('info', 'cokey', 'aiops', 'collab', 'pad', 'backpack', 'tools', 'app')
 cut(r't\.exports=\(\)=>\(e\|\|\(e=document\.createElement\("iframe"\),e\.className="scratch-svg-renderer-sandbox".*?e\.contentDocument\.close\(\)\),e\.contentDocument\.body\)',
     't.exports=()=>{if(!e){const h=document.createElement("div");h.style.cssText="position:absolute;top:-10000px;left:-10000px;width:0;height:0;opacity:0;pointer-events:none";document.body.appendChild(h);e=document.createElement("div");e.style.cssText="all:initial";h.attachShadow({mode:"open"}).appendChild(e)}return e}')
 i = re.search(r'<head[^>]*>', s).end()
-s = s[:i] + '\n<meta name="robots" content="noindex">\n<script>' + rd(os.path.join(H, 'embed.js')) + '</script>' + s[i:]
+s = s[:i] + '\n<meta name="robots" content="noindex">\n<style>' + rd(os.path.join(H, 'early.css')) + '</style>\n<script>' + rd(os.path.join(H, 'embed.js')) + '</script>' + s[i:]
 j = s.rindex('</body>'); s = s[:j] + '<style id="bfe-css">' + rd(os.path.join(H, 'embed.css')) + '</style>\n' + s[j:]
 open(os.path.join(D, 'embed.html'), 'w', encoding='utf-8', newline='').write(s)
 import gzip; print('embed.html', len(s), 'gz', len(gzip.compress(s.encode())))

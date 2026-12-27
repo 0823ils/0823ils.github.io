@@ -60,7 +60,7 @@
   function flag() { var b = document.getElementById('runButton') || document.getElementById('greenFlag'); if (window.__scaf) { if (vm().isPaused && vm().isPaused()) toggle(); if (b && !b.disabled) b.click(); else window.__scaf.greenFlag(); } }
   function toggle() { var b = document.getElementById('pauseToggle'); if (b && !b.disabled) b.click(); else if (vm().setPaused) vm().setPaused(!vm().isPaused()); }
   function off() {
-    if (!mode) return; mode = ''; pick(false); clearInterval(tick); clean(); D.on = false; D.s = null; D.at = null;
+    aiUse.close(); if (!mode) return; mode = ''; pick(false); clearInterval(tick); clean(); D.on = false; D.s = null; D.at = null;
     if (vm()) { engine(null); if (vm().isPaused && vm().isPaused()) toggle(); } if (bar) { bar.remove(); bar = null; }
   }
   function each(fn) { var w = ws(); if (w) try { w.getAllBlocks().forEach(fn); } catch (_) {} }
@@ -82,7 +82,7 @@
     /* 最初の遅い時期を捨てる。計測そのものの時間(os / on2)は、忙しさで変わるので、動いている間もずっと測る */
     for (i = 0; i < 40000; i++) hit(i & 1); hit(-2); cnt.fill(0); sum.fill(0); num.fill(0); os = on2 = nt = 0;
     h.read = function () {
-      var L = vm().runtime.sampler.locations, o = [], tot = 0, ov = on2 ? os / on2 : 0; for (var k = 0; k < L.length; k++) if (num[k]) { var ms = Math.max(0, (sum[k] / num[k] - ov) * cnt[k]); tot += ms; o.push({ k: k, t: L[k].spriteId, b: L[k].blockId, ms: ms }); }
+      var L = vm().runtime.sampler.locations, o = [], tot = 0, ov = on2 ? os / on2 : 0; for (var k = 0; k < L.length; k++) if (num[k]) { var ms = Math.max(0, (sum[k] / num[k] - ov) * cnt[k]); tot += ms; o.push({ k: k, t: L[k].spriteId, b: L[k].blockId, ms: ms, n: cnt[k] }); }
       o.sort(function (x, y) { return y.ms - x.ms; }); o.forEach(function (x) { x.p = tot ? x.ms / tot : 0; }); return { list: o, total: tot, frames: h.frames };
     };
     return h;
@@ -137,10 +137,12 @@
     on: false, s: null, at: null,
     /* 各ブロックの直前に呼ばれる。true を返すと、そのスクリプトはここで止まって待つ */
     h: function (loc, th) {
-      if (th.updateMonitor) return false; th.__bfLoc = loc; var s = this.s, f = fl[loc];
-      if (f === undefined) { var L = vm().runtime.sampler.locations[loc]; f = fl[loc] = bps.has(L.spriteId + '/' + L.blockId); }
+      if (th.updateMonitor || ai && !ai.stop) return false; th.__bfLoc = loc; var s = this.s, f = fl[loc];
+      if (f === undefined) { var L = vm().runtime.sampler.locations[loc], K = L.spriteId + '/' + L.blockId; f = fl[loc] = ai ? ai.at.get(K) || false : bps.has(K); }
+      if (f && ai && !(s && s.th === th) && f.when && !f.when(th)) return false;
       if (!f && !(s && s.th === th && (s.d < 0 || depth(th) <= s.d))) return false;
       if (vm().isPaused()) return false;
+      if (ai) { this.s = null; ai.stop(aiAt(loc, th)); vm().setPaused(true); return true; }
       this.s = null; this.at = { loc: loc, th: th }; toggle(); setTimeout(showStop, 0); return true;
     },
     e: function (th, code, args) { (th.__bfSt = th.__bfSt || []).push({ code: code, args: args, from: th.__bfLoc }); },
@@ -148,8 +150,28 @@
     /* GPUの繰り返しは中で止まれないので、中に印がある時だけ、ふつうに動かす */
     g: function (id, th) {
       var o = th.target.sprite.clones[0], k = o.id + '/' + id; if (gpu[k] !== undefined) return gpu[k];
-      return gpu[k] = Array.from(bps).some(function (x) { var i = x.indexOf('/'); if (x.slice(0, i) !== o.id) return false; for (var b = o.blocks.getBlock(x.slice(i + 1)); b; b = o.blocks.getBlock(b.parent)) if (b.parent && b.id !== id && o.blocks.getBlock(b.parent).id === id && o.blocks.getBlock(id).next !== b.id) return true; return false; });
+      return gpu[k] = Array.from(ai ? ai.at.keys() : bps).some(function (x) { var i = x.indexOf('/'); if (x.slice(0, i) !== o.id) return false; for (var b = o.blocks.getBlock(x.slice(i + 1)); b; b = o.blocks.getBlock(b.parent)) if (b.parent && b.id !== id && o.blocks.getBlock(b.parent).id === id && o.blocks.getBlock(id).next !== b.id) return true; return false; });
     }
+  };
+  /* ---------- AI(部屋のコネクタの run)から使う ---------- */
+  /* 画面のパネルは出さず、止まった所と重い所を返すだけ。at: 'スプライト/ブロック' → { when } */
+  var ai = null;
+  function aiArgs(th, code, args) { var o = th.target.sprite.clones[0], n = (o.blocks.getProcedureParamNamesIdsAndDefaults(code) || [[]])[0]; return args.map(function (v, i) { return [n[i] || '#' + (i + 1), v]; }); }
+  function aiAt(loc, th) {
+    var L = vm().runtime.sampler.locations, x = L[loc]; ai.th = th;
+    return { s: th.target.isStage ? '' : th.target.sprite.name, b: x.blockId, clone: !th.target.isOriginal, x: th.target.x, y: th.target.y, st: (th.__bfSt || []).slice(-20).reverse().map(function (q) { return { p: q.code, a: aiArgs(th, q.code, q.args), b: q.from != null && L[q.from] ? L[q.from].blockId : null }; }) };
+  }
+  var aiUse = {
+    mode: function () { return mode; },
+    arg: function (th, name) { var q = th.__bfSt && th.__bfSt[th.__bfSt.length - 1], a = q && aiArgs(th, q.code, q.args).filter(function (x) { return x[0] === name; })[0]; return a && a[1]; },
+    heat: function () { var h = heatNew(); engine(h.pc, h.hit); return { read: h.read, end: function () { engine(null); } }; },
+    open: function (at, stop) { ai = { at: at, stop: stop, th: null }; D.on = true; D.s = null; fl = []; gpu = {}; engine(new Int32Array(1)); },
+    set: function (at, stop) { if (at) ai.at = at; ai.stop = stop; fl = []; gpu = {}; },
+    step: function (k) { var th = ai.th; if (!th) return false; D.s = { th: th, d: k === 'over' ? depth(th) : k === 'out' ? Math.max(0, depth(th) - 1) : -1 }; return true; },
+    idle: function () { return !!ai && !!D.s && (D.s.th.status === 4 || vm().runtime.threads.indexOf(D.s.th) < 0); },
+    on: function () { return !!ai; },
+    rest: function () { if (ai) ai.stop = null; },   // run が終わったあと。人が続きを動かしても、もう止めない
+    close: function () { if (!ai) return; ai = null; D.on = false; D.s = null; fl = []; gpu = {}; engine(null); }
   };
   function depth(th) { return th.__bfSt ? th.__bfSt.length : 0; }
   function bpChanged() { fl = []; gpu = {}; marks(); if (mode === 'debug' && !D.at) drawDebug(); }
@@ -234,5 +256,5 @@
     };
   }
   setInterval(hook, 1000); hook();
-  window.__bfDebug = { menu: function () { return [[T('重い所を色で表示', 'Show slow blocks'), heatOn], [T('止めて調べる', 'Stop and inspect'), debugOn]]; }, heat: heatOn, debug: debugOn, off: off, mark: setBp, _read: function () { return H && H.read(); }, _d: D };
+  window.__bfDebug = { ai: aiUse, menu: function () { return [[T('重い所を色で表示', 'Show slow blocks'), heatOn], [T('止めて調べる', 'Stop and inspect'), debugOn]]; }, heat: heatOn, debug: debugOn, off: off, mark: setBp, _read: function () { return H && H.read(); }, _d: D };
 })();

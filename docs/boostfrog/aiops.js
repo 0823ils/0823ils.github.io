@@ -98,6 +98,18 @@
     function monNow(m) { var s = rt._monitorState.get(m.id), g = function (k) { return s ? s.get(k) : null; }; return { on: !!g('visible'), m: g('mode') || 'default', pos: { x: g('x'), y: g('y'), width: g('width'), height: g('height'), sliderMin: g('sliderMin'), sliderMax: g('sliderMax') } }; }
     async function monSet(m, on, mode, pos) { m = Object.assign({}, m, { m: mode, pos: pos }); X.applyMon({ mon: m, on: on }); X.sendMonFull(m, on); await sleep(200); }
 
+    /* ---- 作品の設定。TurboWarpと同じ、ステージのメモ(_twconfig_)に入れるので、保存しても残る ---- */
+    var CFG = { framerate: [0, 250], turbo: 1, interpolation: 1, maxClones: [0, 1e6], miscLimits: 1, fencing: 1, highQualityPen: 1 };
+    function cfgMemo() { var c = rt.getTargetForStage().comments; for (var i in c) if (/_twconfig_/.test(c[i].text)) return { id: i, text: c[i].text, x: c[i].x, y: c[i].y, w: c[i].width, h: c[i].height, m: !!c[i].minimized }; return null; }
+    function cfgPut(v, c) { window.__twCfgApply({ v: v, c: c }); X.sendVm({ type: 'vm', k: 'cfg', v: Object.assign({}, v, { maxClones: v.maxClones === Infinity ? 'Infinity' : v.maxClones }), c: c }); }
+    window.__twCfgApply = function (e) {   // 自分の画面にも、ほかの人から届いた時にも使う
+      var v = Object.assign({}, e.v || {}), st = rt.getTargetForStage(), m = cfgMemo(), c = e.c; if (v.maxClones === 'Infinity') v.maxClones = Infinity; window.__bfSettings.set(v);
+      if (m && (!c || m.id !== c.id)) delete st.comments[m.id];
+      if (c) { if (st.comments[c.id]) st.comments[c.id].text = String(c.text); else st.createComment(c.id, null, String(c.text), c.x, c.y, c.w, c.h, !!c.m); }
+      if (vm.editingTarget === st) X.refresh();
+    };
+    function cfgText(v) { return Object.keys(CFG).map(function (k) { return k + ': ' + (v[k] === Infinity ? 'infinity' : v[k]); }).join(', '); }
+
     /* ---- 取り消し ---- */
     async function back(l) {
       var said = []; for (var i = 0; i < l.length; i++) {
@@ -112,6 +124,7 @@
         else if (u.o === 'sadd') { if (find(u.n)) { said.push('同じ名前のスプライトがあるので、「' + u.n + '」は別の名前で戻しました'); } await vm.addSprite((await X.getAsset(u.key)).slice().buffer); await X.idle(); await order(u.order); }
         else if (u.o === 'order') await order(u.names);
         else if (u.o === 'pad') window.__twPad.put(u.t);
+        else if (u.o === 'cfg') cfgPut(u.v, u.c);
         else if (u.o === 'mon') await monSet(u.mon, u.on, u.m, u.pos);
         else if (u.o === 'ldel') { var v = listVar(u.n); if (v) rt.getTargetForStage().deleteVariable(v.id); }
         else if (u.o === 'lset') { var w = rt.getTargetForStage().variables[u.id]; if (w) { w.value = JSON.parse(text(await X.getAsset(u.key))); w._monitorUpToDate = false; window.__twSendList(rt.getTargetForStage(), w); } }
@@ -138,6 +151,17 @@
     }
 
     var OPS = {
+      settings: async function (p, u) {
+        if (!window.__bfSettings) throw new Error('この画面では使えません'); var old = window.__bfSettings.get(), v = p.props || {}, n = {}, ks = Object.keys(v), was = cfgMemo();
+        if (!ks.length) return cfgText(old) + (was ? '\n（作品の中に保存されています）' : '\n（作品の中には、まだ保存されていません。今の画面の値です）');
+        ks.forEach(function (k) {
+          var c = CFG[k], x = v[k]; if (!c) throw new Error('「' + k + '」という設定はありません（' + Object.keys(CFG).join(', ') + '）');
+          if (c === 1) { if (x !== true && x !== false) throw new Error(k + ' は true か false です'); } else if (k === 'maxClones' && /^infinity$/i.test(String(x))) x = Infinity; else { if (x === '' || x === null || !isFinite(x) || x < c[0] || x > c[1]) throw new Error(k + ' は ' + c[0] + '〜' + c[1] + ' の数です' + (k === 'maxClones' ? '（無制限は "infinity"）' : '')); x = Number(x); }
+          n[k] = x;
+        });
+        var all = Object.assign({}, old, n); window.__bfSettings.set(all); rt.storeProjectOptions(); u.push({ o: 'cfg', v: Object.assign({}, old, { maxClones: old.maxClones === Infinity ? 'Infinity' : old.maxClones }), c: was }); cfgPut(all, cfgMemo()); await X.idle();
+        return '設定を変えて、作品の中に保存しました。\n' + cfgText(window.__bfSettings.get());
+      },
       gamepad: async function (p, u) {
         if (!window.__twPad || !window.__twPad.ai) throw new Error('この画面では、ゲームパッドを使えません'); var r = window.__twPad.ai(p.props); if (r.old != null) u.push({ o: 'pad', t: r.old }); return r.msg;
       },

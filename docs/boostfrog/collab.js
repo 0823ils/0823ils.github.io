@@ -322,7 +322,7 @@
     es.addEventListener('snap_ready', function (ev) { receiveSnapshot(JSON.parse(ev.data)); });
     es.addEventListener('snap_none', function (ev) { if (ready || loading) return; var d = {}; try { d = JSON.parse(ev.data); } catch (_) {} appliedSeq = d.seq || 0; startFirst(); });
     es.addEventListener('snap_fail', function () { status('他の人から、プロジェクトを受け取れませんでした。いったん退出して、入り直してください'); });
-    es.addEventListener('resync', function () { if (!ready || !healReload('記録が残っていない')) status('つなぎ直しに失敗しました。いったん退出して、入り直してください'); });
+    es.addEventListener('resync', function (ev) { var d = {}; try { d = JSON.parse(ev.data); } catch (_) {} if (d.r && backReload()) return; if (!ready || !healReload('記録が残っていない')) status('つなぎ直しに失敗しました。いったん退出して、入り直してください'); });
     es.onerror = function () {
       try { es.close(); } catch (_) {}
       if (closedByUs) return;
@@ -1039,7 +1039,7 @@
     return aiOpsO || (aiOpsO = window.__twAiOps({ vm: vmRef(), ROOM: ROOM, CID: CID, sleep: sleep, byKey: findByKey, originals: originals, sprites: sprites, costumesOf: costumesOf, soundsOf: soundsOf, withEditing: withEditing, makeAsset: makeAsset, putAsset: putAsset, getAsset: getAsset, sendAsset: sendAsset, info: info, costumeObj: costumeObj, exportSpriteBytes: exportSpriteBytes, propsOf: propsOf, sendProps: sendProps, aiFind: aiFind, jpost: jpost, url: url,
       idle: async function () { await sleep(50); for (var q = 0; q < 300 && (queue.length || sending); q++) await sleep(50); },
       setProps: function (tg, p) { depth++; try { applyProps(tg, p); } finally { depth--; } sendProps(tg); },
-      applyMon: function (e) { applyMon(e); monBase = null; }, sendMonFull: function (m, on) { sendMon(m, on); },
+      sendVm: function (e) { reserve(function () { return e; }); }, refresh: uiRefresh, applyMon: function (e) { applyMon(e); monBase = null; }, sendMonFull: function (m, on) { sendMon(m, on); },
       mdOpen: async function (nm) { var c = await mdOpen(); mdName(nm); return c; },
       svgCostume: function (t, p) { var s = aiSvg(t); return { name: '', dataFormat: 'svg', asset: s.as, md5: s.as.assetId + '.svg', assetId: s.as.assetId, rotationCenterX: p.center_x != null ? Number(p.center_x) : s.w / 2, rotationCenterY: p.center_y != null ? Number(p.center_y) : s.h / 2, bitmapResolution: 1 }; } }));
   }
@@ -1723,6 +1723,11 @@
     setTimeout(function () { location.reload(); }, 400);
     return true;
   }
+  /* バックアップに戻された: 今の画面の中身は古いので、必ず読み込み直す */
+  function backReload() {
+    try { var k = 'twc_back_' + ROOM, last = Number(sessionStorage.getItem(k)) || 0; if (Date.now() - last < 4000) return false; sessionStorage.setItem(k, String(Date.now())); } catch (_) { return false; }
+    ready = false; queue = []; status('作品がバックアップに戻されたので、読み込み直します…'); leave(); setTimeout(function () { location.reload(); }, 600); return true;
+  }
   function startChk() { if (!chkTimer) chkTimer = setInterval(chkTick, 1000); }
 
   // ===================== 変数の値の同期 =====================
@@ -2080,6 +2085,7 @@
     if (e.k === 'ext_add') return applyExt(e, vm);
     if (e.k === 'var_val') return applyVarVals(e, vm);
     if (e.k === 'list_gz') { try { applyVarVals({ items: [{ t: e.t, id: e.id, n: e.n, ty: 'list', v: JSON.parse(await unzip1(await getAsset(e.key))) }] }, vm); delete assetCache[e.key]; vm.extensionManager.refreshBlocks(); } catch (er) { console.warn('[collab] リストの中身を受け取れませんでした', er); } return; }
+    if (e.k === 'cfg') { aiOps(); window.__twCfgApply(e); return; }   // 作品の設定
     if (e.k === 'mon') { applyMon(e); monBase = null; return; }
     if (e.k === 'props') { tg = findTarget(e.t); if (tg) { depth++; try { applyProps(tg, e.p || {}); } finally { depth--; } if (vm.editingTarget === tg) paintInfo(tg); } return; }
     if (e.t) { tg = findTarget(e.t); if (!tg) return; }

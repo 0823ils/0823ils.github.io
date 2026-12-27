@@ -21,7 +21,7 @@
 //     data-collab/<部屋ID>/meta.json  部屋の名前など / snap.sb3  最新の保存 / log.jsonl  保存のあとの操作 / assets/  素材
 //   誰かが編集すると、20秒後に、部屋の誰かから、いまのプロジェクトを受け取って保存する。受け取る前でも、操作は log.jsonl に残るので失われない。
 //   全員がいなくなっても、部屋は残る。次に入った人は、保存された作品から始まる。
-import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
+import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -67,7 +67,7 @@ export function createCollabHub(deps = {}) {
     if (!peer || !peer.res) return false;
     try { peer.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); return true; } catch { peer.res = null; return false; }
   };
-  const live = (room) => [...room.peers.values()].filter(p => p.res);
+  const live = (room) => [...room.peers.values()].filter(p => p.res && !p.stale);   // stale: 中身が古くて、読み込み直してもらう人
   const names = (room) => live(room).map(p => ({ cid: p.cid, name: p.name, user: p.user }));
   // 他の人の「いまの様子」（カーソルなど）。入ってきた人に、すでにある分を渡すために持っておく
   const presOf = (room, exceptCid) => { const o = {}; for (const p of live(room)) if (p.cid !== exceptCid && p.pres) o[p.cid] = p.pres; return o; };
@@ -381,7 +381,7 @@ export function createCollabHub(deps = {}) {
           const isNew = !peer;
           if (peer) { if (peer.res) { try { peer.res.end(); } catch {} } if (peer.timer) clearTimeout(peer.timer); peer.res = res; peer.name = name; peer.user = user; peer.gone = 0; peer.seen = now(); peer.owner = isOwner; peer.role = role; peer.bot = bot; }
           else { peer = { cid, name, user, res, joined: now(), seen: now(), gone: 0, needsSnap: false, owner: isOwner, role, bot }; room.peers.set(cid, peer); }
-          room.emptyAt = now();
+          room.emptyAt = now(); peer.stale = false;
           const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch {} }, 20000);
           req.on('close', () => {
             clearInterval(ping);
@@ -392,7 +392,7 @@ export function createCollabHub(deps = {}) {
           if (resumed) {
             // つなぎ直し: 取りこぼした分だけ送る（ログに残っていなければ、読み込み直してもらう）
             peer.needsSnap = false; if (peer.wait) { clearTimeout(peer.wait); peer.wait = null; }
-            if ((since + 1 < room.logStart && since < room.seq) || since > room.seq) { send(peer, 'resync', {}); }
+            if ((since + 1 < room.logStart && since < room.seq) || since > room.seq) { peer.stale = true; send(peer, 'resync', since < (room.backSeq || 0) ? { r: 1 } : {}); }
             else {
               send(peer, 'hello', { role, access: room.access, seq: room.seq, peers: names(room), title: room.title, first: false, resumed: true, max: maxPeers, pres: presOf(room, cid), ai: room.aiNow ? { ...room.aiNow, ago: now() - room.aiNow.at } : null });
               for (const o of room.log) if (o.seq > since) send(peer, 'op', o);
@@ -450,6 +450,7 @@ export function createCollabHub(deps = {}) {
           const peer = room.peers.get(cid);
           if (!peer) return json(403, { error: 'not_in_room' });
           if (peer.role === 'view') return json(403, { error: 'read_only' });
+          if (peer.stale) return json(403, { error: 'stale' });   // 古い中身の上の操作は、受け取らない
           const ops = Array.isArray(b.ops) ? b.ops.slice(0, 200) : [];
           const last = room.lastLn.get(cid) || 0;
           for (const o of ops) {
@@ -697,8 +698,52 @@ export function createCollabHub(deps = {}) {
     if (!room.aiCache || room.aiCache.seq !== room.snapSeq || room.aiCache.at !== room.savedAt) room.aiCache = { seq: room.snapSeq, at: room.savedAt, text: AI.zipEntry(fs.readFileSync(aiFile(room, 'snap.sb3')), 'project.json').toString() };
     const json = JSON.parse(room.aiCache.text);
     if (mine) for (const o of rest) AI.applyEvent(json, o.t, o.e);
-    return { json, note, offline: !editors() };
+    return { json: AI.fixNames(json), note, offline: !editors() };
   }
+  /* ---- バックアップ。部屋のフォルダの backups/ に、作品を丸ごと（絵・音も）残す ----
+     自動: AIが書き換える前に、20分に1回まで。新しい15個。手で作った分: 30個まで。合計300MBまで（古い自動の分から消す） */
+  const BK_AUTO = 15, BK_HAND = 30, BK_BYTES = (Number(env.COLLAB_BACKUP_MB) || 300) * 1024 * 1024, BK_EVERY = env.COLLAB_BACKUP_MIN != null ? Number(env.COLLAB_BACKUP_MIN) * 60000 : 20 * 60000;
+  const bkFile = (room, n) => path.join(rdir(room.id), 'backups', n + '.sb3');
+  const bks = (room) => room.bk || (room.bk = readJson(aiFile(room, 'backups/index.json'), []).filter(x => x && Number.isInteger(x.n) && fs.existsSync(bkFile(room, x.n))));
+  const bkSave = (room) => writeAtomic(aiFile(room, 'backups/index.json'), JSON.stringify(bks(room)));
+  function bkDrop(room, x) { const l = bks(room); l.splice(l.indexOf(x), 1); bkSave(room); try { fs.unlinkSync(bkFile(room, x.n)); } catch {} }
+  function bkMake(room, name, auto, keep) {   // keep: 戻す元なので、消さない   // 今の snap.sb3 を写す
+    const l = bks(room), buf = fs.readFileSync(aiFile(room, 'snap.sb3')), sum = createHash('sha256').update(buf).digest('hex'), same = l.find(x => x.sum === sum); if (same && auto) return same;
+    if (!auto && l.filter(x => !x.auto).length >= BK_HAND) throw new Error(`バックアップは${BK_HAND}個までです。いらないものを delete_backup で消してください`);
+    const autos = () => l.filter(x => x.auto && x !== keep), size = () => l.reduce((s, x) => s + x.bytes, buf.length); while (autos().length && (auto && autos().length >= BK_AUTO || size() > BK_BYTES)) bkDrop(room, autos()[0]);
+    if (size() > BK_BYTES) { if (auto) return null; throw new Error('バックアップの合計が大きすぎます。いらないものを delete_backup で消してください'); }
+    const x = { n: Math.max(0, room.bkMax || 0, ...l.map(q => q.n)) + 1, at: now(), name: clean(name, 60), bytes: buf.length, sum, ...(auto ? { auto: 1 } : {}) }; room.bkMax = x.n;
+    fs.mkdirSync(path.join(rdir(room.id), 'backups'), { recursive: true }); writeAtomic(bkFile(room, x.n), buf); l.push(x); bkSave(room); return x;
+  }
+  const bkGet = (room, n) => { const x = bks(room).find(q => q.n === Number(n)); if (!x) throw new Error(`バックアップ ${n} はありません。action: "backups" で一覧を見てください`); return x; };
+  // 保存されている作品(snap.sb3)を、今の状態と同じにする
+  async function aiExact(room) {
+    const r = await aiLoad(room); if (r.note) throw new Error(r.note);
+    const left = () => room.log.some(o => o.seq > room.snapSeq && !(o.e && o.e.type === 'vm' && o.e.k === 'chk')); if (!left()) return;
+    if (await botOpen(room)) { room.dirty = true; for (let i = 0; i < 40 && left(); i++) { room.bot && (room.bot.used = now()); if (i % 8 === 0) { room.saveReq = null; requestSave(room); } await new Promise(f => setTimeout(f, 500)); } }
+    if (left()) throw new Error('いまの作品を保存できませんでした。だれかが部屋を開いてから、もう一度ためしてください');
+  }
+  async function bkAuto(room) {
+    if (!room.hasSnap || room.deleted) return; const l = bks(room), last = l[l.length - 1]; if (last && now() - last.at < BK_EVERY) return;
+    try { await aiLoad(room); bkMake(room, 'AIが書き換える前', true); } catch (e) { console.warn('[collab] 自動のバックアップを作れません:', e.message); }
+  }
+  // 丸ごと戻す。その前に、今の状態もバックアップする。部屋にいる人には、読み込み直してもらう
+  async function bkRestore(room, n) {
+    const x = bkGet(room, n), buf = fs.readFileSync(bkFile(room, x.n)); AI.zipEntry(buf, 'project.json');
+    await aiExact(room); const pre = bkMake(room, `[${x.n}] に戻す前`, true, x); if (!pre) throw new Error('今の状態をバックアップできない（合計が大きすぎる）ので、戻すのをやめました。いらないものを delete_backup で消してください');
+    if (room.bot) await room.bot.stop(); await aiExactQuiet(room);
+    if (room.saveTimer) { clearTimeout(room.saveTimer); room.saveTimer = null; } room.saveReq = null;
+    for (const [k, s] of snaps) if (s.room === room.id) snaps.delete(k);
+    writeAtomic(aiFile(room, 'snap.sb3'), buf); room.seq += 2; room.snapSeq = room.backSeq = room.seq; room.snapDonor = ''; room.snapOwn = 0; room.log = []; room.logStart = room.seq + 1; room.dirty = false; room.savedAt = room.updated = now(); room.aiCache = null;
+    writeAtomic(aiFile(room, 'log.jsonl'), ''); saveMeta(room);
+    room.aiUndo.splice(0, room.aiUndo.length, ...room.aiUndo.filter(u => u.at && u.at <= x.at)); room.aiAU = (room.aiAU || readJson(aiFile(room, 'ai-asset-undo.json'), [])).filter(u => u.at <= x.at);
+    try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); writeAtomic(aiFile(room, 'ai-asset-undo.json'), JSON.stringify(room.aiAU)); } catch {}
+    const ps = [...room.peers.values()]; for (const p of ps) { send(p, 'resync', { r: 1 }); p.stale = true; if (p.wait) clearTimeout(p.wait); } for (const p of ps) { try { p.res && p.res.end(); } catch {} dropPeer(room, p.cid); }
+    return { x, pre, people: ps.filter(p => !p.bot).length };
+  }
+  // バックアップを取ったあと、自動の画面を閉じる間に届いた操作があれば、やめる
+  async function aiExactQuiet(room) { if (room.log.some(o => o.seq > room.snapSeq && !(o.e && o.e.type === 'vm' && o.e.k === 'chk'))) throw new Error('戻す直前に、だれかが作品を変えました。何も戻していません。もう一度ためしてください'); }
+
   // 部屋を開いている人のブラウザに頼む（動かす・いまの値を読む・素材の追加など）
   const aiWaits = new Map();
   async function aiAsk(room, kind, p, ms) {
@@ -796,9 +841,9 @@ export function createCollabHub(deps = {}) {
     // いま何をしているかを、部屋の人のバーに出す
     const act = (on, what, sprite, x) => { room.aiNow = { on, what: what || (room.aiNow && room.aiNow.what) || '', sprite: sprite || '', ...(x || {}), at: now() }; toAll(room, 'ai', { ...room.aiNow, ago: 0 }); };
     let end = null;   // 終わったときに出す、結果の短い文
-    const host = { act: (what, sprite, x) => act(1, what, sprite, x), speed: (s, how) => speedAdd(room, s, how), speeds: () => speedText(room), memo: () => room.memo && room.memo.text || '', todos: () => todos(room).items, todo: (b) => todoDo(room, b, 'AI', true), fin: (t, ok, x) => { end = { done: String(t).slice(0, 80), ok: ok ? 1 : 0, ...(x || {}) }; }, load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, bot: () => !!chrome, unote: (x) => { const l = room.aiAU || (room.aiAU = readJson(aiFile(room, 'ai-asset-undo.json'), [])); if (x === 'pop') { const y = l.pop(); if (y) try { writeAtomic(aiFile(room, 'ai-asset-undo.json'), JSON.stringify(l)); } catch {} return y; } if (x) { l.push({ at: now(), ...x }); if (l.length > 30) l.splice(0, l.length - 30); try { writeAtomic(aiFile(room, 'ai-asset-undo.json'), JSON.stringify(l)); } catch {} } return l; }, room: (x) => { if (x) { const t = x.title != null && clean(x.title, 40); if (t) { room.title = t; saveMeta(room); toAll(room, 'meta', { title: room.title, access: room.access }); } if (x.memo != null) { room.memo = { text: String(x.memo).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, 4000), rev: ((room.memo && room.memo.rev) || 0) + 1, by: 'AI', at: now() }; saveMeta(room); toAll(room, 'memo', { rev: room.memo.rev, by: 'AI' }); } } return { title: room.title, access: room.access, memo: (room.memo && room.memo.text) || '' }; }, people: () => live(room).filter(x => !x.bot).map(x => ({ name: x.user || x.name, edit: x.role !== 'view', ready: !x.needsSnap })), ask: (k, p, ms) => { if (k !== 'asset') return aiAsk(room, k, p, ms); room.aiAsset = 1; return aiAsk(room, k, p, ms).finally(() => { room.aiAsset = 0; }); }, seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
+    const host = { act: (what, sprite, x) => act(1, what, sprite, x), speed: (s, how) => speedAdd(room, s, how), speeds: () => speedText(room), memo: () => room.memo && room.memo.text || '', todos: () => todos(room).items, todo: (b) => todoDo(room, b, 'AI', true), bk: { list: () => bks(room), make: async (name) => { await aiExact(room); return bkMake(room, name, false); }, json: (n) => { const x = bkGet(room, n); return { x, json: AI.fixNames(JSON.parse(AI.zipEntry(fs.readFileSync(bkFile(room, x.n)), 'project.json').toString())) }; }, drop: (n) => { const x = bkGet(room, n); bkDrop(room, x); return x; }, restore: (n) => bkRestore(room, n) }, fin: (t, ok, x) => { end = { done: String(t).slice(0, 80), ok: ok ? 1 : 0, ...(x || {}) }; }, load: () => aiLoad(room), push: (t, ev) => aiPush(room, t, ev), ext: () => room.aiExt, undo: room.aiUndo, bot: () => !!chrome, unote: (x) => { const l = room.aiAU || (room.aiAU = readJson(aiFile(room, 'ai-asset-undo.json'), [])); if (x === 'pop') { const y = l.pop(); if (y) try { writeAtomic(aiFile(room, 'ai-asset-undo.json'), JSON.stringify(l)); } catch {} return y; } if (x) { l.push({ at: now(), ...x }); if (l.length > 30) l.splice(0, l.length - 30); try { writeAtomic(aiFile(room, 'ai-asset-undo.json'), JSON.stringify(l)); } catch {} } return l; }, room: (x) => { if (x) { const t = x.title != null && clean(x.title, 40); if (t) { room.title = t; saveMeta(room); toAll(room, 'meta', { title: room.title, access: room.access }); } if (x.memo != null) { room.memo = { text: String(x.memo).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, 4000), rev: ((room.memo && room.memo.rev) || 0) + 1, by: 'AI', at: now() }; saveMeta(room); toAll(room, 'memo', { rev: room.memo.rev, by: 'AI' }); } } return { title: room.title, access: room.access, memo: (room.memo && room.memo.text) || '' }; }, people: () => live(room).filter(x => !x.bot).map(x => ({ name: x.user || x.name, edit: x.role !== 'view', ready: !x.needsSnap })), ask: (k, p, ms) => { if (k !== 'asset') return aiAsk(room, k, p, ms); room.aiAsset = 1; return aiAsk(room, k, p, ms).finally(() => { room.aiAsset = 0; }); }, seen: room.aiSeen || (room.aiSeen = new Map()), journal: (x) => journal(room, x), log: () => room.aiLog || (room.aiLog = readJson(aiFile(room, 'ai-log.json'), [])), saveUndo() { try { writeAtomic(aiFile(room, 'ai-undo.json'), JSON.stringify(room.aiUndo)); } catch {} } };
     let n0 = 0, bad = ''; const maxN = () => Math.max(0, ...room.aiUndo.map(x => x.n || 0));
-    const run = (room.aiQueue || Promise.resolve()).then(() => { n0 = maxN(); return AI.runTool(host, name, a); });
+    const run = (room.aiQueue || Promise.resolve()).then(async () => { n0 = maxN(); if (AI.kindOf(name, a) === 'edit' && !/^(todo|set_data)$/.test(name)) await bkAuto(room); return AI.runTool(host, name, a); });
     room.aiQueue = run.catch((e) => { bad = String((e && e.message) || e).slice(0, 200); end = { done: /ブラウザが必要|いまは編集できません/.test(String(e && e.message)) ? '部屋に人がいないので、できませんでした' : 'うまくいかなかったので、やり直します', ok: 0 }; }).then(() => {
       const w = room.aiNow || {}, no = maxN(); if (w.what) actDone(room, { at: now(), what: w.what, sprite: w.nm ? '' : w.sprite, sp: w.sprite, kind: AI.kindOf(name, a), ok: bad ? 0 : end ? end.ok : 1, ...(end && end.done ? { done: end.done } : {}), ...(bad ? { err: bad } : {}), ...(no > n0 ? { no } : {}), ...(end && end.snd ? { snd: end.snd } : {}) });
       act(0, '', '', end);
@@ -821,7 +866,7 @@ export function createCollabHub(deps = {}) {
     let m; try { m = JSON.parse((await body(1024 * 1024)).toString()); } catch { return json(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
     if (!m || m.id === undefined) { res.writeHead(202); res.end(); return true; }
     const ok = (result) => json(200, { jsonrpc: '2.0', id: m.id, result });
-    if (m.method === 'initialize') return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'boostfrog', version: '7' }, instructions: 'BoostFrogの共同編集の部屋にあるScratch作品を、短いコードの形で読み書きする。まず overview（目次と書き方）、次に read_code / search で必要な所だけ読み、edit_code / write_code で直し、run で動かして結果を確かめる。3Dモデルを作る道具（edit_assets の action: model）と、OBJを読み込む拡張機能（twcobj）もある。' });
+    if (m.method === 'initialize') return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'boostfrog', version: '7' }, instructions: 'BoostFrogの共同編集の部屋にあるScratch作品を、短いコードの形で読み書きする。まず overview（目次と書き方）、次に read_code / search で必要な所だけ読み、edit_code / write_code で直し、run で動かして結果を確かめる。作品の設定・バックアップ・前との違いは project、いくつものスプライトをまとめて直すのは bulk_edit。3Dモデルを作る道具（edit_assets の action: model）と、OBJを読み込む拡張機能（twcobj）もある。' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: AI.toolList(!!urlKey) });
     if (m.method === 'tools/call') {

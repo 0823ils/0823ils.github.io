@@ -820,6 +820,16 @@ function xmlBlocks(t, xml, x, y) {
   }
   return root;
 }
+// 変数の名前を変えたあと、ブロックの中には古い名前の文字が残ることがある。IDから、今の名前にそろえる
+export function fixNames(json) {
+  const N = new Map(); for (const t of json.targets) for (const k of ['variables', 'lists']) for (const [id, v] of Object.entries(t[k] || {})) N.set(id, v[0]);
+  for (const t of json.targets) for (const b of Object.values(t.blocks || {})) {
+    if (Array.isArray(b)) { if (N.has(b[2])) b[1] = N.get(b[2]); continue; }
+    for (const f of ['VARIABLE', 'LIST']) { const v = b.fields && b.fields[f]; if (v && N.has(v[1])) v[0] = N.get(v[1]); }
+    for (const v of Object.values(b.inputs || {})) for (const x of v) if (Array.isArray(x) && (x[0] === 12 || x[0] === 13) && N.has(x[2])) x[1] = N.get(x[2]);
+  }
+  return json;
+}
 export function applyEvent(json, key, e) {
   const stage = json.targets.find(t => t.isStage), t = key && !key.s ? json.targets.find(q => !q.isStage && q.name === key.n) : stage; if (!t) return;
   const B = t.blocks;
@@ -832,6 +842,10 @@ export function applyEvent(json, key, e) {
     else { const [x, y] = String(e.newCoordinate || '0,0').split(',').map(Number); b.x = x; b.y = y; }
   } else if (e.type === 'delete') { for (const id of e.ids) { delete B[id]; for (const [c, v] of Object.entries(t.comments || {})) if (v.blockId === id) delete t.comments[c]; } }
   else if (e.type === 'var_create') { const o = e.isLocal ? t : stage; if (e.varType === 'broadcast_msg') (stage.broadcasts || (stage.broadcasts = {}))[e.varId] = e.varName; else if (e.varType === 'list') o.lists[e.varId] = [e.varName, []]; else o.variables[e.varId] = [e.varName, 0]; }
+  else if (e.type === 'var_rename') {
+    for (const q of json.targets) { for (const k of ['variables', 'lists']) if (q[k] && q[k][e.varId]) q[k][e.varId][0] = e.newName;
+      for (const b of Object.values(q.blocks || {})) { if (Array.isArray(b)) { if (b[2] === e.varId) b[1] = e.newName; continue; } for (const v of Object.values(b.fields || {})) if (v[1] === e.varId) v[0] = e.newName; for (const v of Object.values(b.inputs || {})) for (const x of v) if (Array.isArray(x) && x[0] >= 12 && x[2] === e.varId) x[1] = e.newName; } }
+  }
   else if (e.type === 'var_delete') for (const q of [t, stage]) { delete q.variables[e.varId]; delete q.lists[e.varId]; }
   else if (e.type === 'vm' && e.k === 'var_val') for (const i of e.items) for (const q of json.targets) for (const k of ['variables', 'lists']) if (q[k] && q[k][i.id]) q[k][i.id][1] = i.v;
 }
@@ -1030,11 +1044,40 @@ const AI_TOOLS = [
   tool('view_costume', '今あるコスチュームの絵を見る。画像・大きさ・中心・主な色と、SVGの文字を返す。直したSVGは edit_assets の add_costume（target に今の名前）で入れ替える。', { sprite: SP, name: S('コスチュームの名前。省略すると一覧（1つだけのときは、その絵）') }, ['sprite'], true),
   tool('history', 'いつ・だれが・どこを変えたかの一覧。AIの編集には番号が付き、undo の to に使える。', { number: { type: 'number', description: 'この番号のAIの編集で、変わった行を見る' } }, [], true),
   tool('undo', 'AIの編集を元に戻す。省略すると最後の1回分。to に番号（history）を入れると、その編集より前の状態まで、AIの編集をまとめて戻す。人が同じスクリプトを直したあとは、上書きせずに止まって、違う行を見せる。', { to: { type: 'number' } }, [], false),
+  tool('bulk_edit', 'いくつものスプライト・スクリプトを、まとめて直す。全部確かめて、1つでも間違いがあれば何も反映しない。items（スプライトごとの編集）、replace（作品全体の文字の置きかえ）、rename（変数・リストの名前を、使っている所も全部変える）のどれか。先に dry_run: true で、変わる行を見られる。', { items: { type: 'array', items: { type: 'object' }, description: '[{"sprite": "敵", "edits": [{"script", "old", "new"}], "code": "追加・書き換えるコード", "delete": ["消す定義の名前かID"]}]。edits と code は edit_code / write_code と同じ書き方' }, replace: { type: 'object', description: '{"text": "探す文字", "with": "新しい文字", "word"?: true なら単語が丸ごと同じときだけ, "regex"?: true, "sprites"?: ["名前"]}。コードの文字（read_code の見え方）を置きかえる' }, rename: { type: 'array', items: { type: 'object' }, description: '[{"from": "hp", "to": "体力", "list"?: true, "sprite"?: "専用の変数のとき"}]' }, dry_run: { type: 'boolean', description: '反映せずに確かめるだけ' } }, [], false),
+  tool('project', '作品全体の操作。action: settings（作品の設定を見る。props を付けると変える）/ backup（name を付けて、今の作品を丸ごと残す）/ backups（一覧。AIが書き換える前の自動の分もある）/ diff（from のバックアップと、今（か to）の違い。from を省略すると最新のバックアップ）/ restore（number に戻す。sprite や scripts を付けると、そのコードだけ戻し、付けないと絵・音も全部戻す。全部戻すときは、先に今の状態も自動で残す）/ delete_backup（number）。大きな変更の前に backup、終わったら diff で確かめる。', { action: { type: 'string', enum: ['settings', 'backup', 'backups', 'diff', 'restore', 'delete_backup'] }, props: { type: 'object', description: 'settings で変えるもの。framerate, turbo, interpolation（なめらか表示）, maxClones（無制限は "infinity"）, miscLimits（Scratchと同じ制限）, fencing（画面の外に出さない）, highQualityPen' }, name: S('backup の名前'), number: { type: 'number', description: 'バックアップの番号' }, from: { type: 'number' }, to: { type: 'number' }, sprite: S('diff / restore を、このスプライトだけにする'), scripts: { type: 'array', items: { type: 'string' }, description: 'restore で、この定義・IDだけを戻す' }, dry_run: { type: 'boolean', description: 'restore で、変わる所を見るだけ' } }, ['action'], false, { destructiveHint: true }),
   tool('todo', '部屋のToDoリスト（部屋の人と共有）。残りは overview にも出る。頼まれた作業がToDoにあるときは、始めるときに start、run などで確かめてから done にする。見つけた別の問題は、勝手に直さず add で残す。action を省略すると一覧。', { action: { type: 'string', enum: ['list', 'add', 'start', 'done', 'reopen'] }, ids: { type: 'array', items: { type: 'number' }, description: 'start / done / reopen する番号' }, items: { type: 'array', items: { type: 'string' }, description: 'add する内容。1つに1文で短く' }, who: S('add のときの担当の人（省略できる。AI も可）') }, [], false),
   tool('list_extension_blocks', '拡張機能で使えるブロックと、欄・メニューの選択肢を調べる。', { extension: S('拡張機能のID。省略すると一覧') }, [], true),
 ];
 
 // 合言葉入りのURLで接続しているときは、room_key を求めない
+// 2つの作品の違い。スクリプトはID、なければ定義の名前で対応させる
+function codeDiff(cA, cB) {
+  const A = scripts(cA), B = scripts(cB), ids = new Map(B.map(s => [s.id, s])), used = new Set(), r = [], def = (s) => s.chain[0].op === 'procedures_definition' ? s.chain[0].proc : null, late = [];
+  const add = (x, y) => { const p = x && print(x.chain), q = y && print(y.chain); if (p !== q) r.push({ x, y, before: p ?? null, after: q ?? null }); };
+  for (const s of A) { const t = ids.get(s.id); if (t) { used.add(t); add(s, t); } else late.push(s); }
+  for (const s of late) { const t = B.find(y => !used.has(y) && (def(s) != null ? def(y) === def(s) : print(y.chain) === print(s.chain))); if (t) used.add(t); add(s, t); }
+  for (const t of B) if (!used.has(t)) add(null, t); return r;
+}
+function projectDiff(A, B, ext, only) {
+  const o = [], nm = (t) => t.isStage ? 'Stage' : t.name, get = (J, n) => J.targets.find(t => nm(t) === n), names = [...new Set([...A.targets, ...B.targets].map(nm))].filter(n => !only || n === only); let n = 0;
+  for (const k of names) {
+    const a = get(A, k), b = get(B, k), l = []; if (!a || !b) { n++; o.push(`## ${k}: ${a ? 'なくなりました' : '増えました（スクリプト' + scripts(context(B, b, ext)).length + '個）'}`); continue; }
+    for (const d of codeDiff(context(A, a, ext), context(B, b, ext))) { const s = d.y || d.x; l.push(`${d.before == null ? '追加' : d.after == null ? '削除' : '変更'} ${title(s)}${title(s).startsWith('define') ? '' : ' #' + s.id.slice(0, 8)}（${diffStat(d.before, d.after)}）${d.before != null && d.after != null ? '\n' + diffText(d.before, d.after, only ? 200 : 25).replace(/^/gm, '    ') : ''}`); }
+    for (const [f, w] of [['variables', '変数'], ['lists', 'リスト']]) { const x = Object.entries(a[f] || {}), y = b[f] || {}, z = a[f] || {}; for (const [i, v] of x) if (!y[i]) l.push(`${w}「${v[0]}」がなくなりました`); else if (y[i][0] !== v[0]) l.push(`${w}の名前: ${v[0]} → ${y[i][0]}`); const p = Object.entries(y).filter(([i]) => !z[i]).map(([, v]) => v[0]); if (p.length) l.push(`${w}が増えました: ${p.slice(0, 40).join(', ')}${p.length > 40 ? ` ほか${p.length - 40}個` : ''}`); }
+    for (const [f, w] of [['costumes', '絵'], ['sounds', '音']]) { const m = (t) => new Map((t[f] || []).map(c => [c.name, c.assetId])), x = m(a), y = m(b); for (const [i, v] of x) if (!y.has(i)) l.push(`${w}「${i}」がなくなりました`); else if (y.get(i) !== v) l.push(`${w}「${i}」の中身が変わりました`); for (const i of y.keys()) if (!x.has(i)) l.push(`${w}「${i}」が増えました`); if (l.length < 1 && [...x.keys()].join('\n') !== [...y.keys()].join('\n')) l.push(`${w}の並び順が変わりました`); }
+    const pr = ['x', 'y', 'size', 'direction', 'visible', 'rotationStyle', 'draggable', 'volume', 'currentCostume'].filter(f => a[f] !== b[f] && (a[f] != null || b[f] != null)).map(f => `${f} ${a[f]} → ${b[f]}`); if (pr.length) l.push('位置・大きさなど: ' + pr.join('、'));
+    if (a.isStage) { const c = (t) => { const x = Object.values(t.comments || {}).find(q => /_twconfig_/.test(q.text)); return x ? (/^\{.*\}/m.exec(x.text) || [''])[0] : 'なし'; }; if (c(a) !== c(b)) l.push(`作品の設定: ${c(a)} → ${c(b)}`); }
+    if (l.length) { n += l.length; o.push(`## ${k}\n` + l.map(x => '- ' + x).join('\n')); }
+  }
+  if (!only) { const e = (J) => J.extensions || [], p = e(B).filter(x => !e(A).includes(x)), m = e(A).filter(x => !e(B).includes(x)); if (p.length) { n++; o.push('拡張機能が増えました: ' + p.join(', ')); } if (m.length) { n++; o.push('拡張機能がなくなりました: ' + m.join(', ')); } }
+  return { n, text: o.join('\n\n') };
+}
+// 長い処理で止まらないように、時間を限って置きかえる。→ [[置きかえた文字, 個数], ...]
+function replacer(p) {
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), W = '[\\p{L}\\p{N}_]'; let src = p.regex ? String(p.text) : esc(String(p.text)); if (p.word) src = `(?<!${W})(?:${src})(?!${W})`; try { new RegExp(src, 'gu'); } catch (e) { throw new CodeError('正規表現が正しくありません: ' + e.message); }
+  return (L) => { try { return JSON.parse(vm.runInNewContext('JSON.stringify(JSON.parse(l).map(x => { let n = 0; for (const q of x.matchAll(new RegExp(r, "gu"))) n++; return n ? [x.replace(new RegExp(r, "gu"), g ? w : () => w), n] : [x, 0]; }))', { l: JSON.stringify(L), r: src, w: String(p.with ?? ''), g: !!p.regex }, { timeout: 1500 })); } catch { throw new CodeError('その置きかえは重すぎます。もっと単純にしてください'); } };
+}
 const obj1 = (v) => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length ? v : undefined;
 export function toolList(hasKey) { return hasKey ? AI_TOOLS.map(t => { const { room_key, ...properties } = t.inputSchema.properties; return { ...t, inputSchema: { ...t.inputSchema, properties, required: t.inputSchema.required.filter(k => k !== 'room_key') } }; }) : AI_TOOLS; }
 const when = (t) => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -1071,12 +1114,12 @@ const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 
 // host: { load() -> {json, note}, push(t, events), ext() , undoList, saveUndo() }
 const todoAct = (a) => String(a && a.action || 'list');
-export const kindOf = (name, a) => name === 'run' || name === 'gpu_check' ? 'run' : a && a.dry_run || name === 'todo' && todoAct(a) === 'list' || /^(overview|guide|read_code|search|get_data|view_costume|history|list_extension_blocks)$/.test(name) ? 'read' : 'edit';
+export const kindOf = (name, a) => name === 'run' || name === 'gpu_check' ? 'run' : a && a.dry_run || name === 'todo' && todoAct(a) === 'list' || name === 'project' && (a.action !== 'restore' && a.action !== 'settings' || a.action === 'settings' && !(a.props && Object.keys(a.props).length)) || /^(overview|guide|read_code|search|get_data|view_costume|history|list_extension_blocks)$/.test(name) ? 'read' : 'edit';
 export const undoDiff = (u) => (u.xs || []).slice(0, 40).map(x => ({ root: x.root, kind: x.after == null ? '削除' : x.before == null ? '追加' : '変更', name: String(x.after || x.before || '').split('\n')[0].replace(/ \{.*$/, '').slice(0, 60), text: (x.before == null || x.after == null ? String(x.after ?? x.before ?? '').split('\n').slice(0, 200).map(l => (x.before == null ? '+ ' : '- ') + l).join('\n') : diffText(x.before, x.after, 200)).slice(0, 20000) }));
-const VERSION = 'v7.20';
+const VERSION = 'v7.21';
 // 部屋の人のバーに出す言葉
 const ASSET_JA = { add_sprite: 'スプライトを追加', rename_sprite: 'スプライトの名前を変更', delete_sprite: 'スプライトを削除', set_sprite: 'スプライトの位置や大きさを変更', add_costume: 'コスチュームを追加', rename_costume: 'コスチュームの名前を変更', delete_costume: 'コスチュームを削除', add_sound: '音を作成', rename_sound: '音の名前を変更', delete_sound: '音を削除', add_extension: '拡張機能を追加', import: 'ファイルを読み込み', duplicate_sprite: 'スプライトを複製', reorder_sprites: 'スプライトの並び順を変更', set_monitor: '画面の変数の位置を変更', save_sb3: 'SB3に保存', undo: '素材の変更を取り消し', model: '3Dモデルを作成' };
-const DOING = { guide: '書き方を確かめています', view_costume: 'コスチュームを見ています', overview: '作品を見ています', read_code: 'コードを読んでいます', search: 'コードを探しています', edit_code: 'コードを直しています', write_code: 'コードを書いています', delete_scripts: 'スクリプトを消しています', create_data: '変数を作っています', delete_data: '変数を消しています', get_data: '値を読んでいます', set_data: '値を入れています', run: '作品を動かしています', gpu_check: 'GPUを確認しています', edit_assets: '素材を変えています', history: '履歴を見ています', undo: '編集を戻しています', todo: 'ToDoを見ています', list_extension_blocks: '拡張機能を調べています' };
+const DOING = { guide: '書き方を確かめています', view_costume: 'コスチュームを見ています', overview: '作品を見ています', read_code: 'コードを読んでいます', search: 'コードを探しています', edit_code: 'コードを直しています', write_code: 'コードを書いています', delete_scripts: 'スクリプトを消しています', create_data: '変数を作っています', delete_data: '変数を消しています', get_data: '値を読んでいます', set_data: '値を入れています', run: '作品を動かしています', gpu_check: 'GPUを確認しています', edit_assets: '素材を変えています', history: '履歴を見ています', undo: '編集を戻しています', bulk_edit: 'まとめて直しています', project: '作品全体を見ています', todo: 'ToDoを見ています', list_extension_blocks: '拡張機能を調べています' };
 // AI側に古い道具の一覧しか見えていなくても、新しい道具を使えるようにする: code や scripts に「!道具の名前 {引数}」と書く。
 // 消す・壊すおそれのある道具は、同じ注意が付いている delete_scripts からだけ呼べる
 function viaOld(name, a) {
@@ -1092,7 +1135,7 @@ function viaOld(name, a) {
 const toolHelp = () => `サーバー: BoostFrog ${VERSION}、道具は${AI_TOOLS.length}個: ${AI_TOOLS.map(t => t.name).join(', ')}
 見えない道具があるとき（一覧が古い）は、write_code の code に「!道具の名前 {引数のJSON}」だけを書くと呼べる（sprite は Stage でよい。例: !run {"seconds": 3, "read": ["x"]}）。何行か並べると、上から順に実行する。${AI_TOOLS.filter(t => t.annotations.destructiveHint && t.name !== 'delete_scripts').map(t => t.name).join(' / ')} は、delete_scripts の scripts に ["!edit_assets {...}"] のように書く。引数は !guide {"topic": "tools"} で見られる`;
 const toolArgs = () => `引数（? は省略できる）:
-${AI_TOOLS.filter(t => /^(guide|run|get_data|set_data|delete_data|view_costume|gpu_check|history|undo|edit_assets|search|todo)$/.test(t.name)).map(t => `  ${t.name}(${Object.entries(t.inputSchema.properties).filter(([k]) => k !== 'room_key').map(([k, v]) => k + (t.inputSchema.required.includes(k) ? '' : '?') + ': ' + (v.type || '値')).join(', ')})${t.name === 'edit_assets' ? ' …' + t.description : ''}`).join('\n')}`;
+${AI_TOOLS.filter(t => /^(guide|run|get_data|set_data|delete_data|view_costume|gpu_check|history|undo|edit_assets|search|todo|project|bulk_edit)$/.test(t.name)).map(t => `  ${t.name}(${Object.entries(t.inputSchema.properties).filter(([k]) => k !== 'room_key').map(([k, v]) => k + (t.inputSchema.required.includes(k) ? '' : '?') + ': ' + (v.type || '値')).join(', ')})${/^(edit_assets|project|bulk_edit)$/.test(t.name) ? ' …' + t.description : ''}`).join('\n')}`;
 
 const todoText = (l) => { l = l.filter(x => x.st !== 2); return l.slice(0, 40).map(x => `${x.id}: ${x.t}${x.st === 1 ? `（${x.sby || '？'}が作業中）` : ''}${x.who ? `（担当 ${x.who}）` : ''}`).join('\n') + (l.length > 40 ? `\nほか${l.length - 40}個` : ''); };
 // 拡張機能の「◯が届いたとき」のようなブロック（twcp2p_whenMessage など）は、新しいスクリプトの始まり。前のスクリプトの下に、つなげない
@@ -1114,6 +1157,7 @@ function doing(name, a) {   // 引数だけから分かる、いましている�
   if (name === 'create_data') { const n = [...(Array.isArray(a.variables) ? a.variables : []), ...(Array.isArray(a.lists) ? a.lists : [])]; if (n.length) return [n.length > 2 ? `変数を${n.length}個作っています` : `${short(n)} を作っています`, 1]; }
   if (name === 'get_data' && Array.isArray(a.names) && a.names.length) return [`${short(a.names)} の値を読んでいます`, 1];
   if (name === 'set_data' && a.name) return [`${short([a.name])} に値を入れています`, 1];
+  if (name === 'project') return [{ settings: a.props ? '作品の設定を変えています' : '作品の設定を見ています', backup: 'バックアップを作っています', restore: a.dry_run ? 'バックアップとくらべています' : 'バックアップに戻しています', diff: '前との違いを調べています' }[a.action] || 'バックアップを見ています', 0];
   if (name === 'todo' && todoAct(a) !== 'list') return [{ add: 'ToDoを追加しています', start: 'ToDoを始めています', done: 'ToDoを完了にしています', reopen: 'ToDoを戻しています' }[todoAct(a)] || 'ToDoを変えています', 0];
   if (name === 'edit_assets' && a.action === 'add_sound') return ['音「' + String(a.name || a.target || '').slice(0, 20) + '」を作っています', 0];
   return [a.dry_run ? 'コードを確認しています' : DOING[name], 0];
@@ -1249,6 +1293,14 @@ export async function runTool(host, name, a) {
   }
   if (name === 'edit_assets') { let { room_key, ...p } = a; if (a.action === 'undo') { const u = host.unote('pop'); if (!u) throw new CodeError('元に戻せる、絵・音・スプライトの変更はありません（コードは undo の道具で戻します）'); p = { action: 'undo', inv: u.inv, inv_text: u.text }; }
     const slow = /^(import|save_sb3|undo|duplicate_sprite)$/.test(a.action) || a.url, r = await host.ask('asset', p, slow ? 90000 : 40000); if (r.inv && a.action !== 'undo') host.unote({ inv: r.inv, text: /^(削除|変え)/.test(String(r.msg)) ? `${ASSET_JA[a.action] || a.action}（${a.target || a.name || a.sprite || ''}）` : String(r.msg).split('\n')[0].slice(0, 120) }); host.journal({ ai: 1, who: 'AI', sprite: a.sprite || a.name || '', text: ASSET_JA[a.action] ? ASSET_JA[a.action] + (a.target || a.name ? '「' + String(a.target || a.name).slice(0, 40) + '」' : '') : a.action }); if (a.action === 'add_sound') { const m = /^音「(.+?)」を/.exec(r.msg || ''); if (m) fin(m[0].slice(0, -1) + (a.target ? 'を作り直しました' : 'を追加しました'), 1, { snd: { t: /^(stage|ステージ)$/i.test(a.sprite || '') ? '' : String(a.sprite || ''), n: m[1] } }); } return r.msg; }
+  if (name === 'project' && a.action === 'settings') {
+    const p = obj1(a.props), r = await host.ask('asset', { action: 'settings', props: p }, 40000); if (!p) return r.msg;
+    if (r.inv) host.unote({ inv: r.inv, text: '作品の設定を変更' }); host.journal({ ai: 1, who: 'AI', sprite: '', text: '作品の設定を変更: ' + JSON.stringify(p).slice(0, 150) }); fin('設定を変えました'); return r.msg + '\n（戻すときは edit_assets の action: "undo"）';
+  }
+  if (name === 'project' && (a.action === 'backups' || a.action === 'delete_backup')) {
+    if (a.action === 'delete_backup') { const x = host.bk.drop(a.number); return `バックアップ [${x.n}]${x.name ? '「' + x.name + '」' : ''} を消しました`; }
+    const l = host.bk.list(); return l.length ? 'バックアップ（新しい順）:\n' + l.slice().reverse().map(x => `[${x.n}] ${when(x.at)} ${x.name || '（名前なし）'}${x.auto ? '（自動）' : ''} ${(x.bytes / 1048576).toFixed(1)}MB`).join('\n') : 'バックアップはまだありません。action: "backup" で作れます';
+  }
   if (name === 'history') {
     if (a.number != null) { const u = host.undo.find(x => x.n === Number(a.number)); if (!u) throw new CodeError('その番号の編集は、残っていません（元に戻したか、古すぎます）'); return u.xs.map(x => `[${u.t}] #${x.root}\n` + diffText(x.before || '', x.after || '', 200)).join('\n\n'); }
     const U = '\n\nundo で戻せるAIの編集（undo の to に番号。行の中身は history の number で見られる）:\n' + (host.undo.slice(-15).reverse().map(x => `[${x.n}] ${x.at ? when(x.at) : '（日時の記録なし。番号の機能ができる前に、AIが書いた編集）'} ${x.t}: ${xsText(x.xs).join('\n    ')}`).join('\n') || 'なし');
@@ -1317,16 +1369,16 @@ export async function runTool(host, name, a) {
   };
   const apply = async (t, r, what) => {
     const ch = r.done.filter(x => !x.same); if (!ch.length) { fin('変更はありませんでした'); return '変更はありません（今と同じコードです）。'; }
-    if (a.dry_run) fin('確認しました。間違いはありません'); if (a.dry_run) return page(`間違いはありません（まだ反映していません）。変わるスクリプト: ${ch.length}個\n` + r.done.filter(x => !x.same).map(x => `\n${x.before == null ? '追加' : '変更'} ${x.after == null ? '' : x.after.split('\n')[0]}${x.before != null && x.after != null ? '\n変わる行:\n' + diffText(x.before, x.after) : ''}${x.chain ? '\nできるブロック:\n' + lines(viewOf(x.chain), 0, [], 1).join('\n') : ''}`).join('\n'));
+    if (a.dry_run) fin('確認しました。間違いはありません'); if (a.dry_run) return page(`間違いはありません（まだ反映していません）。変わるスクリプト: ${ch.length}個\n` + r.done.filter(x => !x.same).map(x => `\n${x.before == null ? '追加' : x.after == null ? '削除' : '変更'} ${(x.after ?? x.before).split('\n')[0]}${x.before != null && x.after != null ? '\n変わる行:\n' + diffText(x.before, x.after) : ''}${x.chain ? '\nできるブロック:\n' + lines(viewOf(x.chain), 0, [], 1).join('\n') : ''}`).join('\n'));
     host.push(keyOf(t), r.ev);
     const no = what === 'undo' ? 0 : 1 + Math.max(0, ...host.undo.map(x => x.n || 0), ...host.log().map(x => x.no || 0)), sum = xsText(ch).join('\n    ').slice(0, 1500);
     host.journal({ ai: 1, who: 'AI', ...(no ? { no } : {}), sprite: t.isStage ? 'Stage' : t.name, text: (no ? '' : '元に戻す: ') + sum });
-    if (what !== 'undo') { host.undo.push({ n: no, at: Date.now(), t: t.isStage ? 'Stage' : t.name, xs: ch.map(({ chain, ...x }) => x) }); while (host.undo.length > 30) host.undo.shift(); }
+    if (what !== 'undo') { host.undo.push({ n: no, at: Date.now(), t: t.isStage ? 'Stage' : t.name, xs: ch.map(({ chain, ...x }) => x) }); while (host.undo.length > 60) host.undo.shift(); }
     host.saveUndo();
     { let p = 0, m = 0; for (const x of ch) { if (x.before == null) p += x.after.split('\n').length; else if (x.after == null) m += x.before.split('\n').length; else for (const l of diffText(x.before, x.after, 1e9).split('\n')) { if (l[0] === '+') p++; else if (l[0] === '-') m++; } } fin(`${what === 'undo' ? '戻しました' : ch.every(x => x.after == null) ? '消しました' : ch.every(x => x.before == null) ? '書きました' : '直しました'} +${p}行 -${m}行`); }
-    return `${no ? `編集番号 [${no}]\n` : ''}${xsText(ch).join('\n')}${await same(t, ch)()}`;
+    return `${no ? `編集番号 [${no}]\n` : ''}${xsText(ch).join('\n')}${what === 'bulk' ? '' : await same(t, ch)()}`;
   };
-  if (name === 'write_code') { const t = findSprite(json, a.sprite), cx = cxOf(t), items = String(a.code || '').split(/^\s*separate\s*$/m).flatMap(c => parse(c)).flatMap(splitHats); if (!items.length) throw new CodeError('コードが空です');
+  const itemsOf = (cx, code) => { const items = String(code || '').split(/^\s*separate\s*$/m).flatMap(c => parse(c)).flatMap(splitHats); if (!items.length) throw new CodeError('コードが空です');
     const all = scripts(cx); for (const it of items) if (it.id) it.id = full(all, it.id);   // AIが読んだあとに、人が直したスクリプトを、知らずに上書きしない
     for (const it of items) {
       const d = it.chain[0], k = d.op === 'procedures_definition' ? d.proc || d.short : null, cur = it.id ? all.find(x => x.id === it.id) : k && all.find(x => x.chain[0].proc != null && x.chain[0].op === 'procedures_definition' && (x.chain[0].proc === k || simpleProc(x.chain[0].proc) === k)); if (!cur) continue;
@@ -1334,17 +1386,78 @@ export async function runTool(host, name, a) {
       if (!a.dry_run) host.seen.set(cur.id, text);
       throw new CodeError(`#${cur.id} は、最後に読んだあとに、ほかの人が直しています。何も反映していません。変わった行（- 前 / + 今）:\n${diffText(seen, text)}\nこの変更を残したコードにして、もう一度書いてください`);
     }
-    return apply(t, planWrite(cx, items)); }
+    return items; };
+  if (name === 'write_code') { const t = findSprite(json, a.sprite), cx = cxOf(t); return apply(t, planWrite(cx, itemsOf(cx, a.code))); }
   if (name === 'edit_code') {
-    const t = findSprite(json, a.sprite), cx = cxOf(t), all = scripts(cx), txt = new Map(); if (!Array.isArray(a.edits) || !a.edits.length) throw new CodeError('edits が空です');
+    const t = findSprite(json, a.sprite), cx = cxOf(t), all = scripts(cx); if (!Array.isArray(a.edits) || !a.edits.length) throw new CodeError('edits が空です');
     act(`${short(a.edits.map(e => headName(pick(cx, all, e.script))))} を${a.dry_run ? '確認しています' : '直しています'}`, { nm: 1 });
-    a.edits.forEach((e, i) => {
+    return apply(t, planWrite(cx, editsOf(cx, all, a.edits)));
+  }
+  function editsOf(cx, all, edits) {
+    const txt = new Map(); edits.forEach((e, i) => {
       const s = pick(cx, all, e.script), cur = txt.get(s.id) ?? print(s.chain), old = String(e.old || ''), n = old ? cur.split(old).length - 1 : 0;
       if (n !== 1) throw new CodeError(`${i + 1}番目の編集: old が${n ? n + 'か所あります。前後の行も含めて、1か所に決まるようにしてください' : '見つかりません。read_code で今のコードを確かめてください'}。何も反映していません`);
       txt.set(s.id, cur.replace(old, () => String(e.new ?? '')));
     });
     const items = [...txt].flatMap(([id, code]) => { const p = parse(code); if (p.length !== 1) throw new CodeError('編集後のコードが、1つのスクリプトになっていません。何も反映していません'); p[0].id = id; return p; });
-    return apply(t, planWrite(cx, items));
+    return items;
+  }
+  // いくつものスプライトの変更を、全部確かめてから、続けて反映する。l: [[スプライト, 計画]]
+  const applyAll = async (l) => {
+    l = l.filter(([, r]) => r.done.some(x => !x.same)); if (!l.length) { fin('変更はありませんでした'); return '変更はありません。'; }
+    const o = []; let from = 0; for (const [t, r] of l) { o.push(`## ${t.isStage ? 'Stage' : t.name}\n` + await apply(t, r, 'bulk')); if (!from && !a.dry_run) from = host.undo[host.undo.length - 1].n; }
+    if (a.dry_run) return page(o.join('\n\n')); fin(`${l.length}個のスプライトを、まとめて直しました`);
+    const r = await host.load(), bad = []; if (!r.note) for (const [t, p] of l) { const tg = findSprite(r.json, t.isStage ? 'Stage' : t.name), now = new Map(scripts(context(r.json, tg, host.ext())).map(s => [s.id, print(s.chain)])); for (const x of p.done) if (!x.same) { if (x.after != null && now.get(x.root) !== x.after) bad.push(`[${tg.isStage ? 'Stage' : tg.name}] #${x.root}`); else if (x.after != null) host.seen.set(x.root, x.after); } }
+    return page(o.join('\n\n') + (r.note ? '\n\n（反映は確認できませんでした: ' + r.note + '）' : bad.length ? '\n\n注意: 書いた内容と違います（人が同時に直した可能性があります）: ' + bad.join(', ') : '\n\n反映を確認しました。') + `\n全部戻すときは undo の to: ${from}`);
+  };
+  if (name === 'bulk_edit') {
+    const kinds = [a.items, a.replace, a.rename].filter(x => x != null).length; if (kinds !== 1) throw new CodeError('items / replace / rename のどれか1つを書いてください');
+    if (a.rename) {
+      const stage = json.targets.find(x => x.isStage), l = (Array.isArray(a.rename) ? a.rename : [a.rename]).slice(0, 200).map((x, i) => {
+        const bad = (m) => { throw new CodeError(`rename の${i + 1}個目: ${m}。何も変えていません`); }, to = String(x && x.to || '').trim().slice(0, 100), t = x && x.sprite ? findSprite(json, x.sprite) : stage, ks = x && x.list === true ? ['lists'] : x && x.list === false ? ['variables'] : ['variables', 'lists'], f = ks.flatMap(k => Object.entries(t[k] || {}).filter(([, v]) => v[0] === x.from).map(([id, v]) => ({ id, k, v })));
+        if (!to) bad('to が空です'); if (!f.length) bad(`「${x && x.from}」がありません${x && x.sprite ? '' : '（スプライト専用のものは sprite を書く）'}`); if (f.length > 1) bad(`「${x.from}」は変数とリストの両方にあります。list に true か false を書いてください`); if (/^twrc_/.test(f[0].id)) bad('構造体の項目の名前は、ここでは変えられません');
+        for (const q of t.isStage ? json.targets : [t, stage]) if (Object.values(q[f[0].k] || {}).some(v => v[0] === to)) bad(`「${to}」は、もう使われています`); f[0].v[0] = to; return { t, id: f[0].id, from: x.from, to, w: f[0].k === 'lists' ? 'リスト' : '変数' };
+      });
+      const of = json.targets.flatMap(t => Object.values(t.blocks || {}).filter(b => b.opcode === 'sensing_of' && b.fields && b.fields.PROPERTY && l.some(x => x.from === b.fields.PROPERTY[0])).map(b => `[${t.isStage ? 'Stage' : t.name}] 「${b.fields.PROPERTY[0]}」`));
+      const msg = l.map(x => `${x.w} ${x.from} → ${x.to}${x.t.isStage ? '' : `（${x.t.name}専用）`}`).join('\n') + (of.length ? `\n注意: 「〜の△」のブロックは、名前で探すので変わりません。直してください: ${of.slice(0, 10).join(', ')}` : ''); if (a.dry_run) return 'まだ変えていません:\n' + msg;
+      for (const x of l) host.push(keyOf(x.t), [{ type: 'var_rename', varId: x.id, oldName: x.from, newName: x.to }]); host.journal({ ai: 1, who: 'AI', sprite: '', text: '名前を変更: ' + l.map(x => x.from + '→' + x.to).join(', ').slice(0, 200) }); fin(`${l.length}個の名前を変えました`);
+      for (const u of host.undo) for (const y of u.xs) host.seen.delete(y.root); return '変えました（使っているブロックも、全部新しい名前になります。戻すときは、逆向きに rename する）:\n' + msg;
+    }
+    const plans = [], plan = (t, make) => { const cx = cxOf(t); let r; try { r = make(cx); } catch (e) { if (e instanceof CodeError) throw new CodeError(`[${t.isStage ? 'Stage' : t.name}] ${e.message}\n（ほかのスプライトも、何も反映していません）`); throw e; } for (const e of r.ev) if (e.type === 'var_create') applyEvent(json, keyOf(t), e); plans.push([t, r]); };   // 新しい変数を、次のスプライトでもう一度作らないように
+    if (a.replace) {
+      const p = a.replace; if (!p || !p.text) throw new CodeError('replace には text（探す文字）が必要です'); const rep = replacer(p); let n = 0;
+      for (const t of Array.isArray(p.sprites) && p.sprites.length ? p.sprites.map(s => findSprite(json, s)) : json.targets) plan(t, (cx) => { const all = scripts(cx), T = all.map(s => print(s.chain)), items = rep(T).flatMap(([x, c], i) => { if (!c || x === T[i]) return []; n += c; const q = parse(x); if (q.length !== 1) throw new CodeError(`#${all[i].id} は、置きかえると1つのスクリプトになりません`); q[0].id = all[i].id; return q; }); return items.length ? planWrite(cx, items) : { ev: [], done: [] }; });
+      return n ? `${n}か所\n` + await applyAll(plans) : '合う所はありませんでした。何も変えていません。';
+    }
+    const by = new Map(); for (const x of Array.isArray(a.items) ? a.items.slice(0, 200) : []) { const t = findSprite(json, x && x.sprite), q = by.get(t) || { edits: [], code: [], del: [] }; by.set(t, q); q.edits.push(...(Array.isArray(x.edits) ? x.edits : [])); if (x.code) q.code.push(String(x.code)); q.del.push(...(Array.isArray(x.delete) ? x.delete : [])); } if (!by.size) throw new CodeError('items が空です');
+    for (const [t, q] of by) plan(t, (cx) => {
+      const all = scripts(cx), items = [...(q.edits.length ? editsOf(cx, all, q.edits) : []), ...(q.code.length ? itemsOf(cx, q.code.join('\nseparate\n')) : [])], xs = [...new Set(q.del.map(k => pick(cx, all, k)))]; if (!items.length && !xs.length) throw new CodeError('edits / code / delete のどれかを書いてください');
+      const ids = items.map(i => i.id).filter(Boolean); if (new Set(ids).size !== ids.length || xs.some(s => ids.includes(s.id))) throw new CodeError('同じスクリプトを、edits と code と delete で重ねて変えています。1つにまとめてください');
+      const r = items.length ? planWrite(cx, items) : { ev: [], done: [] };
+      const gone = new Set(xs.map(s => s.id)), txt = new Map(all.filter(s => !gone.has(s.id)).map(s => [s.id, s.chain])); for (const d of r.done) if (d.chain) txt.set(d.was || d.root, d.chain);
+      for (const s of xs) if (s.chain[0].proc != null && s.chain[0].op === 'procedures_definition') { const u = [...txt].find(([, c]) => usesProc(c, s.chain[0].proc)); if (u) throw new CodeError(`定義「${s.chain[0].proc}」は、#${u[0]} で使われているので削除できません`); }
+      return { ev: [...r.ev, ...xs.map(s => del(cx, s.id))], done: [...r.done, ...xs.map(s => ({ root: s.id, before: print(s.chain), after: null, x: s.x, y: s.y }))] };
+    });
+    return applyAll(plans);
+  }
+  if (name === 'project') {
+    if (a.action === 'backup') { const x = await host.bk.make(a.name || ''); fin('バックアップを作りました'); return `バックアップ [${x.n}]${x.name ? '「' + x.name + '」' : ''} を作りました（${(x.bytes / 1048576).toFixed(1)}MB。コード・絵・音の全部）`; }
+    if (a.action === 'diff') {
+      const l = host.bk.list(), f = a.from ?? a.number ?? (l.length ? l[l.length - 1].n : null); if (f == null) throw new CodeError('くらべるバックアップがありません。先に action: "backup" で作ってください');
+      const A = host.bk.json(f), B = a.to != null ? host.bk.json(a.to) : null, d = projectDiff(A.json, B ? B.json : json, host.ext(), a.sprite ? (/^(stage|ステージ)$/i.test(a.sprite) ? 'Stage' : String(a.sprite)) : ''); return page(`[${A.x.n}] ${when(A.x.at)}${A.x.name ? '「' + A.x.name + '」' : ''} → ${B ? `[${B.x.n}] ${when(B.x.at)}` : '今'}（- 前 / + 後）\n` + (d.n ? d.text : '違いはありません'));
+    }
+    if (a.action === 'restore') {
+      if (a.number == null) throw new CodeError('number（戻すバックアップの番号）が必要です'); const A = host.bk.json(a.number);
+      if (!a.sprite && !(a.scripts && a.scripts.length)) {
+        if (a.dry_run) { const d = projectDiff(json, A.json, host.ext(), ''); return page('まだ戻していません。戻すと変わる所（- 今 / + 戻したあと）:\n' + (d.n ? d.text : '違いはありません')); }
+        const r = await host.bk.restore(a.number); host.seen.clear(); host.journal({ ai: 1, who: 'AI', sprite: '', text: `バックアップ [${r.x.n}] に、作品を丸ごと戻した` }); fin('バックアップに戻しました'); return `作品を丸ごと、バックアップ [${r.x.n}]（${when(r.x.at)}${r.x.name ? '「' + r.x.name + '」' : ''}）に戻しました。\n戻す前の状態は [${r.pre.n}] に残してあります。${r.people ? `部屋にいる${r.people}人の画面は、自動で読み込み直します` : ''}`;
+      }
+      if (!a.sprite) throw new CodeError('scripts で一部だけ戻すときは、sprite も書いてください'); const t = findSprite(json, a.sprite), nm = t.isStage ? 'Stage' : t.name, old = A.json.targets.find(q => t.isStage ? q.isStage : !q.isStage && q.name === t.name); if (!old) throw new CodeError(`バックアップ [${a.number}] に、スプライト「${nm}」はありません`);
+      const cN = cxOf(t), cO = context(A.json, old, host.ext()); let d = codeDiff(cN, cO); if (a.scripts && a.scripts.length) { const aO = scripts(cO), aN = scripts(cN), want = new Set(a.scripts.flatMap(k => { const r = [[cO, aO], [cN, aN]].flatMap(([c, l]) => { try { return [pick(c, l, k).id]; } catch { return []; } }); if (!r.length) throw new CodeError(`スクリプト「${k}」がありません`); return r; })); d = d.filter(q => q.x && want.has(q.x.id) || q.y && want.has(q.y.id)); }
+      if (!d.length) return '今と同じなので、戻す所はありません。'; const items = d.filter(q => q.y).map(q => { const p = parse(q.after); if (p.length !== 1) throw new CodeError(`「${title(q.y)}」は、コードの形では戻せません。丸ごと戻すか、個別に書き直してください`); if (q.x) p[0].id = q.x.id; return p[0]; }), r = items.length ? planWrite(cN, items) : { ev: [], done: [] };
+      for (const q of d) if (!q.y) { r.ev.push(del(cN, q.x.id)); r.done.push({ root: q.x.id, before: q.before, after: null, x: q.x.x, y: q.x.y }); } return `バックアップ [${a.number}] のコードに戻します（絵・音・変数の値はそのまま）\n` + await apply(t, r);
+    }
+    throw new CodeError('action は settings / backup / backups / diff / restore / delete_backup のどれかです');
   }
   if (name === 'delete_scripts') {
     const t = findSprite(json, a.sprite), cx = cxOf(t), all = scripts(cx), xs = [...new Set((a.scripts || []).map(k => pick(cx, all, k)))]; if (xs.length) act(`${short(xs.map(headName))} を消しています`, { nm: 1 });

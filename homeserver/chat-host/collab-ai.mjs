@@ -40,6 +40,10 @@ data_recclear ST=T
 data_reccopy ST=T TO=T
 data_recload ST=T INDEX=i TO=T
 data_recstore ST=T TO=T INDEX=i
+data_recsweep LIST=L OP=f VALUE=s
+data_recseek VARIABLE=V LIST=L OP=f VALUE=s
+data_recwith ST=T TO=T
+data_recwithat ST=T INDEX=i TO=T
 data_structlget NAME=f FIELD=f
 data_structlset NAME=f FIELD=f VALUE=s
 data_structlchange NAME=f FIELD=f VALUE=n
@@ -211,7 +215,8 @@ function structsOf(cx) {
 }
 const stName = (cx, v) => { const [sid, sub] = String(v).split(':'), e = structsOf(cx)[sid]; return e ? e.name + (sub ? '.' + sub : '') : String(v); };
 const stFind = (cx, n) => { const all = Object.values(structsOf(cx)); let e = all.find(x => x.name === n); if (e) return { e, key: e.sid }; const i = String(n).indexOf('.'); if (i > 0) { e = all.find(x => x.name === n.slice(0, i)); const p = n.slice(i + 1); if (e && e.fields.some(f => f.label.startsWith(p + '.'))) return { e, key: e.sid + ':' + p }; } return null; };
-const MADE = { data_recadd: 1, data_structlocal: 1, data_structnew: 1 };   // 項目の数だけ、値の穴があるブロック
+const HOLES = /^data_rec(add|fill|fillat)$/, WITH = /^data_recwith(at)?$/;   // 構造体の項目に値を入れるもの / 構造体を渡して実行するもの
+const MADE = { data_recadd: 1, data_recfill: 1, data_recfillat: 1, data_structlocal: 1, data_structnew: 1 };   // 項目の数だけ、値の穴があるブロック
 const IDENT = /^[\p{L}_][\p{L}\p{N}_]*$/u;
 const HAT = (op) => /^(event_when|control_start_as_clone$|procedures_definition$)/.test(op);
 
@@ -366,10 +371,10 @@ function toNode(cx, id) {
   }
   for (const [k, v] of Object.entries(b.fields || {})) n.f[k] = String(v[0]);
   if (/^data_rec/.test(b.opcode)) for (const k of ['ST', 'TO']) if (n.f[k] != null) n.f[k] = stName(cx, n.f[k]);
-  if (MADE[b.opcode] && b.mutation) { n.lab = {}; try { if (b.opcode === 'data_recadd') for (const [q, l] of JSON.parse(b.mutation.fields || '[]')) n.lab['V' + q] = String(l); else JSON.parse(b.mutation.names || '[]').forEach((l, q) => { n.lab['S' + q] = String(l); }); } catch {} n.mut = b.mutation; }
+  if (MADE[b.opcode] && b.mutation) { n.lab = {}; try { if (HOLES.test(b.opcode)) for (const [q, l] of JSON.parse(b.mutation.fields || '[]')) n.lab['V' + q] = String(l); else JSON.parse(b.mutation.names || '[]').forEach((l, q) => { n.lab['S' + q] = String(l); }); } catch {} n.mut = b.mutation; }
   for (const [k, v] of Object.entries(b.inputs || {})) if (!/^SUBSTACK/.test(k)) n.in[k] = toExpr(cx, v);
   const two = b.opcode === 'control_if_else' || (b.inputs && b.inputs.SUBSTACK2);
-  if (two || (b.inputs && b.inputs.SUBSTACK) || /^control_(if|repeat|forever|repeat_until|while|for_each|all_at_once)$|^data_structlocal$/.test(b.opcode) || (extInfo(cx, b.opcode) || {}).sub)
+  if (two || (b.inputs && b.inputs.SUBSTACK) || /^control_(if|repeat|forever|repeat_until|while|for_each|all_at_once)$|^data_structlocal$|^data_recwith(at)?$/.test(b.opcode) || (extInfo(cx, b.opcode) || {}).sub)
     n.sub = (two ? ['SUBSTACK', 'SUBSTACK2'] : ['SUBSTACK']).map(k => b.inputs && b.inputs[k] ? toChain(cx, b.inputs[k][1]) : []);
   return n;
 }
@@ -589,10 +594,13 @@ function resolver(cx) {
     op = Object.hasOwn(FN, e.n) ? FN[e.n] : e.n;
     const n = { op, in: {}, f: {}, ln }, sp = Object.hasOwn(SPEC, op) ? SPEC[op] : null;
     if (Object.hasOwn(MADE, op)) {
-      const rest = [...a], lab = {}, first = () => { const q = rest.findIndex(x => !x.name || x.name === (op === 'data_recadd' ? 'ST' : 'NAME')); return q < 0 ? null : rest.splice(q, 1)[0]; };
-      if (op === 'data_recadd') {
-        const h = first(), w = h && constant(h.e, ln, 'data_recadd の構造体の名前'), q = w != null && stFind(cx, String(w)); if (!q || !q.e.list) { err(ln, `構造体の配列「${w ?? ''}」がありません。create_data の structs で作れます。例: data_recadd("敵", x: 1, y: 2)`); return n; }
-        n.f.ST = q.e.name; for (const f of q.e.fields) { const x = rest.find(y => y.name === f.label); lab['V' + f.n] = f.label; n.in['V' + f.n] = x ? val(x.e, 's', ln, D) : { lit: '0' }; if (x) rest.splice(rest.indexOf(x), 1); }
+      const rest = [...a], lab = {}, first = () => { const q = rest.findIndex(x => !x.name || x.name === (HOLES.test(op) ? 'ST' : 'NAME')); return q < 0 ? null : rest.splice(q, 1)[0]; };
+      if (HOLES.test(op)) {
+        const one = op === 'data_recfill', h = first(), w = h && constant(h.e, ln, `${op} の構造体の名前`), q = w != null && stFind(cx, String(w)); if (!q || q.e.list === one) { err(ln, `${one ? '構造体' : '構造体の配列'}「${w ?? ''}」がありません。create_data の structs で作れます。例: ${op}("敵", ${op === 'data_recfillat' ? 'i, ' : ''}x: 1, y: 2)`); return n; }
+        if (op === 'data_recfillat') { const k = rest.findIndex(x => !x.name || x.name === 'INDEX'); if (k < 0) err(ln, 'data_recfillat には番号が必要です。例: data_recfillat("敵", i, x: 1, y: 2)'); else n.in.INDEX = val(rest.splice(k, 1)[0].e, 'i', ln, D); }
+        const pre = q.key.includes(':') ? q.key.slice(q.key.indexOf(':') + 1) + '.' : '', fields = q.e.fields.filter(f => op === 'data_recadd' || !/\[\d+\]\u200b?$/.test(f.label) && f.label.startsWith(pre)).map(f => ({ n: f.n, label: op === 'data_recadd' ? f.label : f.label.slice(pre.length) })); q.e = { ...q.e, sid: q.key, fields };
+        if (op !== 'data_recadd') { const miss = fields.filter(f => !rest.some(y => y.name === f.label)); if (miss.length) err(ln, `${op} は、全部の項目を書いてください。足りないもの: ${miss.map(f => f.label).join(', ')}（1つだけ変えるなら、普通の代入で書く）`); }
+        n.f.ST = String(w); for (const f of q.e.fields) { const x = rest.find(y => y.name === f.label); lab['V' + f.n] = f.label; n.in['V' + f.n] = x ? val(x.e, 's', ln, D) : { lit: '0' }; if (x) rest.splice(rest.indexOf(x), 1); }
         n.mut = { sid: q.e.sid, name: q.e.name, fields: JSON.stringify(q.e.fields.map(f => [f.n, f.label])) };
         if (rest.length) err(ln, `構造体「${q.e.name}」に、項目「${rest[0].name || '名前なし'}」はありません（${q.e.fields.map(f => f.label).join(', ')}）`);
       } else {
@@ -604,6 +612,8 @@ function resolver(cx) {
     }
     if (sp) {
       if (a.length !== sp.length) err(ln, `${e.n} の引数は${sp.length}個です。${a.length}個書かれています。正しい書き方: ${usage(op)}`);
+      if (WITH.test(op)) n.sub = [];
+      if (/^data_rec(sweep|seek)$/.test(op) && !/^(eq|lt|gt)$/.test(String(((a.find(y => y.name === 'OP') || a[sp.findIndex(s => s.name === 'OP')] || {}).e || {}).lit))) err(ln, `${op} の OP は "eq"（同じ）/ "lt"（小さい）/ "gt"（大きい）です`);
       sp.forEach((s, i) => {
         const x = a.find(y => y.name === s.name) || (a[i] && !a[i].name ? a[i] : null); if (!x) return;
         if (s.kind === 'V' || s.kind === 'L') { const v = x.e && (x.e.v ?? x.e.l ?? x.e.lit); (s.kind === 'V' ? needV : needL)(String(v), ln); n.f[s.name] = String(v); }
@@ -720,11 +730,11 @@ function builder(cx, R) {
     } else {
       if (n.op === 'control_stop') s += `<mutation hasnext="${n.f.STOP_OPTION === 'other scripts in sprite'}"></mutation>`;
       const sp = SPEC[n.op], info = sp ? null : extInfo(cx, n.op);
-      if (n.mut && MADE[n.op]) s += `<mutation ${(n.op === 'data_recadd' ? ['sid', 'name', 'fields'] : ['names']).map(k => `${k}="${X(n.mut[k] || '')}"`).join(' ')}></mutation>`;
+      if (n.mut && MADE[n.op]) s += `<mutation ${(HOLES.test(n.op) ? ['sid', 'name', 'fields'] : ['names']).map(k => `${k}="${X(n.mut[k] || '')}"`).join(' ')}></mutation>`;
       else if (info && info.mut) throw new CodeError(`書き込みませんでした。${n.ln || '?'}行目: 「${n.op}」は形が変わる特別なブロックなので、AIからは作れません（このブロックがある行は、変えないでください）`);
       const xid = !sp ? n.op.slice(0, n.op.indexOf('_')) : /^pen_/.test(n.op) ? 'pen' : null;
       if (xid && !MADE[n.op] && !cx.ext[xid] && !(cx.json.extensions || []).includes(xid)) throw new CodeError(`書き込みませんでした。${n.ln || '?'}行目: 拡張機能「${xid}」が、この作品にまだ入っていません。先に edit_assets の action: "add_extension", name: "${xid}" で自分で追加してください（部屋を開いている人が必要）`);
-      for (const [k, v] of Object.entries(n.f)) { const kd = sp && (sp.find(x => x.name === k) || {}).kind; s += kd === 'V' || kd === 'L' ? fV(k, v) : kd === 'B' ? fB(v) : (kd === 'T' || n.op === 'data_recadd') ? `<field name="${k}">${X((stFind(cx, v) || { key: v }).key)}</field>` : `<field name="${X(k)}">${X(v)}</field>`; }
+      for (const [k, v] of Object.entries(n.f)) { const kd = sp && (sp.find(x => x.name === k) || {}).kind; s += kd === 'V' || kd === 'L' ? fV(k, v) : kd === 'B' ? fB(v) : (kd === 'T' || HOLES.test(n.op)) ? `<field name="${k}">${X((stFind(cx, v) || { key: v }).key)}</field>` : `<field name="${X(k)}">${X(v)}</field>`; }
       for (const [k, v] of Object.entries(n.in)) s += value(k, sp ? sp.find(x => x.name === k).kind : (info && info.in[k]) || 's', v);
     }
     if (n.c != null && n.c !== '') s = s.replace(/^((?:<mutation[^>]*><\/mutation>)?)/, (m) => m + `<comment pinned="false" h="60" w="200">${X(n.c)}</comment>`);
@@ -945,6 +955,10 @@ const DOC_SYNTAX = `# 構文の仕様（Scratchのブロックと1対1）
 構造体の配列（番号は1から）: \`敵.x\`[i] = 5、\`敵.x\`[i]、data_recby(\`敵.x\`, i, 1)（ずつ変える）、\`敵.x\`.length（数）
 data_recadd("敵", x: 1, y: 2, hp: 3) 最後に追加（書かない項目は0） / data_recdel("敵", i) i番目を削除 / data_recclear("敵") 全部削除
 data_recload("敵", i, "自分") 取り出す / data_recstore("自分", "敵", i) 入れる / data_reccopy("自分", "相手") コピー（同じ名前の項目だけ）
+data_recfill("自分", x: 1, y: 2, hp: 3) 全部の項目にまとめて入れる / data_recfillat("敵", i, x: 1, y: 2, hp: 3) i番目に入れる（中の配列は除く。全部の項目を書く）
+data_recsweep(\`敵.hp\`, "lt", 1) 条件に合うものを全部削除（"eq" 同じ / "lt" 小さい / "gt" 大きい） / data_recseek(k, \`敵.hp\`, "eq", 0) 最初の番号を変数 k に入れる（なければ0）
+定義に構造体を渡す: data_recwith("自分", "受け取り") { 定義の呼び出し } は、自分を「受け取り」に入れて中を実行し、終わったら自分へ戻す。配列の i番目なら data_recwithat("敵", i, "受け取り") { }。定義の中では「受け取り」を使う。自分を呼び出す定義では使わない
+「型 名前 {…}」という変数は、構造体の形の覚え書き。消したり変えたりしない
 配列の中の配列: data_recaget(\`敵.弾[5]\`, i, j) / data_recaset(\`敵.弾[5]\`, i, j, 値) / data_recaby(\`敵.弾[5]\`, i, j, 増やす量)
 この中だけの構造体: data_structlocal("p", x: 0, y: 0) { data_structlset("p", "x", 5) 改行 data_structlchange("p", "x", 1) 改行 a = data_structlget("p", "x") }
 構造体の追加・項目の変更は、項目の名前がそのまま引数の名前になる
@@ -1125,7 +1139,7 @@ const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 const todoAct = (a) => String(a && a.action || 'list');
 export const kindOf = (name, a) => name === 'run' || name === 'gpu_check' ? 'run' : a && a.dry_run || name === 'todo' && todoAct(a) === 'list' || name === 'edit_assets' && /^(models|get_model|save_sb3|list_extensions)$/.test(a && a.action) || name === 'project' && (a.action !== 'restore' && a.action !== 'settings' || a.action === 'settings' && !(a.props && Object.keys(a.props).length)) || /^(overview|guide|read_code|search|get_data|view_costume|history|list_extension_blocks)$/.test(name) ? 'read' : 'edit';
 export const undoDiff = (u) => (u.xs || []).slice(0, 40).map(x => ({ root: x.root, kind: x.after == null ? '削除' : x.before == null ? '追加' : '変更', name: String(x.after || x.before || '').split('\n')[0].replace(/ \{.*$/, '').slice(0, 60), text: (x.before == null || x.after == null ? String(x.after ?? x.before ?? '').split('\n').slice(0, 200).map(l => (x.before == null ? '+ ' : '- ') + l).join('\n') : diffText(x.before, x.after, 200)).slice(0, 20000) }));
-const VERSION = 'v7.22';
+const VERSION = 'v7.23';
 // 部屋の人のバーに出す言葉
 const ASSET_JA = { add_sprite: 'スプライトを追加', rename_sprite: 'スプライトの名前を変更', delete_sprite: 'スプライトを削除', set_sprite: 'スプライトの位置や大きさを変更', add_costume: 'コスチュームを追加', rename_costume: 'コスチュームの名前を変更', delete_costume: 'コスチュームを削除', add_sound: '音を作成', rename_sound: '音の名前を変更', delete_sound: '音を削除', add_extension: '拡張機能を追加', import: 'ファイルを読み込み', duplicate_sprite: 'スプライトを複製', reorder_sprites: 'スプライトの並び順を変更', set_monitor: '画面の変数の位置を変更', save_sb3: 'SB3に保存', undo: '素材の変更を取り消し', model: '3Dモデルを作成', get_model: '3Dモデルを受け取り', delete_model: '3Dモデルを削除' };
 const DOING = { guide: '書き方を確かめています', view_costume: 'コスチュームを見ています', overview: '作品を見ています', read_code: 'コードを読んでいます', search: 'コードを探しています', edit_code: 'コードを直しています', write_code: 'コードを書いています', delete_scripts: 'スクリプトを消しています', create_data: '変数を作っています', delete_data: '変数を消しています', get_data: '値を読んでいます', set_data: '値を入れています', run: '作品を動かしています', gpu_check: 'GPUを確認しています', edit_assets: '素材を変えています', history: '履歴を見ています', undo: '編集を戻しています', bulk_edit: 'まとめて直しています', project: '作品全体を見ています', todo: 'ToDoを見ています', list_extension_blocks: '拡張機能を調べています' };
@@ -1155,6 +1169,9 @@ function usedIds(json) {
   for (const t of json.targets) for (const b of Object.values(t.blocks || {})) { if (Array.isArray(b)) { u.add(b[2]); continue; } for (const f of ['VARIABLE', 'LIST', 'VAR']) if (b.fields && b.fields[f]) u.add(b.fields[f][1]); if (b.opcode === 'sensing_of' && b.fields && b.fields.PROPERTY) names.add(b.fields.PROPERTY[0]); for (const v of Object.values(b.inputs || {})) for (const x of v) if (Array.isArray(x) && x[0] >= 12) u.add(x[2]); }
   for (const t of json.targets) for (const [id, v] of Object.entries(t.variables || {})) if (names.has(v[0])) u.add(id);
   for (const m of json.monitors || []) if (m.visible) u.add(m.id);
+  // 構造体: 1つでも使っていれば、全部の項目を使っていることにする。型の覚え書きは消さない
+  const sids = new Set(); for (const id of u) { const m = RID.exec(id || ''); if (m) sids.add(m[1]); } for (const t of json.targets) for (const b of Object.values(t.blocks || {})) for (const k of ['ST', 'TO']) if (b.fields && b.fields[k] && /^data_rec/.test(b.opcode)) sids.add(String(b.fields[k][0]).split(':')[0]);
+  for (const t of json.targets) for (const k of ['variables', 'lists']) for (const id of Object.keys(t[k] || {})) { const m = RID.exec(id); if (/^twrt_/.test(id) || (m && sids.has(m[1]))) u.add(id); }
   return u;
 }
 // バーに出す短い文。名前は2つまで

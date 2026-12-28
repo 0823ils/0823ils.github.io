@@ -132,7 +132,7 @@ html.bf-running #bfeBar .b-run{background:color-mix(in srgb,var(--bb) 20%,transp
     }, 120);
   });
 })();
-</script><script>window.__bfVer=230</script>
+</script><script>window.__bfVer=231</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -10615,7 +10615,7 @@ var require_irgen = __commonJS({
           inputs[name] = this.descendInputOfBlock(block, name, true);
         }
         for (const name of Object.keys(block.fields)) {
-          fields[name] = block.fields[name].value;
+          fields[name] = this.compatField(block.fields[name], name);
         }
         return new IntermediateInput(InputOpcode.COMPATIBILITY_LAYER, InputType.ANY, {
           opcode: block.opcode,
@@ -10724,6 +10724,10 @@ var require_irgen = __commonJS({
        * @private
        * @returns {IntermediateStackBlock} The parsed node.
        */
+      /** 変数・リストの欄は、標準の動かし方と同じ { id, name } で渡す */
+      compatField(field, name) {
+        return (name === "LIST" || name === "VARIABLE") && field.id ? { id: String(field.id), name: String(field.value) } : field.value;
+      }
       descendCompatLayerStack(block) {
         const inputs = {};
         for (const name of Object.keys(block.inputs)) {
@@ -10733,7 +10737,7 @@ var require_irgen = __commonJS({
         }
         const fields = {};
         for (const name of Object.keys(block.fields)) {
-          fields[name] = block.fields[name].value;
+          fields[name] = this.compatField(block.fields[name], name);
         }
         const blockInfo = this.getBlockInfo(block.opcode);
         const blockType = blockInfo && blockInfo.info && blockInfo.info.blockType || BlockType.COMMAND;
@@ -13725,10 +13729,10 @@ var require_jsgen = __commonJS({
           case InputOpcode.OP_GREATER: {
             const left = node.left;
             const right = node.right;
-            if (left.isAlwaysType(InputType.NUMBER_INTERPRETABLE) && right.isAlwaysType(InputType.NUMBER_INTERPRETABLE | InputType.NUMBER_NAN)) {
+            if (left.isAlwaysType(InputType.NUMBER_INTERPRETABLE) && right.isAlwaysType(InputType.NUMBER_INTERPRETABLE | InputType.NUMBER_NAN) && !(right.isSometimesType(InputType.NUMBER_NAN) && left.isSometimesType(InputType.BOOLEAN))) {
               return binary(at(left.toType(InputType.NUMBER), Precedence.RELATIONAL), ">", at(right.toType(InputType.NUMBER_OR_NAN), Precedence.SHIFT), Precedence.RELATIONAL);
             }
-            if (left.isAlwaysType(InputType.NUMBER_INTERPRETABLE | InputType.NUMBER_NAN) && right.isAlwaysType(InputType.NUMBER_INTERPRETABLE)) {
+            if (left.isAlwaysType(InputType.NUMBER_INTERPRETABLE | InputType.NUMBER_NAN) && right.isAlwaysType(InputType.NUMBER_INTERPRETABLE) && !(left.isSometimesType(InputType.NUMBER_NAN) && right.isSometimesType(InputType.BOOLEAN))) {
               return unaryNot(`${at(left.toType(InputType.NUMBER_OR_NAN), Precedence.RELATIONAL)} <= ${at(right.toType(InputType.NUMBER), Precedence.SHIFT)}`);
             }
             if (!left.isSometimesType(InputType.NUMBER_INTERPRETABLE) || !right.isSometimesType(InputType.NUMBER_INTERPRETABLE)) {
@@ -13745,10 +13749,10 @@ var require_jsgen = __commonJS({
           case InputOpcode.OP_LESS: {
             const left = node.left;
             const right = node.right;
-            if (left.isAlwaysType(InputType.NUMBER_INTERPRETABLE | InputType.NUMBER_NAN) && right.isAlwaysType(InputType.NUMBER_INTERPRETABLE)) {
+            if (left.isAlwaysType(InputType.NUMBER_INTERPRETABLE | InputType.NUMBER_NAN) && right.isAlwaysType(InputType.NUMBER_INTERPRETABLE) && !(left.isSometimesType(InputType.NUMBER_NAN) && right.isSometimesType(InputType.BOOLEAN))) {
               return binary(at(left.toType(InputType.NUMBER_OR_NAN), Precedence.RELATIONAL), "<", at(right.toType(InputType.NUMBER), Precedence.SHIFT), Precedence.RELATIONAL);
             }
-            if (left.isAlwaysType(InputType.NUMBER_INTERPRETABLE) && right.isAlwaysType(InputType.NUMBER_INTERPRETABLE | InputType.NUMBER_NAN)) {
+            if (left.isAlwaysType(InputType.NUMBER_INTERPRETABLE) && right.isAlwaysType(InputType.NUMBER_INTERPRETABLE | InputType.NUMBER_NAN) && !(right.isSometimesType(InputType.NUMBER_NAN) && left.isSometimesType(InputType.BOOLEAN))) {
               return unaryNot(`${at(left.toType(InputType.NUMBER), Precedence.RELATIONAL)} >= ${at(right.toType(InputType.NUMBER_OR_NAN), Precedence.SHIFT)}`);
             }
             if (!left.isSometimesType(InputType.NUMBER_INTERPRETABLE) || !right.isSometimesType(InputType.NUMBER_INTERPRETABLE)) {
@@ -15030,7 +15034,7 @@ ${before}`;
         }
         for (const fieldName of Object.keys(node.fields)) {
           const field = node.fields[fieldName];
-          result += `"${sanitize(fieldName)}":"${sanitize(field)}",`;
+          result += `"${sanitize(fieldName)}":${field && typeof field === "object" ? `{"id":"${sanitize(field.id)}","name":"${sanitize(field.name)}"}` : `"${sanitize(field)}"`},`;
         }
         if (node.mutation) {
           result += `"mutation":${JSON.stringify(node.mutation)},`;
@@ -33477,13 +33481,14 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
   }
   /* 構造体: 番号 → 中身。消した番号は次に作るときに使い回す。旗を押すと全部消える */
   var ST = { o: [null], free: [],
+    GONE: Symbol('消した'),
     make: function (o) { var id = ST.free.length ? ST.free.pop() : ST.o.length; ST.o[id] = o; return id; },
-    at: function (id) { var x = ST.o[id]; return x && typeof x === 'object' ? x : null; },
+    at: function (id) { if (typeof id !== 'number') id = toNum(id); if (id !== (id | 0)) id = Math.floor(id); var x = ST.o[id]; return x && typeof x === 'object' ? x : null; },
     get: function (id, f) { var x = ST.at(id), v = x ? x[f] : ''; return v === undefined ? '' : v; },
     set: function (id, f, v) { var x = ST.at(id); if (x) x[f] = v; },
     change: function (id, f, v) { var x = ST.at(id); if (x) x[f] = toNum(x[f]) + toNum(v); },
-    del: function (id) { if (ST.at(id)) { ST.o[id] = null; ST.free.push(+id); } },
-    has: function (id) { return !!ST.at(id); }, count: function () { return ST.o.length - 1 - ST.free.length; }, clear: function () { ST.o = [null]; ST.free = []; } };
+    del: function (id) { if (ST.has(id)) { id = Math.floor(toNum(id)); var g = Object.create(null); g[ST.GONE] = true; ST.o[id] = g; ST.free.push(id); } },
+    has: function (id) { var x = ST.at(id); return !!x && !x[ST.GONE]; }, count: function () { return ST.o.length - 1 - ST.free.length; }, clear: function () { ST.o = [null]; ST.free = []; } };
   function given(a) { var o = Object.create(null), l = []; try { l = JSON.parse(a.mutation.names); } catch (e) {} l.forEach(function (n, i) { var v = a['S' + i]; o[n] = v === undefined ? '' : v; }); return o; }
   /* 前の形(「x=0, y=50」と文字で書くブロック)を、項目ごとに値の穴がある形に直す */
   window.__twStructUpgrade = function (pj) {
@@ -33701,7 +33706,7 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
   }
   window.__twDictVals = function (target, field) { var v = valsFor(target, field)[1]; return { id: v.id, value: v.name }; };
   function dictFind(L, k, util) {
-    if (typeof k !== 'number' && typeof k !== 'string') k = String(k);
+    if (typeof k !== 'number' && typeof k !== 'string' && typeof k !== 'boolean') k = String(k);
     if (util && util.runtime && util.runtime.runtimeOptions && util.runtime.runtimeOptions.caseSensitiveLists) return L.value.indexOf(k);
     if (window.__twListFind) return window.__twListFind(L, k, null);
     for (var i = 0; i < L.value.length; i++) if (cmp(L.value[i], k) === 0) return i; return -1;
@@ -37748,12 +37753,15 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     ids.slice().forEach(function (id) {
       var b = B[id], at = b && b.opcode === 'data_recwithat'; if (!b || !at && b.opcode !== 'data_recwith') return;
       var S0 = b.fields.ST, T0 = b.fields.TO, body = b.inputs.SUBSTACK && b.inputs.SUBSTACK[1], first = [], back, nm = '', k = 0, V = t.variables || {};
-      if (at) { do nm = '__rw_' + (++k); while (Object.keys(V).some(function (q) { return V[q][0] === nm; })); first.push(c.mk('data_setvariableto', { VALUE: inp(b, 'INDEX', NUM(1)) }, { VARIABLE: [nm, c.varId(nm)] })); }
-      var move = function (op, x, y) { var i = c.mk(op, at ? { INDEX: c.v(nm) } : {}, { ST: x.slice(), TO: y.slice() }); ids.push(i); return i; };
+      /* 中で待ったり、定義を呼び出したりするなら、番号はローカル変数に持つ(同時に動いても、自分を呼び出しても混ざらない) */
+      var deep = at && (function has(i) { for (; i && B[i]; i = B[i].next) if (!/^(data_|operator_|argument_|control_(if|if_else|stop)$|looks_(?!.*forsecs)|motion_(?!glide)|sensing_(?!ask)|math_|text$)/.test(B[i].opcode) || c.kids(B[i]).some(has)) return true; return false; })(body);
+      if (at) { do nm = '__rw_' + (++k); while (Object.keys(V).some(function (q) { return V[q][0] === nm; })); if (!deep) first.push(c.mk('data_setvariableto', { VALUE: inp(b, 'INDEX', NUM(1)) }, { VARIABLE: [nm, c.varId(nm)] })); }
+      var move = function (op, x, y) { var i = c.mk(op, at ? { INDEX: deep ? [3, c.mk('localVars_get', { NAME: [1, [10, nm]] }), [10, '']] : c.v(nm) } : {}, { ST: x.slice(), TO: y.slice() }); ids.push(i); return i; };
       first.push(move(at ? 'data_recload' : 'data_reccopy', S0, T0)); var last = first[first.length - 1]; if (first[1]) { B[first[0]].next = first[1]; B[first[1]].parent = first[0]; }
       if (body && B[body]) { B[last].next = body; B[body].parent = last; last = body; while (B[last].next && B[B[last].next]) last = B[last].next; }
       var z = B[last], cap = /^control_(forever|delete_this_clone)$/.test(z.opcode) || z.opcode === 'control_stop' && !/^other/.test(String((z.fields.STOP_OPTION || [])[0]));
       if (!cap) { back = move(at ? 'data_recstore' : 'data_reccopy', T0, S0); B[last].next = back; B[back].parent = last; }
+      if (deep) return place(id, c.mk('localVars_withScope', { NAME: [1, [10, nm]], VALUE: inp(b, 'INDEX', NUM(1)), SUBSTACK: [2, first[0]] }, {}, c.id('twfrl')));
       place(id, c.mk('control_if', { CONDITION: cmp('equals', NUM(1), NUM(1)), SUBSTACK: [2, first[0]] }, {}, c.id('twfrw')));
     });
     ids = ids.filter(function (i) { return B[i]; });
@@ -37800,9 +37808,9 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       var b = B[id], f = b.fields.LIST, o = b.opcode, x;
       if (o === 'data_swapitemsoflist') {
         var Ai = once(id, inp(b, 'A', NUM(1)), 2, '__sw_a'), Bi = once(id, inp(b, 'B', NUM(1)), 2, '__sw_b'), ua = use(Ai), ub = use(Bi), tv = function () { return { VARIABLE: ['__sw_t', c.varId('__sw_t')] }; };
-        var word = function (q) { return Array.isArray(q[1]) && q[1][0] < 11 && isNaN(q[1][1]); }, len1 = function () { return op2('add', c.rep('data_lengthoflist', {}, L(f)), NUM(1)); };
+        var word = function (q) { return Array.isArray(q[1]) && q[1][0] < 11 && /^(last|random|any)$/.test(q[1][1]); }, len1 = function () { return op2('add', c.rep('data_lengthoflist', {}, L(f)), NUM(1)); };
         var set = c.mk('data_setvariableto', { VALUE: c.rep('data_itemoflist', { INDEX: ua() }, L(f)) }, tv()), r2 = c.mk('data_replaceitemoflist', { INDEX: ub(), ITEM: c.v('__sw_t') }, L(f)), r1 = c.mk('data_replaceitemoflist', { INDEX: ua(), ITEM: c.rep('data_itemoflist', { INDEX: ub() }, L(f)) }, L(f));
-        var low = cmp('or', cmp('lt', word(Ai) ? NUM(1) : ua(), NUM(1)), cmp('lt', word(Bi) ? NUM(1) : ub(), NUM(1))), hi = cmp('and', cmp('lt', word(Ai) ? NUM(1) : ua(), len1()), cmp('lt', word(Bi) ? NUM(1) : ub(), len1()));
+        var low = cmp('or', cmp('lt', word(Ai) ? NUM(1) : op2('add', ua(), NUM(0)), NUM(1)), cmp('lt', word(Bi) ? NUM(1) : op2('add', ub(), NUM(0)), NUM(1))), hi = cmp('and', cmp('lt', word(Ai) ? NUM(1) : op2('add', ua(), NUM(0)), len1()), cmp('lt', word(Bi) ? NUM(1) : op2('add', ub(), NUM(0)), len1()));
         x = c.mk('control_if', { CONDITION: cmp('and', hi, [2, c.mk('operator_not', { OPERAND: low })]), SUBSTACK: chain([set, r1, r2]) }, {}, c.id('twfsw'));
         return place(id, x);
       }
@@ -37848,12 +37856,13 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
           var ci = {}; names.forEach(function (q) { ci[q] = q === 'INDEX' ? I : inp(b, q, LIT('')); });
           return place(id, c.mk('procedures_call', ci, {}, c.id('twfrx_call'), { mutation: { tagName: 'mutation', children: [], proccode: code, argumentids: JSON.stringify(names), warp: 'true' } }));
         }
-        var still = function (q) { var y = q[1]; if (typeof y !== 'string') return true; var z = B[y]; return !!z && c.pure(q) && !/^data_/.test(z.opcode) && Object.keys(z.inputs).every(function (k) { return still(z.inputs[k]); }); };
+        /* 途中で変わらない値か。入れ先の構造体の項目や、リスト全体は、1つずつ入れている間に変わる */
+        var still = function (q) { var y = q[1]; if (Array.isArray(y)) return y[0] !== 13 && !(y[0] === 12 && dest && String(y[2]).indexOf('twrc_' + dest.sid + '_') === 0); if (typeof y !== 'string') return true; var z = B[y]; return !!z && c.pure(q) && !/^data_/.test(z.opcode) && Object.keys(z.inputs).every(function (k) { return still(z.inputs[k]); }); };
         var hold = function (q, nm) { if (still(q) && c.size(q) <= (kind === 'add' ? 1e9 : 2)) return q; before(id, c.mk('data_setvariableto', { VALUE: q }, { VARIABLE: [nm, c.varId(nm)] }, c.id('twfpre'))); return c.v(nm); };
         var next = function (op, i, fl) { row.push(c.mk(op, i, fl, row.length ? c.id('twfrz') : tid)); };
         if (kind === 'fill' || kind === 'fillat') {
           /* 値が、同じ構造体の項目を読んでいたら、先に変数へ入れておく(順に入れると、途中で変わってしまうため) */
-          if (!rec) return; var mine = function (q) { var y = q && q[1]; return Array.isArray(y) ? y[0] === 12 && String(y[2]).indexOf('twrc_' + rec.sid + '_') === 0 : typeof y === 'string' && B[y] && Object.keys(B[y].inputs).some(function (k) { return mine(B[y].inputs[k]); }); }, hs = RL.holes(o, rec), vals0 = hs.map(function (g, i) {
+          if (!rec) return; var mine = function (q) { var y = q && q[1]; return Array.isArray(y) ? (y[0] === 12 || y[0] === 13) && String(y[2]).indexOf('twrc_' + rec.sid + '_') === 0 : typeof y === 'string' && B[y] && Object.keys(B[y].inputs).some(function (k) { return mine(B[y].inputs[k]); }); }, hs = RL.holes(o, rec), vals0 = hs.map(function (g, i) {
             var q = inp(b, 'V' + g.n, LIT('')), nm = '__rc_' + (i + 1); if (!mine(q)) return hold(q, nm); before(id, c.mk('data_setvariableto', { VALUE: q }, { VARIABLE: [nm, c.varId(nm)] }, c.id('twfpre'))); return c.v(nm); });
           if (kind === 'fillat') { I = use(hold(I, '__rc_i')); hs.forEach(function (g, i) { next('data_replaceitemoflist', { INDEX: I(), ITEM: vals0[i] }, lf(g)); }); }
           else hs.forEach(function (g, i) { next('data_setvariableto', { VALUE: vals0[i] }, vf(g)); });

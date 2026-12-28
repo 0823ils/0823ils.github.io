@@ -132,7 +132,7 @@ html.bf-running #bfeBar .b-run{background:color-mix(in srgb,var(--bb) 20%,transp
     }, 120);
   });
 })();
-</script><script>window.__bfVer=229</script>
+</script><script>window.__bfVer=230</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -33618,7 +33618,7 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
   var scopes = new WeakMap();
   function scopeOf(util, name) {
     var t = util.thread, l = scopes.get(t) || [], i;
-    for (i = l.length - 1; i >= 0; i--) { var e = l[i], f = t.stackFrames && t.stackFrames[e.d - 1]; if (t.stack.length < e.d || t.stack[e.d - 1] !== e.b || f !== e.f) l.splice(i, 1); }
+    for (i = l.length - 1; i >= 0; i--) { var e = l[i], f = t.stackFrames && t.stackFrames[e.d - 1]; if (t.stack.length <= e.d || t.stack[e.d - 1] !== e.b || f !== e.f) l.splice(i, 1); }
     for (i = l.length - 1; i >= 0; i--) if (l[i].n === name) return l[i].v; return null;
   }
   function structHook() { var rt = window.__scaf && window.__scaf.vm && window.__scaf.vm.runtime; if (rt && !rt.__twStructHook && rt.on) { rt.__twStructHook = true; rt.on('PROJECT_START', ST.clear); rt.on('PROJECT_LOADED', ST.clear); } }
@@ -37757,10 +37757,19 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       place(id, c.mk('control_if', { CONDITION: cmp('equals', NUM(1), NUM(1)), SUBSTACK: [2, first[0]] }, {}, c.id('twfrw')));
     });
     ids = ids.filter(function (i) { return B[i]; });
+    /* 外側の同じ名前の構造体を、始めの値で読むとき: 項目を1つずつ作る途中で書きかわらないように、先に全部計算しておく */
+    ids.slice().forEach(function (id) {
+      var b = B[id]; if (!b || b.opcode !== 'data_structlocal') return; var nm = fvOf(b, 'NAME'), ks = namesOf(b);
+      var reads = function (x, done) { var q = x && B[x]; return !!q && (q.opcode === 'data_structlget' && fvOf(q, 'NAME') === nm && done.indexOf(fvOf(q, 'FIELD')) >= 0 || c.kids(q).some(function (y) { return reads(y, done); })); };
+      ks.forEach(function (f, i) {
+        var q = b.inputs['S' + i], x = q && q[1]; if (!i || typeof x !== 'string' || !reads(x, ks.slice(0, i))) return;
+        var tn = '__rc_' + (i + 1); before(id, c.mk('data_setvariableto', { VALUE: q }, { VARIABLE: [tn, c.varId(tn)] })); b.inputs['S' + i] = c.v(tn);
+      });
+    });
     /* ローカル構造体の、まとめて入れる・取り出す・入れる: 項目ごとのブロックに開き、「もし 1 = 1 なら」で囲んで、読み込んだときに見分ける */
     ids.slice().forEach(function (id) {
-      var b = B[id], g = b && /^data_structl(fill|load|store)(at)?$/.exec(b.opcode); if (!g) return; var nm = fvOf(b, 'NAME'), p = b.parent, names = [];
-      while (p && B[p]) { if (B[p].opcode === 'data_structlocal' && fvOf(B[p], 'NAME') === nm) { names = namesOf(B[p]); break; } p = B[p].parent; }
+      var b = B[id], g = b && /^data_structl(fill|load|store)(at)?$/.exec(b.opcode); if (!g) return; var nm = fvOf(b, 'NAME'), p = b.parent, last = id, names = [];
+      while (p && B[p]) { if (B[p].opcode === 'data_structlocal' && B[p].next !== last && fvOf(B[p], 'NAME') === nm) { names = namesOf(B[p]); break; } last = p; p = B[p].parent; }   /* 前に並んでいるだけの、同じ名前のものは、囲んでいるものではない */
       var seq = [], nmF = function (f) { return { NAME: [nm, null], FIELD: [f, null] }; }, mk = function (op, i, f) { var x = c.mk(op, i, f); if (/^data_structl/.test(op)) ids.push(x); return x; }, V = t.variables || {}, k = 0, tn;
       if (g[1] === 'fill') { var own = namesOf(b), vs = own.map(function (f, i) { var q = inp(b, 'S' + i, LIT('')); if (typeof q[1] !== 'string' && !(Array.isArray(q[1]) && q[1][0] === 12)) return q; tn = '__rc_' + (i + 1); seq.push(c.mk('data_setvariableto', { VALUE: q }, { VARIABLE: [tn, c.varId(tn)] })); return c.v(tn); }); own.forEach(function (f, i) { if (names.indexOf(f) >= 0) seq.push(mk('data_structlset', { VALUE: vs[i] }, nmF(f))); else c.drop(vs[i]); }); }
       else {

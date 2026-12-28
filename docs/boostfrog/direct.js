@@ -22,11 +22,11 @@
 
     /* ---- 演算 ---- */
     var O = rt.__op = {
-      min: function (a, b) { return a < b ? a : b; }, max: function (a, b) { return a > b ? a : b; }, atan2: window.__twAtan2Deg,
+      min: function (a, b) { return a < b ? a : b; }, max: function (a, b) { return a > b ? a : b; }, atan2: window.__twAtan2Deg, pow: window.__twPow,
       substr: function (s, a, b) { return P.operator_substring({ S: s, A: a, B: b }); }, splitAt: function (s, d, n) { return P.operator_splitat({ S: s, D: d, N: n }); },
       round: function (x, n) { var f = Math.pow(10, Math.trunc(n)); return Math.round(x * f) / f; }
     };
-    set('operator_power', 'numberOrNaN', function (u) { return 'Math.pow(' + u.input.number('NUM1') + ', ' + u.input.number('NUM2') + ')'; });
+    set('operator_power', 'numberOrNaN', function (u) { return 'runtime.__op.pow(' + u.input.number('NUM1') + ', ' + u.input.number('NUM2') + ')'; });
     set('operator_minmax', 'number', function (u) { return 'runtime.__op.' + (JSON.parse(u.field('OP')) === 'min' ? 'min' : 'max') + '(' + u.input.number('NUM1') + ', ' + u.input.number('NUM2') + ')'; });
     set('operator_ternary', 'any', function (u) { return '((' + u.input.boolean('CONDITION') + ') ? (' + u.input('TRUE_VAL') + ') : (' + u.input('FALSE_VAL') + '))'; });
     if (O.atan2) set('operator_atan2', 'numberOrNaN', function (u) { return 'runtime.__op.atan2(' + u.input.number('NUM1') + ', ' + u.input.number('NUM2') + ')'; });
@@ -43,7 +43,7 @@
     set('localVars_set', 'command', function (u) { return V + '[' + key(u) + '] = ' + u.input('VALUE'); });
     set('localVars_change', 'command', function (u) { return 'const lb = ' + V + ', lk = ' + key(u) + ', ld = ' + u.input.number('DELTA') + ';\nlb[lk] = (+lb[lk] || 0) + ld'; });
     set('localVars_withScope', 'command', function (u) { return scope(V, u, u.input('VALUE'), u.branch(1)); });
-    var step = function (u) { return 'const ls = ' + u.input.numberOrNaN('STEP') + ';\nlb[lk] = (+lb[lk] || 0) + (ls !== ls ? 1 : ls);\n'; };
+    var step = function (u) { return 'const ls = ' + u.input.numberOrNaN('STEP') + ';\nlb[lk] = (+lb[lk] || 0) + (ls !== ls ? 0 : ls);\n'; };
     set('localVars_forLoop', 'command', function (u) { return 'const lc = Math.round(' + u.input.number('COUNT') + ');\n' + scope(V, u, u.input.number('START'), 'for (let li = 0; li < lc; li++) {\nif (li) {\n' + step(u) + '}\n{\n' + u.branch(1, { isLoop: true }) + '}\n' + u.yieldLoop() + '\n}'); }, { loop: true });
     set('localVars_forUntil', 'command', function (u) { return scope(V, u, u.input.number('START'), 'while (!(' + u.input.boolean('COND') + ')) {\n{\n' + u.branch(1, { isLoop: true }) + '}\n' + u.yieldLoop() + '\n{\n' + step(u) + '}\n}'); }, { loop: true });
 

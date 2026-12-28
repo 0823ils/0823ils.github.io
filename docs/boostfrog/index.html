@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja">
-<head><script>window.__bfVer=231</script>
+<head><script>window.__bfVer=232</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -8999,7 +8999,7 @@ var require_irgen = __commonJS({
        */
       descendInput(block, preserveStrings = false) {
         var _a, _b;
-        if (block.opcode.startsWith("localVars_") && !this.runtime.compilerExtensions.has(block.opcode)) throw new Error("localVars blocks run in the interpreter");
+        if (block.opcode === "localVars_get" && !this.runtime.compilerExtensions.has(block.opcode)) return new IntermediateInput(InputOpcode.VAR_GET, InputType.ANY, { variable: this.localVariable(block) });
         const rawSourceType = RAW_SOURCE_REPORTERS.get(block.opcode);
         if (rawSourceType && rawSourceAllowed(this.runtime, block.opcode)) {
           return this.descendRawSourceInput(block, rawSourceType);
@@ -9530,7 +9530,7 @@ var require_irgen = __commonJS({
         return node;
       }
       descendStackedBlockNoGpu(block) {
-        if (block.opcode.startsWith("localVars_") && !this.runtime.compilerExtensions.has(block.opcode)) throw new Error("localVars blocks run in the interpreter");
+        if (block.opcode.startsWith("localVars_") && !this.runtime.compilerExtensions.has(block.opcode)) return this.descendLocalVar(block);
         if (block.opcode === "control_forVar" || block.opcode === "control_forVarRepeat") {
           /* for ブロックをコンパイル: 変数 = 開始; 条件(または回数)の間 { 本体; 変数 += 増分 } (Scratch互換の変換結果と同じ動作) */
           const variable = this.descendVariable(block, "VAR", SCALAR_TYPE);
@@ -9721,8 +9721,8 @@ var require_irgen = __commonJS({
             return new IntermediateStackBlock(StackOpcode.VAR_SET, {
               variable,
               value: new IntermediateInput(InputOpcode.OP_ADD, InputType.NUMBER_OR_NAN, {
-                left: new IntermediateInput(InputOpcode.VAR_GET, InputType.ANY, { variable }).toType(InputType.NUMBER),
-                right: this.descendInputOfBlock(block, "VALUE").toType(InputType.NUMBER)
+                left: this.changesFirst(block, "VALUE") ? this.descendInputOfBlock(block, "VALUE").toType(InputType.NUMBER) : new IntermediateInput(InputOpcode.VAR_GET, InputType.ANY, { variable }).toType(InputType.NUMBER),
+                right: this.changesFirst(block, "VALUE") ? new IntermediateInput(InputOpcode.VAR_GET, InputType.ANY, { variable }).toType(InputType.NUMBER) : this.descendInputOfBlock(block, "VALUE").toType(InputType.NUMBER)
               })
             });
           }
@@ -10155,7 +10155,7 @@ var require_irgen = __commonJS({
         }
         const number = (n) => this.createConstantInput(n);
         /* 個数の多い配列は、命令を並べずに、まとめて処理する */
-        if (REC.big(op, rec, op === "add" || op === "del" || op === "clear" ? null : REC.pick(all, block.fields.TO.value))) { const node = this.descendCompatLayerStack(block); if (this.recAt && !block.inputs.INDEX) node.inputs.inputs.INDEX = this.recAt(); return [node]; }
+        if (REC.big(op, rec, op === "add" || op === "del" || op === "clear" ? null : REC.pick(all, block.fields.TO.value))) { const node = this.descendCompatLayerStack(block); if (op === "add") node.inputs.inputs = Object.fromEntries(Object.entries(node.inputs.inputs).sort((x, y) => x[0].slice(1) - y[0].slice(1))); if (this.recAt && !block.inputs.INDEX) node.inputs.inputs.INDEX = this.recAt(); return [node]; }
         if (op === "add") {
           const values = rec.fields.map((f) => input(`V${f.n}`, true));
           rec.fields.forEach((f, i) => { for (let j = 0; j < f.size; j++) out.push(new IntermediateStackBlock(StackOpcode.LIST_ADD, { list: ref(f, LIST_TYPE), item: values[i]() })); });
@@ -10186,6 +10186,54 @@ var require_irgen = __commonJS({
           values[`s${index}`] = block.inputs[`S${index}`] ? this.descendInputOfBlock(block, `S${index}`) : this.createConstantInput("", true);
         });
         return values;
+      }
+      /** 値の中に、返す定義の呼び出しがあるか(先に計算しないと、呼び出しの中で変えた分が消える) */
+      changesFirst(block, name) {
+        const has = (id, depth) => { const b = id && depth < 100 && this.getBlockById(id); return !!b && (b.opcode === "procedures_call" || Object.values(b.inputs).some((i) => has(i.block, depth + 1))); };
+        return !!block.inputs[name] && has(block.inputs[name].block, 0);
+      }
+      /** ローカル変数の名前。文字で決まっているときだけコンパイルする */
+      localVarName(block) {
+        const child = block.inputs.NAME && this.getBlockById(block.inputs.NAME.block), field = child && child.shadow && Object.values(child.fields)[0];
+        if (!field) throw new Error("localVars: name is not a constant");
+        return "\u0001" + String(field.value);
+      }
+      localVariable(block) {
+        const name = this.localVarName(block), scopes = this.structScopes || [];
+        for (let i = scopes.length - 1; i >= 0; i--) if (scopes[i].name === name) return scopes[i].fields.v;
+        throw new Error("localVars: used outside of its scope");
+      }
+      /** ローカル変数: 囲んでいるブロックごとに、JSの局所変数を1つ使う */
+      descendLocalVar(block) {
+        const op = block.opcode.slice(10), number = (name, other) => block.inputs[name] ? this.descendInputOfBlock(block, name).toType(InputType.NUMBER) : this.createConstantInput(other).toType(InputType.NUMBER);
+        const set = (variable, value) => new IntermediateStackBlock(StackOpcode.VAR_SET, { variable, value });
+        const add = (variable, value) => set(variable, new IntermediateInput(InputOpcode.OP_ADD, InputType.NUMBER_OR_NAN, { left: new IntermediateInput(InputOpcode.VAR_GET, InputType.ANY, { variable }).toType(InputType.NUMBER), right: value }));
+        if (op === "set") return set(this.localVariable(block), this.descendInputOfBlock(block, "VALUE", true));
+        if (op === "change") return add(this.localVariable(block), number("DELTA", 1));
+        if (op !== "withScope" && op !== "forLoop" && op !== "forUntil") throw new Error(`localVars: ${op}`);
+        const loops = op !== "withScope", start = loops ? number("START", 0) : block.inputs.VALUE ? this.descendInputOfBlock(block, "VALUE", true) : this.createConstantInput("", true);
+        const times = op === "forLoop" ? number("COUNT", 0) : null;
+        const variable = { scope: "local", type: "", id: `struct ${this.structCount = (this.structCount || 0) + 1} ${this.script.procedureVariant || ""} var`, name: "", isCloud: false };
+        const blocks = [set(variable, start)], scopes = this.structScopes || (this.structScopes = []);
+        scopes.push({ name: this.localVarName(block), fields: { v: variable } });
+        try {
+          const body = this.descendSubstack(block, "SUBSTACK");
+          if (!loops) blocks.push(...body.blocks);
+          else {
+            body.blocks.push(add(variable, number("STEP", 1)));
+            if (times) blocks.push(new IntermediateStackBlock(StackOpcode.CONTROL_REPEAT, { times, do: body, warpTimer: false }, this.analyzeLoop()));
+            else {
+              this.usesTimer = false;
+              const cond = block.inputs.COND ? this.descendInputOfBlock(block, "COND") : this.createConstantInput(false);
+              blocks.push(new IntermediateStackBlock(StackOpcode.CONTROL_WHILE, {
+                condition: new IntermediateInput(InputOpcode.OP_NOT, InputType.BOOLEAN, { operand: cond.toType(InputType.BOOLEAN) }), do: body, warpTimer: true
+              }, true));
+            }
+          }
+        } finally { scopes.pop(); }
+        return new IntermediateStackBlock(StackOpcode.CONTROL_IF_ELSE, {
+          condition: this.createConstantInput(true).toType(InputType.BOOLEAN), whenTrue: new IntermediateStack(blocks), whenFalse: new IntermediateStack([])
+        }, true);
       }
       structVariable(block) {
         const name = String(block.fields.NAME.value);
@@ -54946,7 +54994,7 @@ html body #inspectorBackdrop .tw-fly-ctl b:focus-within{border-color:var(--brand
 html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!important;width:30px!important;min-width:0!important;height:22px!important;line-height:22px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;color:inherit!important;text-align:right!important}
 </style>
 <script src="obj.js?v=15"></script>
-<script src="direct.js?v=1"></script>
+<script src="direct.js?v=2"></script>
 <script src="wasm.js?v=9"></script>
 <script src="info.js?v=1"></script>
 <script src="cokey.js?v=2"></script>
@@ -58431,7 +58479,7 @@ var n=0,t=setInterval(function(){
 
   return { transpileLocalVars };
 });
-window.__twLocalVarsExtSource = "(function (Scratch) {\n  'use strict';\n  if (!Scratch || !Scratch.extensions) return;\n\n  const threadScopes = new WeakMap();\n\n  function getStack(util) {\n    const thread = util.thread;\n    let stack = threadScopes.get(thread);\n    if (!stack) {\n      stack = [];\n      threadScopes.set(thread, stack);\n    }\n    return stack;\n  }\n\n  function isCompatMode(thread) {\n    return !!(thread && thread.isCompiled === true);\n  }\n\n  function pruneStack(stack, thread) {\n    if (isCompatMode(thread)) return;\n    const tStack = thread.stack;\n    for (let i = stack.length - 1; i >= 0; i--) {\n      const entry = stack[i];\n      if (entry.isCompat || entry.isGlobal) continue;\n      if (!tStack || tStack.length < entry.depth || tStack[entry.depth - 1] !== entry.blockId || (entry.ctx && thread.stackFrames[entry.depth - 1].executionContext !== entry.ctx)) {\n        stack.splice(i, 1);\n      }\n    }\n  }\n\n  function findScopeForVar(stack, thread, name) {\n    pruneStack(stack, thread);\n    for (let i = stack.length - 1; i >= 0; i--) {\n      if (!stack[i].isGlobal && stack[i].name === name) return stack[i];\n    }\n    for (let i = stack.length - 1; i >= 0; i--) {\n      if (stack[i].isGlobal && stack[i].name === name) return stack[i];\n    }\n    return null;\n  }\n\n  // forUntil: 条件(COND)はブロック実行前に評価されるため、そのとき見える値を「次に代入される値」にする\n  function pendingLoopValue(util, scope, name) {\n    const thread = util.thread;\n    if (!(scope && scope.blockId === thread.peekStack() && scope.depth === thread.stack.length)) {\n    try {\n      const id = thread.peekStack();\n      const blk = id && thread.target.blocks.getBlock(id);\n      if (blk && blk.opcode === 'localVars_forUntil') {\n        const nm = thread.target.blocks.getBlock(blk.inputs.NAME.shadow);\n        const st = blk.inputs.START && thread.target.blocks.getBlock(blk.inputs.START.shadow);\n        if (nm && nm.fields.TEXT && String(nm.fields.TEXT.value) === name && st && st.fields.NUM && blk.inputs.START.block === blk.inputs.START.shadow) {\n          return { value: Number(st.fields.NUM.value) || 0 };\n        }\n      }\n    } catch (e) { /* ignore */ }\n    }\n    if (scope) {\n      if (scope.loopDelta !== undefined && thread.stack.length === scope.depth && thread.peekStack() === scope.blockId) {\n        return { value: (Number(scope.value) || 0) + scope.loopDelta };\n      }\n      return null;\n    }\n    return null;\n  }\n\n  class LocalVarsExtension {\n    getInfo() { var i = this._info(); i.menus = { names: { acceptReporters: true, items: 'scopeNames' } }; i.blocks.forEach(function (b) { if (b.opcode === 'withScope' || b.opcode === 'forLoop' || b.opcode === 'forUntil') return; if (b.arguments && b.arguments.NAME) b.arguments.NAME = Object.assign({}, b.arguments.NAME, { menu: 'names' }); }); return i; }\n    scopeNames() { var r = []; try { r = window.__twScopeNames ? window.__twScopeNames('localVars') : []; } catch (e) {} return r.length ? r : [{ text: '(名前なし)', value: '' }]; }\n    _info() {\n      return {\n        id: 'localVars',\n        name: 'ローカル変数',\n        color1: '#5B67C7',\n        color2: '#4652A8',\n        color3: '#353F85',\n        blocks: [\n          {\n            opcode: 'withScope',\n            blockType: Scratch.BlockType.CONDITIONAL,\n            text: 'ローカル変数 [NAME] を [VALUE] として',\n            arguments: {\n              NAME: { type: Scratch.ArgumentType.STRING, defaultValue: 'x' },\n              VALUE: { type: Scratch.ArgumentType.STRING, defaultValue: '0' }\n            },\n            branchCount: 1\n          },\n          {\n            opcode: 'forLoop',\n            blockType: Scratch.BlockType.CONDITIONAL,\n            text: 'ローカル変数 [NAME] を [START] から [STEP] ずつ [COUNT] 回繰り返す',\n            arguments: {\n              NAME: { type: Scratch.ArgumentType.STRING, defaultValue: 'i' },\n              START: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },\n              STEP: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1 },\n              COUNT: { type: Scratch.ArgumentType.NUMBER, defaultValue: 10 }\n            },\n            branchCount: 1\n          },\n          {\n            opcode: 'forUntil',\n            blockType: Scratch.BlockType.CONDITIONAL,\n            text: 'ローカル変数 [NAME] を [START] から [COND] まで [STEP] ずつ',\n            arguments: {\n              NAME: { type: Scratch.ArgumentType.STRING, defaultValue: 'i' },\n              START: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },\n              COND: { type: Scratch.ArgumentType.BOOLEAN },\n              STEP: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1 }\n            },\n            branchCount: 1\n          },\n          {\n            opcode: 'get',\n            blockType: Scratch.BlockType.REPORTER,\n            text: 'ローカル変数 [NAME]',\n            arguments: {\n              NAME: { type: Scratch.ArgumentType.STRING, defaultValue: 'x' }\n            }\n          },\n          {\n            opcode: 'set',\n            blockType: Scratch.BlockType.COMMAND,\n            text: 'ローカル変数 [NAME] を [VALUE] にする',\n            arguments: {\n              NAME: { type: Scratch.ArgumentType.STRING, defaultValue: 'x' },\n              VALUE: { type: Scratch.ArgumentType.STRING, defaultValue: '0' }\n            }\n          },\n          {\n            opcode: 'change',\n            blockType: Scratch.BlockType.COMMAND,\n            text: 'ローカル変数 [NAME] を [DELTA] ずつ変える',\n            arguments: {\n              NAME: { type: Scratch.ArgumentType.STRING, defaultValue: 'x' },\n              DELTA: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1 }\n            }\n          }\n        ]\n      };\n    }\n\n    withScope(args, util) {\n      const name = String(args.NAME);\n      const value = args.VALUE;\n      const thread = util.thread;\n      const stack = getStack(util);\n      const compat = isCompatMode(thread);\n      pruneStack(stack, thread);\n      const depth = thread.stack.length;\n      const blockId = thread.peekStack();\n      for (let i = stack.length - 1; i >= 0; i--) {\n        if (stack[i].blockId === blockId && stack[i].name === name && stack[i].depth === depth) {\n          stack.splice(i, 1);\n          break;\n        }\n      }\n      stack.push({ ctx: util.stackFrame, name, value, depth, blockId, isCompat: compat });\n      util.startBranch(1, false);\n    }\n\n    forLoop(args, util) {\n      const name = String(args.NAME);\n      const start = Number(args.START) || 0;\n      const rawCount = args.COUNT !== undefined ? args.COUNT : args.END;\n      const count = Math.max(0, Math.round(Number(rawCount) || 0));\n      const step = Number(args.STEP);\n      const delta = isNaN(step) ? 1 : step;\n      const sf = util.stackFrame;\n      const thread = util.thread;\n      const stack = getStack(util);\n      const compat = isCompatMode(thread);\n      const depth = thread.stack.length;\n      const blockId = thread.peekStack();\n\n      if (sf.lvForInit === undefined) {\n        sf.lvForInit = true;\n        sf.lvForIdx = 0;\n        sf.lvForVal = start;\n        sf.lvForCount = count;\n      } else {\n        sf.lvForIdx += 1;\n        let prevVal = sf.lvForVal;\n        for (let i = stack.length - 1; i >= 0; i--) {\n          const en = stack[i];\n          if (en.blockId === blockId && en.name === name && en.depth === depth) { prevVal = en.value; break; }\n        }\n        sf.lvForVal = (Number(prevVal) || 0) + delta;\n      }\n\n      const cur = sf.lvForVal;\n      if (sf.lvForIdx >= sf.lvForCount) {\n        // Exit loop: clean up compat entry for this block\n        for (let i = stack.length - 1; i >= 0; i--) {\n          if (stack[i].blockId === blockId && stack[i].name === name && stack[i].depth === depth) {\n            stack.splice(i, 1);\n            break;\n          }\n        }\n        delete sf.lvForInit;\n        delete sf.lvForIdx;\n        delete sf.lvForVal;\n        delete sf.lvForCount;\n        return;\n      }\n\n      pruneStack(stack, thread);\n      for (let i = stack.length - 1; i >= 0; i--) {\n        if (stack[i].blockId === blockId && stack[i].name === name && stack[i].depth === depth) {\n          stack.splice(i, 1);\n          break;\n        }\n      }\n      stack.push({ ctx: util.stackFrame, name, value: cur, depth, blockId, isCompat: compat });\n      util.startBranch(1, true);\n    }\n\n    forUntil(args, util) {\n      const name = String(args.NAME);\n      const start = Number(args.START) || 0;\n      const step = Number(args.STEP);\n      const delta = isNaN(step) ? 1 : step;\n      const sf = util.stackFrame;\n      const thread = util.thread;\n      const stack = getStack(util);\n      const compat = isCompatMode(thread);\n      const depth = thread.stack.length;\n      const blockId = thread.peekStack();\n\n      if (sf.lvForuInit === undefined) {\n        sf.lvForuInit = true;\n        sf.lvForuVal = start;\n      } else {\n        let prevVal = sf.lvForuVal;\n        for (let i = stack.length - 1; i >= 0; i--) {\n          const en = stack[i];\n          if (en.blockId === blockId && en.name === name && en.depth === depth) { prevVal = en.value; break; }\n        }\n        sf.lvForuVal = (Number(prevVal) || 0) + delta;\n      }\n\n      pruneStack(stack, thread);\n      for (let i = stack.length - 1; i >= 0; i--) {\n        if (stack[i].blockId === blockId && stack[i].name === name && stack[i].depth === depth) {\n          stack.splice(i, 1);\n          break;\n        }\n      }\n      stack.push({ ctx: util.stackFrame, name, value: sf.lvForuVal, depth, blockId, isCompat: compat, loopDelta: delta });\n\n      if (Boolean(args.COND)) {\n        for (let i = stack.length - 1; i >= 0; i--) {\n          if (stack[i].blockId === blockId && stack[i].name === name && stack[i].depth === depth) {\n            stack.splice(i, 1);\n            break;\n          }\n        }\n        delete sf.lvForuInit;\n        delete sf.lvForuVal;\n        return;\n      }\n      util.startBranch(1, true);\n    }\n\n    get(args, util) {\n      const name = String(args.NAME);\n      const stack = getStack(util);\n      const scope = findScopeForVar(stack, util.thread, name);\n      const pend = pendingLoopValue(util, scope, name);\n      if (pend) return pend.value;\n      return scope ? scope.value : '';\n    }\n\n    set(args, util) {\n      const name = String(args.NAME);\n      const value = args.VALUE;\n      const thread = util.thread;\n      const stack = getStack(util);\n      const scope = findScopeForVar(stack, thread, name);\n      if (scope) {\n        scope.value = value;\n      } else {\n        stack.push({ name, value, depth: 0, blockId: null, isCompat: false, isGlobal: true });\n      }\n    }\n\n    change(args, util) {\n      const name = String(args.NAME);\n      const delta = Number(args.DELTA) || 0;\n      const thread = util.thread;\n      const stack = getStack(util);\n      const scope = findScopeForVar(stack, thread, name);\n      if (scope) {\n        scope.value = (Number(scope.value) || 0) + delta;\n      } else {\n        stack.push({ name, value: delta, depth: 0, blockId: null, isCompat: false, isGlobal: true });\n      }\n    }\n  }\n\n  Scratch.extensions.register(new LocalVarsExtension());\n})(typeof globalThis !== 'undefined' ? globalThis.Scratch : undefined);\n";
+window.__twLocalVarsExtSource = "(function (Scratch) {\n  'use strict';\n  if (!Scratch || !Scratch.extensions) return;\n\n  const threadScopes = new WeakMap();\n\n  function getStack(util) {\n    const thread = util.thread;\n    let stack = threadScopes.get(thread);\n    if (!stack) {\n      stack = [];\n      threadScopes.set(thread, stack);\n    }\n    return stack;\n  }\n\n  function isCompatMode(thread) {\n    return !!(thread && thread.isCompiled === true);\n  }\n\n  function pruneStack(stack, thread) {\n    if (isCompatMode(thread)) return;\n    const tStack = thread.stack;\n    for (let i = stack.length - 1; i >= 0; i--) {\n      const entry = stack[i];\n      if (entry.isCompat || entry.isGlobal) continue;\n      if (!tStack || tStack.length < entry.depth || (entry.once && tStack.length === entry.depth) || tStack[entry.depth - 1] !== entry.blockId || (entry.ctx && thread.stackFrames[entry.depth - 1].executionContext !== entry.ctx)) {\n        stack.splice(i, 1);\n      }\n    }\n  }\n\n  function findScopeForVar(stack, thread, name) {\n    pruneStack(stack, thread);\n    for (let i = stack.length - 1; i >= 0; i--) {\n      if (!stack[i].isGlobal && stack[i].name === name) return stack[i];\n    }\n    for (let i = stack.length - 1; i >= 0; i--) {\n      if (stack[i].isGlobal && stack[i].name === name) return stack[i];\n    }\n    return null;\n  }\n\n  // forUntil: 条件(COND)はブロック実行前に評価されるため、そのとき見える値を「次に代入される値」にする\n  function pendingLoopValue(util, scope, name) {\n    const thread = util.thread;\n    if (!(scope && scope.blockId === thread.peekStack() && scope.depth === thread.stack.length)) {\n    try {\n      const id = thread.peekStack();\n      const blk = id && thread.target.blocks.getBlock(id);\n      if (blk && blk.opcode === 'localVars_forUntil') {\n        const nm = thread.target.blocks.getBlock(blk.inputs.NAME.shadow);\n        const st = blk.inputs.START && thread.target.blocks.getBlock(blk.inputs.START.shadow);\n        if (nm && nm.fields.TEXT && String(nm.fields.TEXT.value) === name && st && st.fields.NUM && blk.inputs.START.block === blk.inputs.START.shadow) {\n          return { value: Number(st.fields.NUM.value) || 0 };\n        }\n      }\n    } catch (e) { /* ignore */ }\n    }\n    if (scope) {\n      if (scope.loopDelta !== undefined && thread.stack.length === scope.depth && thread.peekStack() === scope.blockId) {\n        return { value: (Number(scope.value) || 0) + scope.loopDelta };\n      }\n      return null;\n    }\n    return null;\n  }\n\n  class LocalVarsExtension {\n    getInfo() { var i = this._info(); i.menus = { names: { acceptReporters: true, items: 'scopeNames' } }; i.blocks.forEach(function (b) { if (b.opcode === 'withScope' || b.opcode === 'forLoop' || b.opcode === 'forUntil') return; if (b.arguments && b.arguments.NAME) b.arguments.NAME = Object.assign({}, b.arguments.NAME, { menu: 'names' }); }); return i; }\n    scopeNames() { var r = []; try { r = window.__twScopeNames ? window.__twScopeNames('localVars') : []; } catch (e) {} return r.length ? r : [{ text: '(名前なし)', value: '' }]; }\n    _info() {\n      return {\n        id: 'localVars',\n        name: 'ローカル変数',\n        color1: '#5B67C7',\n        color2: '#4652A8',\n        color3: '#353F85',\n        blocks: [\n          {\n            opcode: 'withScope',\n            blockType: Scratch.BlockType.CONDITIONAL,\n            text: 'ローカル変数 [NAME] を [VALUE] として',\n            arguments: {\n              NAME: { type: Scratch.ArgumentType.STRING, defaultValue: 'x' },\n              VALUE: { type: Scratch.ArgumentType.STRING, defaultValue: '0' }\n            },\n            branchCount: 1\n          },\n          {\n            opcode: 'forLoop',\n            blockType: Scratch.BlockType.CONDITIONAL,\n            text: 'ローカル変数 [NAME] を [START] から [STEP] ずつ [COUNT] 回繰り返す',\n            arguments: {\n              NAME: { type: Scratch.ArgumentType.STRING, defaultValue: 'i' },\n              START: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },\n              STEP: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1 },\n              COUNT: { type: Scratch.ArgumentType.NUMBER, defaultValue: 10 }\n            },\n            branchCount: 1\n          },\n          {\n            opcode: 'forUntil',\n            blockType: Scratch.BlockType.CONDITIONAL,\n            text: 'ローカル変数 [NAME] を [START] から [COND] まで [STEP] ずつ',\n            arguments: {\n              NAME: { type: Scratch.ArgumentType.STRING, defaultValue: 'i' },\n              START: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },\n              COND: { type: Scratch.ArgumentType.BOOLEAN },\n              STEP: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1 }\n            },\n            branchCount: 1\n          },\n          {\n            opcode: 'get',\n            blockType: Scratch.BlockType.REPORTER,\n            text: 'ローカル変数 [NAME]',\n            arguments: {\n              NAME: { type: Scratch.ArgumentType.STRING, defaultValue: 'x' }\n            }\n          },\n          {\n            opcode: 'set',\n            blockType: Scratch.BlockType.COMMAND,\n            text: 'ローカル変数 [NAME] を [VALUE] にする',\n            arguments: {\n              NAME: { type: Scratch.ArgumentType.STRING, defaultValue: 'x' },\n              VALUE: { type: Scratch.ArgumentType.STRING, defaultValue: '0' }\n            }\n          },\n          {\n            opcode: 'change',\n            blockType: Scratch.BlockType.COMMAND,\n            text: 'ローカル変数 [NAME] を [DELTA] ずつ変える',\n            arguments: {\n              NAME: { type: Scratch.ArgumentType.STRING, defaultValue: 'x' },\n              DELTA: { type: Scratch.ArgumentType.NUMBER, defaultValue: 1 }\n            }\n          }\n        ]\n      };\n    }\n\n    withScope(args, util) {\n      const name = String(args.NAME);\n      const value = args.VALUE;\n      const thread = util.thread;\n      const stack = getStack(util);\n      const compat = isCompatMode(thread);\n      pruneStack(stack, thread);\n      const depth = thread.stack.length;\n      const blockId = thread.peekStack();\n      for (let i = stack.length - 1; i >= 0; i--) {\n        if (stack[i].blockId === blockId && stack[i].name === name && stack[i].depth === depth) {\n          stack.splice(i, 1);\n          break;\n        }\n      }\n      stack.push({ ctx: util.stackFrame, name, value, depth, blockId, isCompat: compat, once: true });\n      util.startBranch(1, false);\n    }\n\n    forLoop(args, util) {\n      const name = String(args.NAME);\n      const start = Number(args.START) || 0;\n      const rawCount = args.COUNT !== undefined ? args.COUNT : args.END;\n      const count = Math.max(0, Math.round(Number(rawCount) || 0));\n      const step = Number(args.STEP);\n      const delta = isNaN(step) ? 0 : step;\n      const sf = util.stackFrame;\n      const thread = util.thread;\n      const stack = getStack(util);\n      const compat = isCompatMode(thread);\n      const depth = thread.stack.length;\n      const blockId = thread.peekStack();\n\n      if (sf.lvForInit === undefined) {\n        sf.lvForInit = true;\n        sf.lvForIdx = 0;\n        sf.lvForVal = start;\n        sf.lvForCount = count;\n      } else {\n        sf.lvForIdx += 1;\n        let prevVal = sf.lvForVal;\n        for (let i = stack.length - 1; i >= 0; i--) {\n          const en = stack[i];\n          if (en.blockId === blockId && en.name === name && en.depth === depth) { prevVal = en.value; break; }\n        }\n        sf.lvForVal = (Number(prevVal) || 0) + delta;\n      }\n\n      const cur = sf.lvForVal;\n      if (sf.lvForIdx >= sf.lvForCount) {\n        // Exit loop: clean up compat entry for this block\n        for (let i = stack.length - 1; i >= 0; i--) {\n          if (stack[i].blockId === blockId && stack[i].name === name && stack[i].depth === depth) {\n            stack.splice(i, 1);\n            break;\n          }\n        }\n        delete sf.lvForInit;\n        delete sf.lvForIdx;\n        delete sf.lvForVal;\n        delete sf.lvForCount;\n        return;\n      }\n\n      pruneStack(stack, thread);\n      for (let i = stack.length - 1; i >= 0; i--) {\n        if (stack[i].blockId === blockId && stack[i].name === name && stack[i].depth === depth) {\n          stack.splice(i, 1);\n          break;\n        }\n      }\n      stack.push({ ctx: util.stackFrame, name, value: cur, depth, blockId, isCompat: compat });\n      util.startBranch(1, true);\n    }\n\n    forUntil(args, util) {\n      const name = String(args.NAME);\n      const start = Number(args.START) || 0;\n      const step = Number(args.STEP);\n      const delta = isNaN(step) ? 0 : step;\n      const sf = util.stackFrame;\n      const thread = util.thread;\n      const stack = getStack(util);\n      const compat = isCompatMode(thread);\n      const depth = thread.stack.length;\n      const blockId = thread.peekStack();\n\n      if (sf.lvForuInit === undefined) {\n        sf.lvForuInit = true;\n        sf.lvForuVal = start;\n      } else {\n        let prevVal = sf.lvForuVal;\n        for (let i = stack.length - 1; i >= 0; i--) {\n          const en = stack[i];\n          if (en.blockId === blockId && en.name === name && en.depth === depth) { prevVal = en.value; break; }\n        }\n        sf.lvForuVal = (Number(prevVal) || 0) + delta;\n      }\n\n      pruneStack(stack, thread);\n      for (let i = stack.length - 1; i >= 0; i--) {\n        if (stack[i].blockId === blockId && stack[i].name === name && stack[i].depth === depth) {\n          stack.splice(i, 1);\n          break;\n        }\n      }\n      stack.push({ ctx: util.stackFrame, name, value: sf.lvForuVal, depth, blockId, isCompat: compat, loopDelta: delta });\n\n      if (Boolean(args.COND)) {\n        for (let i = stack.length - 1; i >= 0; i--) {\n          if (stack[i].blockId === blockId && stack[i].name === name && stack[i].depth === depth) {\n            stack.splice(i, 1);\n            break;\n          }\n        }\n        delete sf.lvForuInit;\n        delete sf.lvForuVal;\n        return;\n      }\n      util.startBranch(1, true);\n    }\n\n    get(args, util) {\n      const name = String(args.NAME);\n      const stack = getStack(util);\n      const scope = findScopeForVar(stack, util.thread, name);\n      const pend = pendingLoopValue(util, scope, name);\n      if (pend) return pend.value;\n      return scope ? scope.value : '';\n    }\n\n    set(args, util) {\n      const name = String(args.NAME);\n      const value = args.VALUE;\n      const thread = util.thread;\n      const stack = getStack(util);\n      const scope = findScopeForVar(stack, thread, name);\n      if (scope) {\n        scope.value = value;\n      } else {\n        stack.push({ name, value, depth: 0, blockId: null, isCompat: false, isGlobal: true });\n      }\n    }\n\n    change(args, util) {\n      const name = String(args.NAME);\n      const delta = Number(args.DELTA) || 0;\n      const thread = util.thread;\n      const stack = getStack(util);\n      const scope = findScopeForVar(stack, thread, name);\n      if (scope) {\n        scope.value = (Number(scope.value) || 0) + delta;\n      } else {\n        stack.push({ name, value: delta, depth: 0, blockId: null, isCompat: false, isGlobal: true });\n      }\n    }\n  }\n\n  Scratch.extensions.register(new LocalVarsExtension());\n})(typeof globalThis !== 'undefined' ? globalThis.Scratch : undefined);\n";
 
 (function () {
   function wrapSave() {
@@ -59307,10 +59355,10 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
   'use strict';
   var CUSTOM = /^(operator_(power|ternary|substring|splitat|bit)|extraMath_|data_joinlist)/;
   var LOOPS = { control_repeat_until: 1, control_wait_until: 1, control_while: 1 };
-  var seq = 0;
+  var seq = 0, EXTRA = null;
   function has(id, blocks, seen) {
     seen = seen || {}; if (!id || seen[id] || !blocks[id]) return false; seen[id] = 1;
-    var b = blocks[id]; if (CUSTOM.test(b.opcode)) return true;
+    var b = blocks[id]; if (EXTRA ? EXTRA(b) : CUSTOM.test(b.opcode)) return true;
     for (var k in (b.inputs || {})) { var inp = b.inputs[k]; if (!Array.isArray(inp)) continue; for (var i = 1; i <= 2; i++) if (typeof inp[i] === 'string' && has(inp[i], blocks, seen)) return true; }
     return false;
   }
@@ -59325,7 +59373,8 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
     for (var id in t.variables) if (Array.isArray(t.variables[id]) && t.variables[id][0] === name) return id;
     var vid = gen(); t.variables[vid] = [name, 0]; return vid;
   }
-  function fix(pj) {
+  function fix(pj, extra) { EXTRA = typeof extra === 'function' ? extra : null; try { return fix0(pj); } finally { EXTRA = null; } }
+  function fix0(pj) {
     var n = 0;
     if (!pj || !Array.isArray(pj.targets)) return 0;
     // 「変数 i を … の間 … ずつ繰り返す」は先に標準ブロックへ展開し、その条件も下の処理の対象にする
@@ -59391,7 +59440,7 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
   }
   function letterOf(i, s) { var k = toNum(i) - 1; return (k < 0 || k >= s.length) ? '' : s.charAt(k); }
   function substr(s, a, b) {
-    s = toStr(s); a = toNum(a); b = toNum(b);
+    s = toStr(s); a = toNum(a); b = toNum(b); if (a === -Infinity) a = 0; if (b > s.length + 9) b = s.length + 9;   // Scratch版と同じ
     if (a % 1 === 0 && b % 1 === 0 && s.length < 5e6) return b < a ? '' : s.slice(a > 1 ? a - 1 : 0, b > 0 ? b : 0);
     var n = Math.round(toNum(b) - toNum(a) + 1), r = '', i = toNum(a);
     var k = Math.max(0, Math.floor(-i)); i += k;   // 文字のある範囲だけを回る
@@ -60385,6 +60434,24 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
 
 </script>
 
+<script>
+/* 累乗: 保存後のScratch版(powBody)とまったく同じ計算の順番にして、最後の桁まで同じ結果にする */
+window.__twPow = function (a, b) {
+  var N = function (x) { x = Number(x); return x !== x ? 0 : x; }, n, r, p, i; a = N(a); b = N(b); n = Math.abs(b);
+  if (Math.round(b) === b && n < 100) {
+    r = 1;
+    if (n > 15) { p = a * a; p = p * p; p = p * p; for (i = Math.floor(n / 8); i > 0; i--) r = N(r * p); for (i = n % 8; i > 0; i--) r = N(r * a); }
+    else for (i = n; i > 0; i--) r = N(r * a);
+    return b < 0 ? 1 / r : r;
+  }
+  if (b === 0.5) return Math.sqrt(a);
+  if (a > 0) return Math.exp(N(b * Math.log(a)));
+  if (a === 0) return b < 0 ? Infinity : 0;
+  if (Math.round(b) !== b) return NaN;
+  p = N(b % 2); if (p < 0) p += 2;
+  return Math.exp(N(b * Math.log(-a))) * (1 - 2 * p);
+};
+</script>
 <script id="tw-pow-op">
 /* tw-pow-op: 演算カテゴリに累乗 (^) ブロックを追加し、SB3保存時にScratch/TurboWarp互換の定義ブロック (_op_pow) へ変換 */
 (function () {
@@ -60395,11 +60462,7 @@ window.__twLocalListsExtSource = "(function (Scratch) {\n  'use strict';\n  if (
     if (!vm || !vm.runtime || !vm.runtime._primitives) return false;
     if (vm.runtime._primitives.operator_power) return true;
     vm.runtime._primitives.operator_power = function (args) {
-      var a = Number(args.NUM1);
-      var b = Number(args.NUM2);
-      if (isNaN(a)) a = 0;
-      if (isNaN(b)) b = 0;
-      return Math.pow(a, b);
+      return window.__twPow(args.NUM1, args.NUM2);
     };
     // Ensure TurboWarp compiler knows this block is valid (falls back to compat layer if needed)
     if (vm.runtime.getOpcodeFunction && !vm.__twPowHooked) {
@@ -62604,10 +62667,10 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
         var sf = util.stackFrame;
         if (sf.twForInit === undefined) {
           sf.twForInit = true;
-          variable.value = Number(args.START) || 0;
+          variable.value = args.START === undefined ? 0 : args.START;
         } else {
           var step = Number(args.STEP);
-          variable.value = (Number(variable.value) || 0) + (isNaN(step) ? 1 : step);
+          variable.value = (Number(variable.value) || 0) + (isNaN(step) ? 0 : step);
         }
         if (toBool(evalNow(util, 'COND', args.COND))) {
           util.startBranch(1, true);
@@ -62624,11 +62687,11 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
           sf.twForRepInit = true;
           sf.twForRepIdx = 0;
           sf.twForRepCount = Math.max(0, Math.round(Number(args.COUNT) || 0));
-          variable.value = Number(args.START) || 0;
+          variable.value = args.START === undefined ? 0 : args.START;
         } else {
           sf.twForRepIdx += 1;
           var step = Number(args.STEP);
-          variable.value = (Number(variable.value) || 0) + (isNaN(step) ? 1 : step);
+          variable.value = (Number(variable.value) || 0) + (isNaN(step) ? 0 : step);
         }
         if (sf.twForRepIdx < sf.twForRepCount) {
           util.startBranch(1, true);
@@ -63032,7 +63095,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     vm._saveProjectZip = function () {
       if (this.__twNoConvert) return o.apply(this, arguments);
       var own = Object.prototype.hasOwnProperty.call(this, 'toJSON'), j = this.toJSON;
-      this.toJSON = function () { var text = j.apply(this, arguments); if (!/"(operator_(ge|le|ne|bit)|data_dict|data_struct|data_rec|data_swapitemsoflist)/.test(text)) return text; var pj = JSON.parse(text), n = window.__twDictConvert ? window.__twDictConvert(pj) : 0; n += convert(pj); return n ? JSON.stringify(pj) : text; };
+      this.toJSON = function () { var text = j.apply(this, arguments); if (!/"(operator_(ge|le|ne|bit)|data_dict|data_struct|data_rec|data_swapitemsoflist|procedures_return)|"return":/.test(text)) return text; var pj = JSON.parse(text), n = window.__twDictConvert ? window.__twDictConvert(pj) : 0; n += convert(pj); return n ? JSON.stringify(pj) : text; };
       try { return o.apply(this, arguments); } finally { if (own) this.toJSON = j; else delete this.toJSON; }
     };
     return true;
@@ -63049,9 +63112,8 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
   function atan2Deg(y, x) {
     y = Number(y); x = Number(x);
     if (isNaN(y)) y = 0; if (isNaN(x)) x = 0;
-    var z = (Math.abs(x) + Math.abs(y)) === 0 ? 1 : 0;
-    var a = Math.atan(y / (x + z)) * 180 / Math.PI;
-    var b = 180 * (x < 0 ? 1 : 0) * (1 - 2 * (y < 0 ? 1 : 0));
+    /* 保存後の式 atan(y / (x + 1e-300)) + (x<0) * (180 - 360 * (y<0)) と同じ順番 */
+    var q = y / (x + 1e-300), a = Math.atan(isNaN(q) ? 0 : q) * 180 / Math.PI, b = (x < 0 ? 1 : 0) * (180 - 360 * (y < 0 ? 1 : 0));
     return a + b;
   }
   window.__twAtan2Deg = atan2Deg;
@@ -63374,14 +63436,16 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
         ['rep', ['mod', n, 8], [['set', R, ['*', '$' + R, '%a']]]]
       ], [['rep', n, [['set', R, ['*', '$' + R, '%a']]]]]],
       ['if', ['<', '%b', 0], [['set', R, ['/', 1, '$' + R]]]]
-    ], [['if', ['>', '%a', 0], [['set', R, ['e ^', ['*', '%b', ['ln', '%a']]]]], [
+    ], [['if', ['=', '%b', 0.5], [['set', R, ['sqrt', '%a']]], [['if', ['>', '%a', 0], [['set', R, ['e ^', ['*', '%b', ['ln', '%a']]]]], [
       ['if', ['=', ['*', '%a', 1], 0], [['if', ['<', '%b', 0], [['set', R, ['/', 1, 0]]], [['set', R, 0]]]], [
         ['if', ['=', ['round', '%b'], '%b'], [['set', R, ['*', ['e ^', ['*', '%b', ['ln', ['abs', '%a']]]], ['-', 1, ['*', 2, ['mod', ['round', '%b'], 2]]]]]], [['set', R, ['sqrt', -1]]]]
-      ]]]]]]];
+      ]]]]]]]]];
   }
   function substrBody() {
     var R = '__so_res', I = '__so_si', N = '__so_sn', L = function (k) { return ['letter', k ? ['+', '$' + I, k] : '$' + I, '%s']; };
-    return [['set', R, ''], ['set', I, '%a'], ['set', N, ['round', ['+', ['-', '%b', '%a'], 1]]],
+    return [['set', R, ''], ['set', I, ['+', '%a', 0]], ['set', N, ['+', '%b', 0]],
+      ['if', ['>', ['-', 1, '$' + I], 1000], [['set', I, ['-', '$' + I, ['floor', '$' + I]]]]], ['if', ['>', '$' + N, ['+', ['len', '%s'], 9]], [['set', N, ['+', ['len', '%s'], 9]]]],
+      ['set', N, ['round', ['+', ['-', '$' + N, '$' + I], 1]]],
       ['if', ['>', '$' + N, 7], [
         ['rep', ['floor', ['/', '$' + N, 8]], [['set', R, ['join', '$' + R, ['join', ['join', ['join', L(0), L(1)], ['join', L(2), L(3)]], ['join', ['join', L(4), L(5)], ['join', L(6), L(7)]]]]], ['chg', I, 8]]],
         ['set', N, ['mod', '$' + N, 8]]]],
@@ -63452,7 +63516,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     var M = function (p, q, id) { return c.rep('operator_multiply', { NUM1: p, NUM2: q }, {}, id); }, id = c.id('twfpow_' + tag), k = function () { return c.clone(a); };
     if (x === 2) return M(a, k(), id);
     if (x === 3) return M(M(a, k()), k(), id);
-    if (x === 4) return M(M(a, k()), M(k(), k()), id);
+    if (x === 4) return M(M(M(a, k()), k()), k(), id);
     if (x === -1) return c.rep('operator_divide', { NUM1: NUM(1), NUM2: a }, {}, id);
     if (x === -2) return c.rep('operator_divide', { NUM1: NUM(1), NUM2: M(a, k()) }, {}, id);
     return c.rep('operator_mathop', { NUM: a }, { OPERATOR: ['sqrt', null] }, id);
@@ -63563,7 +63627,7 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       var nid = c.id('twu'); B[nid] = old; delete B[id]; for (var cm in t.comments) if (t.comments[cm].blockId === id) t.comments[cm].blockId = nid; c.kids(old).forEach(function (y) { B[y].parent = nid; });
       var p = old.parent && B[old.parent]; if (p) for (var pk in p.inputs) for (var j = 1; j < p.inputs[pk].length; j++) if (p.inputs[pk][j] === id) p.inputs[pk][j] = nid; n++;
     };
-    var XP = { '2': ['NUM1'], '3': ['NUM1', 'NUM1'], '4': ['NUM1', 'NUM1'], m1: ['NUM2'], m2: ['NUM2', 'NUM1'], h: ['NUM'] }, XV = { m1: '-1', m2: '-2', h: '0.5' };
+    var XP = { '2': ['NUM1'], '3': ['NUM1', 'NUM1'], '4': ['NUM1', 'NUM1', 'NUM1'], m1: ['NUM2'], m2: ['NUM2', 'NUM1'], h: ['NUM'] }, XV = { m1: '-1', m2: '-2', h: '0.5' };
     ids.forEach(function (id) {
       var m, a, b; if (!B[id]) return;
       if ((m = /^twfpow_([^_]+)_/.exec(id)) && XP[m[1]]) { a = take(at(id, XP[m[1]])); if (a) swap(id, 'operator_power', { NUM1: a, NUM2: NUM(XV[m[1]] || m[1]) }); }
@@ -63881,8 +63945,115 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     });
     return n;
   }
+  /* ---------- 「返す」 → 標準ブロック ----------
+     返す値は変数 __ret に入れて「このスクリプトを止める」。式の中の呼び出しは、その文の前に出す。
+     呼び出しをまたいで取っておく値は、ローカル変数に持つ(自分を呼び出す定義でも混ざらない) */
+  function isRet(b) { return !!b && b.opcode === 'procedures_call' && !!b.mutation && !!b.mutation.return && String(b.mutation.return) !== '0'; }
+  root.__twHasRet = function (pj) { return pj.targets.some(function (t) { for (var i in t.blocks) if (t.blocks[i] && (t.blocks[i].opcode === 'procedures_return' || isRet(t.blocks[i]))) return true; return false; }); };
+  function retTarget(t) {
+    var c = new Ctx(t), B = c.B, n = 0, tn = 0, RV = '__ret', TRUE = [1, [10, 'true']], EMPTY = [1, [10, '']];
+    var has = function (x) { var b = typeof x === 'string' && B[x]; return !!b && (isRet(b) || c.kids(b).some(has)); }, hasIn = function (q) { return !!q && has(q[1]); };
+    var steady = function (q) { var y = q && q[1]; if (Array.isArray(y)) return y[0] !== 12 && y[0] !== 13; var b = y && B[y]; return !b || b.shadow || /^(argument_reporter_|localVars_get$|data_structlget$|operator_(?!random))/.test(b.opcode) && Object.keys(b.inputs).every(function (k) { return steady(b.inputs[k]); }); };
+    var eq = function (a, x) { return c.mk('operator_equals', { OPERAND1: a, OPERAND2: x }); }, or = function (a, b) { return c.mk('operator_or', { OPERAND1: [2, a], OPERAND2: [2, b] }); };
+    var truthy = function (v) { return c.mk('operator_not', { OPERAND: [2, or(or(eq(v(), EMPTY), eq(v(), [1, [10, '0']])), or(eq(v(), [1, [10, 'false']]), eq(v(), [1, [10, 'NaN']])))] }); };
+    var lname = function () { return '__rt_' + (++tn); }, nameIn = function (q) { return [1, [10, q]]; }, lget = function (nm) { return [3, c.mk('localVars_get', { NAME: nameIn(nm) }), [10, '']]; };
+    var asBool = function (nm) { return [2, eq(lget(nm), TRUE)]; };
+    /* 呼び出しより前に計算する値を取っておく */
+    var keep = function (q, bool, out) { if (!q || steady(q)) return q; var nm = lname(); out.push({ nm: nm, v: bool ? [3, q[1], [10, '']] : q }); return bool ? asBool(nm) : lget(nm); };
+    var isB = function (q) { return !!q && q[0] === 2; };
+    /* 式から呼び出しを外へ出す。more: この文の中で、あとにも呼び出しがあるか */
+    function flat(q, more, out) {
+      if (!hasIn(q)) return q; var id = q[1], b = B[id], bool = isB(q), nm;
+      if (/^operator_(and|or)$/.test(b.opcode) && hasIn(b.inputs.OPERAND2)) {   /* 左だけで決まるときは、右を計算しない */
+        var L = flat(b.inputs.OPERAND1 || null, true, out), sub = [], R; nm = lname(); out.push({ nm: nm, v: L ? [3, L[1], [10, '']] : [1, [10, 'false']] });
+        R = flat(b.inputs.OPERAND2, false, sub); sub.push({ id: c.mk('localVars_set', { NAME: nameIn(nm), VALUE: [3, R[1], [10, '']] }) });
+        var cond = b.opcode === 'operator_and' ? eq(lget(nm), TRUE) : c.mk('operator_not', { OPERAND: asBool(nm) });
+        out.push({ id: c.mk('control_if', { CONDITION: [2, cond], SUBSTACK: [2, fold(sub, null)] }) }); delete B[id]; return bool ? asBool(nm) : lget(nm);
+      }
+      if (b.opcode === 'operator_ternary' && (hasIn(b.inputs.TRUE_VAL) || hasIn(b.inputs.FALSE_VAL))) {   /* 使うほうだけ計算する */
+        var C0 = b.inputs.CONDITION ? flat(b.inputs.CONDITION, false, out) : null, side = function (k) { var o = [], v = flat(b.inputs[k] || EMPTY, false, o); o.push({ id: c.mk('localVars_set', { NAME: nameIn(nm), VALUE: v }) }); return [2, fold(o, null)]; };
+        nm = lname(); out.push({ nm: nm, v: EMPTY }); var a1 = side('TRUE_VAL'), a2 = side('FALSE_VAL'), ci = { SUBSTACK: a1, SUBSTACK2: a2 }; if (C0) ci.CONDITION = C0;
+        out.push({ id: c.mk('control_if_else', ci) }); delete B[id]; return lget(nm);
+      }
+      inputs(b, isRet(b) ? false : more, out, isRet(b));
+      if (!isRet(b)) { c.adopt(q, null); return q; }
+      var typed = bool || String(b.mutation.return) === '2'; delete b.mutation.return; b.parent = null; b.next = null; out.push({ id: id }); n++;
+      var V = function () { return more ? lget(nm) : c.v(RV); }; if (more) { nm = lname(); out.push({ nm: nm, v: c.v(RV) }); }
+      return typed ? bool ? [2, truthy(V)] : [3, truthy(V), [10, '']] : V();
+    }
+    function inputs(b, more, out, all) {
+      var ks = Object.keys(b.inputs).filter(function (k) { return !/^SUBSTACK/.test(k) && k !== 'custom_block'; }), last = -1;
+      if (/^data_rec(add|fill)/.test(b.opcode)) ks.sort(function (x, y) { return (x === 'INDEX' ? -1 : +x.slice(1)) - (y === 'INDEX' ? -1 : +y.slice(1)); });   /* 項目の番号の順に計算する */
+      ks.forEach(function (k, i) { if (hasIn(b.inputs[k])) last = i; });
+      ks.forEach(function (k, i) {
+        var q = b.inputs[k]; if (i > last || !Array.isArray(q)) return; var after = i < last || more, bool = isB(q);
+        q = flat(q, after, out); if (i < last) q = keep(q, bool, out); b.inputs[k] = q;
+      });
+      Object.keys(b.inputs).forEach(function (k) { for (var i in B) if (B[i] === b) return c.adopt(b.inputs[k], i); });
+    }
+    /* 出した物を順につなぐ。{nm} は、残り全部を包むローカル変数になる */
+    function fold(list, tail) {
+      for (var i = list.length - 1; i >= 0; i--) {
+        var x = list[i], id = x.nm ? c.mk('localVars_withScope', { NAME: nameIn(x.nm), VALUE: x.v }) : x.id;
+        if (x.nm) { if (tail) { B[id].inputs.SUBSTACK = [2, tail]; B[tail].parent = id; } } else { B[id].next = tail || null; if (tail) B[tail].parent = id; }
+        tail = id;
+      }
+      return tail;
+    }
+    /* 返す値のある定義は、返さずに終わったら空にする */
+    var codes = {}; Object.keys(B).forEach(function (i) { if (isRet(B[i])) codes[B[i].mutation.proccode] = 1; });
+    var setRet = function (v) { return c.mk('data_setvariableto', { VALUE: v }, { VARIABLE: [RV, c.varId(RV)] }); };
+    var putBefore = function (id, nid) { var a = B[id], b = B[nid], p = a.parent && B[a.parent]; b.next = id; b.parent = a.parent || null; if (a.topLevel) { b.topLevel = true; b.x = a.x; b.y = a.y; a.topLevel = false; delete a.x; delete a.y; } if (p) { if (p.next === id) p.next = nid; else for (var k in p.inputs) if (p.inputs[k][1] === id) p.inputs[k][1] = nid; } a.parent = nid; };
+    Object.keys(B).forEach(function (d) {
+      var b = B[d]; if (!b || b.opcode !== 'procedures_definition') return; var pr = B[b.inputs.custom_block && b.inputs.custom_block[1]]; if (!pr || !pr.mutation || !codes[pr.mutation.proccode]) return;
+      var walk = function (i) { for (; i && B[i]; i = B[i].next) { var x = B[i]; if (x.opcode === 'control_stop' && (x.fields.STOP_OPTION || [])[0] === 'this script') putBefore(i, setRet(EMPTY)); ['SUBSTACK', 'SUBSTACK2'].forEach(function (k) { if (x.inputs[k]) walk(x.inputs[k][1]); }); } };
+      walk(b.next); var end = d; while (B[end].next && B[B[end].next]) end = B[end].next;
+      if (!/^(procedures_return|control_forever|control_stop|control_delete_this_clone)$/.test(B[end].opcode) || B[end].opcode === 'control_stop' && /^other/.test(B[end].fields.STOP_OPTION[0])) { var z = setRet(EMPTY); B[end].next = z; B[z].parent = end; }
+    });
+    /* 文ごとに、呼び出しを前へ出す */
+    Object.keys(B).forEach(function (i) {
+      var b = B[i]; if (!b || b.shadow) return; var ret = b.opcode === 'procedures_return';
+      var ks = Object.keys(b.inputs || {}).filter(function (k) { return !/^SUBSTACK/.test(k); }), stmt = ret || b.topLevel || (function () { var p = B[b.parent]; return !!p && (p.next === i || Object.keys(p.inputs).some(function (k) { return /^SUBSTACK/.test(k) && p.inputs[k][1] === i; })); })();
+      if (!stmt || /^(event_|control_start_as_clone|procedures_def)/.test(b.opcode) || !ret && (isRet(b) || !ks.some(function (k) { return hasIn(b.inputs[k]); }))) return;
+      if (b.opcode === 'localVars_forUntil' && hasIn(b.inputs.COND)) return;
+      var out = [], par = b.parent, up = par && B[par], top = b.topLevel, x = b.x, y = b.y, nx = b.next; inputs(b, false, out);
+      if (ret) { b.opcode = 'data_setvariableto'; b.inputs = { VALUE: b.inputs.VALUE || EMPTY }; b.fields = { VARIABLE: [RV, c.varId(RV)] }; delete b.mutation; var st = c.mk('control_stop', {}, { STOP_OPTION: ['this script', null] }, null, { mutation: { tagName: 'mutation', children: [], hasnext: 'false' } }); nx = null; b.next = st; B[st].parent = i; n++; }
+      if (!out.length) return;
+      if (!ret) b.next = null; var first = fold(out, i), scoped = out.findIndex(function (o) { return !!o.nm; });
+      if (up) { if (up.next === i) up.next = first; else for (var k in up.inputs) if (up.inputs[k][1] === i) up.inputs[k][1] = first; }
+      B[first].parent = par || null; if (top) { b.topLevel = false; delete b.x; delete b.y; B[first].topLevel = true; B[first].x = x; B[first].y = y; }
+      if (nx) { var hook = scoped < 0 ? i : (function () { var q = first, s = 0; while (s++ < scoped) q = B[q].next; return q; })(); B[hook].next = nx; B[nx].parent = hook; }
+    });
+    return n;
+  }
+  root.__twRetConvert = function (pj) {
+    if (!pj || !Array.isArray(pj.targets) || !root.__twHasRet(pj)) return 0;
+    /* 「返す」の呼び出しを条件に使う for は、先にふつうの繰り返しへ開く */
+    pj.targets.forEach(function (t) {
+      var c = new Ctx(t), B = c.B, has = function (x) { var b = typeof x === 'string' && B[x]; return !!b && (isRet(b) || c.kids(b).some(has)); };
+      Object.keys(B).forEach(function (i) {
+        var b = B[i]; if (!b || b.opcode !== 'localVars_forUntil' || !b.inputs.COND || !has(b.inputs.COND[1])) return;
+        var step = c.mk('localVars_change', { NAME: b.inputs.NAME, DELTA: b.inputs.STEP || [1, [4, '1']] }), body = b.inputs.SUBSTACK && b.inputs.SUBSTACK[1], last = body, li = { CONDITION: b.inputs.COND };
+        if (typeof body === 'string' && B[body]) { while (B[last].next) last = B[last].next; B[last].next = step; B[step].parent = last; } else body = step;
+        li.SUBSTACK = [2, body]; var lp = c.mk('control_repeat_until', li); b.opcode = 'localVars_withScope'; b.inputs = { NAME: b.inputs.NAME, VALUE: b.inputs.START || [1, [4, '0']], SUBSTACK: [2, lp] }; B[lp].parent = i;
+      });
+    });
+    if (root.__twFixLoopConds) root.__twFixLoopConds(pj, isRet);
+    var n = 0; pj.targets.forEach(function (t) { n += retTarget(t); }); return n || 1;
+  };
+  /* ローカル変数の繰り返しの始めの値は、必ず数にする(「007」や「0x10」のような文字が、文字のまま残らないように) */
+  function numStart(pj) {
+    pj.targets.forEach(function (t) {
+      var c = new Ctx(t), B = c.B; Object.keys(B).forEach(function (i) {
+        var b = B[i], q = b && /^localVars_for(Loop|Until)$/.test(b.opcode) && b.inputs.START; if (!q) return; var y = q[1];
+        if (Array.isArray(y) && y[0] < 11) { var v = Number(y[1]) || 0; if (String(v) !== String(y[1])) b.inputs.START = [1, [4, String(v)]]; return; }
+        if (typeof y === 'string' && B[y] && /^operator_(add|subtract|multiply|divide|mod|round|mathop|length|random)$/.test(B[y].opcode)) return;
+        b.inputs.START = [3, c.mk('operator_add', { NUM1: q, NUM2: [1, [4, '0']] }), [10, '0']]; c.adopt(b.inputs.START, i);
+      });
+    });
+  }
   root.__twDictConvert = function (pj) {
-    var n = 0, stage = (pj.targets || []).filter(function (t) { return t.isStage; })[0], C1 = function (t) { return new Ctx(t); };
+    numStart(pj); var n = root.__twRetConvert(pj), stage = (pj.targets || []).filter(function (t) { return t.isStage; })[0], C1 = function (t) { return new Ctx(t); };
     /* 繰り返しの条件の中で、1回しか計算してはいけない値(乱数や定義の呼び出し)を使うビット演算は、条件を変数に出しておく */
     var hard = (pj.targets || []).some(function (t) {
       var c = C1(t), B = c.B, bad = function (inp) { var x = inp && inp[1], b = typeof x === 'string' && B[x]; if (!b) return false; if (b.opcode === 'operator_bit' && !/^sh/.test(b.fields.OP[0]) && !Object.keys(b.inputs).every(function (k) { return softPure(c, b.inputs[k]); })) return true; return Object.keys(b.inputs).some(function (k) { return bad(b.inputs[k]); }); };
@@ -64087,12 +64258,75 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
     if (n && !lv) pj.extensions = (pj.extensions || []).filter(function (e) { return e !== 'localVars'; });
     return n;
   };
-  root.__twUnfast = function (pj) { var n = 0; (pj.targets || []).forEach(function (t) { n += undictTarget(t, (pj.targets || []).filter(function (q) { return q.isStage; })[0]) + unfastTarget(t, pj); });
+  root.__twUnfast = function (pj) { var n = 0; (pj.targets || []).forEach(function (t) { n += unsplit(t); }); (pj.targets || []).forEach(function (t) { var C = t.costumes || [], k = C.filter(function (c) { return !/^cp:/.test(c.name); }); if (k.length && k.length < C.length) { t.costumes = k; if (t.currentCostume >= k.length) t.currentCostume = 0; } }); (pj.targets || []).forEach(function (t) { n += undictTarget(t, (pj.targets || []).filter(function (q) { return q.isStage; })[0]) + unfastTarget(t, pj); });
     var st = (pj.targets || []).filter(function (t) { return t.isStage; })[0], ids = Object.keys(st && st.lists || {}).filter(function (i) { return /^twst_/.test(i); });
     if (n && ids.length) { var txt = JSON.stringify(pj.targets.map(function (t) { return t.blocks; })); if (!ids.some(function (i) { return txt.indexOf('"' + i + '"') >= 0; })) { ids.forEach(function (i) { delete st.lists[i]; }); pj.monitors = (pj.monitors || []).filter(function (m) { return !/^twst_/.test(m.id); }); } }
     return n; };
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
+  /* 変換で作った定義(_rc_ など)は、途中の値を変数に持つ。Scratchは、再描画しない定義でも0.5秒を超えると、くり返しの途中でほかのスクリプトに移る。
+     その間に別のスクリプトが同じ定義を動かすと値が混ざるので、2つ以上のスクリプトが使うときは、スクリプトごとに定義と変数を分ける */
+  var HELP = /^_(rc|so|cp|xm)_|^_op_pow |^__s?ll_(save|restore) /, TMP = /^__(rc_[ijnv]$|so_|cp_|xm_|op_|lc_|s?ll_k$)/, KEEP = /^__cp_tbl$/, SPLIT = / \u200b@\d+$/;
+  root.__twSplitHelpers = function (pj) {
+    var total = 0, room = 30000;
+    (pj.targets || []).forEach(function (t) {
+      var B = t.blocks || {}, defs = {}, tops = [], seq = 0;
+      Object.keys(B).forEach(function (i) { var b = B[i]; if (!b || Array.isArray(b) || !b.topLevel) return; if (b.opcode === 'procedures_definition') { var q = B[b.inputs.custom_block && b.inputs.custom_block[1]]; if (q && q.mutation) defs[q.mutation.proccode] = i; } else tops.push(i); });
+      var tree = function (s) { var o = [], todo = [s]; while (todo.length) { var i = todo.pop(), b = B[i]; if (!b || Array.isArray(b)) continue; o.push(i); if (b.next) todo.push(b.next); for (var k in b.inputs) for (var j = 1; j < b.inputs[k].length; j++) if (typeof b.inputs[k][j] === 'string') todo.push(b.inputs[k][j]); } return o; };
+      var T = {}, uses = {}, call = function (l) { return l.filter(function (i) { return B[i].opcode === 'procedures_call' && B[i].mutation && defs[B[i].mutation.proccode]; }).map(function (i) { return B[i].mutation.proccode; }); };
+      var loose = function (l) { return l.some(function (i) { var b = B[i]; for (var f in b.fields) if (/^__lc_/.test(String(b.fields[f][0]))) return true; return false; }); };
+      for (var c in defs) { T[c] = tree(defs[c]); if (HELP.test(c) || loose(T[c])) uses[c] = true; }
+      if (!Object.keys(uses).length) return;
+      for (var again = true; again;) { again = false; for (c in defs) if (!uses[c] && call(T[c]).some(function (x) { return uses[x]; })) uses[c] = again = true; }
+      var users = tops.map(function (i) { return [i, tree(i)]; }).filter(function (x) { return call(x[1]).some(function (y) { return uses[y]; }); });
+      if (users.length < 2) return;
+      var need = users.map(function (u) { var got = {}, todo = call(u[1]).filter(function (x) { return uses[x]; }), size = 0; while (todo.length) { var x = todo.pop(); if (got[x]) continue; got[x] = 1; size += T[x].length; todo = todo.concat(call(T[x]).filter(function (y) { return uses[y]; })); } return { list: Object.keys(got), size: size }; });
+      var uid = function (pre) { var i; do { i = pre + (++seq).toString(36); } while (B[i] || t.variables && t.variables[i] || t.lists && t.lists[i]); return i; };
+      users.forEach(function (u, k) {
+        if (!k) return;
+        if (total + need[k].size > room) return; total += need[k].size;
+        var sfx = '@' + k, vm = {}, all = u[1].slice();
+        need[k].list.forEach(function (x) {
+          var map = {}; T[x].forEach(function (o) { map[o] = uid('twsp_'); B[map[o]] = {}; });
+          T[x].forEach(function (o) {
+            var nb = JSON.parse(JSON.stringify(B[o])); delete nb.comment; if (nb.next) nb.next = map[nb.next] || null; if (nb.parent) nb.parent = map[nb.parent] || null;
+            for (var q in nb.inputs) for (var j = 1; j < nb.inputs[q].length; j++) if (map[nb.inputs[q][j]]) nb.inputs[q][j] = map[nb.inputs[q][j]];
+            if (nb.topLevel) nb.x = (nb.x || 0) + k * 700; B[map[o]] = nb; all.push(map[o]);
+          });
+        });
+        var other = function (name, id, kind) {
+          var S = t[kind] || {}; if (!TMP.test(name) || KEEP.test(name) || !S[id]) return id; if (vm[kind + id]) return vm[kind + id];
+          var ni = uid('twsv_'); S[ni] = [name + sfx, kind === 'lists' ? [] : 0]; return vm[kind + id] = ni;
+        };
+        all.forEach(function (i) {
+          var b = B[i], m = b.mutation; if (m && uses[m.proccode] && /^procedures_(call|prototype)$/.test(b.opcode)) b.mutation = Object.assign({}, m, { proccode: m.proccode + ' \u200b' + sfx });
+          ['VARIABLE', 'LIST'].forEach(function (f) { var v = b.fields[f]; if (!v) return; var ni = other(String(v[0]), v[1], f === 'LIST' ? 'lists' : 'variables'); if (ni !== v[1]) b.fields[f] = [v[0] + sfx, ni]; });
+          for (var q in b.inputs) for (var j = 1; j < b.inputs[q].length; j++) { var y = b.inputs[q][j]; if (Array.isArray(y) && (y[0] === 12 || y[0] === 13)) { var n2 = other(String(y[1]), y[2], y[0] === 13 ? 'lists' : 'variables'); if (n2 !== y[2]) b.inputs[q][j] = [y[0], y[1] + sfx, n2]; } }
+        });
+      });
+      /* もう誰も使っていない元の定義を消す */
+      var used = {}; Object.keys(B).forEach(function (i) { if (B[i].opcode === 'procedures_call' && B[i].mutation) used[B[i].mutation.proccode] = 1; });
+      for (c in defs) if (HELP.test(c) && uses[c] && !used[c]) T[c].forEach(function (i) { delete B[i]; });
+    });
+    return total;
+  };
+  /* 読み込み: 分けた定義と変数を1つに戻す */
+  function unsplit(t) {
+    var B = t.blocks || {}, have = {}, n = 0, base = function (s) { return String(s).replace(/@\d+$/, ''); };
+    var tree = function (s) { var o = [], todo = [s]; while (todo.length) { var i = todo.pop(), b = B[i]; if (!b || Array.isArray(b)) continue; o.push(i); if (b.next) todo.push(b.next); for (var k in b.inputs) for (var j = 1; j < b.inputs[k].length; j++) if (typeof b.inputs[k][j] === 'string') todo.push(b.inputs[k][j]); } return o; };
+    var ds = Object.keys(B).filter(function (i) { return B[i] && B[i].opcode === 'procedures_definition'; }), code = function (d) { var q = B[B[d].inputs.custom_block && B[d].inputs.custom_block[1]]; return q && q.mutation ? q.mutation.proccode : ''; };
+    if (!ds.some(function (d) { return SPLIT.test(code(d)); })) return 0;
+    ds.forEach(function (d) { var c = code(d); if (!SPLIT.test(c)) have[c] = 1; });
+    ds.forEach(function (d) { var c = code(d), z = c.replace(SPLIT, ''); if (z === c) return; if (have[z]) tree(d).forEach(function (i) { delete B[i]; }); have[z] = 1; });
+    var fix = function (store, name, id) { if (!/@\d+$/.test(name) || !TMP.test(base(name))) return null; var z = base(name); for (var i in store) if (store[i][0] === z) return [z, i]; store[id][0] = z; return [z, id]; };
+    Object.keys(B).forEach(function (i) {
+      var b = B[i]; if (!b || Array.isArray(b)) return; if (b.mutation && SPLIT.test(b.mutation.proccode || '')) { b.mutation.proccode = b.mutation.proccode.replace(SPLIT, ''); n++; }
+      ['VARIABLE', 'LIST'].forEach(function (f) { var v = b.fields && b.fields[f], S = f === 'LIST' ? t.lists : t.variables, g = v && S && S[v[1]] && fix(S, v[0], v[1]); if (g) b.fields[f] = g; });
+      for (var q in b.inputs) for (var j = 1; j < b.inputs[q].length; j++) { var y = b.inputs[q][j]; if (Array.isArray(y) && (y[0] === 12 || y[0] === 13)) { var S = y[0] === 13 ? t.lists : t.variables, g = S && S[y[2]] && fix(S, y[1], y[2]); if (g) b.inputs[q][j] = [y[0]].concat(g); } }
+    });
+    ['variables', 'lists'].forEach(function (k) { for (var i in t[k] || {}) if (/@\d+$/.test(t[k][i][0]) && TMP.test(base(t[k][i][0]))) delete t[k][i]; });
+    return n;
+  }
   /* 保存: ほかの変換が全部入ったあと、いちばん外側で1回だけ実行する */
   function wrap() {
     var vm = window.__scaf && window.__scaf.vm; if (!vm || vm.__twFastWrapped) return !!vm;
@@ -64104,9 +64338,10 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
       if (vm.__twNoConvert || window.__twNoFast) return blob;
       try {
         var Z = vm.exports && vm.exports.JSZip, zip = await Z.loadAsync(blob), f = zip.file('project.json'), text = f && await f.async('string');
-        if (text && /_op_pow |_xm_|_so_|_cp_|__op_ter_t/.test(text)) {
+        if (text && /_op_pow |_xm_|_so_|_cp_|_rc_|ll_save|__lc_|__op_ter_t/.test(text)) {
           var pj = JSON.parse(text);
-          if (window.__twFast(pj)) { zip.file('project.json', JSON.stringify(pj)); return zip.generateAsync({ type: type || 'blob', mimeType: 'application/x.scratch.sb3', compression: 'DEFLATE' }); }
+          var blank = /"cp:-"/.test(text) && window.__twCpBlank; if (blank && !zip.file(blank.id + '.svg')) zip.file(blank.id + '.svg', blank.svg);
+          var fast = window.__twFast(pj), split = window.__twSplitHelpers(pj); if (fast || split || blank) { zip.file('project.json', JSON.stringify(pj)); return zip.generateAsync({ type: type || 'blob', mimeType: 'application/x.scratch.sb3', compression: 'DEFLATE' }); }
         }
       } catch (e) { console.warn('[fast] 高速化をとばして保存します:', e); }
       return blob;
@@ -64828,7 +65063,15 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
   }
 
   /* Scratch は大文字小文字を区別しないので、大小のある文字は連続にまとめない */
-  var CP_CASED = 'abcdefghijklmnopqrstuvwxyzａｂｃｄｅｆｇｈｉｊｋｌｍｎｏｐｑｒｓｔｕｖｗｘｙｚαβγδεζηθικλμνξοπρστυφχψωабвгдежзийклмнопрстуфхцчшщъыьэюяё';
+  var CP_CASED = 'abcdefghijklmnopqrstuvwxyzàáâãäåæçèéêëìíîïðñòóôõöøùúûüýþａｂｃｄｅｆｇｈｉｊｋｌｍｎｏｐｑｒｓｔｕｖｗｘｙｚαβγδεζηθικλμνξοπρστυφχψωабвгдежзийклмнопрстуфхцчшщъыьэюяё';
+  var CP_BLANK = { id: '56adf1c618eac519465763af2d89aede', svg: '<svg version="1.1" width="2" height="2" viewBox="-1 -1 2 2" xmlns="http://www.w3.org/2000/svg"></svg>' };
+  window.__twCpBlank = CP_BLANK;
+  function cpCaseCostumes(B) {
+    var C = B.target.costumes || (B.target.costumes = []); if (C.some(function (c) { return c.name === 'cp:-'; })) return;
+    ['-'].concat(Array.from(CP_CASED).map(function (x) { return x.toUpperCase(); }).filter(function (x, i, a) { return x.length === 1 && a.indexOf(x) === i; })).forEach(function (x) {
+      C.push({ name: 'cp:' + x, dataFormat: 'svg', assetId: CP_BLANK.id, md5ext: CP_BLANK.id + '.svg', bitmapResolution: 1, rotationCenterX: 1, rotationCenterY: 1 });
+    });
+  }
   function cpHasCase(B, ch) { return B.rep('operator_contains', { STRING1: B.lit(CP_CASED), STRING2: ch }); }
 
   /* RLE圧縮: _cp_compress %s %s -> __cp_res (Scratch互換の ~<b36>:<ch>, ~~ 形式) */
@@ -65114,9 +65357,15 @@ window.__twEnsureExtraMathLoaded = async function (vm) {
   function cpOrd(B, getProc) {
     return getProc('ord', function () {
       var k = cpKit(B), n = k.n, V = k.V, S = k.S, T = cpTable(B);
+      cpCaseCostumes(B);
+      var num0 = function () { var x = B.rep('looks_costumenumbername', {}); B.blocks[x[1]].fields = { NUMBER_NAME: ['number', null] }; return x; };
+      var wear = function (v) { var m = B.st('looks_costume', {}); B.blocks[m].fields = { COSTUME: ['cp:-', null] }; B.blocks[m].shadow = true; var q = B.st('looks_switchcostumeto', { COSTUME: v[0] === 1 ? [1, m] : [3, v[1], m] }); B.blocks[m].parent = q; return q; };
       return B.define('_cp_ord %s', ['c'], [
         S('code', B.sub(B.rep('data_itemnumoflist', { ITEM: B.arg('c') }, { LIST: T }), n(1))),
-        B.ifs(cpHasCase(B, B.arg('c')), [B.ifs(B.eq(V('code'), n(1025)), [k.inc('code', n(80))], [k.inc('code', n(32))])]),
+        B.ifs(cpHasCase(B, B.arg('c')), [
+          S('cn', num0()), wear(B.lit('cp:-')), S('cb', num0()), wear(B.join(B.lit('cp:'), B.arg('c'))), S('cu', num0()), wear(B.add(V('cn'), n(0))),
+          B.ifs(B.eq(V('cu'), V('cb')), [B.ifs(B.eq(V('code'), n(1025)), [k.inc('code', n(80))], [k.inc('code', n(32))])])
+        ]),
         /* Scratch はタブと 0 を同じ値とみなすので、表では先にあるタブが見つかる。0 だけは文字として調べて直す */
         B.ifs(B.rep('operator_contains', { STRING1: B.lit('0'), STRING2: B.arg('c') }), [S('code', n(48))])
       ], 7000);

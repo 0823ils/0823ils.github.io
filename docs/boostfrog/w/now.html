@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>BoostFrog</title>
+<style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#edf4f0;color:#17403a;font:600 15px/1.7 system-ui,sans-serif;text-align:center}div{padding:24px}i{display:block;width:34px;height:34px;margin:0 auto 14px;box-sizing:border-box;border-radius:50%;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;animation:a .8s linear infinite}@keyframes a{to{transform:rotate(360deg)}}@media(prefers-color-scheme:dark){body{background:#0f1613;color:#d6ebe1}}</style></head>
+<body><div><i></i><span id="m"></span></div>
+<script>
+/* Android のアプリの中で、新しい版の BoostFrog をすぐ使うための入口。
+   アプリ(1.2.0)は /boostfrog/ 直下をアプリの中の古いファイルで返すので、GitHub から取った新しいファイルを、この画面に組み立てる。
+   取ったものは残しておき、同じ版なら次から取り直さない */
+(function () {
+  'use strict';
+  var RAW = 'https://raw.githubusercontent.com/0823ils/0823ils.github.io/main/docs/boostfrog/', KEY = 'bf-now', q = new URLSearchParams(location.search), EN = q.get('lang') === 'en', m = document.getElementById('m');
+  var RE = /<script src="([\w-]+\.js)\?v=\d+"><\/script>/g;
+  m.textContent = EN ? 'Getting the new version…' : '新しい版を読み込んでいます…';
+  function get(u, ms) { var c = new AbortController(), t = setTimeout(function () { c.abort(); }, ms); return fetch(u, { cache: 'no-store', signal: c.signal }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).finally(function () { clearTimeout(t); }); }
+  async function load() {
+    var want = 0, old = null, box = null;
+    try { want = +(await get('/boostfrog/w/ver.txt', 8000)) || 0; } catch (e) {}
+    try { box = await caches.open(KEY); var r = await box.match('/bf-now/all'); if (r) old = await r.json(); } catch (e) {}
+    if (old && (!want || old.v >= want)) return old;
+    try {
+      var s = await get(RAW + 'index.html', 120000), v = +(/__bfVer=(\d+)/.exec(s) || [])[1] || 0;
+      if (s.length < 1e6 || !/<\/html>\s*$/.test(s) || !v) throw new Error('途中で切れています');
+      var names = Array.from(s.matchAll(RE), function (x) { return x[1]; }), js = {};
+      await Promise.all(names.map(async function (n) { js[n] = await get(RAW + n, 60000); }));
+      var all = { v: v, html: s, js: js };
+      try { if (box) await box.put('/bf-now/all', new Response(JSON.stringify(all))); } catch (e) {}
+      return all;
+    } catch (e) { if (old) return old; throw e; }
+  }
+  load().then(function (a) {
+    var app = window.top === window ? '<script src="/__app/app.js"><\/script>' : '';
+    var h = a.html.replace(RE, function (_, n) { return '<script src="' + URL.createObjectURL(new Blob([a.js[n]], { type: 'text/javascript' })) + '"><\/script>'; }).replace('<head>', function () { return '<head>' + app; });
+    history.replaceState(null, '', '/boostfrog/' + location.search);
+    window.__bfNow = a.v; document.open(); document.write(h); document.close();
+  }).catch(function (e) {
+    document.querySelector('i').remove(); m.innerHTML = '';
+    m.append(EN ? 'Could not get the new version. Check your connection.' : '新しい版を取れませんでした。ネットのつながりを確かめてください。', document.createElement('br'));
+    var b = document.createElement('button'); b.textContent = EN ? 'Back' : '戻る'; b.style.cssText = 'margin-top:14px;min-height:44px;padding:0 24px;border:0;border-radius:10px;background:#17955a;color:#fff;font:600 15px system-ui'; b.onclick = function () { location.replace('/boostfrog/' + location.search); }; m.append(b);
+    try { sessionStorage.removeItem('bf-now'); } catch (_) {}
+  });
+})();
+</script></body></html>

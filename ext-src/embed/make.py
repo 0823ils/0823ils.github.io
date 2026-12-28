@@ -5,6 +5,11 @@ import os, re
 H = os.path.dirname(os.path.abspath(__file__)); D = os.path.join(H, '..', '..', 'docs', 'boostfrog')
 rd = lambda p: open(p, encoding='utf-8', newline='').read()
 s = rd(os.path.join(D, 'index.html'))
+# 版の番号は docs/index.html の「boostfrog/?v=」から写す(アプリが、新しい版があるか調べるのに使う)
+ver = re.search(r'boostfrog/\?v=(\d+)', rd(os.path.join(D, '..', 'index.html'))).group(1)
+s, k = re.subn(r'<script>window\.__bfVer=\d+</script>', '<script>window.__bfVer=%s</script>' % ver, s); assert k == 1
+open(os.path.join(D, 'index.html'), 'w', encoding='utf-8', newline='').write(s)
+open(os.path.join(D, 'w', 'ver.txt'), 'w').write(ver)
 def cut(pat, new, n=1):
     global s
     s, k = re.subn(pat, lambda m: new, s, flags=re.S); assert k == n, (pat, k)

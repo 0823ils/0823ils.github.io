@@ -77,4 +77,28 @@
     }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', button); else button();
+
+  /* ---------- 新しい版(Android) ----------
+     アプリが自分で取りこむ新しい版は、アプリを完全に閉じて開き直すまで使われない(戻るボタンでは裏で動き続ける)。
+     そこで、新しい版があれば知らせて、その場で切りかえられるようにする */
+  if (window.__bfApp !== 'android') return;
+  var bar = null, last = 0, no = 0;
+  function go() {
+    if (window.__bfDirty && window.__bfDirty() && !confirm(T('保存していない変更があります。先に保存してください。\nこのまま新しい版にしますか？', 'You have unsaved changes. Switch to the new version anyway?'))) return;
+    try { sessionStorage.setItem('bf-now', '1'); } catch (e) {}
+    location.href = '/boostfrog/w/now.html?lang=' + (JA ? 'ja' : 'en');
+  }
+  function tell(v) {
+    if (bar) return; bar = document.createElement('div'); bar.id = 'bf-new'; bar.setAttribute('role', 'status');
+    bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:2147483050;box-sizing:border-box;max-width:460px;margin:0 auto;display:flex;gap:10px;align-items:center;background:#173b2b;color:#fff;font:600 14px/1.5 system-ui,sans-serif;padding:10px 12px 10px 16px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.35)';
+    var t = document.createElement('span'), a = document.createElement('button'), x = document.createElement('button'); t.style.flex = '1'; t.textContent = T('新しい版があります', 'A new version is available');
+    a.type = x.type = 'button'; a.textContent = T('今すぐ使う', 'Use it now'); a.style.cssText = 'min-height:44px;padding:0 16px;border:0;border-radius:9px;background:#fff;color:#16241d;font:600 14px system-ui'; a.onclick = go;
+    x.textContent = '×'; x.setAttribute('aria-label', T('閉じる', 'Close')); x.style.cssText = 'min-width:44px;min-height:44px;border:0;background:none;color:#fff;font:20px system-ui'; x.onclick = function () { no = v; bar.remove(); bar = null; };
+    bar.append(t, a, x); document.body.appendChild(bar);
+  }
+  function look() {
+    if (document.hidden || !navigator.onLine || Date.now() - last < 600000) return; last = Date.now();
+    fetch('/boostfrog/w/ver.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (s) { var v = /^\d+\s*$/.test(s) ? +s : 0; if (v > (window.__bfVer || 0) && v !== no) tell(v); }).catch(function () { last = 0; });
+  }
+  setTimeout(look, 4000); document.addEventListener('visibilitychange', look);
 })();

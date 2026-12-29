@@ -1709,7 +1709,7 @@
         .gd-zoom { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,.82); display: flex; align-items: center; justify-content: center; cursor: zoom-out; }
         .gd-zoom img { max-width: 96vw; max-height: 94vh; border-radius: 6px; }
         @media (max-width: 640px) { .gd-grid { grid-template-columns: 1fr; } .gd-h1 { font-size: 22px; } .gd-md { font-size: 15.5px; } .gd-e-body { min-height: 45vh; } .home-tiles .home-tile:last-child:nth-child(odd) { grid-column: 1 / -1; } }
-        @media (min-width: 641px) { .home-tiles { grid-template-columns: repeat(5, 1fr); } }
+        @media (min-width: 641px) { .home-tiles { grid-template-columns: repeat(6, 1fr); } .home-tile { padding: 13px 4px; gap: 6px; white-space: nowrap; } }
         /* ===== 全体の仕上げ（色は上の一覧の変数を使う） ===== */
         html { background: var(--page); accent-color: var(--brand); }
         :where(input:not([type=range], [type=checkbox], [type=radio], [type=color], [type=file]), textarea, select) { background-color: var(--surface); color: var(--ink); }
@@ -2129,7 +2129,7 @@ const LANG = {
         modeSearch: '検索',
         modeHome: 'ホーム', homeTitle: 'Technical Works Collection', homeSub: 'スクラッチ技術作品集',
         homeRated: '技術力が高い作品', homeLoved: 'いいねの多い作品', homeNew: '新しい作品', homeRandom: 'ランダムおすすめ', homeShuffle: '🔄 入れ替え', homeMore: 'もっと見る ›',
-        homeTileBrowse: '全作品', homeTileRank: 'ランキング', homeTileShort: 'ショート', homeTileChat: 'チャット', homeTileGuide: '解説',
+        homeTileBrowse: '全作品', homeTileRank: 'ランキング', homeTileShort: 'ショート', homeTileChat: 'チャット', homeTileCollab: '共同編集', homeTileGuide: '解説',
         modeBrowse: '全作品',
         searchPlaceholder: '検索したいものを入力...',
         tabTitle: 'プロジェクト名',
@@ -2260,7 +2260,7 @@ const LANG = {
         modeSearch: 'Search',
         modeHome: 'Home', homeTitle: 'Technical Works Collection', homeSub: 'A collection of technical Scratch projects',
         homeRated: 'Top-rated for skill', homeLoved: 'Most loved', homeNew: 'Newest', homeRandom: 'Random picks', homeShuffle: '🔄 Shuffle', homeMore: 'See more ›',
-        homeTileBrowse: 'All Projects', homeTileRank: 'Ranking', homeTileShort: 'Shorts', homeTileChat: 'Chat', homeTileGuide: 'Guides',
+        homeTileBrowse: 'All Projects', homeTileRank: 'Ranking', homeTileShort: 'Shorts', homeTileChat: 'Chat', homeTileCollab: 'Collab', homeTileGuide: 'Guides',
         modeBrowse: 'All Projects',
         searchPlaceholder: 'Search...',
         tabTitle: 'Project name',
@@ -5973,22 +5973,25 @@ function homeTilesSync() {
     var tile = document.getElementById('home-tile-chat'), tab = document.getElementById('mode-chat-btn');
     if (tile) tile.style.display = (tab && tab.style.display === 'none') ? 'none' : '';
 }
+// ホームのボタン。共同編集とチャットは同じ画面の別の部屋なので、部屋も選んで開く
+function homeGo(mode) {
+    if (mode === 'collab' && !coIn()) setChatRoom('collab');
+    if (mode === 'chat' && chatRoom === 'collab' && !coIn()) setChatRoom('general');
+    setMode(mode === 'collab' ? 'chat' : mode);
+}
 function renderHome() {
     var box = document.getElementById('home-rows');
     if (!db || !box) return;
     var ico = {
-        g3d: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
-        physics: '<circle cx="12" cy="12" r="2"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)"/>',
-        engine: '<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10.5v4M5 12.5h4"/><path d="M16 11.5h.01M18.5 13.5h.01"/>',
         browse: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
         rank: '<path d="M6 20v-8M12 20V4M18 20v-12"/>',
         short: '<circle cx="12" cy="12" r="9"/><path d="M10.5 8.5l5 3.5-5 3.5z"/>',
+        collab: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.2a6.5 6.5 0 0 1 3 5.8"/>',
         chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.3l1.2-4.4A8 8 0 1 1 21 12z"/>',
         guide: '<path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 2h13v-4"/><path d="M9 8h6M9 12h4"/>'
     };
-    var tile = function(mode, key, id) { return '<button class="home-tile"' + (id ? ' id="' + id + '"' : '') + ' onclick="setMode(\'' + mode + '\')"><svg viewBox="0 0 24 24" aria-hidden="true">' + ico[mode] + '</svg>' + esc(t(key)) + '</button>'; };
-    var gtile = function(g, k) { return '<button class="home-tile" onclick="browseGenre(\'' + g + '\')"><svg viewBox="0 0 24 24" aria-hidden="true">' + ico[k] + '</svg>' + esc(nt('g_' + g)) + '</button>'; };   // 全作品・ランキング・ショートは上のタブにあるので、ここはジャンルにする
-    document.getElementById('home-tiles').innerHTML = (apiEnabled() ? gtile('3d', 'g3d') + gtile('physics', 'physics') + gtile('engine', 'engine') : tile('browse', 'homeTileBrowse')) + tile('chat', 'homeTileChat', 'home-tile-chat') + tile('guide', 'homeTileGuide', 'home-tile-guide');
+    var tile = function(mode, key, id) { return '<button class="home-tile"' + (id ? ' id="' + id + '"' : '') + ' onclick="homeGo(\'' + mode + '\')"><svg viewBox="0 0 24 24" aria-hidden="true">' + ico[mode] + '</svg>' + esc(t(key)) + '</button>'; };
+    document.getElementById('home-tiles').innerHTML = tile('browse', 'homeTileBrowse') + tile('rank', 'homeTileRank') + tile('short', 'homeTileShort') + (apiEnabled() ? tile('collab', 'homeTileCollab') : '') + tile('chat', 'homeTileChat', 'home-tile-chat') + tile('guide', 'homeTileGuide', 'home-tile-guide');
     homeTilesSync(); gdSync();
     var tab = document.getElementById('mode-chat-btn');
     var ht = document.getElementById('home-tile-chat');

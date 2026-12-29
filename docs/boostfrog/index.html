@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja">
-<head><script>window.__bfVer=235</script>
+<head><script>window.__bfVer=236</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -52218,7 +52218,7 @@ if(navigator.gpu)acquire().catch(function(e){if(!dev)R.dv=2;if(e&&e.message==='_
 R.ep=0;var LT=[];
 function lost(i){console.warn('[raster] GPUが停止しました:',i&&i.reason,i&&i.message);var t=performance.now(),rt=R.hooked;R.lostN=(R.lostN||0)+1;LT=LT.filter(function(x){return t-x<180000;});LT.push(t);
   R.ep++;dev=null;R.dv=0;R.wt=t;R._d=null;bufs={};PC.clear();AQ=[];R.aqb=false;R.wn=0;R.wm=0;WS=[];cvG=null;ctxG=null;
-  Q.enc=null;Q.cp=null;Q.n=0;Q.cb=[];Q.ks=[];Q.rb=[];Q.mt=0;rbPool=[];R._dq=[];R._dp=0;R.rg=[];R.busyp=false;R.pend=0;R.holdT=0;R.packP=null;R.showP=null;R._sbg=null;R._sbc=null;R.tq=null;
+  Q.enc=null;Q.cp=null;Q.n=0;Q.cb=[];Q.ks=[];Q.rb=[];Q.mt=0;Q.show=null;rbPool=[];R._dq=[];R._dp=0;R.rg=[];R.busyp=false;R.pend=0;R.holdT=0;R.packP=null;R.showP=null;R._sbg=null;R._sbc=null;R.tq=null;
   S.map.clear();S.K=null;KP=null;FP={};S.G={buf:null,cap:0,top:0};S.H={buf:null,cap:0,top:0};
   if(rt)rt.targets.forEach(function(x){var c=x.blocks&&x.blocks._cache;if(c){c.__raster={};c.__rasterS=null;}});
   R.nobatch=true;R.depth=1;R.nosplit=true;   // 1回にまとめて渡す量をへらす
@@ -52789,7 +52789,7 @@ function directInit(){if(cvG)return true;try{cvG=document.createElement('canvas'
   var m=dev.createShaderModule({code:SHOWW});R.showP=dev.createRenderPipeline({layout:'auto',vertex:{module:m,entryPoint:'v'},fragment:{module:m,entryPoint:'f',targets:[{format:f}]}});return true;}
   catch(e){cvG=null;R.dir=false;say('直接表示を使えないため読み戻し方式にします: '+e.message);return false;}}
 /* 分担数(CH)の自動調整: 1つの三角形(繰り返し1回)を CH 本のスレッドで分けて実行。実測の速い値を選ぶ */
-R.nopack=false;R.nosplit=/[?&]nosplit/.test(location.search);R.norcp=/[?&]norcp/.test(location.search);R.fz=!/[?&]nofastz/.test(location.search);R.oneH=/[?&]oneh/.test(location.search);R.tile=/[?&]tile/.test(location.search);R.nospan=/[?&]nospan/.test(location.search);
+R.nopack=false;R.nosplit=/[?&]nosplit/.test(location.search);R.norcp=/[?&]norcp/.test(location.search);R.fz=!/[?&]nofastz/.test(location.search);R.oneH=/[?&]oneh/.test(location.search);R.each=/[?&]eachshow/.test(location.search);R.tile=/[?&]tile/.test(location.search);R.nospan=/[?&]nospan/.test(location.search);
 var FORCE=(/[?&]ch=(\d+)/.exec(location.search)||[])[1];
 function capCH(c,n){var cap=Math.max(1,Math.floor(4194240/Math.max(1,n)));while(c>cap)c>>=1;return Math.max(1,c);}
 function chooseCH(k,n){if(R.nosplit)return 1;if(FORCE)return capCH(+FORCE,n);
@@ -52853,7 +52853,7 @@ function syncHook(rt){if(R.hooked===rt||!rt||!rt.sequencer)return;R.hooked=rt;va
     if(!R.nosync&&(R.busyl||R.busyp||R.pend>R.lim())){if(!R.holdT)R.holdT=t;if(t-R.holdT<1500)return [];}
     if(R.kick&&t-R.lastX<period(rt)*.5)return [];   // さっき早めに進めた分、このコマは休む(速くなりすぎないように)
     R.kick=false;R.holdT=0;if(R.lastX&&R.clk===R.stepN){R.iv.push(t-R.lastX);if(R.iv.length>5)R.iv.shift();slow(rt);}else R.iv=[];R.lastX=t;R.stepN=(R.stepN||0)+1;
-    try{return orig.apply(this,arguments);}finally{try{flush();}catch(e){say(e.message);}if(R.tmOff){R.tmOff=false;rt.turboMode=true;}}};}
+    try{return orig.apply(this,arguments);}finally{try{flush(true);}catch(e){say(e.message);}Q.multi=(Q.np||0)>1;Q.np=0;if(R.tmOff){R.tmOff=false;rt.turboMode=true;}}};}
 /* GPUへ仕事を投げたフレームは、そこで終わらせる。
    ターボモードの stepThreads は1回の呼び出しの中で全スレッドを何周もするため、そのままだと
    「同じ画面を何十回も計算し直してGPUへ投げる」(実際に表示されるのは1回だけ)ことになる。
@@ -52878,7 +52878,9 @@ var Q={enc:null,cp:null,n:0,cb:[],ks:[],rb:[]};
 function qEnc(){if(!Q.enc)Q.enc=dev.createCommandEncoder();return Q.enc;}
 function qPass(){if(!Q.cp)Q.cp=qEnc().beginComputePass();return Q.cp;}
 function qEnd(){if(Q.cp){Q.cp.end();Q.cp=null;}}
-function flush(){if(!Q.enc)return;qEnd();var e=Q.enc,cb=Q.cb,rl=[],rb=Q.rb;Q.rb=[];rb.forEach(function(x){if(x.rb){x.again=true;return;}var z=x.len*4,b=rbGet(z);e.copyBufferToBuffer(x.ar.buf,x.off*4,b,0,z);x.rb=true;rl.push([x,b,z]);});Q.enc=null;Q.n=0;Q.cb=[];Q.ks.forEach(function(k){k._sl=0;});Q.ks=[];dev.queue.submit([e.finish()]);cb.forEach(function(f){f();});rl.forEach(function(r){rbMap(r[0],r[0].lo,r[1],r[2]);});}
+/* 前のコマで2回以上描いた作品では、画面に出すのをコマの最後の1回だけにする(同じコマで何度描いても、見えるのは最後の絵だけ)。1コマ1回の作品は、描いたらすぐ出す */
+function present(){var cb=Q.show;Q.show=null;if(!ctxG)return;var enc=qEnc();qEnd();var rp=enc.beginRenderPass({colorAttachments:[{view:ctxG.getCurrentTexture().createView(),loadOp:'clear',clearValue:{r:0,g:0,b:0,a:0},storeOp:'store'}]});var sP=Q.fill?fillPipe(Q.fill):R.showP;rp.setPipeline(sP);if(!R._sbg||R._sbc!==cb||R._sbp!==sP){R._sbp=sP;R._sbg=dev.createBindGroup({layout:sP.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:cb}}]});R._sbc=cb;}rp.setBindGroup(0,R._sbg);rp.draw(3);rp.end();}
+function flush(last){var sw=last&&Q.show?Q.late:null;if(last&&Q.show)present();if(!Q.enc)return;qEnd();var e=Q.enc,cb=Q.cb,rl=[],rb=Q.rb;Q.rb=[];rb.forEach(function(x){if(x.rb){x.again=true;return;}var z=x.len*4,b=rbGet(z);e.copyBufferToBuffer(x.ar.buf,x.off*4,b,0,z);x.rb=true;rl.push([x,b,z]);});Q.enc=null;Q.n=0;Q.cb=[];Q.ks.forEach(function(k){k._sl=0;});Q.ks=[];dev.queue.submit([e.finish()]);cb.forEach(function(f){f();});rl.forEach(function(r){rbMap(r[0],r[0].lo,r[1],r[2]);});if(sw)show(sw,true);}
 R.flush=flush;R.nobatch=/[?&](nobatch|gputime)/.test(location.search);
 var rbPool=[];function rbGet(sz){for(var i=0;i<rbPool.length;i++)if(rbPool[i].size>=sz&&rbPool[i].size<=sz*2+256)return rbPool.splice(i,1)[0];return dev.createBuffer({size:sz,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});}
 /* GPUの結果をCPUのリストへ写す。写している間に次の計算が来ていたら、最後の結果が必ず届くように、もう1回読む */
@@ -52944,7 +52946,8 @@ function run(k,target){syncHook(target.runtime);
   k.es.forEach(function(e){var p=k[e];cp.setPipeline(p);cp.setBindGroup(0,bind(p,[k.useG?S.G.buf:null,pb,k.useH?S.H.buf:null,cb,zb,NK?S.K.buf:null]));cp.dispatchWorkgroups(wx,wy);});ent.forEach(function(e,i){if(k.wl[i])e.ver++;});Q.n++;
   if(usePack){ib=buffer('Ip',691200,S2|U.COPY_SRC);var pp=packPipe();cp.setPipeline(pp);cp.setBindGroup(0,bind(pp,[cb,ib]));cp.dispatchWorkgroups(2700);}
   var tsMb=null;if(tsI>=0){qEnd();var q=R.tq;if(!q.m[tsI])q.m[tsI]={b:dev.createBuffer({size:16,usage:U.COPY_DST|U.MAP_READ}),busy:false};if(!q.m[tsI].busy){tsMb=q.m[tsI];tsMb.busy=true;enc.resolveQuerySet(q.qs,tsI*2,2,q.rb,tsI*256);enc.copyBufferToBuffer(q.rb,tsI*256,tsMb.b,0,16);}}
-  if(direct){qEnd();var rp=enc.beginRenderPass({colorAttachments:[{view:ctxG.getCurrentTexture().createView(),loadOp:'clear',clearValue:{r:0,g:0,b:0,a:0},storeOp:'store'}]});var sP=R.fill?fillPipe(R.fill):R.showP;rp.setPipeline(sP);if(!R._sbg||R._sbc!==cb||R._sbp!==sP){R._sbp=sP;R._sbg=dev.createBindGroup({layout:sP.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:cb}}]});R._sbc=cb;}rp.setBindGroup(0,R._sbg);rp.draw(3);rp.end();}
+  var late=false;if(direct){Q.show=cb;Q.fill=R.fill;Q.np=(Q.np||0)+1;late=!!Q.multi&&!R.each&&R.hooked===target.runtime;Q.late=late?target.runtime:null;
+    var rr=target.runtime.renderer;if(late&&rr&&!rr.__gpuLate){rr.__gpuLate=true;var od=rr.draw;rr.draw=function(){if(Q.show&&Q.late)try{flush(true);}catch(e){say(e.message);}return od.apply(this,arguments);};}}
   if(usePack){qEnd();slot=acq();enc.copyBufferToBuffer(ib,0,slot.b,0,691200);}
   /* 読み戻しは投入のときに1リスト1回だけ(同じフレームで何度書いても、最後の結果だけを読む) */
   ent.forEach(function(e,i){if(k.wl[i]&&(e.vis||cr.has(lo[i].id))&&e.len>0){e.lo=lo[i];if(Q.rb.indexOf(e)<0)Q.rb.push(e);}});
@@ -52952,11 +52955,11 @@ function run(k,target){syncHook(target.runtime);
   var fini=function(f){if(ME)dev.queue.onSubmittedWorkDone().then(function(){f(0);},function(){f(1);});else qDone(f);};
   var ep=R.ep,rec=function(er){if(ep!==R.ep)return;R.pend--;kick();if(er)return;if(k.til&&!LO)tileRec(k,TL,target.runtime);var d=performance.now()-T0;R.stat={ch:CH,ms:d,n:n,split:!!k.split,gpu:d,ap:0};(R.sk||(R.sk={}))[k.id]=R.stat;(R.done||(R.done={}))[k.id]=((R.done||{})[k.id]||0)+1;if(ME)tuneRec(k,CH,d,CU);};
   if(!k.pen||direct){R.pend=(R.pend||0)+1;Q.cb.push(function(){fini(rec);});}
-  if(k.pen||tsMb||R.nobatch||ME||Q.n>=32||R.hooked!==target.runtime)flush();
-  else if(!Q.mt){Q.mt=1;queueMicrotask(function(){Q.mt=0;try{flush();}catch(e){say(e.message);}});}
+  if((k.pen&&!late)||tsMb||R.nobatch||ME||Q.n>=32||R.hooked!==target.runtime)flush(!late);
+  if((Q.enc||Q.show)&&!Q.mt){Q.mt=1;queueMicrotask(function(){Q.mt=0;try{flush(true);}catch(e){say(e.message);}});}
   if(tsMb){tsMb.b.mapAsync(GPUMapMode.READ).then(function(){var u=new BigUint64Array(tsMb.b.getMappedRange().slice(0));tsMb.b.unmap();tsMb.busy=false;var ms=Number(u[1]-u[0])/1e6;if(ms>=0&&ms<1e4)(R.gt||(R.gt={}))[k.id]=ms;}).catch(function(){tsMb.busy=false;});}
   if(!k.pen){if(!R.multi&&R.pend>=3)endFrame(target.runtime);return true;}
-  if(direct){var pp0=(R.sub||0)-(R.subP||0);if(pp0>0&&pp0<64)R.per=pp0;R.subP=R.sub||0;show(target.runtime,true);if(!R.multi||R.pend>=R.lim())endFrame(target.runtime);return true;}
+  if(direct){var pp0=(R.sub||0)-(R.subP||0);if(pp0>0&&pp0<64)R.per=pp0;R.subP=R.sub||0;if(!late)show(target.runtime,true);if(!R.multi||R.pend>=R.lim())endFrame(target.runtime);return true;}
   dev.queue.onSubmittedWorkDone().then(function(){tg=performance.now()-T0;});
   var fin=function(){var dtm=performance.now()-T0;R.stat={ch:CH,ms:dtm,n:n,split:!!k.split,gpu:tg,ap:0};(R.sk||(R.sk={}))[k.id]=R.stat;if(ME)tuneRec(k,CH,dtm,CU);};
   endFrame(target.runtime);
@@ -54977,6 +54980,8 @@ html body.tw-kbmode.tw-cobar.tw-kbland .main{height:calc(100dvh - var(--tw-coh,0
 html body #twxMini .stage-shell{background:var(--surface)!important;border:1px solid var(--line2)!important}
 /* コメントの本文は、コメントの紙の色を透かす */
 html body .scratchCommentTextarea{background:transparent!important;color:#1f1f1f!important}
+/* 書いていないコメントはスクロールさせない。スクロールできる欄は1枚ごとに画面ぶんの表示用メモリを使い、たくさんあるとスマホで背景が消える */
+html body .scratchCommentTextarea:not(:focus){overflow:hidden!important}
 html body #twxMini .twxm-size>button.is-selected{background:var(--tint)!important}
 html body #twxMini .twxm-size>button.is-selected img{filter:hue-rotate(-105deg) saturate(1.1) brightness(.85)!important}
 </style>

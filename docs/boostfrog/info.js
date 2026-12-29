@@ -40,6 +40,7 @@
     '#twc-info .star{font-size:40px;border:0;background:none;color:#ddd;cursor:pointer;padding:2px 4px}#twc-info .star.on{color:#f5b301}' +
     '#twc-info .row{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px}' +
     '#twc-info .s{width:28px;color:#f5b301}#twc-info .n{width:44px;text-align:right;color:var(--ink2)}' +
+    '#twc-info .facts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}#twc-info .facts>*{padding:5px 12px;border-radius:14px;background:var(--tint)}#twc-info .note{margin-top:6px;font-size:12px;color:var(--ink2)}' +
     '#twc-info .bar{flex:1;height:10px;background:var(--surface2);border-radius:5px;overflow:hidden}#twc-info .bar div{height:100%;background:#f5b301}';
 
   // URLはリンクにする（本文はHTMLとして解釈しない）
@@ -74,7 +75,7 @@
     }
     var info = el('div'), head = el('div'), how = el('div'), rate = el('div');
     info.id = 'twc-info';
-    info.append(head, how, rate);
+    var facts = el('div'); info.append(head, facts, how, rate);
     function fromMeta() {
       if (!meta || (meta.instructions === undefined && meta.description === undefined)) return null;
       return { title: meta.title, author: meta.author && meta.author.username, instructions: meta.instructions, description: meta.description };
@@ -94,6 +95,7 @@
         link.rel = 'noopener';
         name.appendChild(link);
         head.appendChild(name);
+        tech(facts, title);
       }
       if (author) {
         var line = el('div', '', T('作者: ', 'By '));
@@ -118,10 +120,43 @@
         how.appendChild(el('div', 'h', T('使い方などを読み込めませんでした', 'Could not load the instructions')));
       }
       if (local) rating(rate);
+      count(facts, now);
       (bar.closest('.main') || bar).after(info);   // ステージの高さの計算に影響しないよう、本体の外に置く
       if (title) document.body.classList.add('twc-has-info');
       window.dispatchEvent(new Event('resize'));
     });
+  }
+  // 作品名から分かる技術: 同じ技術の作品と解説へ
+  function tech(box, title) {
+    var go = function () {
+      if (!window.TWC_TERMS || !box) return;
+      var list = TWC_TERMS.inTitle(title); if (!list.length) return;
+      var row = el('div', 'facts');
+      list.forEach(function (g) {
+        var n = TWC_TERMS.label(g, EN), q = encodeURIComponent(n);
+        [[T(n + 'の作品', n + ' projects'), '/?m=s&t=all&sort=relevance&q=' + q], [T(n + 'の解説', n + ' guides'), '/?m=g&q=' + q]].forEach(function (x) { var a = el('a', '', x[0]); a.href = x[1]; a.target = '_top'; row.appendChild(a); });
+      });
+      box.prepend(el('div', 'h', T('この作品の技術', 'Techniques in this project')), row);
+    };
+    if (window.TWC_TERMS) return go();
+    var s = el('script'); s.src = '/assets/terms.js?v=1'; s.onload = go; document.head.appendChild(s);
+  }
+  // 開いている作品の中身を数える: スプライト(ステージは入れない)、定義ブロック、使っている拡張機能
+  var CORE = { motion: 1, looks: 1, sound: 1, event: 1, control: 1, sensing: 1, operator: 1, data: 1, procedures: 1, argument: 1, math: 1, text: 1, colour: 1, note: 1, matrix: 1, extension: 1 };
+  function count(box, now) {
+    try {
+      var vm = window.__scaf && window.__scaf.vm, ts = vm ? vm.runtime.targets.filter(function (t) { return t.isOriginal; }) : [];
+      if (now !== turn || !ts.length) return;
+      var defs = 0, ext = {};
+      ts.forEach(function (t) {
+        var B = t.blocks._blocks;
+        for (var i in B) { var o = B[i].opcode || ''; if (o === 'procedures_definition') defs++; var k = o.split('_')[0]; if (B[i].shadow || !k || o.indexOf('_') < 0 || Object.prototype.hasOwnProperty.call(CORE, k)) continue; ext[k] = 1; }
+      });
+      var info = {}; (vm.runtime._blockInfo || []).forEach(function (c) { info[c.id] = c.name; });
+      var names = Object.keys(ext).map(function (k) { return String((!EN && { pen: 'ペン', music: '音楽', videoSensing: 'ビデオモーションセンサー', text2speech: '音声合成', translate: '翻訳' }[k]) || info[k] || k); }), row = el('div', 'facts');
+      row.append(el('span', '', T('スプライト ', 'Sprites ') + ts.filter(function (t) { return !t.isStage; }).length), el('span', '', T('定義ブロック ', 'Custom blocks ') + defs), el('span', '', T('拡張機能 ', 'Extensions ') + (names.length ? names.join(T('、', ', ')) : T('なし', 'none'))));
+      box.append(el('div', 'h', T('作品の中身', 'What is inside')), row, el('div', 'note', T('作品の大きさの目安です。難しさや技術力の点数ではありません。スプライトにステージは入れていません。', 'A rough idea of the size, not a skill score. The stage is not counted as a sprite.')));
+    } catch (e) { console.warn('[info]', e); }
   }
   function hide() {
     turn++;
@@ -145,6 +180,7 @@
         var stars = el('div');
         for (var i = 1; i <= 5; i++) (function (i) {
           var b = el('button', 'star' + (data && data.mine >= i ? ' on' : ''), '★');
+          b.type = 'button'; b.setAttribute('aria-label', T('技術力を5段階中' + i + 'で評価', 'Rate skill ' + i + ' out of 5')); b.setAttribute('aria-pressed', data && Number(data.mine) === i ? 'true' : 'false');
           b.onclick = function () { send('PUT', i); };
           stars.appendChild(b);
         })(i);

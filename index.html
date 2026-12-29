@@ -46,6 +46,7 @@
     </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.2/sql-wasm.js"></script>
     <script src="/assets/chat-kb.js?v=1"></script>
+    <script src="/assets/terms.js?v=1"></script>
     <script src="/boostfrog/cokey.js?v=2"></script>
     <style>
         /* ===== 色の一覧 =====
@@ -102,6 +103,8 @@
         }
 
         .container { width: 100%; max-width: 700px; background: var(--surface); padding: 24px 30px 30px; border-radius: 15px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); margin: 20px 0 20px; }
+        body.mode-wide .container { max-width: 1100px; }
+        @media (min-width: 1000px) { body.mode-wide .project-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
         body.mode-chat .container { max-width: min(1500px, 98vw); }   /* チャットは、画面いっぱいに広く使う（Discordのように） */
 
         /* ===== ヘッダー ===== */
@@ -179,8 +182,8 @@
         .filter-toggle-btn.active { background: var(--brand); border-color: var(--brand); }
         .filter-toggle-btn svg path { stroke: var(--mute); transition: stroke 0.2s; }
         .filter-toggle-btn.active svg path { stroke: white; }
-        .filter-box { background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; max-height: 260px; opacity: 1; transition: max-height 0.3s ease, opacity 0.25s ease, padding 0.3s ease, margin 0.3s ease, border-width 0.3s ease; }
-        .filter-box.hidden { max-height: 0; opacity: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; border-width: 0; }
+        .filter-box { background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; max-height: 420px; opacity: 1; transition: max-height 0.3s ease, opacity 0.25s ease, padding 0.3s ease, margin 0.3s ease, border-width 0.3s ease, visibility 0.3s; }
+        .filter-box.hidden { max-height: 0; opacity: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; border-width: 0; visibility: hidden; }
         .filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
         .filter-label { font-size: 13px; color: var(--mute); white-space: nowrap; min-width: 80px; }
         .filter-input { padding: 6px 10px; border: 2px solid var(--line); border-radius: 8px; font-size: 13px; outline: none; transition: border 0.2s; width: 90px; }
@@ -190,16 +193,28 @@
 
         .status-text { color: var(--mute); font-size: 0.9em; margin-bottom: 12px; min-height: 1.2em; }
         .project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
-        .project-card { border-radius: 10px; overflow: hidden; border: 1px solid var(--line); transition: box-shadow 0.2s, transform 0.2s; background: var(--surface); cursor: pointer; }
+        .project-card { border-radius: 10px; overflow: hidden; border: 1px solid var(--line); transition: box-shadow 0.2s, transform 0.2s; background: var(--surface); cursor: pointer; display: flex; flex-direction: column; min-width: 0; }
         .project-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.12); transform: translateY(-2px); }
         .project-thumb { width: 100%; aspect-ratio: 4/3; object-fit: cover; background: var(--fill); display: block; }
         .thumb-placeholder { width: 100%; aspect-ratio: 4/3; background: var(--fill); display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 2em; }
-        .project-info { padding: 8px 10px; }
-        .project-title { font-size: 0.9em; font-weight: bold; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .project-info { padding: 8px 10px; display: flex; flex-direction: column; flex: 1; min-width: 0; }
+        .project-title { font-size: 0.9em; line-height: 1.35; font-weight: bold; color: var(--ink); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-bottom: auto; }
         .project-author { font-size: 0.8em; color: var(--brand-ink); margin-top: 4px; cursor: pointer; display: flex; align-items: center; gap: 5px; }
         .project-author:hover { text-decoration: underline; }
         .project-meta { font-size: 0.75em; color: var(--faint); margin-top: 3px; }
         .author-icon { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: var(--fill); }
+        .filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .filter-chips:not(:empty) { margin-bottom: 10px; }
+        .filter-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 32px; padding: 4px 12px; border: 1px solid var(--brand); border-radius: 16px; background: var(--tint); color: var(--brand-ink); font: inherit; font-size: 13px; font-weight: bold; cursor: pointer; overflow-wrap: anywhere; text-align: left; }
+        .filter-chip small { font-weight: normal; color: var(--mute); }
+        .filter-chip.off { background: var(--surface); border-color: var(--line); color: var(--ink); }
+        .filter-chip:hover { border-color: var(--brand-ink); }
+        .chip-lead { font-size: 13px; color: var(--mute); }
+        .empty p { margin: 6px 0 14px; font-size: 13px; } .empty-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+        .err-more { color: var(--faint); font-size: 12px; margin-top: 14px; }
+        .gd-fail { display: flex; flex-direction: column; align-items: center; gap: 8px; } .gd-fail > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+        .tech-works { margin-top: 28px; }
+        .toast button { margin-left: 12px; padding: 2px 0; border: 0; background: none; color: #8ff0bd; font: inherit; font-weight: bold; text-decoration: underline; cursor: pointer; }
         .empty { color: var(--faint); text-align: center; padding: 30px; }
 
         .pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 20px; }
@@ -954,6 +969,8 @@
         .home-shuffle { font-size: 13px; color: var(--ink2); background: var(--surface2); border: none; border-radius: 14px; padding: 5px 12px; cursor: pointer; }
         @media (max-width: 640px) {
             .home-tiles { grid-template-columns: repeat(2, 1fr); }
+            .home-tile { padding: 13px 4px; gap: 6px; white-space: nowrap; }
+            .filter-label { min-width: 68px; } .filter-input { width: 66px; } .filter-input-wide { width: 150px; }
             .home-title { font-size: 20px; } .home-hero { padding-top: 16px; }
             /* スマホでは、作品を横にスワイプして見る */
             .home-sec .project-grid { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 8px; margin-right: -12px; padding-right: 12px; scrollbar-width: none; }
@@ -1890,25 +1907,25 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                 <div class="spacer"></div>
                 <span class="sort-label" data-i18n="sortLabel">並び替え:</span>
                 <select class="sort-select" onchange="setSearchSort(this.value)" id="s-sort-select">
+                    <option value="relevance" data-i18n="sortRelevance">関連度順</option>
                     <option value="random" data-i18n="sortRandom">ランダム</option>
                     <option value="loves" data-i18n="sortLoves">いいね順</option>
                     <option value="newest" data-i18n="sortNewest">新しい順</option>
                     <option value="oldest" data-i18n="sortOldest">古い順</option>
                     <option value="skill" data-i18n="sortSkill">技術力順</option>
                     <option value="fewest" data-i18n="sortFewest">評価数が少ない順</option>
-                    <option value="relevance" data-i18n="sortRelevance">関連度順</option>
                 </select>
-                <button class="filter-toggle-btn" id="s-filter-btn" onclick="toggleFilter('s')" data-i18n-title="filterTitle" title="絞り込み">
+                <button class="filter-toggle-btn" id="s-filter-btn" aria-expanded="false" aria-controls="s-filter-box" onclick="toggleFilter('s')" data-i18n-title="filterTitle" title="絞り込み">
                     <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 4h14M5 9h8M8 14h2" stroke="#888" stroke-width="2" stroke-linecap="round"/></svg>
                 </button>
                 <button class="filter-toggle-btn" onclick="copyShareLink()" data-i18n-title="shareTitle" title="この条件のリンクをコピー">
                     <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M7.5 10.5l3-3M6.2 8.3L5 9.5a2.8 2.8 0 004 4l1.2-1.2M11.8 9.7L13 8.5a2.8 2.8 0 00-4-4L7.8 5.7" stroke="#888" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
-                <button class="refresh-btn" id="s-refresh-btn" onclick="doSearch()" data-i18n-title="refreshTitle" title="再抽選">
+                <button class="refresh-btn" id="s-refresh-btn" style="display:none" onclick="doSearch()" data-i18n-title="refreshTitle" title="再抽選">
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M13.5 8A5.5 5.5 0 1 1 8 2.5c1.8 0 3.4.87 4.4 2.2M13.5 2v3h-3" stroke="#2fbf71" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
             </div>
-            <div class="filter-box hidden" id="s-filter-box">
+            <div class="filter-box hidden" id="s-filter-box" inert>
                 <div class="filter-row">
                     <span class="filter-label" data-i18n="lovesLabel">いいね数</span>
                     <input class="filter-input" type="number" id="s-loves-min" placeholder="下限" min="0" oninput="onSearchInput()" data-i18n-placeholder="lovesMin">
@@ -1933,7 +1950,9 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                     </select>
                 </div>
             </div>
-            <div class="status-text" id="s-status"></div>
+            <div class="filter-chips" id="s-chips"></div>
+            <div class="status-text" id="s-status" role="status"></div>
+            <div class="filter-chips" id="s-alts"></div>
             <div id="s-results"></div>
             <div class="pagination" id="s-pagination" style="display:none">
                 <button class="page-btn" id="s-prev" onclick="changeSearchPage(-1)" data-i18n="prevBtn">← 前へ</button>
@@ -1955,7 +1974,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                     <option value="skill" data-i18n="sortSkill">技術力順</option>
                     <option value="fewest" data-i18n="sortFewest">評価数が少ない順</option>
                 </select>
-                <button class="filter-toggle-btn" id="b-filter-btn" onclick="toggleFilter('b')" data-i18n-title="filterTitle" title="絞り込み">
+                <button class="filter-toggle-btn" id="b-filter-btn" aria-expanded="false" aria-controls="b-filter-box" onclick="toggleFilter('b')" data-i18n-title="filterTitle" title="絞り込み">
                     <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 4h14M5 9h8M8 14h2" stroke="#888" stroke-width="2" stroke-linecap="round"/></svg>
                 </button>
                 <button class="filter-toggle-btn" onclick="copyShareLink()" data-i18n-title="shareTitle" title="この条件のリンクをコピー">
@@ -1965,7 +1984,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M13.5 8A5.5 5.5 0 1 1 8 2.5c1.8 0 3.4.87 4.4 2.2M13.5 2v3h-3" stroke="#2fbf71" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
             </div>
-            <div class="filter-box hidden" id="b-filter-box">
+            <div class="filter-box hidden" id="b-filter-box" inert>
                 <div class="filter-row">
                     <span class="filter-label" data-i18n="lovesLabel">いいね数</span>
                     <input class="filter-input" type="number" id="b-loves-min" placeholder="下限" min="0" oninput="onBrowseFilterChange()" data-i18n-placeholder="lovesMin">
@@ -1990,6 +2009,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                     </select>
                 </div>
             </div>
+            <div class="filter-chips" id="b-chips"></div>
             <div class="status-text" id="b-status"></div>
             <div id="b-results" class="project-grid"></div>
             <div class="load-more-wrap" id="b-load-more-wrap" style="display:none">
@@ -2132,7 +2152,13 @@ const LANG = {
         rateNoProject: 'この作品は評価できません（公開されていない可能性があります）',
         rateScratchErr: 'Scratchに確認できませんでした。時間をおいてやり直してください。',
         skillErr: '技術力の順位を取得できませんでした。時間をおいてやり直してください。',
-        filterTitle: '絞り込み',
+        filterTitle: '絞り込み', filterOff: '絞り込みをすべて解除', chipOff: function(n) { return n + ' を外す'; }, updating: '更新中…',
+        lovesFrom: function(n) { return n + '以上'; }, lovesTo: function(n) { return n + '以下'; },
+        altTry: function(w, n) { return w + ' でも探す（' + n.toLocaleString() + '件）'; }, altLead: '似た言葉:',
+        emptyFilter: '条件をゆるめると、見つかるかもしれません。', emptyHint: '短い言葉に変えるか、ジャンルから探してみてください。',
+        retry: '再読み込み', loadingData: function(mb) { return 'データを読み込み中 ' + mb + 'MB'; }, loadDataErr: '作品のデータを読み込めませんでした。',
+        starAria: function(n) { return '技術力を5段階中' + n + 'で評価'; }, rateAll: '通算', savedDone: '保存しました', savedOpen: '保存一覧を見る', savedLogin: '保存した作品は、ログインするとここで見られます。アカウントに保存するので、ほかの端末でも見られます。',
+        techLead: 'この作品の技術', techWorks: function(w) { return w + 'の作品'; }, techGuide: function(w) { return w + 'の解説'; }, techUsed: 'この技術を使った作品', techMore: 'もっと見る ›',
         refreshTitle: '再抽選',
         lovesLabel: 'いいね数',
         lovesMin: '下限',
@@ -2258,6 +2284,13 @@ const LANG = {
         rateScratchErr: "Couldn't check with Scratch. Please try again later.",
         skillErr: "Couldn't load the skill ranking. Please try again later.",
         filterTitle: 'Filter',
+        filterOff: 'Clear all filters', chipOff: function(n) { return 'Remove ' + n; }, updating: 'Updating…',
+        lovesFrom: function(n) { return n + '+'; }, lovesTo: function(n) { return 'up to ' + n; },
+        altTry: function(w, n) { return 'Try "' + w + '" (' + n.toLocaleString() + ')'; }, altLead: 'Related words:',
+        emptyFilter: 'Loosening the filters may help.', emptyHint: 'Try a shorter word, or browse by genre.',
+        retry: 'Reload', loadingData: function(mb) { return 'Loading data ' + mb + 'MB'; }, loadDataErr: 'Could not load the project data.',
+        starAria: function(n) { return 'Rate skill ' + n + ' out of 5'; }, rateAll: 'All time:', savedDone: 'Saved', savedOpen: 'View saved', savedLogin: 'Log in to see your saved projects here. They are kept in your account, so you can see them on other devices too.',
+        techLead: 'Techniques in this project', techWorks: function(w) { return w + ' projects'; }, techGuide: function(w) { return w + ' guides'; }, techUsed: 'Projects using this technique', techMore: 'See more ›',
         refreshTitle: 'Reshuffle',
         lovesLabel: 'Loves',
         lovesMin: 'Min',
@@ -2404,6 +2437,7 @@ function applyLang() {
     refreshLoginViewText();
     refreshRatingTexts();
     refreshSaveButtons();
+    if (db) { renderChips('s'); renderChips('b'); if (currentMode === 'search') triggerSearch(); }
     if (typeof refreshApplyText === 'function') refreshApplyText();
     if (typeof renderChatTabs === 'function') { renderChatTabs(); renderChatInput(); if (currentMode === 'chat') { chatSig = ''; loadChat(false); } }
     if (typeof currentMode !== 'undefined' && currentMode === 'home') renderHome();
@@ -2437,7 +2471,9 @@ async function initDB() {
         const resp = await fetch('projects.db');
         if (!resp.ok) throw new Error('projects.db not found');
 
-        const total = parseInt(resp.headers.get('content-length') || '0');
+        // 圧縮して届くときは、content-length が圧縮後の大きさなので、割合は出さない（100%を超えてしまう）
+        const enc = resp.headers.get('content-encoding');
+        const total = enc && enc !== 'identity' ? 0 : parseInt(resp.headers.get('content-length') || '0');
         const reader = resp.body.getReader();
         const chunks = [];
         let received = 0;
@@ -2447,12 +2483,9 @@ async function initDB() {
             if (done) break;
             chunks.push(value);
             received += value.length;
-            if (total > 0) {
-                const pct = Math.round(received / total * 100);
-                const mb = (received / 1024 / 1024).toFixed(1);
-                document.getElementById('loading-progress').innerText =
-                    mb + 'MB / ' + (total/1024/1024).toFixed(1) + 'MB (' + pct + '%)';
-            }
+            const mb = (received / 1024 / 1024).toFixed(1);
+            document.getElementById('loading-progress').innerText = total > 0 && received <= total
+                ? mb + 'MB / ' + (total/1024/1024).toFixed(1) + 'MB (' + Math.floor(received / total * 100) + '%)' : t('loadingData', mb);
         }
 
         const buf = new Uint8Array(received);
@@ -2471,7 +2504,7 @@ async function initDB() {
     } catch(e) {
         siteReady();
         document.getElementById('loading-screen').innerHTML =
-            '<p style="color:var(--t-ee5555)">' + t('loadError') + e.message + '</p>';
+            '<p style="color:var(--t-ee5555)">' + esc(t('loadDataErr')) + '</p><p><button type="button" class="load-more-btn" onclick="location.reload()">' + esc(t('retry')) + '</button></p><details class="err-more"><summary>' + esc(currentLang === 'en' ? 'Details' : '詳細') + '</summary>' + esc(e.message) + '</details>';
     }
 }
 
@@ -2480,7 +2513,7 @@ async function initDB() {
 // 知らない人の作品も動かすので、サイトのログインやデータに触れないように隔離する（sandbox に allow-same-origin は付けない）
 function bfEmbedSrc(what, opt) {
     var q = /^\d{1,12}$/.test(String(what)) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    return '/boostfrog/w/embed.html?v=229&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '') + (opt && opt.card ? '&card' : '');
+    return '/boostfrog/w/embed.html?v=230&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '') + (opt && opt.card ? '&card' : '');
 }
 function bfEmbedFrame(what, opt) {
     var f = document.createElement('iframe');
@@ -2505,6 +2538,8 @@ window.addEventListener('message', function(e) {
     if (!f) return;
     if (d.bfe === 'ready') { f.bfReady = true; if (f.bfOnReady) f.bfOnReady(); }
     if (d.bfe === 'error' && f.bfOnReady) f.bfOnReady();
+    if (d.bfe === 'retry') { f.bfReady = f.bfDone = false; f.bfOpt.autoplay = f.bfOpt.autoplay || !f.bfOpt.quiet; bfEmbedGo(f, false); return; }
+    if (d.bfe === 'next') { var sn = f.closest('.sh-slide'); sn = sn && sn.nextElementSibling; if (sn) sn.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (d.bfe === 'own' && !f.bfBox) { bfOwn([f.bfWhat].concat(bfOwn().filter(function(x) { return x !== f.bfWhat; }))); if (d.want) f.bfOpt.autoplay = true; bfEmbedGo(f, true); return; }
     if (d.bfe === 'box') { f.bfBox = true; bfOwn(bfOwn().filter(function(x) { return x !== f.bfWhat; })); if (d.want) f.bfOpt.autoplay = true; bfEmbedGo(f, false); return; }
     if (d.bfe === 'inside') bfInside(f.bfWhat);
@@ -2547,7 +2582,7 @@ var bfInSkip = false;
 function bfInside(what) {
     if (document.getElementById('bf-inside')) return;
     var q = /^\d+$/.test(what) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    var url = '/boostfrog/?v=233&' + q + '&inside&lang=' + currentLang;
+    var url = '/boostfrog/?v=234&' + q + '&inside&lang=' + currentLang;
     if (window.parent !== window) { window.open(url.replace('&inside', ''), '_blank', 'noopener'); return; }
     var d = document.createElement('div'); d.id = 'bf-inside';
     d.innerHTML = '<iframe title="BoostFrog" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera" allowfullscreen></iframe><button type="button" aria-label="' + esc(ct('sb3Close')) + '"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
@@ -2576,6 +2611,27 @@ window.addEventListener('popstate', function(e) {
     if (dirty && !confirm(UI_EN() ? 'Discard your changes and close?' : '変えた内容は残りません。閉じますか？')) { history.pushState({ twc: 1, bfIn: 1 }, '', location.href); return; }
     bfInsideClose(true);
 });
+
+// ===== 技術で、作品と解説をつなぐ =====
+// 記事のタグと同じ技術の作品（いいねの多い順に4つ）
+function techWorksHTML(tags) {
+    if (!db || !window.TWC_TERMS) return '';
+    var g = (tags || []).map(function(x) { return TWC_TERMS.group(x); }).filter(Boolean)[0]; if (!g) return '';
+    var ids = {}, rows = [];
+    g.forEach(function(w) { var c = buildWhere('title', '"' + w + '"', '', '', '', null, null); queryAll('SELECT * FROM projects ' + c.where + ' ORDER BY loves DESC LIMIT 40', c.params).forEach(function(p) { if (!ids[p.id] && TWC_TERMS.inTitle(p.title).indexOf(g) >= 0) { ids[p.id] = 1; rows.push(p); } }); });
+    rows.sort(function(a, b) { return b.loves - a.loves; });
+    var name = TWC_TERMS.label(g, currentLang === 'en');
+    return rows.length ? '<section class="tech-works"><div class="home-sec-head"><h2>' + esc(t('techUsed') + '（' + name + '）') + '</h2><div class="spacer"></div><button class="home-more" data-w="' + esc(name) + '" onclick="searchWord(this.dataset.w)">' + esc(t('techMore')) + '</button></div><div class="project-grid">' + rows.slice(0, 4).map(cardHTML).join('') + '</div></section>' : '';
+}
+// 作品名から分かる技術。同じ技術の作品と、解説へ行ける
+function techLinksHTML(title) {
+    var list = window.TWC_TERMS ? TWC_TERMS.inTitle(title) : []; if (!list.length) return '';
+    return '<div class="filter-chips"><span class="chip-lead">' + esc(t('techLead')) + ':</span>' + list.map(function(g) {
+        var n = TWC_TERMS.label(g, currentLang === 'en');
+        return '<button type="button" class="filter-chip" data-w="' + esc(n) + '" onclick="searchWord(this.dataset.w)">' + esc(t('techWorks', n)) + '</button><button type="button" class="filter-chip" data-w="' + esc(n) + '" onclick="gdFind(this.dataset.w)">' + esc(t('techGuide', n)) + '</button>';
+    }).join('') + '</div>';
+}
+function gdFind(w) { gd.mine = gd.saved = false; gd.view = 'list'; gd.tag = ''; gd.q = w; gd.items = []; gd.keep = true; setMode('guide', true); gd.keep = false; gdPaint(); gdLoad(true); updateUrl(); window.scrollTo(0, 0); }
 
 // ===== 作品ページ =====
 var ppId = null, ppDist = null, ppPlaying = false, ppFailed = false;
@@ -2681,7 +2737,7 @@ function ppRateBox() {
         h += '<button class="tw-warn-btn tw-warn-btn-scratch" onclick="openLogin()">' + esc(nt('ppLoginRate')) + '</button>';
     } else {
         h += '<div class="pp-stars">';
-        for (var i = 1; i <= 5; i++) h += '<button class="rate-star-btn' + (r.mine && i <= r.mine ? ' on' : '') + '" onclick="ppSubmit(' + i + ')">★</button>';
+        for (var i = 1; i <= 5; i++) h += '<button class="rate-star-btn' + (r.mine && i <= r.mine ? ' on' : '') + '" type="button" data-n="' + i + '" aria-label="' + esc(t('starAria', i)) + '" aria-pressed="' + (Number(r.mine) === i) + '" onclick="ppSubmit(' + i + ')">★</button>';
         h += '</div>';
         if (r.mine) h += '<button class="back-btn" onclick="ppRemove()">' + esc(nt('ppRemove')) + '</button>';
     }
@@ -2721,7 +2777,7 @@ async function ppLoadInfo() {
     if (!ppInfoCache[id]) ppInfoCache[id] = await ppFetchInfo(id);   // 失敗(null)は覚えず、次に開いたとき再挑戦
     if (id === ppId) renderPpInfo(!ppInfoCache[id]);
 }
-function renderPpRate() { var el = document.getElementById('pp-rate'); if (el) el.innerHTML = ppRateBox(); }
+function renderPpRate() { var el = document.getElementById('pp-rate'); if (!el) return; var fc = el.contains(document.activeElement) && document.activeElement.getAttribute('data-n'); el.innerHTML = ppRateBox(); if (fc && (fc = el.querySelector('[data-n="' + fc + '"]'))) fc.focus(); }
 async function ppSubmit(score) {
     var id = ppId;
     try {
@@ -2750,7 +2806,7 @@ function renderProjectPage() {
     box.innerHTML =
         '<div class="pp-head"><h2 class="pp-title">' + esc(p.title) + '</h2>' +
         '<div class="pp-meta">' + esc(nt('ppBy')) + ' ' + avatarImg(p.author_id, 20) + ' <a href="' + esc(userUrl(p.author_username)) + '" data-u="' + esc(p.author_username) + '" onclick="return userLink(event,this.dataset.u)">' + esc(p.author_username) + '</a>' + statHTML(p.loves, p.views) +
-        ' <button class="sh-link" style="vertical-align:middle;margin-left:6px" title="' + esc(nt('lnkCopy')) + '" onclick="copyShareLink()">' + LINK_SVG + '</button></div>' +
+        ' <button class="sh-link" style="vertical-align:middle;margin-left:6px" title="' + esc(nt('lnkCopy')) + '" onclick="copyShareLink()">' + LINK_SVG + '</button></div>' + techLinksHTML(p.title) +
         '</div>' +
         '<div class="pp-grid"><div class="pp-left"><div class="pp-stage"><div class="pp-frame"><div id="pp-embed" class="pp-embed"></div>' +
         '<img class="pp-thumb" src="https://cdn2.scratch.mit.edu/get_image/project/' + Number(p.id) + '_480x360.png" alt="" onclick="ppPlay()"></div></div>' +
@@ -2798,8 +2854,10 @@ function shortAddRows(rows) {
 function shortStars(id) {
     var el = document.getElementById('sh-stars-' + id); if (!el) return;
     var r = ratingCache[id] || { avg: 0, count: 0, mine: null }, h = '';
-    for (var i = 1; i <= 5; i++) h += '<button class="sh-star' + (r.mine && i <= r.mine ? ' on' : '') + '" onclick="shortRate(' + id + ',' + i + ',event)">★</button>';
+    for (var i = 1; i <= 5; i++) h += '<button class="sh-star' + (r.mine && i <= r.mine ? ' on' : '') + '" type="button" data-n="' + i + '" aria-label="' + esc(t('starAria', i)) + '" aria-pressed="' + (Number(r.mine) === i) + '" onclick="shortRate(' + id + ',' + i + ',event)">★</button>';
+    var fc = el.contains(document.activeElement) && document.activeElement.getAttribute('data-n');
     el.innerHTML = h + '<span class="sh-sum">' + (r.count ? '★' + r.avg.toFixed(1) + ' (' + r.count + ')' : esc(nt('ppNoRate'))) + '</span>';
+    if (fc) el.querySelector('[data-n="' + fc + '"]').focus();
 }
 async function shortRate(id, n, ev) {
     ev.stopPropagation();
@@ -3117,10 +3175,62 @@ function orderByClause(sort) {
 }
 
 function toggleFilter(prefix) {
+    setFilterOpen(prefix, document.getElementById(prefix + '-filter-box').classList.contains('hidden'));
+}
+// 閉じた欄は inert にして、Tabキーや読み上げで入れないようにする
+function setFilterOpen(prefix, on) {
     const box = document.getElementById(prefix + '-filter-box');
     const btn = document.getElementById(prefix + '-filter-btn');
-    const nowHidden = box.classList.toggle('hidden');
-    btn.classList.toggle('active', !nowHidden);
+    if (!on && box.contains(document.activeElement)) btn.focus();
+    box.classList.toggle('hidden', !on);
+    box.inert = !on;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+}
+
+// ===== いま効いている条件（件数の上に「物理 ×」のように出す） =====
+function activeFilters(prefix) {
+    var v = function(k) { return document.getElementById(prefix + '-' + k).value.trim(); };
+    var g = prefix === 's' ? sGenre : bGenre, sk = prefix === 's' ? sSkillFilter : bSkillFilter, a = v('loves-min'), b = v('loves-max'), out = [];
+    if (g) out.push(['genre', t('genreLabel'), nt('g_' + g)]);
+    if (a || b) out.push(['loves', t('lovesLabel'), a && b ? a + '〜' + b : a ? t('lovesFrom', a) : t('lovesTo', b)]);
+    if (v('author-exact')) out.push(['author', t('authorLabel'), v('author-exact')]);
+    if (sk !== 'all') out.push(['skill', t('skillLabel'), t(sk === 'high' ? 'skillHigh' : 'skillRated')]);
+    return out;
+}
+function renderChips(prefix) {
+    var box = document.getElementById(prefix + '-chips'), list = activeFilters(prefix); if (!box) return;
+    var html = list.map(function(f) {
+        return '<button type="button" class="filter-chip" data-k="' + f[0] + '" aria-label="' + esc(t('chipOff', f[1] + ' ' + f[2])) + '" onclick="clearFilter(\'' + prefix + '\',this.dataset.k)"><small>' + esc(f[1]) + '</small> ' + esc(f[2]) + ' <b aria-hidden="true">×</b></button>';
+    }).join('') + (list.length > 1 ? '<button type="button" class="filter-chip off" onclick="clearFilter(\'' + prefix + '\')">' + esc(t('filterOff')) + '</button>' : '');
+    if (box.innerHTML !== html) box.innerHTML = html;
+}
+// key がなければ全部外す。検索語と並び順は残す
+function clearFilter(prefix, key) {
+    var set = function(k) { document.getElementById(prefix + '-' + k).value = ''; }, all = !key;
+    if (all || key === 'loves') { set('loves-min'); set('loves-max'); }
+    if (all || key === 'author') set('author-exact');
+    if (all || key === 'genre') { set('genre-filter'); if (prefix === 's') sGenre = ''; else bGenre = ''; }
+    if (all || key === 'skill') { document.getElementById(prefix + '-skill-filter').value = 'all'; if (prefix === 's') sSkillFilter = 'all'; else bSkillFilter = 'all'; }
+    if (prefix === 's') { sPage = 1; triggerSearch(); } else { clearTimeout(bFilterTimer); browseReset(); }
+    var next = document.querySelector('#' + prefix + '-chips .filter-chip') || document.getElementById(prefix + '-filter-btn');
+    if (next) next.focus({ preventScroll: true });
+}
+// 0件のとき: 条件があれば外すボタン、なければジャンルから探すボタン
+function emptyHTML(prefix, msg) {
+    var on = activeFilters(prefix).length;
+    return '<div class="empty" style="grid-column:1/-1"><div>' + esc(msg) + '</div><p>' + esc(t(on ? 'emptyFilter' : 'emptyHint')) + '</p><div class="empty-btns">' +
+        (on ? '<button type="button" class="filter-chip off" onclick="clearFilter(\'' + prefix + '\')">' + esc(t('filterOff')) + '</button>'
+            : apiEnabled() ? ['3d', 'physics', 'engine', 'render', 'algorithm'].map(function(g) { return '<button type="button" class="filter-chip" onclick="browseGenre(\'' + g + '\')">' + esc(nt('g_' + g)) + '</button>'; }).join('') : '') + '</div></div>';
+}
+// 全作品を、そのジャンルで開く
+function browseGenre(g) {
+    loadGenreIds(g).then(function() {
+        ['loves-min', 'loves-max', 'author-exact'].forEach(function(k) { document.getElementById('b-' + k).value = ''; });
+        bSkillFilter = 'all'; document.getElementById('b-skill-filter').value = 'all';
+        bGenre = g; document.getElementById('b-genre-filter').value = g;
+        browseInitialized = true; setMode('browse', true); browseReset(); window.scrollTo(0, 0);
+    }).catch(function() { showToast(t('skillErr')); });
 }
 
 // ===== モード切替 =====
@@ -3139,6 +3249,7 @@ function setMode(mode, forcePush) {
     if (modeCategory) setHeaderCategory(modeCategory);
     Object.keys(MODE_SECTIONS).forEach(function(k) { document.getElementById(MODE_SECTIONS[k]).style.display = k === mode ? '' : 'none'; });
     Object.keys(MODE_TABS).forEach(function(k) { document.getElementById(MODE_TABS[k]).classList.toggle('active', k === mode); });
+    document.body.classList.toggle('mode-wide', ['home', 'search', 'browse', 'rank', 'saved'].indexOf(mode) >= 0);
     document.body.classList.toggle('mode-chat', mode === 'chat');
     document.body.classList.toggle('mode-guide', mode === 'guide');
     document.body.classList.toggle('mode-boost', mode === 'boost');
@@ -4277,7 +4388,7 @@ var GT = {
         saveDraft: '下書きを保存', publish: '公開する', update: '更新する', unpublish: '下書きに戻す', saved: '保存しました', published: '公開しました', restored: '前回の書きかけを復元しました。', scratchAsk: 'ScratchのURL（例: https://scratch.mit.edu/projects/123456789）', openScratch: 'Scratch作品を開く', upl: '画像を上げています…',
         e_empty_title: '題名を入れてください。', e_body_too_short: '本文を、もう少し書いてください（10字以上）。', e_body_too_long: '本文が長すぎます（30000字まで）。', e_too_fast: '少し時間をおいてください（1日10本まで）。', e_banned: '投稿が制限されています。', e_too_many_images: '画像は20枚までです。', e_image_not_found: '画像が見つかりません。入れ直してください。', e_forbidden: '権限がありません。', e_not_found: '見つかりません。', e_other: 'うまくいきませんでした。もう一度お試しください。', e_unauth: 'ログインが切れました。ログインし直してください。',
         hint: 'Markdownが使えます。画像は「画像」ボタンから。', count: '文字', empty2: '本文がありません。', by: '作者', upd: '更新',
-        tutStat: 'YouTubeキー: {yt} / 検索キー: {web} / 登録数: {n} / 前回の収集: {t}', secLink: 'この部分へのリンクをコピー', secCopied: 'この部分へのリンクをコピーしました', tutCopy: 'リンクをコピー', tabList: '記事', tutCollect: '今すぐ自動収集（管理者）', tutCollecting: '収集を始めました。数分後に開き直してください。', e_tut_no_keys: 'APIキーが設定されていません（.env の YT_API_KEY など）。', tutBtn: '外部チュートリアル', tutTitle: '外部チュートリアル', tutSub: 'YouTubeやサイトのチュートリアルを、自動で集めています。', tutBack: '記事の一覧へ', tutAddPh: 'チュートリアルのURLを貼る（YouTubeやサイト）', tutAdd: '追加', tutSearch: '検索', tutEmpty: 'まだありません。URLを貼って追加できます。', tutEmptyQ: '見つかりませんでした。', tutReport: '報告', tutDel: '削除', tutReported: '報告しました。ありがとうございます。', tutAdded: '追加しました。', tutDup: 'すでにあります。', tutNeedLogin: '追加するにはログインしてください。', tutPlay: '再生', tutAuto: '自動', e_bad_url: 'URLが正しくありません（https:// で始まるもの）。', e_tut_not_found: 'ページの情報を取れませんでした。', e_tut_hidden: 'このリンクは、報告で非表示になっています。',
+        e_list: '記事一覧を読み込めませんでした。', e_tut: '外部チュートリアルを読み込めませんでした。', e_art: '記事を読み込めませんでした。', e_why: 'サーバーが止まっているか、通信が切れているようです。少し待ってから、もう一度試してください。', reload: '再読み込み', findWorks: '作品を探す', tutStat: 'YouTubeキー: {yt} / 検索キー: {web} / 登録数: {n} / 前回の収集: {t}', secLink: 'この部分へのリンクをコピー', secCopied: 'この部分へのリンクをコピーしました', tutCopy: 'リンクをコピー', tabList: '記事', tutCollect: '今すぐ自動収集（管理者）', tutCollecting: '収集を始めました。数分後に開き直してください。', e_tut_no_keys: 'APIキーが設定されていません（.env の YT_API_KEY など）。', tutBtn: '外部チュートリアル', tutTitle: '外部チュートリアル', tutSub: 'YouTubeやサイトのチュートリアルを、自動で集めています。', tutBack: '記事の一覧へ', tutAddPh: 'チュートリアルのURLを貼る（YouTubeやサイト）', tutAdd: '追加', tutSearch: '検索', tutEmpty: 'まだありません。URLを貼って追加できます。', tutEmptyQ: '見つかりませんでした。', tutReport: '報告', tutDel: '削除', tutReported: '報告しました。ありがとうございます。', tutAdded: '追加しました。', tutDup: 'すでにあります。', tutNeedLogin: '追加するにはログインしてください。', tutPlay: '再生', tutAuto: '自動', e_bad_url: 'URLが正しくありません（https:// で始まるもの）。', e_tut_not_found: 'ページの情報を取れませんでした。', e_tut_hidden: 'このリンクは、報告で非表示になっています。',
         run: 'スクリプトを実行', stop: '閉じる', showCode: 'コード', hideCode: 'コードを隠す', scriptOff: 'スクリプトは止めてあります（通信もできません）', copy: 'コピー', copied: 'コピーしました', copyFail: 'コピーできません', save: '保存', saved2: '保存済み', savedList: '保存した記事', savedNone: '保存した記事はまだありません。', saveLogin: '保存するには、ログインが必要です。', e_too_many_saved: '保存は500件までです。', e_bad_file: '画像・動画（mp4/webm/mov）・.sb3 を選んでください。', cancel: 'やめる',
         bTable: '表', bBlock: 'コードブロック', bHtml: 'HTML', bVid: '動画・アニメ', bSb3: 'sb3',
     },
@@ -4290,12 +4401,21 @@ var GT = {
         saveDraft: 'Save draft', publish: 'Publish', update: 'Update', unpublish: 'Back to draft', saved: 'Saved', published: 'Published', restored: 'Restored your unsaved draft.', scratchAsk: 'Scratch URL (e.g. https://scratch.mit.edu/projects/123456789)', openScratch: 'Open Scratch project', upl: 'Uploading image…',
         e_empty_title: 'Please enter a title.', e_body_too_short: 'Please write a little more (10+ characters).', e_body_too_long: 'Too long (30000 characters max).', e_too_fast: 'Please wait a bit (10 articles per day).', e_banned: 'Posting is restricted.', e_too_many_images: 'Up to 20 images.', e_image_not_found: 'Image not found. Please insert it again.', e_forbidden: 'Not allowed.', e_not_found: 'Not found.', e_other: 'Something went wrong. Please try again.', e_unauth: 'Your login expired. Please log in again.',
         hint: 'Markdown is supported. Add pictures with the Image button.', count: 'chars', empty2: 'No content.', by: 'By', upd: 'Updated',
-        tutStat: 'YouTube key: {yt} / search key: {web} / items: {n} / last run: {t}', secLink: 'Copy a link to this section', secCopied: 'Link to this section copied', tutCopy: 'Copy link', tabList: 'Articles', tutCollect: 'Collect now (admin)', tutCollecting: 'Collection started. Reopen in a few minutes.', e_tut_no_keys: 'No API keys are set (YT_API_KEY etc. in .env).', tutBtn: 'Tutorials from the web', tutTitle: 'Tutorials from the web', tutSub: 'Tutorials from YouTube and other sites, collected automatically.', tutBack: 'Back to articles', tutAddPh: 'Paste a tutorial URL (YouTube or any site)', tutAdd: 'Add', tutSearch: 'Search', tutEmpty: 'Nothing yet. Paste a URL to add one.', tutEmptyQ: 'No results.', tutReport: 'Report', tutDel: 'Delete', tutReported: 'Reported. Thank you.', tutAdded: 'Added.', tutDup: 'Already added.', tutNeedLogin: 'Log in to add a link.', tutPlay: 'Play', tutAuto: 'auto', e_bad_url: 'That URL is not valid (it must start with https://).', e_tut_not_found: 'Could not read that page.', e_tut_hidden: 'This link was hidden after reports.',
+        e_list: 'Could not load the articles.', e_tut: 'Could not load the tutorials.', e_art: 'Could not load this article.', e_why: 'The server may be down, or you may be offline. Please wait a moment and try again.', reload: 'Reload', findWorks: 'Browse projects', tutStat: 'YouTube key: {yt} / search key: {web} / items: {n} / last run: {t}', secLink: 'Copy a link to this section', secCopied: 'Link to this section copied', tutCopy: 'Copy link', tabList: 'Articles', tutCollect: 'Collect now (admin)', tutCollecting: 'Collection started. Reopen in a few minutes.', e_tut_no_keys: 'No API keys are set (YT_API_KEY etc. in .env).', tutBtn: 'Tutorials from the web', tutTitle: 'Tutorials from the web', tutSub: 'Tutorials from YouTube and other sites, collected automatically.', tutBack: 'Back to articles', tutAddPh: 'Paste a tutorial URL (YouTube or any site)', tutAdd: 'Add', tutSearch: 'Search', tutEmpty: 'Nothing yet. Paste a URL to add one.', tutEmptyQ: 'No results.', tutReport: 'Report', tutDel: 'Delete', tutReported: 'Reported. Thank you.', tutAdded: 'Added.', tutDup: 'Already added.', tutNeedLogin: 'Log in to add a link.', tutPlay: 'Play', tutAuto: 'auto', e_bad_url: 'That URL is not valid (it must start with https://).', e_tut_not_found: 'Could not read that page.', e_tut_hidden: 'This link was hidden after reports.',
         run: 'Run script', stop: 'Close', showCode: 'Code', hideCode: 'Hide code', scriptOff: 'Scripts are off (no network either)', copy: 'Copy', copied: 'Copied', copyFail: 'Copy failed', save: 'Save', saved2: 'Saved', savedList: 'Saved articles', savedNone: 'No saved articles yet.', saveLogin: 'Please log in to save articles.', e_too_many_saved: 'You can save up to 500 articles.', e_bad_file: 'Choose an image, a video (mp4/webm/mov) or a .sb3.', cancel: 'Cancel',
         bTable: 'Table', bBlock: 'Code block', bHtml: 'HTML', bVid: 'Video / animation', bSb3: 'sb3',
     }
 };
 function gt(k) { return (GT[currentLang] || GT.ja)[k] || GT.ja[k] || k; }
+// 読み込みの失敗: 何が読めなかったかと、やり直すボタンを出す（検索語やタブは、そのまま残る）
+function gdFailHTML(key, again) {
+    return '<div class="gd-note gd-fail" role="alert"><b>' + esc(gt(key)) + '</b><span>' + esc(gt('e_why')) + '</span><div><button class="gd-btn primary" onclick="' + again + '">' + esc(gt('reload')) + '</button><button class="gd-btn" onclick="setMode(\'browse\',true)">' + esc(gt('findWorks')) + '</button></div></div>';
+}
+// 0件のとき: 同じ技術の作品があれば、そちらを案内する
+function gdNoneHTML(q, msg) {
+    var g = q && window.TWC_TERMS && TWC_TERMS.group(q);
+    return '<div class="gd-note">' + esc(msg) + (g ? '<div style="margin-top:12px"><button class="gd-btn" data-w="' + esc(q) + '" onclick="searchWord(this.dataset.w)">' + esc(t('techWorks', TWC_TERMS.label(g, currentLang === 'en'))) + '</button></div>' : '') + '</div>';
+}
 function gdErr(e) { var m = e && e.message; return gt('e_' + m) === 'e_' + m ? gt('e_other') : gt('e_' + m); }
 var gd = { view: 'list', sort: 'new', tag: '', q: '', items: [], more: false, state: '', seq: 0, cur: null, can: {}, comments: [], mine: false, saved: false, edit: null, keep: false };
 var GD_ICO = {
@@ -4578,8 +4698,8 @@ function tutGridPaint() {
     var grid = document.getElementById('tut-grid'), foot = document.getElementById('tut-foot');
     if (!grid) return;
     grid.innerHTML = tut.items.map(tutCardHTML).join('');
-    foot.innerHTML = tut.state === 'load' ? '<div class="gd-note">' + esc(gt('loading')) + '</div>' : tut.state === 'err' ? '<div class="gd-note">' + esc(gt('e_other')) + '</div>' :
-        !tut.items.length ? '<div class="gd-note">' + esc(tut.q ? gt('tutEmptyQ') : gt('tutEmpty')) + '</div>' : tut.more ? '<button class="gd-btn" onclick="tutLoad(false)">' + esc(gt('more')) + '</button>' : '';
+    foot.innerHTML = tut.state === 'load' ? '<div class="gd-note">' + esc(gt('loading')) + '</div>' : tut.state === 'err' ? gdFailHTML('e_tut', 'tutLoad(!tut.items.length)') :
+        !tut.items.length ? gdNoneHTML(tut.q, tut.q ? gt('tutEmptyQ') : gt('tutEmpty')) : tut.more ? '<button class="gd-btn" onclick="tutLoad(false)">' + esc(gt('more')) + '</button>' : '';
 }
 async function tutLoad(reset) {
     var seq = ++tut.seq;
@@ -4645,8 +4765,8 @@ function gdGridPaint() {
     grid.innerHTML = gd.items.map(gdCardHTML).join('');
     var f = '';
     if (gd.state === 'load') f = '<div class="gd-note">' + esc(gt('loading')) + '</div>';
-    else if (gd.state === 'err') f = '<div class="gd-note">' + esc(gt('e_other')) + '</div>';
-    else if (!gd.items.length) f = '<div class="gd-note">' + esc(gd.saved ? gt('savedNone') : gd.q || gd.tag ? gt('emptyQ') : gt('empty')) + '</div>';
+    else if (gd.state === 'err') f = gdFailHTML('e_list', 'gdLoad(!gd.items.length)');
+    else if (!gd.items.length) f = gdNoneHTML(gd.saved || gd.mine ? '' : gd.q || gd.tag, gd.saved ? gt('savedNone') : gd.q || gd.tag ? gt('emptyQ') : gt('empty'));
     else if (gd.more) f = '<button class="gd-btn" onclick="gdLoad(false)">' + esc(gt('more')) + '</button>';
     foot.innerHTML = f;
 }
@@ -4702,7 +4822,7 @@ async function gdOpen(id) {
     }
     var d, c;
     try { d = await pd; c = await pc; }
-    catch (e) { if (warm || gd.openId !== id) return; gdBox().innerHTML = '<button class="gd-back" onclick="gdList()">' + esc(gt('back')) + '</button><div class="gd-note">' + esc(gdErr(e)) + '</div>'; return; }
+    catch (e) { if (warm || gd.openId !== id) return; gdBox().innerHTML = '<button class="gd-back" onclick="gdList()">' + esc(gt('back')) + '</button>' + (e && e.status && e.status < 500 ? '<div class="gd-note">' + esc(gdErr(e)) + '</div>' : gdFailHTML('e_art', 'gdOpen(' + Number(id) + ')')); return; }
     var fresh = { guide: d.guide, can: { edit: !!d.can_edit, del: !!d.can_delete }, comments: c.comments || [] };
     var same = warm && JSON.stringify(warm) === JSON.stringify(fresh);
     gdCache.art[id] = fresh;
@@ -4742,9 +4862,11 @@ function gdReadPaint() {
         '<button class="gd-btn" onclick="copyShareLink()">' + esc(gt('share')) + '</button>' +
         (gd.can.edit ? '<button class="gd-btn" onclick="gdEditOpen(' + g.id + ')">' + esc(gt('edit')) + '</button>' : '') +
         (gd.can.del ? '<button class="gd-btn danger" onclick="gdDelete()">' + esc(gt('del')) + '</button>' : '') + '</div></article>';
+    h += techWorksHTML(g.tags);
     if (g.published) h += '<section class="gd-cms"><h3>' + esc(gt('cm')) + ' <span>' + gd.comments.length + '</span></h3><div id="gd-cm-list"></div><div id="gd-cm-form"></div></section>';
     box.innerHTML = h;
     if (g.published) { gdCommentsPaint(); gdCommentForm(); }
+    if (box.querySelector('.tech-works')) loadRatings(box.querySelector('.tech-works'));
     gdScratchBlocks(box);
     if (typeof chatCardsMeta === 'function') chatCardsMeta(box);
 }
@@ -5832,7 +5954,7 @@ function gdMbOpen(force) {
 
 // ===== ホーム =====
 // 開いて最初に見える画面。検索ボックス、各画面へのボタン、作品の一覧（技術力が高い・新しい・ランダム）を出す
-var HOME_N = 6;
+var HOME_N = 8;
 function homeLowCond() { var low = lowSkillSql(); return low ? 'id NOT IN (' + low + ')' : '1=1'; }
 function homeByIds(ids) {
     if (!ids.length) return [];
@@ -5855,6 +5977,9 @@ function renderHome() {
     var box = document.getElementById('home-rows');
     if (!db || !box) return;
     var ico = {
+        g3d: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
+        physics: '<circle cx="12" cy="12" r="2"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)"/>',
+        engine: '<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10.5v4M5 12.5h4"/><path d="M16 11.5h.01M18.5 13.5h.01"/>',
         browse: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
         rank: '<path d="M6 20v-8M12 20V4M18 20v-12"/>',
         short: '<circle cx="12" cy="12" r="9"/><path d="M10.5 8.5l5 3.5-5 3.5z"/>',
@@ -5862,7 +5987,8 @@ function renderHome() {
         guide: '<path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 2h13v-4"/><path d="M9 8h6M9 12h4"/>'
     };
     var tile = function(mode, key, id) { return '<button class="home-tile"' + (id ? ' id="' + id + '"' : '') + ' onclick="setMode(\'' + mode + '\')"><svg viewBox="0 0 24 24" aria-hidden="true">' + ico[mode] + '</svg>' + esc(t(key)) + '</button>'; };
-    document.getElementById('home-tiles').innerHTML = tile('browse', 'homeTileBrowse') + tile('rank', 'homeTileRank') + tile('short', 'homeTileShort') + tile('chat', 'homeTileChat', 'home-tile-chat') + tile('guide', 'homeTileGuide', 'home-tile-guide');
+    var gtile = function(g, k) { return '<button class="home-tile" onclick="browseGenre(\'' + g + '\')"><svg viewBox="0 0 24 24" aria-hidden="true">' + ico[k] + '</svg>' + esc(nt('g_' + g)) + '</button>'; };   // 全作品・ランキング・ショートは上のタブにあるので、ここはジャンルにする
+    document.getElementById('home-tiles').innerHTML = (apiEnabled() ? gtile('3d', 'g3d') + gtile('physics', 'physics') + gtile('engine', 'engine') : tile('browse', 'homeTileBrowse')) + tile('chat', 'homeTileChat', 'home-tile-chat') + tile('guide', 'homeTileGuide', 'home-tile-guide');
     homeTilesSync(); gdSync();
     var tab = document.getElementById('mode-chat-btn');
     var ht = document.getElementById('home-tile-chat');
@@ -5903,7 +6029,7 @@ function homeSearch(e) {
 }
 
 // ===== 検索モード =====
-let sTimer=null, sTab='all', sSort='random', sPage=1, sTotalPages=1, sSkillFilter='all';
+let sTimer=null, sTab='all', sSort='relevance', sPage=1, sTotalPages=1, sSkillFilter='all';
 
 function setSearchTab(tab, el) {
     sTab=tab; sPage=1;
@@ -5938,14 +6064,39 @@ function triggerSearch() {
     const lMax=document.getElementById('s-loves-max').value;
     const auth=document.getElementById('s-author-exact').value.trim();
     updateUrl();
-    if (!q && !lMin && !lMax && !auth && sSkillFilter === 'all') {
+    renderChips('s');
+    if (!q && !lMin && !lMax && !auth && !sGenre && sSkillFilter === 'all') {
         document.getElementById('s-status').innerText='';
+        document.getElementById('s-alts').innerHTML='';
         document.getElementById('s-results').innerHTML='';
         document.getElementById('s-pagination').style.display='none';
         return;
     }
+    var stEl = document.getElementById('s-status');
+    if (stEl.innerText && stEl.innerText.indexOf(t('updating')) < 0) stEl.innerText += '  ' + t('updating');
     sTimer = setTimeout(doSearch, 200);
 }
+
+// 同じ技術の似た言葉で、見つかる物があれば出す（作者名の検索では出さない）
+function renderAlts(q, col, f) {
+    var box = document.getElementById('s-alts'), html = '';
+    if (q && col !== 'author_username' && window.TWC_TERMS) {
+        html = TWC_TERMS.alts(q).map(function(w) {
+            var c = buildWhere(col, w, f[0], f[1], f[2], f[3], f[4]), n = queryOne('SELECT COUNT(*) as c FROM projects ' + c.where, c.params).c;
+            return n ? [w, n] : null;
+        }).filter(Boolean).slice(0, 3).map(function(x) {
+            return '<button type="button" class="filter-chip" data-w="' + esc(x[0]) + '" onclick="searchWord(this.dataset.w)">' + esc(t('altTry', x[0], x[1])) + '</button>';
+        }).join('');
+    }
+    box.innerHTML = html ? '<span class="chip-lead">' + esc(t('altLead')) + '</span>' + html : '';
+}
+function searchWord(w) {
+    var other = currentMode !== 'search';
+    document.getElementById('query').value = w; sPage = 1;
+    if (other) { clearFilter('s'); setSearchTabTo('all'); setMode('search', true); }
+    triggerSearch(); window.scrollTo(0, 0);
+}
+function setSearchTabTo(tab) { sTab = tab; document.querySelectorAll('#search-section .tab').forEach(function(el, i) { el.classList.toggle('active', ['all', 'title', 'author'][i] === tab); }); }
 
 function doSearch() {
     if (!db) return;
@@ -5962,11 +6113,12 @@ function doSearch() {
         let order = orderByClause(sSort);
         let orderParams = [];
         if (sSort === 'relevance') {
-            const first = parseQuery(q).pos[0];
-            if (first) {
-                const kw = first.normalize('NFKC');
-                order = "ORDER BY CASE WHEN title = ? COLLATE NOCASE THEN 0 WHEN title LIKE ? ESCAPE '\\' THEN 1 WHEN title LIKE ? ESCAPE '\\' THEN 2 ELSE 3 END, loves DESC";
-                orderParams = [kw, escLike(kw) + '%', '% ' + escLike(kw) + '%'];
+            // 言葉ぜんぶがそのまま入っている作品を先に、次に、最初の言葉で始まる作品
+            const pos = parseQuery(q).pos, tc = sTab === 'author' ? 'author_username' : 'title';
+            if (pos.length) {
+                const full = pos.join(' ').normalize('NFKC'), one = pos[0].normalize('NFKC'), L = " LIKE ? ESCAPE '\\'";
+                order = 'ORDER BY CASE WHEN ' + tc + ' = ? COLLATE NOCASE THEN 0 WHEN ' + tc + L + ' THEN 1 WHEN ' + tc + L + ' THEN 2 WHEN ' + tc + L + ' THEN 3 WHEN ' + tc + L + ' THEN 4 ELSE 5 END, loves DESC, id DESC';
+                orderParams = [full, escLike(full) + '%', '% ' + escLike(full) + '%', '%' + escLike(full) + '%', escLike(one) + '%'];
             }
         }
         const offset = (sPage-1)*PAGE_SIZE;
@@ -5984,9 +6136,10 @@ function doSearch() {
         sTotalPages = Math.max(1, Math.ceil(total/PAGE_SIZE));
 
         document.getElementById('s-status').innerText = t('hits', total);
+        renderAlts(q, col, [lMin, lMax, auth, skillFilterSql(sSkillFilter), genreFilterSql(sGenre)]);
 
         if (projects.length===0) {
-            document.getElementById('s-results').innerHTML='<div class="empty">' + t('noResults') + '</div>';
+            document.getElementById('s-results').innerHTML=emptyHTML('s', t('noResults'));
             document.getElementById('s-pagination').style.display='none';
             return;
         }
@@ -6029,6 +6182,7 @@ function onBrowseFilterChange() {
 function browseReset() {
     if (!db) return;
     updateUrl();
+    renderChips('b');
     bPage=1; bTotal=0; bTotalPages=1;
     document.getElementById('b-results').innerHTML='';
     document.getElementById('b-load-more-wrap').style.display='none';
@@ -6072,7 +6226,7 @@ function browseLoadMore() {
         document.getElementById('b-status').innerText='';
 
         if (bPage===1 && projects.length===0) {
-            document.getElementById('b-results').innerHTML='<div class="empty" style="grid-column:1/-1">' + t('noProjects') + '</div>';
+            document.getElementById('b-results').innerHTML=emptyHTML('b', t('noProjects'));
             document.getElementById('b-load-more-wrap').style.display='none';
             bLoading=false; return;
         }
@@ -6122,6 +6276,7 @@ async function apiCall(method, path, body) {
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (loginUser && loginUser.token) headers['Authorization'] = 'Bearer ' + loginUser.token;
     var r = await fetch(apiBase(path) + path, {
+        signal: method === 'GET' && /^\/api\/chat\/(guides|tutorials)/.test(path) && window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined,   // 解説は、返事がないまま待ち続けない
         method: method,
         headers: headers,
         body: body === undefined ? undefined : JSON.stringify(body)
@@ -6178,7 +6333,7 @@ function updateLoginUI() {
     if (typeof gdSync === 'function') gdSync();
     if (typeof currentMode !== 'undefined' && currentMode === 'chat') { chatSig = ''; renderChatInput(); loadChat(true); }
     var svTab = document.getElementById('mode-saved-btn');
-    if (svTab) svTab.style.display = (apiEnabled() && loginUser) ? '' : 'none';
+    if (svTab) svTab.style.display = apiEnabled() ? '' : 'none';
 
     if (loginUser) {
         btn.classList.add('logged-in');
@@ -6375,7 +6530,7 @@ function renderRatingEl(el) {
     var cta = '<span class="rate-cta">' + (r && r.mine ? esc(t('rateMine')) + ' <span class="rate-star">★</span>' + Number(r.mine) : esc(t('rateCta')) + ' ›') + '</span>';
     if (!r) { el.innerHTML = esc(t('rateLabel')) + ' ' + cta; return; }
     if (r.count) {
-        el.innerHTML = esc(t('rateLabel')) + ' <span class="rate-star">★</span>' + r.avg.toFixed(1) + ' (' + r.count + ') ' + cta;
+        el.innerHTML = esc((el.closest('.rank-wrap.week') ? t('rateAll') + ' ' : '') + t('rateLabel')) + ' <span class="rate-star">★</span>' + r.avg.toFixed(1) + ' (' + r.count + ') ' + cta;
     } else {
         el.innerHTML = esc(t('rateLabel')) + ' ' + esc(t('rateNone')) + ' ' + cta;
     }
@@ -6454,7 +6609,8 @@ function rateHover(n) {
     var r = (currentRateId !== null && ratingCache[currentRateId]) || { mine: null };
     var shown = n || r.mine || 0;
     document.querySelectorAll('#rate-stars .rate-star-btn').forEach(function(b) {
-        b.classList.toggle('on', Number(b.getAttribute('data-score')) <= shown);
+        var n = Number(b.getAttribute('data-score'));
+        b.classList.toggle('on', n <= shown); b.setAttribute('aria-label', t('starAria', n)); b.setAttribute('aria-pressed', Number(r.mine) === n ? 'true' : 'false');
     });
 }
 
@@ -6508,7 +6664,7 @@ var savedShown = 0;    // 保存タブで表示済みの件数
 var SAVED_PAGE = 50;
 var toastTimer = null;
 
-function showToast(msg) {
+function showToast(msg, act, fn) {
     var el = document.getElementById('toast');
     if (!el) {
         el = document.createElement('div');
@@ -6516,10 +6672,11 @@ function showToast(msg) {
         el.className = 'toast';
         document.body.appendChild(el);
     }
-    el.innerText = msg;
+    el.innerText = msg; el.setAttribute('role', 'status');
+    if (act) { var b = document.createElement('button'); b.type = 'button'; b.innerText = act; b.onclick = function() { el.style.display = 'none'; fn(); }; el.appendChild(b); }
     el.style.display = '';
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function() { el.style.display = 'none'; }, 3000);
+    toastTimer = setTimeout(function() { el.style.display = 'none'; }, act ? 6000 : 3000);
 }
 
 function saveBtnHTML(id) {
@@ -6580,6 +6737,7 @@ async function toggleSave(id, ev) {
         if (currentMode === 'saved') enterSaved();
         return;
     }
+    if (!was) showToast(t('savedDone'), t('savedOpen'), function() { setMode('saved', true); });
     if (currentMode === 'saved' && was) {
         document.querySelectorAll('#sv-results [data-save-id="' + id + '"]').forEach(function(b) {
             var card = b.closest('.project-card');
@@ -6602,6 +6760,11 @@ async function enterSaved() {
     grid.innerHTML = '';
     savedShown = 0;
     document.getElementById('sv-more-wrap').style.display = 'none';
+    if (!loginUser) {
+        document.getElementById('sv-status').innerText = '';
+        grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><div>' + esc(t('savedLogin')) + '</div><div class="empty-btns"><button type="button" class="load-more-btn" onclick="openLogin()">' + esc(t('loginBtn')) + '</button></div></div>';
+        return;
+    }
     document.getElementById('sv-status').innerText = t('loadingMore');
     try {
         await loadSaves();
@@ -6945,13 +7108,12 @@ function readUrlState() {
 function applyUrlState(st, rankingOk) {
     var sort = st.sort, skill = st.skill;
     if (!rankingOk) {                       // 順位表が使えないときは、技術力の条件を外す
-        if (sort === 'skill' || sort === 'fewest') sort = 'random';
+        if (sort === 'skill' || sort === 'fewest') sort = st.m === 's' ? 'relevance' : 'random';
         skill = 'all';
     }
     var setVal = function(id, v) { document.getElementById(id).value = v; };
     var openFilter = function(prefix) {
-        document.getElementById(prefix + '-filter-box').classList.remove('hidden');
-        document.getElementById(prefix + '-filter-btn').classList.add('active');
+        setFilterOpen(prefix, true);
     };
     var anyFilter = st.lmin || st.lmax || st.author || skill !== 'all' || st.g;
 
@@ -6962,7 +7124,7 @@ function applyUrlState(st, rankingOk) {
             el.classList.toggle('active', tabOrder[i] === sTab);
         });
         setVal('query', st.q);
-        sSort = sort || 'random';
+        sSort = sort || 'relevance';
         setVal('s-sort-select', sSort);
         document.getElementById('s-refresh-btn').style.setProperty('display', sSort === 'random' ? 'flex' : 'none', 'important');
         setVal('s-loves-min', st.lmin); setVal('s-loves-max', st.lmax); setVal('s-author-exact', st.author);
@@ -8069,7 +8231,7 @@ function chatSb3CardHTML(f, mb) {
         '<div class="sc-head"><span class="sc-ico">sb3</span><span class="sc-body"><b>' + esc(f.name) + '</b><small>' + mb + '</small></span></div>' +
         '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">' + scRunHTML() + '</button>' +
         '<a class="sc-sub" href="' + esc(f.url) + '" download="' + esc(f.name) + '" target="_blank" rel="noopener">' + scIco('save') + esc(ct('sb3Save')) + '</a>' +
-        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=233&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '" title="' + esc(ct('sb3Open')) + '" aria-label="' + esc(ct('sb3Open')) + '">' + scIco('out') + 'BoostFrog</a></div></div></div>';
+        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=234&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '" title="' + esc(ct('sb3Open')) + '" aria-label="' + esc(ct('sb3Open')) + '">' + scIco('out') + 'BoostFrog</a></div></div></div>';
 }
 
 function scIco(k) {
@@ -8730,7 +8892,7 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=233&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=234&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coVisit(id, { title: (info && info.title) || '' });
@@ -10381,7 +10543,7 @@ async function reviewApplication(id, status) {
 
 // ===== 追加機能: ジャンル / ランキング / プロフィール / 管理 / 未読 =====
 var NT = {
-  ja: { back: '← もどる', rankWeek: '今週', rankAll: '総合', rankEmpty: '今週はまだ評価がありません', rankStat: function(a, c, s) { return '★' + a + '（' + c + '件）' + (s ? ' ・保存 ' + s : ''); },
+  ja: { back: '← もどる', rankWeek: '今週', rankAll: '総合', rankEmpty: '今週はまだ評価がありません', rankNote: '「今週」は、この7日間に新しくついた評価だけを数えます。同じ★でも、評価した人が多い作品ほど上になり、評価のつけ方が甘い人・厳しい人の差も直して順位を決めています。', rankStat: function(a, c, s) { return '今週 ★' + Number(a).toFixed(1) + '（' + c + '件）' + (s ? ' ・保存 ' + s : ''); },
     genreAll: 'すべてのジャンル', genreTitle: 'ジャンル（あてはまるものを選ぶ。2人以上、または運営が選ぶと確定）', genreErr: 'ジャンルを保存できませんでした', genreMax: '投票できる数の上限に達しました',
     g_3d: '3D', g_physics: '物理', g_engine: 'ゲームエンジン', g_render: '描画・レンダリング', g_algorithm: 'アルゴリズム', g_math: '数学', g_tool: 'ツール', g_media: '映像・画像', g_audio: '音', g_ai: 'AI・機械学習', g_other: 'その他',
     pfSwitch: 'アカウント切り替え', pfMain: '本垢', pfSub: 'サブ垢', pfAdd: 'サブ垢を追加', pfErr: '切り替えできませんでした',
@@ -10389,7 +10551,7 @@ var NT = {
     aApps: '申請', aReports: '通報', aBans: '投稿禁止', aEmpty: 'ありません', aHide: '隠す', aRestore: '戻す', aDelete: '削除', aBan: '投稿禁止', aUnban: '解除', aBanName: 'ユーザー名', aBanAdd: '禁止する', aDone: '反映しました', aFail: '失敗しました', aReports2: '通報数', aHidden: '（非表示中）',
     sortLoves: 'ハート順', sortNewest: '新しい順', sortOldest: '古い順',
     ppBy: '作者', ppHow: '使い方', shLink: 'この作品のリンクをコピー', lnkCopy: 'リンクをコピー', shPage: '作品ページ', shTap: '▶ 旗をタップで開始', shModeTap: 'タップで開始（速い）', shModeAuto: '自動実行', shInfo: '使い方・メモ', shOpen: 'ショートで見る', shBtn: 'ショート', ppAuto: '開いたらすぐ実行', ppInfoFail: '読み込めませんでした', ppNotes: 'メモとクレジット', ppPlay: '▶ ここで実行', ppStop: '■ 停止', ppScratch: 'Scratchで開く', ppTW: 'BoostFrogで開く', ppRate: 'この作品を評価', ppDist: '評価の内訳', ppPeople: function(n) { return n + '人'; }, ppNoRate: 'まだ評価がありません', ppLoginRate: '評価するにはログインしてください', ppRemove: '評価を取り消す', ppNotFound: 'この作品は収録されていません', ppSaved: '評価しました', ppFail: '評価できませんでした', ppAvg: function(a, c) { return '★' + a + '（' + c + '件）'; }, ppLogout: 'ログアウト' },
-  en: { back: '← Back', rankWeek: 'This week', rankAll: 'All time', rankEmpty: 'No ratings this week yet', rankStat: function(a, c, s) { return '★' + a + ' (' + c + ')' + (s ? ' · saved ' + s : ''); },
+  en: { back: '← Back', rankWeek: 'This week', rankAll: 'All time', rankEmpty: 'No ratings this week yet', rankNote: '"This week" counts only ratings added in the last 7 days. With the same stars, projects rated by more people rank higher, and strict or generous raters are balanced out.', rankStat: function(a, c, s) { return 'This week ★' + Number(a).toFixed(1) + ' (' + c + ')' + (s ? ' · saved ' + s : ''); },
     genreAll: 'All genres', genreTitle: 'Genres (pick any that fit; confirmed with 2 votes or one from staff)', genreErr: 'Could not save genre', genreMax: 'Vote limit reached',
     g_3d: '3D', g_physics: 'Physics', g_engine: 'Game engine', g_render: 'Rendering', g_algorithm: 'Algorithm', g_math: 'Math', g_tool: 'Tool', g_media: 'Image / video', g_audio: 'Audio', g_ai: 'AI / ML', g_other: 'Other',
     pfSwitch: 'Switch account', pfMain: 'main', pfSub: 'sub', pfAdd: 'Add a sub account', pfErr: 'Could not switch accounts',
@@ -10481,7 +10643,7 @@ async function toggleGenreVote(g) {
 var rankPeriod = 'week';
 function setRankPeriod(p) { rankPeriod = p; enterRank(); updateUrl(); }
 function rankCard(p, i, stat) {
-    return '<div class="rank-wrap"><span class="rank-num' + (i < 3 ? ' r' + (i + 1) : '') + '">' + (i + 1) + '</span>' + cardHTML(p) + (stat ? '<div class="rank-stat">' + esc(stat) + '</div>' : '') + '</div>';
+    return '<div class="rank-wrap' + (stat ? ' week' : '') + '"><span class="rank-num' + (i < 3 ? ' r' + (i + 1) : '') + '">' + (i + 1) + '</span>' + cardHTML(p) + (stat ? '<div class="rank-stat">' + esc(stat) + '</div>' : '') + '</div>';
 }
 async function enterRank() {
     document.getElementById('rank-week-btn').innerText = nt('rankWeek');
@@ -10506,7 +10668,7 @@ async function enterRank() {
         var ordered = ids.map(function(i) { return byId[i]; }).filter(Boolean);
         if (rankPeriod === 'all') ordered = ordered.slice(0, 50);
         list.innerHTML = ordered.length
-            ? '<div class="project-grid">' + ordered.map(function(p, i) { return rankCard(p, i, stats[p.id]); }).join('') + '</div>'
+            ? (rankPeriod === 'week' ? '<div class="status-text">' + esc(nt('rankNote')) + '</div>' : '') + '<div class="project-grid">' + ordered.map(function(p, i) { return rankCard(p, i, stats[p.id]); }).join('') + '</div>'
             : '<div class="status-text">' + esc(nt('rankEmpty')) + '</div>';
         loadRatings(list);
     } catch (e) { list.innerHTML = '<div class="status-text">' + esc(t('skillErr')) + '</div>'; }
@@ -10984,7 +11146,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=233&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=234&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

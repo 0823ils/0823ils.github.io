@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja">
-<head><script>window.__bfVer=237</script>
+<head><script>window.__bfVer=238</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -11626,10 +11626,10 @@ const listReplace = (list, idx, value) => {
     if (index === -1) {
         return;
     }
-    if (index === 0) {
+    if (index === list.value.length - 1) {
+        list.value.pop();   // 先に見る。最後の1個を shift で消すと、配列の入れ物ごと捨てられ、次の追加で毎回作り直しになる
+    } else if (index === 0) {
         list.value.shift();
-    } else if (index === list.value.length - 1) {
-        list.value.pop();
     } else {
         list.value.splice(index, 1);
     }
@@ -11681,12 +11681,24 @@ const listReplace = (list, idx, value) => {
     runtimeFunctions.modP2 = `const modP2 = (n, modulus) => n - (Math.floor(n / modulus) * modulus)`;
     runtimeFunctions.sinDegrees = `const sinDegreesTable = globalState.trigTable(Math.sin);
 const sinDegrees = value => {
-    const i = (value + 720) | 0;
+    let i = value | 0;
+    // 大きい角度も、1周ぶんの表から読む。60000 度くらいを超えると計算の誤差で最後の桁が変わるので、36000 度まで。0 は + と - を元どおりにするため計算する
+    if (i === value && i >= -36000 && i <= 36000) {
+        const known = sinDegreesTable[i % 360 + 720];
+        if (known !== 0) return known;
+    }
+    i = (value + 720) | 0;
     return i >= 0 && i <= 1440 && i - 720 === value ? sinDegreesTable[i] : globalState.roundTrig(Math.sin(Math.PI * value / 180));
 }`;
     runtimeFunctions.cosDegrees = `const cosDegreesTable = globalState.trigTable(Math.cos);
 const cosDegrees = value => {
-    const i = (value + 720) | 0;
+    let i = value | 0;
+    // 大きい角度も、1周ぶんの表から読む。60000 度くらいを超えると計算の誤差で最後の桁が変わるので、36000 度まで。0 は + と - を元どおりにするため計算する
+    if (i === value && i >= -36000 && i <= 36000) {
+        const known = cosDegreesTable[i % 360 + 720];
+        if (known !== 0) return known;
+    }
+    i = (value + 720) | 0;
     return i >= 0 && i <= 1440 && i - 720 === value ? cosDegreesTable[i] : globalState.roundTrig(Math.cos(Math.PI * value / 180));
 }`;
     globalState.roundTrig = (value) => {
@@ -13213,6 +13225,49 @@ var require_jsgen = __commonJS({
       StackOpcode.PEN_DRAW_TRIANGLE
     ]);
     /* 最適化を切って比べるためのスイッチ(URLに ?plainjs) */
+    /* 中のどこかが NaN なら、結果も必ず NaN になる計算 */
+    var CARRIES_NAN = new Set(["CAST_NUMBER", "CAST_NUMBER_OR_NAN", "CONSTANT", "OP_ADD", "OP_SUBTRACT", "OP_MULTIPLY", "OP_DIVIDE", "OP_SQRT", "OP_FLOOR", "OP_CEILING", "OP_ROUND", "OP_ABS", "OP_MOD", "OP_SIN", "OP_COS"].map((name) => InputOpcode[name]));
+    /* 2回計算しても困らない(ほかに影響しない・同じ値になる)もの */
+    var REPEATABLE = new Set([...CARRIES_NAN, ...["CAST_NUMBER_INDEX", "VAR_GET", "PROCEDURE_ARGUMENT", "LIST_LENGTH", "LIST_GET", "OP_BIT", "MOTION_X_GET", "MOTION_Y_GET", "MOTION_DIRECTION_GET", "SENSING_MOUSE_X", "SENSING_MOUSE_Y"].map((name) => InputOpcode[name])]);
+    var repeatable = (block) => {
+      if (!REPEATABLE.has(block.opcode)) return false;
+      for (const key in block.inputs) {
+        const input = block.inputs[key];
+        if (input && input.opcode !== undefined && input.inputs && !repeatable(input)) return false;
+      }
+      return true;
+    };
+    /* まとめられる確認の数。2回計算できない物が入っていたら 0 */
+    var countGuards = (block) => {
+      let count = 0;
+      const walk = (input) => {
+        if (input.opcode === InputOpcode.LIST_GET) {
+          if (input.inputs.index.opcode === InputOpcode.CONSTANT) return typeof input.inputs.index.inputs.value === "number" || input.inputs.index.isConstant("last");
+          if (!input.inputs.index.isAlwaysType(InputType.NUMBER_INTERPRETABLE | InputType.NUMBER_NAN)) count++;
+          return walk(input.inputs.index);
+        }
+        if (!CARRIES_NAN.has(input.opcode)) return repeatable(input);
+        if (input.opcode === InputOpcode.CAST_NUMBER && !input.inputs.target.isAlwaysType(InputType.BOOLEAN)) count++;
+        for (const key in input.inputs) {
+          const child = input.inputs[key];
+          if (child && child.opcode !== undefined && child.inputs && !walk(child)) return false;
+        }
+        return true;
+      };
+      return walk(block) ? count : 0;
+    };
+    var irSize = (value, limit) => {
+      let count = 0;
+      const seen = new Set();
+      const walk = (item) => {
+        if (!item || typeof item !== "object" || count >= limit || seen.has(item)) return;
+        seen.add(item);
+        if (item.opcode !== undefined) count++;
+        for (const key in item) if (key === "inputs" || key === "blocks" || Array.isArray(item) || item.opcode === undefined || Array.isArray(item[key]) || item[key] && item[key].blocks || item[key] && item[key].opcode !== undefined) walk(item[key]);
+      };
+      walk(value);
+      return count;
+    };
     var PLAIN_MODE = typeof location !== "undefined" && /[?&]plainjs/.test(location.search);
     var PROMOTION_SAFE_INPUT = /* @__PURE__ */ new Set([
       InputOpcode.CONSTANT,
@@ -13461,7 +13516,15 @@ var require_jsgen = __commonJS({
           if (mayBeNaN(right)) checks.push(`${b} === ${b}`);
         }
         const compare = `${a} ${operator} ${b}`;
-        const fast = checks.length ? `${checks.join(" && ")} ? ${compare} : ${slow}(${a}, ${b})` : compare;
+        /* 数(とNaN)どうしなら関数はいらない。NaN は文字の "NaN" として比べる決まりなので、どの数よりも大きい */
+        if (checks.length && known(left) && known(right)) {
+          const [strange, other, ok] = guard === "right" ? [b, a, !mayBeNaN(left)] : [a, b, !mayBeNaN(right)];
+          const extra = operator === "===" ? ok ? "" : ` || ${a} !== ${a} && ${b} !== ${b}` : ` || ${strange} !== ${strange}${ok ? "" : ` && ${other} === ${other}`}`;
+          return primary(`(${before}${compare}${extra})`);
+        }
+        /* 数の変数をそのまま関数に渡すと、ブラウザはその変数をずっと箱に入れて持つ(遅い)。+ 0 した別の値を渡す */
+        const pass = (input, name) => known(input) && !/^-?\d/.test(name) ? `${name} + 0` : name;
+        const fast = checks.length ? `${checks.join(" && ")} ? ${compare} : ${slow}(${pass(left, a)}, ${pass(right, b)})` : compare;
         return primary(`(${before}${fast})`);
       }
       descendLowercased(block) {
@@ -13476,6 +13539,40 @@ var require_jsgen = __commonJS({
        * @returns {Expression} Compiled input and how tightly it binds.
        */
       descendInputExpression(block) {
+        /* 「数でなければ0」の確認を、計算のたびではなく、式の最後に1回だけにする。
+           数でない値(NaN)は、足す・掛ける・切り捨てなどをしても最後まで残る。だから最後が数なら、途中も全部数。
+           最後が数でなかったときだけ、1つずつ確かめる元の計算をやり直す(答えは元とまったく同じ) */
+        const raw = this._raw;
+        if (raw) {
+          const reused = block.reuse && this.reuseLocal(block.reuse);
+          if (!reused && CARRIES_NAN.has(block.opcode)) return this.descendPlainExpression(block);
+          const index = !reused && block.opcode === InputOpcode.LIST_GET ? block.inputs.index : null;
+          let rawIndex = null;
+          if (index && !(index.opcode === InputOpcode.CONSTANT)) {
+            const inner = this.descendInputExpression(index);
+            if (index.isAlwaysType(InputType.NUMBER_INDEX)) {
+              return primary(`${this.referenceVariable(block.inputs.list)}.value[${inner.precedence < Precedence.ADDITIVE ? `(${inner.js})` : inner.js} - 1]`);
+            }
+            rawIndex = index.isAlwaysType(InputType.NUMBER_OR_NAN) ? inner.js : unaryPlus(inner.precedence < Precedence.UNARY ? `(${inner.js})` : inner.js).js;
+          }
+          this._raw = false;
+          const result = this.descendPlainExpression(block, rawIndex);
+          this._raw = true;
+          return result;
+        }
+        if (this._careful || this._noCollapse || !CARRIES_NAN.has(block.opcode) || block.opcode === InputOpcode.CONSTANT || block.reuse && this.reuseLocal(block.reuse)) return this.descendPlainExpression(block);
+        if (countGuards(block) < 2) return this.descendPlainExpression(block);
+        const temp = this.localVariables.next();
+        this.expressionTempVariables.push(temp);
+        this._raw = true;
+        const fast = this.descendPlainExpression(block);
+        this._raw = false;
+        this._careful = true;
+        const careful = this.descendPlainExpression(block);
+        this._careful = false;
+        return expression(`(${temp} = ${fast.js}) === ${temp} ? ${temp} : ${careful.precedence < Precedence.CONDITIONAL ? `(${careful.js})` : careful.js}`, Precedence.CONDITIONAL);
+      }
+      descendPlainExpression(block, rawIndex = null) {
         if (block.reuse) {
           const local = this.reuseLocal(block.reuse);
           if (local) return primary(local);
@@ -13496,6 +13593,7 @@ var require_jsgen = __commonJS({
             if (node.target.isAlwaysType(InputType.BOOLEAN)) {
               return unaryPlus(at(node.target, Precedence.UNARY));
             }
+            if (this._raw) return node.target.isAlwaysType(InputType.NUMBER_OR_NAN) ? this.descendInputExpression(node.target) : unaryPlus(at(node.target, Precedence.UNARY));
             const temp = this.localVariables.next();
             this.expressionTempVariables.push(temp);
             if (node.target.isAlwaysType(InputType.NUMBER_OR_NAN)) {
@@ -13551,6 +13649,22 @@ var require_jsgen = __commonJS({
             return primary(`listContents(${this.referenceVariable(node.list)})`);
           case InputOpcode.LIST_GET: {
             const list = this.referenceVariable(node.list);
+            /* 番号が整数の時は、整数のまま読む。切り捨て(floor)を通すと小数の計算になり、3倍くらい遅かった */
+            const whole = () => {
+              const index = this.localVariables.next(), integer = this.localVariables.next();
+              this.expressionTempVariables.push(index, integer);
+              return [index, integer];
+            };
+            if (rawIndex) {   // まとめて確かめる計算の中。番号が変な時は NaN になり、元の計算でやり直される
+              const [index, integer] = whole();
+              return expression(`(${integer} = (${index} = ${rawIndex}) | 0) === ${index} && ${integer} > 0 ? ${list}.value[${integer} - 1] : ${index} >= 1 ? ${list}.value[Math.floor(${index}) - 1] : NaN`, Precedence.CONDITIONAL);
+            }
+            if (!PLAIN_MODE && !this._noCollapse && environment.supportsNullishCoalescing && node.index.opcode !== InputOpcode.CONSTANT && !node.index.isAlwaysType(InputType.NUMBER_INDEX)) {
+              const [index, integer] = whole();
+              const number = node.index.isAlwaysType(InputType.NUMBER_OR_NAN);
+              const read = `(${integer} = ${index} | 0) === ${index} ? ${integer} > 0 ? ${list}.value[${integer} - 1] ?? "" : "" : ${index} >= 1 ? ${list}.value[Math.floor(${index}) - 1] ?? "" : ""`;
+              return expression(number ? `(${index} = ${argument(node.index)}, ${read})` : `typeof (${index} = ${argument(node.index)}) === "number" ? ${read} : listGet(${list}.value, ${index})`, number ? Precedence.CALL : Precedence.CONDITIONAL);
+            }
             if (environment.supportsNullishCoalescing) {
               if (node.index.isAlwaysType(InputType.NUMBER_INTERPRETABLE | InputType.NUMBER_NAN)) {
                 const index = at(node.index.toType(InputType.NUMBER_INDEX), Precedence.ADDITIVE);
@@ -13563,7 +13677,7 @@ var require_jsgen = __commonJS({
             if (!PLAIN_MODE && environment.supportsNullishCoalescing) {
               const index = this.localVariables.next();
               this.expressionTempVariables.push(index);
-              return expression(`typeof (${index} = ${argument(node.index)}) === "number" && ${index} >= 1 ? ${list}.value[Math.floor(${index}) - 1] ?? "" : listGet(${list}.value, ${index})`, Precedence.CONDITIONAL);
+              return expression(`typeof (${index} = ${argument(node.index)}) === "number" ? ${index} >= 1 ? ${list}.value[Math.floor(${index}) - 1] ?? "" : "" : listGet(${list}.value, ${index})`, Precedence.CONDITIONAL);
             }
             return primary(`listGet(${list}.value, ${argument(node.index)})`);
           }
@@ -14188,7 +14302,7 @@ yield;
           }
           case StackOpcode.LIST_DELETE: {
             const list = this.referenceVariable(node.list);
-            if (node.index.isConstant("last")) {
+            if (node.index.isConstant("last") || !PLAIN_MODE && node.index.opcode === InputOpcode.LIST_LENGTH && this.referenceVariable(node.index.inputs.list) === list) {
               this.source += `${list}.value.pop();
 `;
               this.source += `${list}._monitorUpToDate = false;
@@ -14196,7 +14310,8 @@ yield;
               break;
             }
             if (node.index.isConstant(1)) {
-              this.source += `${list}.value.shift();
+              this.source += PLAIN_MODE ? `${list}.value.shift();
+` : `if (${list}.value.length === 1) ${list}.value.pop(); else ${list}.value.shift();
 `;
               this.source += `${list}._monitorUpToDate = false;
 `;
@@ -14231,6 +14346,26 @@ yield;
             break;
           }
           case StackOpcode.LIST_REPLACE:
+            if (!PLAIN_MODE) {
+              // 関数を呼ばずに、その場で書く。書く値をほかの関数に渡すと、ブラウザが値を毎回メモリに置くので、番号だけを直す
+              const list = this.referenceVariable(node.list);
+              const at = this.localVariables.next(), item = this.localVariables.next(), values = this.localVariables.next();
+              this.expressionTempVariables.push(at, item, values);
+              const canon = window.__nn && !/[?&]nonorm/.test(location.search) ? window.__nn : null;   // 数の形の文字は数にして入れる
+              const constant = node.item.opcode === InputOpcode.CONSTANT ? node.item.inputs.value : null;
+              const canonical = canon && typeof constant === "string" ? canon(constant) : constant;
+              this.source += `${at} = ${this.descendInputAt(node.index, Precedence.LOWEST)};
+${item} = ${typeof canonical === "number" ? numberLiteral(canonical).js : this.descendInputAt(node.item, Precedence.LOWEST)};
+${canon && constant === null && !node.item.isAlwaysType(InputType.NUMBER_OR_NAN | InputType.BOOLEAN) ? `if (typeof ${item} === "string") ${item} = window.__nn(${item});
+` : ""}${values} = ${list}.value;
+${node.index.isAlwaysType(InputType.NUMBER_OR_NAN) ? "" : `if (typeof ${at} !== "number") ${at} = listIndexSlow(${at}, ${values}.length) + 1;
+`}if (${at} >= 1 && ${at} < ${values}.length + 1) {
+${values}[(${at} | 0) - 1] = ${item};
+${list}._monitorUpToDate = false;
+}
+`;
+              break;
+            }
             this.source += `listReplace(${this.referenceVariable(node.list)}, ${this.descendInputAt(node.index, Precedence.LOWEST)}, ${this.descendInputAt(node.item, Precedence.LOWEST)});
 `;
             break;
@@ -15232,6 +15367,7 @@ ${this.source}} finally { __bfDbg.l(__bfT); }
        * @returns {Function} The factory function for the script.
        */
       compile() {
+        if (PLAIN_MODE || this.sampler || irSize(this.script.stack, 3000) >= 3000) this._noCollapse = true;
         if (this.script.stack) {
           this.descendStack(this.script.stack, new Frame(false));
         }

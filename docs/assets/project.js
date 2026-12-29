@@ -6,6 +6,12 @@ html{background:#edf4f0}html[data-theme="dark"]{background:#0f1613}
 body{margin:0;font-family:sans-serif;background:#edf4f0;color:#111}
 html[data-theme="dark"] body{background:#0f1613;color:#e6efea}
 #nf{text-align:center;padding:48px}
+/* 中の画面が出るまでの表示(題名・絵・戻る)。長くかかったら、やり直すボタンも出す */
+#wt{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;box-sizing:border-box;background:var(--s);color:var(--i);text-align:center;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overflow:auto}
+#wt img{width:min(320px,70vw);aspect-ratio:4/3;object-fit:cover;border-radius:12px;background:var(--t)}
+#wt b{font-size:18px;max-width:90vw;overflow-wrap:anywhere}#wt span{font-size:13px;opacity:.8}
+#wt div{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+#wt a,#wt button{padding:9px 16px;border:1px solid var(--b);border-radius:18px;background:none;color:var(--b);font:700 14px system-ui,sans-serif;text-decoration:none;cursor:pointer}
 /* 高さは「いつでも見えている分」(svh)にする。dvh は、アドレスバーのない全画面のアプリでも、バーが消えた分まで広く出ることがあり、下が画面の外に隠れる */
 html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 iframe{display:block;position:fixed;left:0;top:0;width:100%;height:100%;height:calc(min(100svh,100dvh) - env(safe-area-inset-bottom,0px));border:0}
@@ -41,12 +47,29 @@ html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-sc
   document.addEventListener('DOMContentLoaded', function () {
     if (document.title === 'scratch TWC') document.title = 'BoostFrog - ' + id;
     var f = el('iframe');
-    f.src = '/boostfrog/?v=233' + location.search.replace(/^\?/, '&') + '#' + id;
+    f.src = '/boostfrog/?v=234' + location.search.replace(/^\?/, '&') + '#' + id;
     f.title = 'BoostFrog';
     f.allow = 'fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope';
     f.allowFullscreen = true;
     document.body.textContent = '';
     document.body.append(f);
+    // 待っている間の表示
+    var og = function (k) { var m = document.querySelector('meta[property="og:' + k + '"]'); return m ? m.content : ''; };
+    var wt = el('div'), pic = el('img'), say = el('span', '', '作品を開いています…'), acts = el('div'), bk = el('button', '', '← 一覧に戻る'), t0 = Date.now(), late = false;
+    wt.id = 'wt'; pic.alt = ''; pic.src = og('image') || 'https://uploads.scratch.mit.edu/get_image/project/' + id + '_480x360.png'; pic.onerror = function () { pic.remove(); };
+    bk.type = 'button'; bk.onclick = function () { goBack(); };
+    say.setAttribute('role', 'status'); acts.append(bk);
+    wt.append(pic, el('b', '', og('title') || '作品 ' + id), el('span', '', og('description')), say, acts); document.body.append(wt);
+    var look = setInterval(function () {
+      var up = false; try { up = !!f.contentDocument.getElementById('loadingOverlay') && !!f.contentDocument.body.offsetHeight; } catch (_) {}
+      if (up) { clearInterval(look); wt.remove(); f.focus(); return; }
+      if (!late && Date.now() - t0 > 15000) {
+        late = true; say.textContent = '時間がかかっています。通信が遅いか、切れているかもしれません。';
+        var again = el('button', '', 'もう一度読み込む'), sc = el('a', '', 'Scratchで見る');
+        again.type = 'button'; again.onclick = function () { location.reload(); }; sc.href = 'https://scratch.mit.edu/projects/' + id + '/';
+        acts.append(again, sc);
+      }
+    }, 100);
     // 見えている高さより大きくなっていたら、縮める。?size=1 を付けると、測った値を画面に出す(調べる用)
     var probe = function (css) { var e = el('div'); e.style.cssText = 'position:fixed;top:0;width:0;visibility:hidden;height:' + css; document.body.append(e); var h = e.getBoundingClientRect().height; e.remove(); return h; };
     var info = null;

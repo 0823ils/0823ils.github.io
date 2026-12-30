@@ -81,9 +81,9 @@
   function cloud() {
     if (CL !== undefined) return CL; var s = window.__scaf, id = P.get('id') || ''; CL = null;
     if (!/^\d{1,12}$/.test(id) || !s || !s.cloudManager || !s.vm.runtime.hasCloudData()) return CL;
-    var state = 'off', via = '', ws = null, tries = 0, timer = 0, sendT = 0, last = 0, buf = new Map(), waits = [], lead = 0, bt = B.cloud;
+    var state = 'off', via = '', ws = null, tries = 0, timer = 0, sendT = 0, last = 0, buf = new Map(), waits = [], lead = 0, late = false, bt = B.cloud;
     function show(k) { state = k; bt.hidden = false; bt.className = 'b-cloud is-' + k; bt.title = {off: JA ? 'クラウド変数: 未接続' : 'Cloud variables: not connected', wait: JA ? 'クラウド変数: 接続しています…' : 'Cloud variables: connecting', on: JA ? 'クラウド変数: 接続中' : 'Cloud variables: connected', full: JA ? 'クラウド変数: いまは使えません' : 'Cloud variables: unavailable right now'}[k]; bt.setAttribute('aria-label', bt.title); }
-    function done() { clearTimeout(lead); lead = 0; var w = waits; waits = []; w.forEach(function (f) { f(); }); }
+    function done() { clearTimeout(lead); lead = 0; late = state === 'wait'; var w = waits; waits = []; w.forEach(function (f) { f(); }); }
     function opened() { tries = 0; show('on'); clearTimeout(lead); lead = setTimeout(done, 400); flush(); }   // 今の値は、つながった直後に届く。1つも無ければ、何も来ない
     function data(t) {
       String(t).split('\n').forEach(function (l) { if (!l) return; try { var m = JSON.parse(l); } catch (_) { return; } if (m && m.method === 'set' && !buf.has(m.name)) s.cloudManager.setVariable(p, m.name, m.value); });
@@ -100,7 +100,7 @@
     }
     function connect() {
       clearTimeout(timer); show('wait'); if (!up || via === 'own') return direct();
-      tell({bfe: 'cloud', op: 'open'}); timer = setTimeout(function () { if (via !== 'up') direct(); }, 1500);
+      tell({bfe: 'cloud', op: 'open'}); timer = setTimeout(function () { if (via !== 'up') { tell({bfe: 'cloud', op: 'close'}); direct(); } }, 1500);
     }
     window.addEventListener('message', function (e) {
       if (e.source !== up || !e.data || !e.data.bfeCloud || via === 'own' || state === 'off') return; var k = e.data.bfeCloud;
@@ -113,11 +113,12 @@
     }
     var p = {enable: function () {}, reload: function () {}, handleUpdateVariable: function (n, v) {
       if (typeof v === 'boolean') v = String(v); if (typeof v === 'number' ? !isFinite(v) : !/^(-?(\d+\.?\d*|\.\d+))?$/.test(v) || v.length > 100000) return;   // 数字だけ。それ以外は、サーバーも受け取らない
-      if (state === 'off') return; buf.set(n, v); if (!sendT) sendT = setTimeout(flush, Math.max(0, 50 - (performance.now() - last)));
+      if (state === 'off' || !/^(☁ |:cloud: )./.test(n) || n.length > 1024) return;   // 形の合わない名前を送ると、サーバーに切られる
+      buf.set(n, v); if (!sendT) sendT = setTimeout(flush, Math.max(0, 50 - (performance.now() - last)));
     }};
     s.cloudManager.addProvider(p); show('off');
     return CL = {
-      open: function (f) { if (state === 'on' && !lead || state === 'full') { f(); return; } waits.push(f); if (!lead) lead = setTimeout(done, 2500); if (state === 'off') connect(); },
+      open: function (f) { if (state === 'on' && !lead || state === 'full' || state === 'wait' && late) { f(); return; }   /* 一度待って届かなかったら、次からは待たない */ waits.push(f); if (!lead) lead = setTimeout(done, 2500); if (state === 'off') connect(); },
       close: function () { if (state === 'off' || state === 'full') return; flush(); clearTimeout(timer); var w = ws; ws = null; show('off'); buf.clear(); if (via === 'up' || !via) tell({bfe: 'cloud', op: 'close'}); else if (w) w.close(); }
     };
   }

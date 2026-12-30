@@ -1,4 +1,4 @@
-/* エディタの便利ツール: 自動保存 / バックパック / 作品チェック / 選んだブロックの操作バー / キー操作 */
+/* エディタの便利ツール: バックパック / 作品チェック / 選んだブロックの操作バー / キー操作 */
 (function () {
   'use strict';
   var P = new URLSearchParams(location.search);
@@ -13,7 +13,6 @@
   function click(id) { var b = $(id); if (b) b.click(); }
   function originals() { var v = vm(); return v ? v.runtime.targets.filter(function (t) { return t.isOriginal; }) : []; }
   function tname(t) { return t.isStage ? T('ステージ', 'Stage') : t.getName(); }
-  function when(ts) { var d = new Date(ts), n = new Date(), z = function (x) { return ('0' + x).slice(-2); }; return (d.toDateString() === n.toDateString() ? T('今日', 'Today') : (d.getMonth() + 1) + '/' + d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
 
   var css = el('style');
   css.textContent =
@@ -75,78 +74,6 @@
       clearInterval(tm); try { w.centerOnBlock(bid); b.select(); } catch (_) {}
     }, 100);
   }
-
-  /* ---------- 自動保存 (このブラウザの中に置く) ---------- */
-  var DB = null, dirty = false, touched = false, saving = null, lastSave = 0, lastMs = 0, sid = Date.now(), quiet = 0, hooked = null;
-  function db() {
-    return DB || (DB = new Promise(function (ok, ng) {
-      var r = indexedDB.open('boostfrog-autosave', 1);
-      r.onupgradeneeded = function () { r.result.createObjectStore('meta', {keyPath: 'id'}); r.result.createObjectStore('data'); };
-      r.onsuccess = function () { ok(r.result); }; r.onerror = function () { DB = null; ng(r.error); };
-    }));
-  }
-  function tx(mode, fn) { return db().then(function (d) { return new Promise(function (ok, ng) { var t = d.transaction(['meta', 'data'], mode), q = fn(t.objectStore('meta'), t.objectStore('data')); t.oncomplete = function () { ok(q && q.result); }; t.onerror = t.onabort = function () { ng(t.error); }; }); }); }
-  function backups() { return tx('readonly', function (m) { return m.getAll(); }).then(function (a) { return a.sort(function (x, y) { return y.id - x.id; }); }); }
-  function drop(ids) { return tx('readwrite', function (m, d) { ids.forEach(function (i) { m.delete(i); d.delete(i); }); }); }
-  function hook() {
-    var v = vm(); if (!v || hooked === v) return; hooked = v;
-    v.runtime.on('PROJECT_LOADED', function () { dirty = unsaved = touched = false; sid = Date.now(); quiet = Date.now() + 2500; });
-    v.runtime.on('PROJECT_CHANGED', function () { if (Date.now() > quiet && touched) dirty = unsaved = true; });
-  }
-  ['pointerdown', 'keydown'].forEach(function (n) { document.addEventListener(n, function (e) { if (isOpen() && bd().contains(e.target)) touched = true; }, true); });
-  function projName() { var n = window.__bfName && window.__bfName(); return String(n || T('名前なし', 'Untitled')).trim(); }
-  function autosave() {
-    var v = vm(); if (saving) return saving; if (!v || !dirty) return Promise.resolve();
-    dirty = false; var t0 = performance.now(), my = sid, name = projName();
-    return saving = Promise.resolve(v.saveProjectSb3()).then(function (blob) {
-      if (my !== sid) return;
-      lastMs = performance.now() - t0;
-      var m = {id: Date.now(), sid: my, name: name, size: blob.size, saved: false};
-      return tx('readwrite', function (a, d) { a.put(m); d.put(blob, m.id); }).then(function () { lastSave = Date.now(); return backups(); }).then(function (all) {
-        var per = {}, total = 0, old = []; all.forEach(function (b, i) { per[b.sid] = (per[b.sid] || 0) + 1; total += b.size; if (i && (per[b.sid] > 3 || i >= 10 || total > 3e8)) old.push(b.id); });
-        if (old.length) return drop(old);
-      });
-    }).catch(function (e) { dirty = true; lastSave = Date.now(); console.warn('[autosave]', e); }).then(function () { saving = null; });
-  }
-  var unsaved = false;
-  window.__bfDirty = function () { return dirty || unsaved; };   /* ファイルに保存していない変更があるか */
-  window.__bfSaved = function () { dirty = unsaved = false; backups().then(function (a) { var mine = a.filter(function (b) { return b.sid === sid; }); return tx('readwrite', function (m) { mine.forEach(function (b) { b.saved = true; m.put(b); }); }); }).catch(function () {}); };
-  setInterval(function () {
-    hook(); if (!dirty || Date.now() - lastSave < 45000) return;
-    var w = ws(); if (w && w.isDragging && w.isDragging()) return;
-    // 保存に時間がかかる作品は、動かしている間は止まって見えないように後回しにする
-    var v = vm(); if (lastMs > 250 && v.runtime.threads.length && Date.now() - lastSave < 3e5) return;
-    autosave();
-  }, 5000);
-  hook(); setTimeout(hook, 1500);
-  document.addEventListener('visibilitychange', function () { if (document.hidden) autosave(); });
-  function blobOf(id) { return tx('readonly', function (_, d) { return d.get(id); }); }
-  function restore(b) {
-    return Promise.resolve(autosave()).then(function () { return blobOf(b.id); }).then(function (x) { return x.arrayBuffer(); }).then(function (buf) { closePanel(); window.__twSaveHandle = null; return window.__twLoadProject(buf, b.name); })
-      .then(function () { toast(T('「' + b.name + '」を ' + when(b.id) + ' の状態に戻しました', 'Restored "' + b.name + '"')); }).catch(function () { toast(T('戻せませんでした', 'Could not restore')); });
-  }
-  function openBackups() {
-    var body = openPanel(T('自動保存', 'Autosave'));
-    body.appendChild(el('p', 'bf-note', T('編集すると、約1分ごとにこのブラウザの中へ保存します。別の端末からは見えません。', 'Your edits are kept in this browser about once a minute.')));
-    Promise.resolve(autosave()).then(backups).then(function (a) {
-      if (!a.length) body.appendChild(el('p', 'bf-note', T('まだ保存はありません。', 'Nothing saved yet.')));
-      a.forEach(function (b) {
-        var r = row(body, b.name, when(b.id) + '　' + (b.size > 1e6 ? (b.size / 1e6).toFixed(1) + ' MB' : Math.ceil(b.size / 1e3) + ' KB'));
-        r.btn(T('ファイルにする', 'Download'), function () { blobOf(b.id).then(function (x) { var l = el('a'); l.href = URL.createObjectURL(x); l.download = b.name.replace(/[\\/:*?"<>|]/g, '_') + '.sb3'; l.click(); setTimeout(function () { URL.revokeObjectURL(l.href); }, 2000); }); });
-        if (!P.has('collab')) r.btn(T('戻す', 'Restore'), function (x) { if (x.dataset.ok) return restore(b); x.dataset.ok = 1; x.textContent = T('本当に戻す', 'Confirm'); x.classList.add('bfgo'); }, '');
-      });
-    }).catch(function () { body.appendChild(el('p', 'bf-note', T('このブラウザでは自動保存を使えません。', 'Autosave is unavailable in this browser.'))); });
-  }
-  /* 保存しないまま閉じたときは、次に開いたときに続きを出す */
-  var linked = P.get('project') || P.get('id') || P.get('p') || P.get('projectId') || P.get('project_id') || P.get('project_url') || P.has('collab') || /^#\/?(\d+|https?:)/i.test(location.hash || '');
-  if (!linked && P.get('new') !== 'none' && !P.has('win')) setTimeout(function () {
-    backups().then(function (a) {
-      var b = a[0], seen = ''; try { seen = localStorage.getItem('bfAskSeen'); } catch (_) {}
-      if (!b || b.saved || String(b.id) === seen || touched) return;
-      var done = function () { try { localStorage.setItem('bfAskSeen', b.id); } catch (_) {} };
-      toast(T('前回の「' + b.name + '」(' + when(b.id) + ')が残っています', 'Unsaved work: ' + b.name), [[T('続きを開く', 'Open'), function () { done(); restore(b); }, 'bfgo'], [T('閉じる', 'Dismiss'), done]], 0);
-    }).catch(function () {});
-  }, 2600);
 
   /* ---------- 作品チェック ---------- */
   function check() {
@@ -223,7 +150,7 @@
     add(0, 'check', T('作品チェック', 'Project check'), T('使っていない変数や、つなぎ忘れを探す', 'Finds unused or disconnected parts'), openCheck);
     if (window.__twMd) add(1, 'cube', T('AIの3Dモデル', 'AI 3D models'), T('AIが作ったモデルを見る・入れる', 'View and insert AI models'), function () { window.__twMd.show(); });
     if (window.__bfApp && window.__bfCoEdit) add(1, 'co', T('共同編集', 'Co-edit'), T('友だちと一緒に作る', 'Build together'), window.__bfCoEdit);
-    add(2, 'back', T('自動保存から戻す', 'Autosave'), T('前の状態に戻す', 'Go back to an earlier state'), openBackups);
+    if (window.__twRestorePoints) add(2, 'back', T('復元ポイント', 'Restore points'), T('前の状態に戻す', 'Go back to an earlier state'), window.__twRestorePoints.open);
     if (!matchMedia('(pointer:coarse)').matches) add(2, 'keys', T('キー操作の一覧', 'Shortcuts'), '', openKeys);
     if (!window.__bfApp) add(2, 'app', T('アプリ版', 'Get the app'), T('Windows・Mac・Android', 'Windows, Mac, Android'), function () { window.open('/app/', '_blank'); });
     return g;

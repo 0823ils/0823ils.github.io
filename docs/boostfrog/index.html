@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja">
-<head><script>window.__bfVer=265</script>
+<head><script>window.__bfVer=266</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -54805,7 +54805,8 @@ function menuFile(){return [
   ['新規',function(){window.__twNew&&window.__twNew(true)}],
   ['コンピューターから読み込む',async function(){var f=document.getElementById('fileInput');if(!f)return;if(typeof window.showOpenFilePicker==='function'){try{var hs=await window.showOpenFilePicker({types:[{description:'Scratch プロジェクト',accept:{'application/x.scratch.sb3':['.sb3','.sb2','.sprite3']}}]});var h=hs[0],file=await h.getFile();var dt=new DataTransfer();dt.items.add(file);f.files=dt.files;f.dispatchEvent(new Event('change',{bubbles:true}));window.__twSaveHandle=/\.sb3$/i.test(file.name)?h:null;return}catch(e){if(e&&e.name==='AbortError')return}}f.click()}],
   ['上書き保存',function(){window.__twSaveSb3&&window.__twSaveSb3('overwrite')},{bordered:true}],
-  ['名前を付けて保存',function(){window.__twSaveSb3&&window.__twSaveSb3('saveas')}]]}
+  ['名前を付けて保存',function(){window.__twSaveSb3&&window.__twSaveSb3('saveas')}],
+  ['復元ポイント',function(){window.__twRestorePoints&&window.__twRestorePoints.open()},{bordered:true}]]}
 function menuEdit(){var can=!!lastRestore;return [
   [(can?'':'　')+'削除の取り消し（スプライト）',function(){if(!lastRestore){toast('取り消せるスプライトの削除がありません');return}var r=lastRestore;lastRestore=null;
      Promise.resolve(r()).then(function(){var e=rt().getEditingTarget();refreshSel(e&&e.id)})}],
@@ -55693,10 +55694,11 @@ html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!impor
 <script src="info.js?v=4"></script>
 <script src="cokey.js?v=2"></script>
 <script src="aiops.js?v=8"></script>
-<script src="collab.js?v=127"></script>
+<script src="collab.js?v=128"></script>
 <script src="pad.js?v=6"></script>
 <script src="backpack.js?v=2"></script>
-<script src="tools.js?v=10"></script>
+<script src="tools.js?v=11"></script>
+<script src="restore.js?v=1"></script>
 <script src="debug.js?v=4"></script>
 <script src="app.js?v=8"></script>
 <script id="tw-new">(function(){

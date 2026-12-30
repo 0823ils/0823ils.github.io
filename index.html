@@ -1512,6 +1512,19 @@
         #sl-ov .sl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
         #sl-ov .sl-row .grow { flex: 1; }
         #sl-ov .sl-err { color: var(--t-d6336c); font-size: 13px; padding: 12px; }
+        #sl-ov .sl-card { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; margin: 0; padding: 18px 0; }
+        #sl-ov .sl-body > .sl-card:first-child { padding-top: 2px; } #sl-ov .sl-body .sl-card:last-child { border-bottom: 0; }
+        #sl-ov .sl-card h3 { font-size: 15px; } #sl-ov .grow { flex: 1; min-width: 0; }
+        #sl-ov .sl-sw b { display: block; font-size: 15px; } #sl-ov .sl-sw small { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: var(--mute); }
+        #sl-ov .sl-off { margin: 12px 0 0; font-size: 13px; }
+        #sl-ov .sl-pi { border-width: 1px; } #sl-ov .sl-add input, #sl-ov .sw-add input { height: 40px; background: var(--surface); }
+        #sl-ov td.num { font-family: inherit; font-variant-numeric: tabular-nums; } #sl-ov th { font-size: 12px; color: var(--mute); }
+        #sl-ov button.sl-b, #sl-ov .sw-add button { width: auto; min-height: 38px; height: auto; padding: 0 16px; border-radius: 10px; background: var(--brand); font: inherit; font-size: 13px; font-weight: 700; } #sl-ov button.sl-b.off { background: var(--fill); }
+        #sl-ov .sw-add { flex-direction: row; } #sl-ov .sw-add input { width: auto; flex: 1; } #sl-ov .sl-cv { grid-template-columns: 240px minmax(0, 1fr); gap: 24px; } #sl-ov .sl-pl:not(:empty) { margin-bottom: 8px; }
+        #sl-ov input[type=text], #sl-ov .sw-add input { font-family: inherit; font-size: 16px; } #sl-ov input[type=text] { min-height: 40px; } #sl-ov td:first-child, #sl-ov .sl-cv td:last-child { white-space: nowrap; } #sl-ov .sl-chart { height: 110px; } #sl-ov .sl-cv .sl-card { padding: 12px 0; }
+        @media (max-width: 720px) { #sl-ov .sl-cv { grid-template-columns: minmax(0, 1fr); } }
+        #sl-ov .sw-item-h a, #sl-ov .sw-h button { color: var(--brand-ink); } #sl-ov .sw-tg label:has(input:checked) { background: var(--tint); border-color: var(--brand); color: var(--brand-ink); } #sl-ov .sw-ev.unread { background: var(--tint); } #sl-ov .sw-k { background: var(--brand); } #sl-ov .sw-evs, #sl-ov .sw-item { border-color: var(--line); background: var(--surface); }
+        #sl-ov .sw-inline h3 { margin-bottom: 10px; } #sl-ov .sw-add { margin-bottom: 0; } #sl-ov .sw-item { margin: 12px 0 0; }
         .set-notif .notif-mode:empty, .set-notif .notif-push:empty { display: none; }
         /* サイトを開いてすぐ出す「通知をオンにしますか？」 */
         .push-banner { position: fixed; top: 98px; left: 50%; transform: translateX(-50%); width: calc(100% - 24px); max-width: 560px; box-sizing: border-box; z-index: 90; display: none; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,0.18); padding: 12px 14px; font-size: 13px; line-height: 1.5; }
@@ -1744,7 +1757,8 @@
         #sl-ov .sl-box { border: 0; border-radius: 0; }
         #sl-ov .sl-tabs { overflow-x: auto; scrollbar-width: none; }
         #sl-ov .sl-tab { flex: 0 0 auto; white-space: nowrap; }
-        #sl-ov .sl-sw input { flex: none; width: 22px; height: 22px; accent-color: var(--brand); }
+        #sl-ov .sl-sw input[role=switch] { flex: none; appearance: none; -webkit-appearance: none; width: 46px; height: 28px; margin: 0; border: 0; border-radius: 14px; background: radial-gradient(circle at 14px 50%, #fff 10.500px, transparent 11px) var(--line2); }
+        #sl-ov .sl-sw input[role=switch]:checked { background: radial-gradient(circle at 32px 50%, #fff 10.500px, transparent 11px) var(--brand); } #sl-ov .sl-sw input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
         @media (max-width: 720px) {
             .container:has(#link-section:not([style*="none"])) { padding: 8px 14px 24px; }
             #sl-ov .sl-head, #sl-ov .sl-body { padding-left: 2px; padding-right: 2px; }
@@ -2593,10 +2607,15 @@ async function initDB() {
 // 知らない人の作品も動かすので、サイトのログインやデータに触れないように隔離する（sandbox に allow-same-origin は付けない）
 function bfEmbedSrc(what, opt) {
     var q = /^\d{1,12}$/.test(String(what)) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    return '/boostfrog/w/embed.html?v=251&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '') + (opt && opt.card ? '&card' : '') + '&player=' + bfPlayer();
+    return '/boostfrog/w/embed.html?v=252&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '') + (opt && opt.card ? '&card' : '') + '&player=' + bfPlayer();
 }
-// 作品の「ユーザー名」ブロックが返す名前。本当の名前は渡さず、ターボワープと同じ形の名前を、この端末で使い続ける
-function bfPlayer() { var n = ''; try { n = localStorage.getItem('bf_player') || ''; } catch (e) {} if (!/^player\d{4}$/.test(n)) { n = 'player' + ('000' + Math.floor(Math.random() * 1e4)).slice(-4); try { localStorage.setItem('bf_player', n); } catch (e) {} } return n; }
+// 作品の「ユーザー名」ブロックが返す名前。BoostFrogで自分で決めた名前 → ログイン中の名前 → この端末の仮の名前。'*' は「仮の名前を使う」
+function bfPlayer() {
+    var ok = /^[A-Za-z0-9_-]{1,20}$/, n = '', own = ''; try { own = localStorage.getItem('bf_username') || ''; } catch (e) {}
+    if (ok.test(own)) return own;
+    if (own !== '*' && loginUser && loginUser.expires_at > Date.now() && ok.test(loginUser.username)) return loginUser.username;
+    try { n = localStorage.getItem('bf_player') || ''; } catch (e) {} if (!/^player\d{4}$/.test(n)) { n = 'player' + ('000' + Math.floor(Math.random() * 1e4)).slice(-4); try { localStorage.setItem('bf_player', n); } catch (e) {} } return n;
+}
 function bfEmbedFrame(what, opt) {
     var f = document.createElement('iframe');
     f.setAttribute('allow', 'autoplay; fullscreen; gamepad');
@@ -2619,7 +2638,7 @@ var BF_CLOUD = window.__bfCloudHost || 'wss://clouddata.turbowarp.org';
 function bfCloudEnd(f) { var w = f.bfWs; f.bfWs = null; if (w) { clearInterval(w.bfT); w.onclose = w.onmessage = w.onopen = null; w.close(); } }
 function bfCloud(f, src, d) {
     if (!/^\d{1,12}$/.test(f.bfWhat)) return;
-    var say = function(o) { src.postMessage(o, '*'); }, put = function(w, o) { o.user = 'player'; o.project_id = f.bfWhat; w.send(JSON.stringify(o)); };
+    var say = function(o) { src.postMessage(o, '*'); }, put = function(w, o) { o.user = bfPlayer(); o.project_id = f.bfWhat; w.send(JSON.stringify(o)); };
     if (d.op === 'close') return bfCloudEnd(f);
     if (d.op === 'set') { var ws = f.bfWs; if (ws && ws.readyState === 1 && Array.isArray(d.sets)) d.sets.slice(0, 128).forEach(function(x) { if (x && typeof x[0] === 'string' && (typeof x[1] === 'string' || typeof x[1] === 'number')) put(ws, { method: 'set', name: x[0], value: x[1] }); }); return; }
     if (d.op !== 'open') return;
@@ -2681,7 +2700,7 @@ var bfInSkip = false;
 function bfInside(what) {
     if (document.getElementById('bf-inside')) return;
     var q = /^\d+$/.test(what) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    var url = '/boostfrog/?v=255&' + q + '&inside&lang=' + currentLang;
+    var url = '/boostfrog/?v=256&' + q + '&inside&lang=' + currentLang;
     if (window.parent !== window) { window.open(url.replace('&inside', ''), '_blank', 'noopener'); return; }
     var d = document.createElement('div'); d.id = 'bf-inside';
     d.innerHTML = '<iframe title="BoostFrog" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera" allowfullscreen></iframe><button type="button" aria-label="' + esc(ct('sb3Close')) + '"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
@@ -7624,9 +7643,9 @@ async function notifReadAll() {
 // ===== スタジオ通知（登録したスタジオの、コメント・フォロー・作品追加） =====
 var swState = { watches: [], events: [], unread: 0 };
 var SW_T = {
-    ja: { title: 'スタジオ通知', desc: 'スタジオのIDかURLを登録すると、コメント・フォロー・作品の追加を知らせます（30秒ごとに確認）。フォローは、Scratchが人を公開していないので「+N人」で表示します。', ph: 'スタジオのIDまたはURL', add: '登録', c: 'コメント', f: 'フォロー', p: '作品追加', del: '解除', events: '新着', all: 'すべて既読', none: 'まだ通知はありません', noWatch: 'まだスタジオを登録していません',
+    ja: { title: 'スタジオ', desc: 'スタジオのIDかURLを登録すると、コメント・フォロー・作品の追加を知らせます（30秒ごとに確認）。フォローは、Scratchが人を公開していないので「+N人」で表示します。', ph: 'スタジオのURLかID', add: '登録', c: 'コメント', f: 'フォロー', p: '作品追加', del: '解除', events: '新着', all: 'すべて既読', none: 'まだ通知はありません', noWatch: 'まだスタジオを登録していません',
         ev_comment: 'さんがコメント', ev_project: 'さんが作品を追加', ev_follow: 'フォロワーが増えました', k_comment: 'コメント', k_project: '作品', k_follow: 'フォロー', close: '閉じる', login: 'ログインすると使えます', e_not_found: 'そのスタジオは見つかりません', e_already: 'もう登録しています', e_too_many: '登録できるのは10件までです', e_bad: 'IDかURLを入れてください', e_other: 'うまくいきませんでした。あとでもう一度試してください', entry: 'スタジオ通知' },
-    en: { title: 'Studio alerts', desc: 'Add a studio ID or URL to get alerts for comments, follows and new projects (checked every 30 seconds). Scratch does not publish who followed, so follows show as "+N".', ph: 'Studio ID or URL', add: 'Add', c: 'Comments', f: 'Follows', p: 'New projects', del: 'Remove', events: 'Recent', all: 'Mark all read', none: 'No alerts yet', noWatch: 'No studios added yet',
+    en: { title: 'Studios', desc: 'Add a studio ID or URL to get alerts for comments, follows and new projects (checked every 30 seconds). Scratch does not publish who followed, so follows show as "+N".', ph: 'Studio URL or ID', add: 'Add', c: 'Comments', f: 'Follows', p: 'New projects', del: 'Remove', events: 'Recent', all: 'Mark all read', none: 'No alerts yet', noWatch: 'No studios added yet',
         ev_comment: ' commented', ev_project: ' added a project', ev_follow: 'New followers', k_comment: 'Comment', k_project: 'Project', k_follow: 'Follow', close: 'Close', login: 'Log in to use this', e_not_found: 'Studio not found', e_already: 'Already added', e_too_many: 'You can add up to 10', e_bad: 'Enter a studio ID or URL', e_other: 'Something went wrong. Try again later', entry: 'Studio alerts' }
 };
 function swt(k) { var d = SW_T[currentLang === 'en' ? 'en' : 'ja']; return d[k] || SW_T.ja[k] || k; }
@@ -7666,20 +7685,19 @@ function swPaint() {
 }
 function swBodyHTML(modal) {
     var title = {}; swState.watches.forEach(function(w) { title[w.studio_id] = w.title || w.studio_id; });
-    return '<h3>' + esc(swt('title')) + '</h3><p class="sw-desc">' + esc(swt('desc')) + '</p>' +
+    return '<h3>' + esc(swt('title')) + '</h3>' +
         '<form class="sw-add" onsubmit="swAdd(event)"><input id="sw-in" inputmode="numeric" autocomplete="off" placeholder="' + esc(swt('ph')) + '"><button type="submit">' + esc(swt('add')) + '</button></form><div class="sw-err" id="sw-err"></div>' +
         (swState.watches.length ? swState.watches.map(function(w) {
             var sid = esc(w.studio_id);
             function tg(k, key) { return '<label><input type="checkbox"' + (w[k] ? ' checked' : '') + ' onchange="swToggle(\'' + sid + '\',\'' + k + '\',this)">' + esc(swt(key)) + '</label>'; }
             return '<div class="sw-item"><div class="sw-item-h"><a href="https://scratch.mit.edu/studios/' + sid + '/" target="_blank" rel="noopener">' + esc(w.title || w.studio_id) + '</a><small>#' + sid + '</small><button class="sw-del" onclick="swDel(\'' + sid + '\')">' + esc(swt('del')) + '</button></div>' +
                 '<div class="sw-tg">' + tg('on_comment', 'c') + tg('on_follow', 'f') + tg('on_project', 'p') + '</div></div>';
-        }).join('') : '<div class="sw-empty">' + esc(swt('noWatch')) + '</div>') +
-        '<div class="sw-h"><span>' + esc(swt('events')) + '</span>' + (swState.unread ? '<button onclick="swReadAll()">' + esc(swt('all')) + '</button>' : '') + '</div>' +
-        (swState.events.length ? '<div class="sw-evs">' + swState.events.map(function(e) {
+        }).join('') : '') +
+        (!swState.events.length ? '' : '<div class="sw-h"><span>' + esc(swt('events')) + '</span>' + (swState.unread ? '<button onclick="swReadAll()">' + esc(swt('all')) + '</button>' : '') + '</div><div class="sw-evs">' + swState.events.map(function(e) {
             var url = e.kind === 'comment' ? 'https://scratch.mit.edu/studios/' + e.studio_id + '/comments/' : (e.kind === 'project' ? 'https://scratch.mit.edu/studios/' + e.studio_id + '/' : 'https://scratch.mit.edu/studios/' + e.studio_id + '/');
             var head = e.kind === 'follow' ? '<b>' + esc(swt('ev_follow')) + '</b> ' + esc(e.snippet) : '<b>' + esc(e.actor || '?') + '</b>' + esc(swt('ev_' + e.kind)) + '<br>' + esc(e.snippet);
             return '<a class="sw-ev' + (e.read ? '' : ' unread') + '" href="' + esc(url) + '" target="_blank" rel="noopener"><span class="sw-k ' + esc(e.kind) + '">' + esc(swt('k_' + e.kind)) + '</span><span class="sw-ev-b">' + head + '<span class="sw-t">' + esc((title[e.studio_id] || e.studio_id) + ' · ' + swTime(e.created_at)) + '</span></span></a>';
-        }).join('') + '</div>' : '<div class="sw-evs"><div class="sw-empty">' + esc(swt('none')) + '</div></div>') +
+        }).join('') + '</div>') +
         (modal ? '<div style="text-align:right;margin-top:12px"><button class="sw-close" onclick="swClose()">' + esc(swt('close')) + '</button></div>' : '');
 }
 async function swAdd(ev) {
@@ -8406,7 +8424,7 @@ function chatSb3CardHTML(f, mb) {
         '<div class="sc-head"><span class="sc-ico">sb3</span><span class="sc-body"><b>' + esc(f.name) + '</b><small>' + mb + '</small></span></div>' +
         '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">' + scRunHTML() + '</button>' +
         '<a class="sc-sub" href="' + esc(f.url) + '" download="' + esc(f.name) + '" target="_blank" rel="noopener">' + scIco('save') + esc(ct('sb3Save')) + '</a>' +
-        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=255&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '" title="' + esc(ct('sb3Open')) + '" aria-label="' + esc(ct('sb3Open')) + '">' + scIco('out') + 'BoostFrog</a></div></div></div>';
+        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=256&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '" title="' + esc(ct('sb3Open')) + '" aria-label="' + esc(ct('sb3Open')) + '">' + scIco('out') + 'BoostFrog</a></div></div></div>';
 }
 
 function scIco(k) {
@@ -9081,7 +9099,7 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=255&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=256&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.body.classList.add('co-open');
     coVisit(id, { title: (info && info.title) || '' });
@@ -11327,32 +11345,32 @@ async function renderPushRow() {
 }
 // ===== Scratch連携（Scratchの通知を知らせる／クラウド変数を保存する。家のサーバーが動かす） =====
 var SL_T = {
-    ja: { tSubs: 'サブ垢', sTitle: 'アカウント', sHow: '本垢にサブ垢をひも付けると、作品の登録・履歴・書き込みルール・通知を、まとめて使えます。サブ垢は、ワンタップで切り替えられます。', sMain: '本垢', sSub: 'サブ垢', sNow: '使用中', sSwitch: '切り替える', sRemove: '外す', sAddT: 'サブ垢を追加', sName: 'サブ垢のScratchユーザー名', sIssue: 'コードを出す', sStep: 'このコードを、サブ垢のScratchでログインして、認証用の作品にコメントしてください。コメントしたら、下の「確認する」を押します。', sOpen: '認証用の作品を開く', sVerify: '確認する', sCancel: 'やめる', sBadName: 'ユーザー名が正しくありません（英数字・_・-、3〜20文字）', sTaken: 'このアカウントは、すでにひも付いています', sMany: 'サブ垢は、5つまでです', sSame: '本垢と同じアカウントは、追加できません', sErr: 'うまくいきませんでした。少し待って、もう一度試してください', sDone: 'サブ垢を追加しました', sNotFound: 'コメントが見つかりません。サブ垢で、コードをコメントしましたか？', sExpired: 'コードの期限が切れました。もう一度、コードを出してください', sSubLogin: 'いまはサブ垢でログインしています。サブ垢の追加は、本垢に切り替えて行ってください。', sConfirmRm: 'このサブ垢を外しますか？（作品などのデータは消えません）', needLogin: 'Scratch連携を使うには、ログインしてください。', open: 'Scratch連携を開く', h: 'Scratch連携', tNotify: '通知', tCloud: 'クラウド変数', tRules: '書き込み', close: '閉じる',
-        rHead: '書き込みルール', rNone: 'ルールはまだありません', rKind: '種類', kLoad: '読み込み（IDからデータを返す）', kSave: '保存（データをIDごとに保存）', kCalc: '計算（値を計算して返す）', kUser: 'ユーザー別セーブ（変数Aで保存、変数Bで取り出し）', dUser: '変数Aに値を入れると、その値と、入れたユーザーを保存します（同じ人は、いちばん新しい値で上書き）。変数Bを変えると、変えたユーザーが保存した値が、変数Bに返ります。保存が無いときは 0 です。', rUA: '変数A（保存する。例 SAVE）', rUB: '変数B（取り出す。例 LOAD。ここに値が返る）', kUSave: 'ユーザー別に保存（変数Aが変わったら、値と変えた人を保存）', kULoad: 'ユーザー別に取り出し（変数Bが変わったら、その人の保存値を返す）', dUSave: '変数Aが変わるたびに、変わった値と、変えたユーザーを保存します。同じユーザーは、いちばん新しい値で上書きされます。', dULoad: '変数Bが変わると、変えたユーザーが変数Aに入れた値を取り出して、返事の変数に書きます。返事の変数が空のときは、変数B自身に書きます。保存が無いときは 0 です。', rSrc: '取り出す元の変数（変数A）', rInA: '保存する変数（変数A）', rInB: '受け取る変数（変数B）', rOutB: '返事を書く変数（空なら変数B自身）', rUStore: 'ユーザー別の保存', rUStoreNone: 'ユーザー別の保存は、まだありません', rUser: 'ユーザー', rVarN: '変数', rIn: '受け取る変数', rOut: '返事を書く変数', rOutOpt: '返事を書く変数（空でもよい）', rF: '式（v が受け取った値）', rEcho: '受け取った値も一緒に返す（先頭に、桁数と値が付く）', rAdd: 'ルールを追加', rDel: '削除', rHits: '実行', rLast: '最後', rStore: '保存されたデータ', rStoreNone: '保存されたデータはまだありません', rKey: 'ID', rData: 'データ', rNoWriter: '家のサーバーに、書き込み用のScratchアカウントが設定されていません。サーバーの .env に SCRATCH_USER と SCRATCH_PASS（パスワード）を入れてください（専用アカウントを使ってください）。', rNeedP: '先に「クラウド変数」タブで、作品を登録してください',
-        dLoad: 'プレイヤーが「受け取る変数」にIDを入れると、「返事を書く変数」が、保存してあるデータだけになります。データが無いときは 0 になります。', dSave: 'プレイヤーが「受け取る変数」に（IDの桁数1桁 + ID + データ）を入れると、データだけをIDごとに保存します。「返事を書く変数」は、空のままでもよいです。',
-        pairH: '2つの変数で、セーブとロード', pairD: '変数2つだけで、保存も読み込みもできる、かんたん設定です。ロード: 変数Aに ID を入れると、変数Bが保存データだけになります。セーブ: 変数Bに（桁数 + ID + データ）を入れると、データだけが保存されます。', pairA: '変数A（IDを入れる。例 SAVE）', pairB: '変数B（データの出し入れ。例 SAVEDATA）', pairAdd: 'この2つで、ルールを作る', dCalc: 'プレイヤーが「受け取る変数」に値を入れると、式で計算した結果を「返事を書く変数」に書きます。例: v*2+1　使えるもの: + - * / % ^ ( ) floor ceil round abs sqrt min max mod',
+    ja: { tSubs: 'サブ垢', sTitle: 'アカウント', sHow: '本垢にサブ垢をひも付けると、作品の登録・履歴・書き込みルール・通知を、まとめて使えます。サブ垢は、ワンタップで切り替えられます。', sMain: '本垢', sSub: 'サブ垢', sNow: '使用中', sSwitch: '切り替える', sRemove: '外す', sAddT: 'サブ垢を追加', sName: 'サブ垢のScratchユーザー名', sIssue: 'コードを出す', sStep: 'サブ垢でこの作品に、コードをコメントしてください', sOpen: '認証用の作品を開く', sVerify: '確認する', sCancel: 'やめる', sBadName: 'ユーザー名が正しくありません（英数字・_・-、3〜20文字）', sTaken: 'このアカウントは、すでにひも付いています', sMany: 'サブ垢は、5つまでです', sSame: '本垢と同じアカウントは、追加できません', sErr: 'うまくいきませんでした。少し待って、もう一度試してください', sDone: 'サブ垢を追加しました', sNotFound: 'コメントが見つかりません。サブ垢で、コードをコメントしましたか？', sExpired: 'コードの期限が切れました。もう一度、コードを出してください', sSubLogin: 'サブ垢の追加は、本垢に切り替えてから', sConfirmRm: 'このサブ垢を外しますか？（作品などのデータは消えません）', needLogin: 'Scratch連携を使うには、ログインしてください。', open: 'Scratch連携を開く', h: 'Scratch連携', tNotify: '通知', tCloud: 'クラウド変数', tRules: '書き込み', close: '閉じる',
+        rHead: '書き込みルール', rNone: 'ルールはまだありません', rKind: '種類', kLoad: '読み込み（IDからデータを返す）', kSave: 'IDごとに保存', kCalc: '計算', kUser: 'ユーザーごとに保存', dUser: '変数Aの値を、入れた人ごとに保存。変数Bを変えると、その人の値が返ります。', rUA: '変数A 例 SAVE', rUB: '変数B 例 LOAD', kUSave: 'ユーザー別に保存（変数Aが変わったら、値と変えた人を保存）', kULoad: 'ユーザー別に取り出し（変数Bが変わったら、その人の保存値を返す）', dUSave: '変数Aが変わるたびに、変わった値と、変えたユーザーを保存します。同じユーザーは、いちばん新しい値で上書きされます。', dULoad: '変数Bが変わると、変えたユーザーが変数Aに入れた値を取り出して、返事の変数に書きます。返事の変数が空のときは、変数B自身に書きます。保存が無いときは 0 です。', rSrc: '取り出す元の変数（変数A）', rInA: '保存する変数（変数A）', rInB: '受け取る変数（変数B）', rOutB: '返事を書く変数（空なら変数B自身）', rUStore: 'ユーザーごとの保存', rUStoreNone: 'ユーザー別の保存は、まだありません', rUser: 'ユーザー', rVarN: '変数', rIn: '受け取る変数', rOut: '返事を書く変数', rOutOpt: '返事を書く変数（空でもよい）', rF: '式（v が受け取った値）', rEcho: '受け取った値も返す', rAdd: 'ルールを追加', rDel: '削除', rHits: '実行', rLast: '最後', rStore: 'IDごとの保存', rStoreNone: '保存されたデータはまだありません', rKey: 'ID', rData: 'データ', rNoWriter: '書き込み用のScratchアカウントが、まだ設定されていません', rNeedP: '先に「クラウド変数」で作品を登録してください',
+        dLoad: 'プレイヤーが「受け取る変数」にIDを入れると、「返事を書く変数」が、保存してあるデータだけになります。データが無いときは 0 になります。', dSave: '「IDの桁数 + ID + データ」を入れると、IDごとに保存します。',
+        pairH: '2つの変数で、セーブとロード', pairD: '変数2つだけで、保存も読み込みもできる、かんたん設定です。ロード: 変数Aに ID を入れると、変数Bが保存データだけになります。セーブ: 変数Bに（桁数 + ID + データ）を入れると、データだけが保存されます。', pairA: '変数A（IDを入れる。例 SAVE）', pairB: '変数B（データの出し入れ。例 SAVEDATA）', pairAdd: 'この2つで、ルールを作る', dCalc: '例: v*2+1　（v が受け取った値）',
         bad_var: '変数の名前を入れてください', same_var: '受け取る変数と返事の変数は、別にしてください', loop: 'ほかのルールとつながって、ぐるぐる回るので追加できません', dup_trigger: '同じ変数を受け取るルールが、すでにあります', bad_formula: '式が正しくありません', too_many_rules: 'ルールは1作品に20個までです', bad_kind: '種類が正しくありません',
-        nTitle: 'Scratchの通知をお知らせ', nSw: 'Scratchに通知が来たら、TWCのプッシュ通知で知らせる', nOn: 'オン', nOff: 'オフ',
-        nHow: '家のサーバーが1分ごとにScratchの通知の数を見て、増えていたら知らせます。先に、設定の「この端末に通知」をオンにした端末に届きます。',
-        nLast: '最後に確認した通知の数', nAt: '確認した時刻', nNone: 'まだ確認されていません（オンにして、1〜2分待ってください）',
-        projects: '保存する作品', none: 'まだ登録した作品はありません', ph: '作品のIDか、URL', add: '登録', del: 'この作品を外す', sync: '最終の保存', never: 'まだ保存されていません',
-        pickP: '左から作品を選んでください', vars: '変数', value: '現在の値', upd: '更新', hist: '変更の履歴', pickV: '変数を選ぶと、値の移り変わりが見られます', csv: 'CSVで保存', hCnt: '件', time: '時刻', who: '変更した人', nHist: '履歴がまだありません',
+        nTitle: 'Scratchの通知', nSw: '新しい通知が来たら知らせる', nOn: 'オン', nOff: 'オフ',
+        nHow: 'この端末の通知はオフです', nDo: 'オンにする',
+        nLast: '最後に確認した通知の数', nAt: '確認', nNone: '確認待ち',
+        projects: '保存する作品', none: 'まだ登録した作品はありません', ph: '作品のURLかID', add: '登録', del: 'この作品を外す', sync: '最終の保存', never: 'まだ保存されていません',
+        pickP: '作品を登録すると、変数の履歴がここに残ります', vars: '変数', value: '値', upd: '時間', hist: '履歴', pickV: '変数を選ぶと、値の移り変わりが見られます', csv: 'CSV', hCnt: '件', time: '時間', who: 'ユーザー', nHist: '履歴がまだありません',
         note: '自分の作品だけ登録できます。保存は家のサーバーが1分ごとに行い、履歴はずっと残ります（Scratch側の履歴は短いので、残しておきたい作品向きです）。',
         bad: '作品のIDは数字で入れてください', not_your_project: '自分の作品だけ登録できます', too_many_projects: '登録できる作品は10個までです', already_registered: 'この作品は、すでに登録されています',
-        not_found: '作品が見つかりません', scratch_error: 'Scratchで、この作品が見つかりませんでした。共有している作品のIDか、確認してください（共有していない作品や、存在しないIDは、見つかりません）', scratch_unreachable: '家のサーバーから、Scratchに繋がりませんでした。少し待ってから、もう一度試してください', full: 'いまは登録がいっぱいです', fail: '失敗しました', ok: '登録しました', rm: '外しました', wait: '登録しました。サーバーが最初の保存をするまで、数秒から1分ほどかかります。この画面は自動で更新されます。', emptyV: 'まだ変数の記録がありません。この作品で、クラウド変数が変わると記録が始まります（遊んでみてください）。サーバーが止まっている場合も、ここは空のままです。', unsupported: 'この機能は、サーバーが対応していません。家のサーバーに「Scratch連携」を入れてください。', confirmDel: 'この作品を外しますか？（保存した変数の値は、画面からは消えます）' },
-    en: { tSubs: 'Sub accounts', sTitle: 'Accounts', sHow: 'Link your Scratch sub accounts to your main account to use projects, history, write rules and notifications together. You can switch accounts with one tap.', sMain: 'Main', sSub: 'Sub', sNow: 'in use', sSwitch: 'Switch', sRemove: 'Unlink', sAddT: 'Add a sub account', sName: 'Scratch username of the sub account', sIssue: 'Get a code', sStep: 'Log in to Scratch with the sub account and comment this code on the login project. Then press Verify below.', sOpen: 'Open the login project', sVerify: 'Verify', sCancel: 'Cancel', sBadName: 'Invalid username (letters, digits, _ or -, 3 to 20 chars)', sTaken: 'This account is already linked', sMany: 'Up to 5 sub accounts', sSame: 'You cannot add your own account', sErr: 'Something went wrong. Please try again later', sDone: 'Sub account added', sNotFound: 'Comment not found. Did you comment the code with the sub account?', sExpired: 'The code expired. Please get a new one', sSubLogin: 'You are logged in as a sub account. Switch to the main account to add sub accounts.', sConfirmRm: 'Unlink this sub account? (Your data is kept)', needLogin: 'Log in to use the Scratch link.', open: 'Open Scratch link', h: 'Scratch link', tNotify: 'Messages', tCloud: 'Cloud variables', tRules: 'Write rules', close: 'Close',
-        rHead: 'Write rules', rNone: 'No rules yet', rKind: 'Type', kLoad: 'Load (return data for an ID)', kSave: 'Save (store data per ID)', kCalc: 'Calculate (return a computed value)', kUser: 'Per-user save (A saves, B loads)', dUser: 'When a value is put into variable A, the value and the user who set it are saved (each user keeps the latest). When variable B changes, the value that user saved comes back in variable B. 0 if nothing is saved.', rUA: 'Variable A (save. e.g. SAVE)', rUB: 'Variable B (load. e.g. LOAD. The value is returned here)', kUSave: 'Save per user (when variable A changes, save the value and who changed it)', kULoad: 'Load per user (when variable B changes, return that user\'s saved value)', dUSave: 'Every time variable A changes, the new value and the user who changed it are saved. Each user keeps only the latest value.', dULoad: 'When variable B changes, the value that user saved in variable A is written to the reply variable (or to variable B itself if empty). 0 if nothing is saved.', rSrc: 'Source variable (variable A)', rInA: 'Variable to save (variable A)', rInB: 'Variable to receive (variable B)', rOutB: 'Reply variable (empty = variable B itself)', rUStore: 'Saved per user', rUStoreNone: 'Nothing saved per user yet', rUser: 'User', rVarN: 'Variable', rIn: 'Variable to receive', rOut: 'Variable to write back', rOutOpt: 'Variable to write back (optional)', rF: 'Formula (v = received value)', rEcho: 'Also return the received value (digit count + value in front)', rAdd: 'Add rule', rDel: 'Delete', rHits: 'Runs', rLast: 'Last', rStore: 'Saved data', rStoreNone: 'No saved data yet', rKey: 'ID', rData: 'Data', rNoWriter: 'No Scratch account for writing is set on the home server. Put SCRATCH_USER and SCRATCH_PASS (password) in its .env (use a dedicated account).', rNeedP: 'Register a project in the Cloud variables tab first',
-        dLoad: 'When a player puts an ID into the receiving variable, the other variable becomes just the saved data (0 if nothing is saved).', dSave: 'When a player puts (1 digit = ID length) + ID + data into the receiving variable, only the data is stored per ID. The reply variable can be left empty.',
-        pairH: 'Save and load with two variables', pairD: 'Quick setup with just two variables. Load: put an ID into variable A and variable B becomes the saved data only. Save: put (length + ID + data) into variable B and only the data is stored.', pairA: 'Variable A (put the ID here, e.g. SAVE)', pairB: 'Variable B (data in and out, e.g. SAVEDATA)', pairAdd: 'Create both rules', dCalc: 'When a player puts a value into the receiving variable, the computed result is written to the other variable. e.g. v*2+1',
+        not_found: '作品が見つかりません', scratch_error: '共有されている作品のIDか確認してください', scratch_unreachable: 'Scratchにつながりませんでした。少し待ってから試してください', full: 'いまは登録がいっぱいです', fail: '失敗しました', ok: '登録しました', rm: '外しました', wait: '登録しました', emptyV: 'まだ記録がありません', unsupported: 'いまは使えません', confirmDel: 'この作品を外しますか？' },
+    en: { tSubs: 'Sub accounts', sTitle: 'Accounts', sHow: 'Link your Scratch sub accounts to your main account to use projects, history, write rules and notifications together. You can switch accounts with one tap.', sMain: 'Main', sSub: 'Sub', sNow: 'in use', sSwitch: 'Switch', sRemove: 'Unlink', sAddT: 'Add a sub account', sName: 'Scratch username of the sub account', sIssue: 'Get a code', sStep: 'Comment this code on this project with your sub account', sOpen: 'Open the login project', sVerify: 'Verify', sCancel: 'Cancel', sBadName: 'Invalid username (letters, digits, _ or -, 3 to 20 chars)', sTaken: 'This account is already linked', sMany: 'Up to 5 sub accounts', sSame: 'You cannot add your own account', sErr: 'Something went wrong. Please try again later', sDone: 'Sub account added', sNotFound: 'Comment not found. Did you comment the code with the sub account?', sExpired: 'The code expired. Please get a new one', sSubLogin: 'Switch to your main account to add sub accounts', sConfirmRm: 'Unlink this sub account? (Your data is kept)', needLogin: 'Log in to use the Scratch link.', open: 'Open Scratch link', h: 'Scratch link', tNotify: 'Messages', tCloud: 'Cloud variables', tRules: 'Write rules', close: 'Close',
+        rHead: 'Write rules', rNone: 'No rules yet', rKind: 'Type', kLoad: 'Load (return data for an ID)', kSave: 'Save per ID', kCalc: 'Calculate', kUser: 'Save per user', dUser: 'Saves A for each user. Changing B returns the value that user saved.', rUA: 'Variable A (save) e.g. SAVE', rUB: 'Variable B (load) e.g. LOAD', kUSave: 'Save per user (when variable A changes, save the value and who changed it)', kULoad: 'Load per user (when variable B changes, return that user\'s saved value)', dUSave: 'Every time variable A changes, the new value and the user who changed it are saved. Each user keeps only the latest value.', dULoad: 'When variable B changes, the value that user saved in variable A is written to the reply variable (or to variable B itself if empty). 0 if nothing is saved.', rSrc: 'Source variable (variable A)', rInA: 'Variable to save (variable A)', rInB: 'Variable to receive (variable B)', rOutB: 'Reply variable (empty = variable B itself)', rUStore: 'Saved per user', rUStoreNone: 'Nothing saved per user yet', rUser: 'User', rVarN: 'Variable', rIn: 'Variable to receive', rOut: 'Variable to write back', rOutOpt: 'Variable to write back (optional)', rF: 'Formula (v = received value)', rEcho: 'Also return the received value (digit count + value in front)', rAdd: 'Add rule', rDel: 'Delete', rHits: 'Runs', rLast: 'Last', rStore: 'Saved data', rStoreNone: 'No saved data yet', rKey: 'ID', rData: 'Data', rNoWriter: 'No Scratch account for writing is set on the home server. Put SCRATCH_USER and SCRATCH_PASS (password) in its .env (use a dedicated account).', rNeedP: 'Register a project in the Cloud variables tab first',
+        dLoad: 'When a player puts an ID into the receiving variable, the other variable becomes just the saved data (0 if nothing is saved).', dSave: 'Put "ID length + ID + data" to save it per ID.',
+        pairH: 'Save and load with two variables', pairD: 'Quick setup with just two variables. Load: put an ID into variable A and variable B becomes the saved data only. Save: put (length + ID + data) into variable B and only the data is stored.', pairA: 'Variable A (put the ID here, e.g. SAVE)', pairB: 'Variable B (data in and out, e.g. SAVEDATA)', pairAdd: 'Create both rules', dCalc: 'e.g. v*2+1  (v is the received value)',
         bad_var: 'Enter a variable name', same_var: 'Use different variables', loop: 'It would loop with another rule', dup_trigger: 'A rule for that variable already exists', bad_formula: 'Invalid formula', too_many_rules: 'Up to 20 rules per project', bad_kind: 'Invalid type',
-        nTitle: 'Scratch message alerts', nSw: 'Notify me through TWC push when Scratch sends me a message', nOn: 'On', nOff: 'Off',
-        nHow: 'The home server checks your Scratch message count every minute and notifies you when it grows. It goes to devices that have "Notify this device" turned on in settings.',
-        nLast: 'Last message count seen', nAt: 'Checked at', nNone: 'Not checked yet (turn it on and wait a minute or two)',
-        projects: 'Saved projects', none: 'No projects yet', ph: 'Project ID or URL', add: 'Add', del: 'Remove this project', sync: 'Last saved', never: 'Not saved yet',
-        pickP: 'Pick a project on the left', vars: 'Variables', value: 'Value', upd: 'Updated', hist: 'History', pickV: 'Pick a variable to see how its value changed', csv: 'Save as CSV', hCnt: ' rows', time: 'Time', who: 'Changed by', nHist: 'No history yet',
+        nTitle: 'Scratch messages', nSw: 'Notify me about new messages', nOn: 'On', nOff: 'Off',
+        nHow: 'Notifications are off on this device', nDo: 'Turn on',
+        nLast: 'Last message count seen', nAt: 'Checked', nNone: 'Waiting',
+        projects: 'Saved projects', none: 'No projects yet', ph: 'Project URL or ID', add: 'Add', del: 'Remove this project', sync: 'Last saved', never: 'Not saved yet',
+        pickP: 'Add a project to keep its variable history here', vars: 'Variables', value: 'Value', upd: 'Time', hist: 'History', pickV: 'Pick a variable to see how its value changed', csv: 'CSV', hCnt: ' rows', time: 'Time', who: 'User', nHist: 'No history yet',
         note: 'Only your own projects can be added. The home server saves every minute and keeps history forever (Scratch itself keeps only a short history).',
         bad: 'Enter the project ID as a number', not_your_project: 'You can only add your own projects', too_many_projects: 'You can add up to 10 projects', already_registered: 'This project is already registered',
-        not_found: 'Project not found', scratch_error: 'Scratch could not find this project. Check that the ID belongs to a shared project (unshared or non-existent IDs are not found)', scratch_unreachable: 'The home server could not reach Scratch. Try again in a moment', full: 'Registration is full right now', fail: 'Failed', ok: 'Added', rm: 'Removed', wait: 'Added. The server needs a few seconds to a minute for the first save. This screen refreshes by itself.', emptyV: 'No variable records yet. Recording starts when a cloud variable changes in this project (try playing it). It also stays empty while the server is stopped.', unsupported: 'The server does not support this yet. Install "Scratch link" on the home server.', confirmDel: 'Remove this project? (Its saved values disappear from this screen)' }
+        not_found: 'Project not found', scratch_error: 'Check that the project is shared', scratch_unreachable: 'Could not reach Scratch. Try again in a moment', full: 'Registration is full right now', fail: 'Failed', ok: 'Added', rm: 'Removed', wait: 'Added', emptyV: 'No records yet', unsupported: 'Not available right now', confirmDel: 'Remove this project? (Its saved values disappear from this screen)' }
 };
 function slt(k) { return (SL_T[currentLang] || SL_T.ja)[k]; }
 var sl = null;   // { tab, mine, pid, vname, hist }
@@ -11394,7 +11412,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=255&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=256&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }
@@ -11420,7 +11438,7 @@ function slSubsHtml() {
         '<div class="sl-row"><input type="text" id="sl-sub-name" placeholder="' + esc(slt('sName')) + '" value="' + esc(sl.subName || '') + '" oninput="sl.subName=this.value"></div>' +
         (sl.subMsg ? '<div class="' + (sl.subOk ? 'sl-sub' : 'sl-err') + '">' + esc(sl.subMsg) + '</div>' : '') +
         '<button class="sl-b" onclick="slSubStart()">' + esc(slt('sIssue')) + '</button></div>';
-    return '<div class="sl-card"><h3>' + esc(slt('sTitle')) + '</h3><div class="sl-sub">' + esc(slt('sHow')) + '</div><table>' + rows + '</table></div>' + add;
+    return '<div class="sl-card"><h3>' + esc(slt('sTitle')) + '</h3><table>' + rows + '</table></div>' + add;
 }
 async function slLoadSubs() {
     try { sl.subs = await apiCall('GET', '/api/scratchlink/subs'); sl.subsErr = false; } catch (e) { sl.subs = null; sl.subsErr = true; }
@@ -11472,7 +11490,7 @@ async function slLoad() {
     slPaint();
 }
 function slTab(k) { sl.tab = k; slPaint(); updateUrl(); if (k === 'rules') slLoadRules(); if (k === 'subs') slLoadSubs(); }
-function slFmt(ts) { return ts ? new Date(Number(ts)).toLocaleString() : '—'; }
+function slFmt(ts) { if (!ts) return '—'; var d = new Date(Number(ts)), o = { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }; if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric'; return d.toLocaleString(currentLang === 'en' ? 'en' : 'ja', o); }
 function slPaint() {
     var ov = document.getElementById('sl-ov');
     if (!ov || !sl) return;
@@ -11480,53 +11498,54 @@ function slPaint() {
     if (sl.err) body = '<div class="sl-err">' + esc(sl.err) + '</div>';
     else if (!sl.mine) body = '<div class="sl-sub">…</div>';
     else body = sl.tab === 'notify' ? slNotifyHtml() : sl.tab === 'rules' ? slRulesHtml() : sl.tab === 'subs' ? slSubsHtml() : slCloudHtml();
-    ov.innerHTML = '<div class="sl-box"><div class="sl-head"><h2>' + esc(slt('h')) + '</h2><span class="sl-s">v2026-11-23</span></div>' +
+    ov.innerHTML = '<div class="sl-box"><div class="sl-head"><h2>' + esc(slt('h')) + '</h2></div>' +
         '<div class="sl-tabs">' + [['notify', 'tNotify'], ['cloud', 'tCloud'], ['rules', 'tRules'], ['subs', 'tSubs']].map(function(z) { return '<button class="sl-tab' + (sl.tab === z[0] ? ' on' : '') + '" onclick="slTab(\'' + z[0] + '\')">' + esc(slt(z[1])) + '</button>'; }).join('') + '</div>' +
         '<div class="sl-body">' + body + '</div></div>';
     if (sl.tab === 'cloud') { var c = ov.querySelector('.sl-chart'); if (c && sl.hist) slChart(c); }
-    if (sl.tab === 'notify' && !sl.swAsked) { sl.swAsked = true; swLoad(true); }
+    if (sl.tab === 'notify' && !sl.swAsked) { sl.swAsked = true; swLoad(true); slPushCheck(); }
 }
 function slNotifyHtml() {
-    var m = sl.mine;
-    return '<div class="sl-card"><h3>' + esc(slt('nTitle')) + '</h3><label class="sl-sw"><input type="checkbox" ' + (m.notify ? 'checked ' : '') + 'onchange="slNotify(this.checked)"> <span>' + esc(slt('nSw')) + '</span></label>' +
-        '<div class="sl-sub">' + esc(slt('nHow')) + '</div></div>' +
-        '<div class="sl-card"><table><tr><th>' + esc(slt('nLast')) + '</th><td class="num">' + (m.notify && m.last_count != null ? esc(m.last_count) : '—') + '</td></tr>' +
-        '<tr><th>' + esc(slt('nAt')) + '</th><td>' + (m.notify && m.checked_at ? esc(slFmt(m.checked_at)) : esc(slt('nNone'))) + '</td></tr></table></div>' +
+    var m = sl.mine, on = !!m.notify, can = 'PushManager' in window && 'serviceWorker' in navigator;
+    return '<div class="sl-card"><label class="sl-sw"><span class="grow"><b>' + esc(slt('nTitle')) + '</b><small>' + esc(slt('nSw')) + '</small></span><input type="checkbox" role="switch" ' + (on ? 'checked ' : '') + 'onchange="slNotify(this.checked)"></label>' +
+        (on && can && sl.push === false ? '<div class="sl-row sl-off"><span class="grow">' + esc(slt('nHow')) + '</span><button class="sl-b" onclick="slPushOn()">' + esc(slt('nDo')) + '</button></div>' : on ? '<div class="sl-s">' + esc(m.checked_at ? slt('nAt') + ' ' + new Date(Number(m.checked_at)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : slt('nNone')) + '</div>' : '') + '</div>' +
         '<div class="sl-card sw-inline" id="sw-inline">' + swBodyHTML(false) + '</div>';
 }
+async function slPushCheck() { var s = !!(await pushCurrentSub()); if (sl && sl.push !== s) { sl.push = s; if (sl.tab === 'notify') slPaint(); } }
+async function slPushOn() { await pushEnable(); slPushCheck(); }
 function slCloudHtml() {
     var m = sl.mine, cur = m.projects.filter(function(p) { return p.id === sl.pid; })[0];
     var list = m.projects.length ? m.projects.map(function(p) {
-        return '<div class="sl-pi' + (p.id === sl.pid ? ' on' : '') + '" onclick="slPick(' + p.id + ')"><b>' + p.id + '</b><div class="sl-s">' + esc(slt('sync')) + ': ' + esc(slFmt(p.last_sync)) + '</div></div>';
-    }).join('') : '<div class="sl-sub">' + esc(slt('none')) + '</div>';
-    var left = '<div><div class="sl-pl">' + list + '</div><div class="sl-add"><input type="text" id="sl-pid" placeholder="' + esc(slt('ph')) + '" onkeydown="if(event.key===\'Enter\')slAdd()"><button class="sl-b" onclick="slAdd()">' + esc(slt('add')) + '</button></div><div class="sl-sub">' + esc(slt('note')) + '</div>' + (sl.msg ? '<div class="sl-sub" style="color:' + (sl.msg.ok ? '#2b8a3e' : '#c2255c') + ';font-weight:700">' + esc(sl.msg.text) + '</div>' : '') + '</div>';
+        return '<div class="sl-pi' + (p.id === sl.pid ? ' on' : '') + '" onclick="slPick(' + p.id + ')"><b>' + p.id + '</b></div>';
+    }).join('') : '';
+    var left = '<div><div class="sl-pl">' + list + '</div><div class="sl-add"><input type="text" id="sl-pid" placeholder="' + esc(slt('ph')) + '" onkeydown="if(event.key===\'Enter\')slAdd()"><button class="sl-b" onclick="slAdd()">' + esc(slt('add')) + '</button></div>' + (sl.msg ? '<div class="sl-sub" style="color:' + (sl.msg.ok ? '#2b8a3e' : '#c2255c') + ';font-weight:700">' + esc(sl.msg.text) + '</div>' : '') + '</div>';
     var right;
     if (!cur) right = '<div class="sl-sub">' + esc(slt('pickP')) + '</div>';
     else {
         var rows = cur.vars.length ? cur.vars.map(function(v) {
-            return '<tr class="var' + (v.name === sl.vname ? ' on' : '') + '" data-n="' + esc(v.name) + '" onclick="slVar(this.dataset.n)"><td>' + esc(v.name) + '</td><td class="num">' + esc(v.value) + '</td><td>' + esc(slFmt(v.updated_at)) + '</td></tr>';
+            return '<tr class="var' + (v.name === sl.vname ? ' on' : '') + '" data-n="' + esc(v.name) + '" onclick="slVar(this.dataset.n)"><td>' + esc(v.name) + '</td><td class="num">' + slCut(v.value) + '</td><td>' + esc(slFmt(v.updated_at)) + '</td></tr>';
         }).join('') : '<tr><td colspan="3" class="sl-sub">' + esc(cur.last_sync ? slt('emptyV') : slt('wait')) + '</td></tr>';
         right = '<div><div class="sl-row"><b class="grow">' + cur.id + ' <a href="https://scratch.mit.edu/projects/' + cur.id + '/" target="_blank" rel="noopener" style="font-size:12px;color:var(--brand-ink)">scratch.mit.edu ↗</a></b><button class="sl-b off" onclick="slRemove(' + cur.id + ')">' + esc(slt('del')) + '</button></div>' +
             '<div class="sl-card"><table><tr><th>' + esc(slt('vars')) + '</th><th>' + esc(slt('value')) + '</th><th>' + esc(slt('upd')) + '</th></tr>' + rows + '</table></div>' +
-            '<div class="sl-card"><h3>' + esc(slt('hist')) + (sl.vname ? ' — ' + esc(sl.vname) : '') + '</h3>' + slHistHtml() + '</div></div>';
+            (sl.vname ? '<div class="sl-card"><h3>' + esc(sl.vname) + '</h3>' + slHistHtml() + '</div>' : '') + '</div>';
     }
     return '<div class="sl-cv">' + left + right + '</div>';
 }
+// 長い値は、Scratchの履歴と同じで、真ん中を省く（全部は、カーソルを合わせるかCSVで見る）
+function slCut(v) { v = String(v == null ? '' : v); return v.length > 20 ? '<span title="' + esc(v) + '">' + esc(v.slice(0, 8) + '…' + v.slice(-8)) + '</span>' : esc(v); }
 function slHistHtml() {
-    if (!sl.vname) return '<div class="sl-sub">' + esc(slt('pickV')) + '</div>';
+    if (!sl.vname) return '';
     if (!sl.hist) return '<div class="sl-sub">…</div>';
     if (!sl.hist.length) return '<div class="sl-sub">' + esc(slt('nHist')) + '</div>';
-    var rows = sl.hist.slice(0, 30).map(function(r) { return '<tr><td>' + esc(slFmt(r.ts)) + '</td><td class="num">' + esc(r.value) + '</td><td>' + esc(r.user || '') + '</td></tr>'; }).join('');
-    return '<svg class="sl-chart" viewBox="0 0 600 180" preserveAspectRatio="none"></svg><div class="sl-row" style="margin-top:8px"><span class="grow sl-s">' + sl.hist.length + esc(slt('hCnt')) + '</span><button class="sl-b off" onclick="slCsv()">' + esc(slt('csv')) + '</button></div>' +
-        '<table><tr><th>' + esc(slt('time')) + '</th><th>' + esc(slt('value')) + '</th><th>' + esc(slt('who')) + '</th></tr>' + rows + '</table>';
+    var rows = sl.hist.slice(0, 30).map(function(r) { return '<tr><td>' + esc(r.user || '—') + '</td><td class="num">' + slCut(r.value) + '</td><td>' + esc(slFmt(r.ts)) + '</td></tr>'; }).join('');
+    return (sl.hist.length > 1 && sl.hist.every(function(r) { return String(r.value).length <= 12; }) ? '<svg class="sl-chart" viewBox="0 0 600 180" preserveAspectRatio="none"></svg>' : '') + '<div class="sl-row" style="margin-top:8px"><span class="grow sl-s">' + sl.hist.length + esc(slt('hCnt')) + '</span><button class="sl-b off" onclick="slCsv()">' + esc(slt('csv')) + '</button></div>' +
+        '<table><tr><th>' + esc(slt('who')) + '</th><th>' + esc(slt('value')) + '</th><th>' + esc(slt('time')) + '</th></tr>' + rows + '</table>';
 }
 function slChart(svg) {
     var d = sl.hist.slice().reverse(), vals = d.map(function(r) { return Number(r.value); }), t0 = d[0].ts, t1 = d[d.length - 1].ts || t0 + 1;
     var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals); if (hi === lo) { hi += 1; lo -= 1; }
     var X = function(ts, i) { return 14 + (t1 === t0 ? i / Math.max(1, d.length - 1) : (ts - t0) / (t1 - t0)) * 572; }, Y = function(v) { return 166 - (v - lo) / (hi - lo) * 150; };
     var pts = d.map(function(r, i) { return X(r.ts, i).toFixed(1) + ',' + Y(Number(r.value)).toFixed(1); });
-    svg.innerHTML = '<polyline points="' + pts.join(' ') + '" fill="none" stroke="#2fbf71" stroke-width="2" vector-effect="non-scaling-stroke"/>' +
-        '<text x="6" y="12" font-size="11" fill="#999">' + esc(hi) + '</text><text x="6" y="176" font-size="11" fill="#999">' + esc(lo) + '</text>';
+    svg.innerHTML = '<polyline points="' + pts.join(' ') + '" fill="none" stroke="#2fbf71" stroke-width="2" vector-effect="non-scaling-stroke"/>';
 }
 async function slPick(id) { sl.pid = id; sl.vname = null; sl.hist = null; sl.rules = null; slPaint(); updateUrl(); if (sl.tab === 'rules') slLoadRules(); }
 async function slVar(name) {
@@ -11561,7 +11580,7 @@ function slRulesHtml() {
     var lab = { load: slt('kLoad'), save: slt('kSave'), calc: slt('kCalc'), usave: slt('kUSave'), uload: slt('kULoad'), user: slt('kUser') };
     var list = R.rules.length ? '<table><tr><th>' + esc(slt('rKind')) + '</th><th>' + esc(slt('rIn')) + '</th><th>' + esc(slt('rOut')) + '</th><th>' + esc(slt('rHits')) + '</th><th></th></tr>' + R.rules.map(function(r) {
         return '<tr><td>' + esc(lab[r.kind] || r.kind) + (r.formula ? '<div class="sl-s">' + (r.kind === 'uload' ? 'A: ' : 'v → ') + esc(r.formula) + (r.echo ? ' (+echo)' : '') + '</div>' : '') + '</td><td class="num">' + esc(r.trigger_var) + '</td><td class="num">' + esc(r.target_var || (r.kind === 'uload' ? r.trigger_var : '—')) + '</td><td>' + r.hits + (r.last_at ? '<div class="sl-s">' + esc(slFmt(r.last_at)) + '</div>' : '') + '</td><td><button class="sl-b off" onclick="slRuleDel(' + r.id + ')">' + esc(slt('rDel')) + '</button></td></tr>';
-    }).join('') + '</table>' : '<div class="sl-sub">' + esc(slt('rNone')) + '</div>';
+    }).join('') + '</table>' : '';
     var form = '<div class="sl-card"><h3>' + esc(slt('rAdd')) + '</h3>' +
         '<div class="sl-row"><select id="sl-k" onchange="sl.kind=this.value;slPaint()" style="border:1px solid var(--line);border-radius:10px;padding:8px 10px">' + ['user', 'save', 'calc'].map(function(k) { return '<option value="' + k + '"' + (k === kind ? ' selected' : '') + '>' + esc(lab[k]) + '</option>'; }).join('') + '</select></div>' +
         '<div class="sl-sub" style="margin:0 0 10px">' + esc(slt(kind === 'user' ? 'dUser' : kind === 'usave' ? 'dUSave' : kind === 'uload' ? 'dULoad' : kind === 'load' ? 'dLoad' : kind === 'save' ? 'dSave' : 'dCalc')) + '</div>' +
@@ -11575,7 +11594,7 @@ function slRulesHtml() {
     var ust = '<div class="sl-card"><h3>' + esc(slt('rUStore')) + (sl.ustore ? ' (' + sl.ustore.count + ')' : '') + '</h3>' + (sl.ustore && sl.ustore.items.length ? '<table><tr><th>' + esc(slt('rUser')) + '</th><th>' + esc(slt('rVarN')) + '</th><th>' + esc(slt('rData')) + '</th><th>' + esc(slt('upd')) + '</th></tr>' + sl.ustore.items.map(function(x) {
         return '<tr><td>' + esc(x.user) + '</td><td class="num">' + esc(x.name) + '</td><td class="num">' + esc(x.data) + '</td><td>' + esc(slFmt(x.updated_at)) + '</td></tr>';
     }).join('') + '</table>' : '<div class="sl-sub">' + esc(slt('rUStoreNone')) + '</div>') + '</div>';
-    return sel + warn + '<div class="sl-card">' + list + '</div>' + form + ust + st;
+    return sel + warn + (list ? '<div class="sl-card">' + list + '</div>' : '') + form + (sl.ustore && sl.ustore.items.length ? ust : '') + (sl.store && sl.store.length ? st : '');
 }
 async function slRuleAdd() {
     var kind = sl.kind || 'user';

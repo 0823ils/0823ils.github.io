@@ -37,6 +37,18 @@ html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-sc
   if (!m) return;
   var hide = document.createElement('style'); hide.textContent = '#nf{display:none}'; document.head.appendChild(hide);   // 作品を開く前に「見つかりません」を一瞬見せない
   var id = m[1];
+  var lang = new URLSearchParams(location.search).get('lang');
+  if (lang !== 'ja' && lang !== 'en') {
+    try { lang = localStorage.getItem('lang_pref'); } catch (_) {}
+    if (lang !== 'en') lang = 'ja';
+  }
+  document.documentElement.lang = lang;
+  function T(ja, en) { return lang === 'en' ? en : ja; }
+  function localized(path) {
+    var url = new URL(path, location.origin);
+    url.searchParams.set('lang', lang);
+    return url.href;
+  }
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -55,17 +67,17 @@ html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-sc
     document.body.append(f);
     // 待っている間の表示
     var og = function (k) { var m = document.querySelector('meta[property="og:' + k + '"]'); return m ? m.content : ''; };
-    var wt = el('div'), pic = el('img'), say = el('span', '', '作品を開いています…'), acts = el('div'), bk = el('button', '', '← 一覧に戻る'), t0 = Date.now(), late = false;
+    var wt = el('div'), pic = el('img'), say = el('span', '', T('作品を開いています…', 'Opening project…')), acts = el('div'), bk = el('button', '', T('← 一覧に戻る', '← Back to projects')), t0 = Date.now(), late = false;
     wt.id = 'wt'; pic.alt = ''; pic.src = og('image') || 'https://uploads.scratch.mit.edu/get_image/project/' + id + '_480x360.png'; pic.onerror = function () { pic.remove(); };
     bk.type = 'button'; bk.onclick = function () { goBack(); };
     say.setAttribute('role', 'status'); acts.append(bk);
-    wt.append(pic, el('b', '', og('title') || '作品 ' + id), el('span', '', og('description')), say, acts); document.body.append(wt);
+    wt.append(pic, el('b', '', og('title') || T('作品 ', 'Project ') + id), el('span', '', og('description').replace(/^作者[:：]\s*/, T('作者: ', 'By '))), say, acts); document.body.append(wt);
     var look = setInterval(function () {
       var up = false; try { up = !!f.contentDocument.getElementById('loadingOverlay') && !!f.contentDocument.body.offsetHeight; } catch (_) {}
       if (up) { clearInterval(look); wt.remove(); f.focus(); return; }
       if (!late && Date.now() - t0 > 15000) {
-        late = true; say.textContent = '時間がかかっています。通信が遅いか、切れているかもしれません。';
-        var again = el('button', '', 'もう一度読み込む'), sc = el('a', '', 'Scratchで見る');
+        late = true; say.textContent = T('時間がかかっています。通信が遅いか、切れているかもしれません。', 'This is taking longer than usual. Check your connection or try again.');
+        var again = el('button', '', T('もう一度読み込む', 'Try again')), sc = el('a', '', T('Scratchで見る', 'View on Scratch'));
         again.type = 'button'; again.onclick = function () { location.reload(); }; sc.href = 'https://scratch.mit.edu/projects/' + id + '/';
         acts.append(again, sc);
       }
@@ -88,14 +100,14 @@ html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-sc
         if (e.data.title) document.title = String(e.data.title) + ' - scratch TWC';
       }
       if (e.data.twc === 'back') goBack();
-      if (e.data.twc === 'home') location.href = '/';
+      if (e.data.twc === 'home') location.href = localized('/');
       if (e.data.twc === 'menu') side(!document.body.classList.contains('sb-on'));
     });
     // 戻る: サイトの中から来たときは、もとの画面（一覧の見ていた場所）へ。直接開いたときは「見る・探す」へ
     var from = '';
     try { var ru = new URL(document.referrer); if (ru.origin === location.origin && !/^\/project\//.test(ru.pathname)) from = ru.href; } catch (_) {}
     function goBack() {
-      if (!from) { location.href = '/?m=b'; return; }
+      if (!from) { location.href = localized('/?m=b'); return; }
       var left = false;
       window.addEventListener('pagehide', function () { left = true; }, { once: true });
       try { sessionStorage.setItem('twc_ret_go', '1'); } catch (_) {}
@@ -104,11 +116,11 @@ html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-sc
     }
     // サイドバー
     var back = el('div'), sb = el('nav');
-    back.id = 'sb-back'; sb.id = 'sb'; sb.setAttribute('aria-label', 'メニュー');
+    back.id = 'sb-back'; sb.id = 'sb'; sb.setAttribute('aria-label', T('メニュー', 'Menu'));
     sb.appendChild(el('b', '', 'scratch-TWC'));
-    [['ホーム', '/'], ['見る・探す', '/?m=b'], ['話す', '/?m=c'], ['作り方・解説', '/?m=g'], ['Scratch連携', '/?m=l'], ['BoostFrog', '/?m=x'], ['収録ユーザー一覧', '/authors.html'], ['BoostFrogをダウンロード', '/app/']].forEach(function (x) {
+    [[T('ホーム', 'Home'), '/'], [T('見る・探す', 'Explore'), '/?m=b'], [T('話す', 'Chat'), '/?m=c'], [T('作り方・解説', 'Guides'), '/?m=g'], [T('Scratch連携', 'Scratch Link'), '/?m=l'], ['BoostFrog', '/?m=x'], [T('収録ユーザー一覧', 'Creators'), '/authors.html'], [T('BoostFrogをダウンロード', 'Download BoostFrog'), '/app/']].forEach(function (x) {
       var a = el('a', '', x[0]);
-      a.href = x[1];
+      a.href = localized(x[1]);
       sb.appendChild(a);
     });
     function side(on) {

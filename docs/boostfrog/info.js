@@ -2,7 +2,26 @@
 (function () {
   'use strict';
   var id = '', turn = 0, API = 'https://twc-api.twc-scratch.workers.dev';
-  var EN = !/^ja/.test(new URLSearchParams(location.search).get('lang') || document.documentElement.lang || 'ja');
+  // Follow the player's resolved language (URL override, then device preference).
+  var EN = window.__twcLang ? window.__twcLang() === 'en' : document.documentElement.lang === 'en';
+  var lastMeta = null;
+  function langQuery() { return '&lang=' + (EN ? 'en' : 'ja'); }
+  function setPageLanguage() {
+    document.documentElement.lang = EN ? 'en' : 'ja';
+    var name = document.getElementById('projectName');
+    if (name && ['プロジェクト未読み込み', 'No project loaded'].includes(name.textContent))
+      name.textContent = T('プロジェクト未読み込み', 'No project loaded');
+  }
+  setPageLanguage();
+  window.addEventListener('message', function (event) {
+    if (!event.data || !event.data.twcLang || !window.__twcLang) return;
+    var english = window.__twcLang() === 'en';
+    if (english === EN) return;
+    EN = english;
+    setPageLanguage();
+    if (id) show(id, lastMeta);
+    paintFailure();
+  });
   function T(ja, en) { return EN ? en : ja; }
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -67,7 +86,7 @@
   // ステージの下に、作者・使い方・メモ・評価を出す。meta は作品を読み込むときに取った情報(中継サーバーが答えないときの代わり)
   function show(pid, meta) {
     hide();
-    id = String(pid);
+    id = String(pid); lastMeta = meta;
     var now = ++turn, bar = document.querySelector('.main>.project-meta') || document.querySelector('.project-meta');
     if (!bar) return;
     if (!document.getElementById('twc-info-css')) {
@@ -101,7 +120,7 @@
         var line = el('div', '', T('作者: ', 'By '));
         var a = el('a', '', author);
         // 収録していない人は、このサイトに作者ページがないので、Scratchのプロフィールへ
-        if (local) { a.href = '/?m=u&u=' + encodeURIComponent(author); a.target = '_top'; }
+        if (local) { a.href = '/?m=u&u=' + encodeURIComponent(author) + langQuery(); a.target = '_top'; }
         else { a.href = 'https://scratch.mit.edu/users/' + encodeURIComponent(author) + '/'; a.target = '_blank'; a.rel = 'noopener'; }
         line.appendChild(a);
         head.appendChild(line);
@@ -134,7 +153,7 @@
       var row = el('div', 'facts');
       list.forEach(function (g) {
         var n = TWC_TERMS.label(g, EN), q = encodeURIComponent(n);
-        [[T(n + 'の作品', n + ' projects'), '/?m=s&t=all&sort=relevance&q=' + q], [T(n + 'の解説', n + ' guides'), '/?m=g&q=' + q]].forEach(function (x) { var a = el('a', '', x[0]); a.href = x[1]; a.target = '_top'; row.appendChild(a); });
+        [[T(n + 'の作品', n + ' projects'), '/?m=s&t=all&sort=relevance&q=' + q], [T(n + 'の解説', n + ' guides'), '/?m=g&q=' + q]].forEach(function (x) { var a = el('a', '', x[0]); a.href = x[1] + langQuery(); a.target = '_top'; row.appendChild(a); });
       });
       box.prepend(el('div', 'h', T('この作品の技術', 'Techniques in this project')), row);
     };
@@ -159,6 +178,7 @@
     } catch (e) { console.warn('[info]', e); }
   }
   function hide() {
+    id = ''; lastMeta = null;
     turn++;
     var o = document.getElementById('twc-info'); if (o) o.remove();
     if (document.body.classList.contains('twc-has-info')) { document.body.classList.remove('twc-has-info'); window.dispatchEvent(new Event('resize')); }
@@ -167,15 +187,15 @@
     var data = null, message = '';
     function send(method, score) {
       api(method, '/api/ratings/' + id, score ? { score: score } : null)
-        .then(function () { message = score ? '評価しました' : '評価を取り消しました'; load(); })
+        .then(function () { message = score ? T('評価しました', 'Rating saved') : T('評価を取り消しました', 'Rating removed'); load(); })
         .catch(function (e) {
-          message = e.message === 'own_project' ? '自分の作品は評価できません' : e.status === 401 ? 'もう一度ログインしてください' : '評価できませんでした';
+          message = e.message === 'own_project' ? T('自分の作品は評価できません', 'You cannot rate your own project.') : e.status === 401 ? T('もう一度ログインしてください', 'Please log in again.') : T('評価できませんでした', 'Could not save your rating.');
           draw();
         });
     }
     function draw() {
       box.textContent = '';
-      box.appendChild(el('div', 'h', 'この作品を評価'));
+      box.appendChild(el('div', 'h', T('この作品を評価', 'Rate this project')));
       if (user()) {
         var stars = el('div');
         for (var i = 1; i <= 5; i++) (function (i) {
@@ -186,13 +206,13 @@
         })(i);
         box.appendChild(stars);
         if (data && data.mine) {
-          var c = el('button', 'link', '評価を取り消す');
+          var c = el('button', 'link', T('評価を取り消す', 'Remove rating'));
           c.onclick = function () { send('DELETE'); };
           box.appendChild(c);
         }
       } else {
-        var a = el('a', '', '評価するにはログインしてください（作品ページへ）');
-        a.href = '/?m=p&id=' + id;
+        var a = el('a', '', T('評価するにはログインしてください（作品ページへ）', 'Log in on the project page to rate this project'));
+        a.href = '/?m=p&id=' + id + langQuery();
         a.target = '_top';
         box.appendChild(a);
       }
@@ -200,25 +220,74 @@
       var dist = data && (data.dist || [0, 0, 0, 0, 0]);
       var total = dist ? dist.reduce(function (s, n) { return s + n; }, 0) : 0;
       var sum = dist ? dist.reduce(function (s, n, i) { return s + n * (i + 1); }, 0) : 0;
-      box.appendChild(el('div', 'h', '評価の内訳' + (total ? ' ・ ★' + (sum / total).toFixed(1) + '（' + total + '件）' : '')));
-      if (!data) return box.appendChild(el('div', '', '読み込み中…'));
-      if (!total) return box.appendChild(el('div', '', 'まだ評価がありません'));
+      box.appendChild(el('div', 'h', T('評価の内訳', 'Ratings') + (total ? ' ・ ★' + (sum / total).toFixed(1) + T('（' + total + '件）', ' (' + total + ')') : '')));
+      if (!data) return box.appendChild(el('div', '', T('読み込み中…', 'Loading…')));
+      if (!total) return box.appendChild(el('div', '', T('まだ評価がありません', 'No ratings yet')));
       var max = Math.max.apply(null, dist);
       for (var s = 5; s >= 1; s--) {
         var row = el('div', 'row'), bar = el('div', 'bar'), fill = el('div');
         fill.style.width = Math.round(dist[s - 1] / max * 100) + '%';
         bar.appendChild(fill);
-        row.append(el('span', 's', '★' + s), bar, el('span', 'n', dist[s - 1] + '人'));
+        row.append(el('span', 's', '★' + s), bar, el('span', 'n', dist[s - 1] + T('人', '')));
         box.appendChild(row);
       }
     }
     function load() {
       api('GET', '/api/ratings/detail?id=' + id)
         .then(function (d) { data = d; draw(); })
-        .catch(function () { message = '評価を読み込めませんでした（再読み込みしてください）'; draw(); });
+        .catch(function () { message = T('評価を読み込めませんでした（再読み込みしてください）', 'Could not load ratings. Please reload the page.'); draw(); });
     }
     draw();
     load();
+  }
+  // A graphics startup failure leaves an otherwise blank stage. Keep the
+  // original diagnostic available without obscuring a working project.
+  var status = document.getElementById('status'), stage = document.getElementById('stageShell');
+  var failure = null, diagnostic = '', lastSummary = '';
+  function paintFailure() {
+    if (!stage || !status) return;
+    var raw = status.textContent;
+    var run = document.getElementById('runButton');
+    if (!status.classList.contains('error') || !run || !run.disabled) {
+      if (failure) failure.remove();
+      failure = null;
+      return;
+    }
+    if (raw !== lastSummary) diagnostic = raw.replace(/^.*?（(.*WebGL context.*)）$/i, '$1');
+    var graphics = /webgl/i.test(diagnostic);
+    var summary = graphics ? T('WebGLを開始できませんでした。', 'WebGL could not start.') :
+      T('作品を開けませんでした。', 'Could not open the project.');
+    if (failure && lastSummary === summary && raw === summary) return;
+    lastSummary = summary;
+    if (raw !== summary) status.textContent = summary;
+    if (failure) failure.remove();
+    failure = el('div');
+    failure.id = 'twc-load-error';
+    failure.style.cssText = 'position:absolute;inset:0;z-index:5;overflow:auto;display:grid;align-content:safe center;text-align:center;padding:16px;gap:10px;background:var(--surface,#fff);color:var(--ink,#223);overflow-wrap:anywhere';
+    var more = el('details');
+    more.append(el('summary', '', T('詳細', 'Details')), el('p', '', diagnostic));
+    var hint = graphics ? T(
+      'ほかのタブを閉じるか、ブラウザのグラフィック アクセラレーションをオンにして、開き直してください。',
+      'Close other tabs or enable graphics acceleration in your browser, then reopen this page.') :
+      T('通信環境と作品の公開状態を確認してください。', 'Check your connection and whether the project is shared.');
+    var actions = el('div');
+    var load = document.getElementById('loadUrlButton'), input = document.getElementById('projectInput');
+    if (load && input && input.value.trim()) {
+      var retry = el('button', '', T('再試行', 'Try again'));
+      retry.type = 'button';
+      retry.onclick = function () { load.click(); };
+      actions.appendChild(retry);
+    }
+    var dismiss = el('button', '', T('閉じる', 'Dismiss'));
+    dismiss.type = 'button';
+    dismiss.onclick = function () { failure.remove(); };
+    actions.appendChild(dismiss);
+    failure.append(el('strong', '', summary), el('span', '', hint), actions, more);
+    stage.appendChild(failure);
+  }
+  if (status) {
+    new MutationObserver(paintFailure).observe(status, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    paintFailure();
   }
   window.__twcInfo = { show: show, hide: hide };
 })();

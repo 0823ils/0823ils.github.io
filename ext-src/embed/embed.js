@@ -100,13 +100,16 @@
     /* 動かせなかったとき: 日本語で状況と、次にできることを出す。元の文は「詳細」に入れる */
     function fail(raw) {
       var gl = /webgl/i.test(raw), pid = /^\d{1,12}$/.test(P.get('id') || '') ? P.get('id') : '', box = document.createElement('div'), p = document.createElement('p'), row = document.createElement('div'), more = document.createElement('details'), sum = document.createElement('summary');
-      p.textContent = gl ? (JA ? 'この環境では、画面の描画（WebGL）を始められませんでした。ほかのタブを閉じるか、ブラウザの「グラフィック アクセラレーション」をオンにすると、動くことがあります。' : 'Graphics (WebGL) could not start here. Closing other tabs or turning on graphics acceleration in the browser may help.') : (JA ? 'この作品を読み込めませんでした。' : 'This project could not be loaded.');
+      p.textContent = gl ? (JA ? 'WebGLを開始できませんでした。' : 'WebGL could not start.') : (JA ? 'この作品を読み込めませんでした。' : 'Could not load this project.');
+      if (gl) more.appendChild(document.createElement('p')).textContent = JA ?
+        'ほかのタブを閉じるか、ブラウザのグラフィック アクセラレーションをオンにしてみてください。' :
+        'Try closing other tabs or turning on graphics acceleration in your browser.';
       row.className = 'bfe-acts';
       function act(tag, text, main) { var b = document.createElement(tag); if (tag === 'button') b.type = 'button'; b.textContent = text; if (main) b.className = 'bfe-first'; row.appendChild(b); return b; }
       act('button', JA ? 'もう一度試す' : 'Try again', true).onclick = function () { if (up) tell({bfe: 'retry'}); else location.reload(); };
-      if (pid) { var a = act('a', JA ? 'Scratchで見る' : 'View on Scratch'); a.href = 'https://scratch.mit.edu/projects/' + pid + '/'; a.target = '_blank'; a.rel = 'noopener'; }
       if (P.has('quiet')) act('button', JA ? '次の作品へ' : 'Next project').onclick = function () { tell({bfe: 'next'}); };
-      sum.textContent = JA ? '詳細' : 'Details'; more.append(sum, raw); box.append(p, row, more); box.setAttribute('role', 'alert'); er.textContent = ''; er.appendChild(box); er.hidden = false;
+      if (pid) { var a = act('a', JA ? 'Scratchで見る' : 'View on Scratch'); a.href = 'https://scratch.mit.edu/projects/' + pid + '/'; a.target = '_blank'; a.rel = 'noopener'; }
+      sum.textContent = JA ? '詳細' : 'Details'; more.prepend(sum); more.append(raw); box.append(p, row, more); box.setAttribute('role', 'alert'); er.textContent = ''; er.appendChild(box); er.hidden = false;
     }
     lay(); window.addEventListener('resize', lay); document.addEventListener('fullscreenchange', lay);
     var t = setInterval(function () {

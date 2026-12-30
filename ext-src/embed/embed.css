@@ -15,3 +15,10 @@ html body.tw-kbmode #tw-kb:not(.padmode){border-radius:10px 10px 0 0}
 html:fullscreen{background:var(--page)!important}
 @media (orientation:landscape){html body #tw-kb.padmode .kb-top{top:48px!important;right:6px!important}html body #tw-kb:not(.padmode){top:44px!important;height:calc(100dvh - 44px)!important}}
 @media (orientation:portrait){html body.tw-kbmode #tw-kb{height:clamp(150px,42vh,290px)!important}}
+
+@media (max-height:340px) {
+  #bfeErr {padding:6px}
+  #bfeErr p, #bfeErr details {margin:4px 0}
+  .bfe-acts {gap:4px}
+  .bfe-acts>* {padding:6px 9px;min-height:36px;box-sizing:border-box}
+}

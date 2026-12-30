@@ -452,7 +452,7 @@
     return [{ id: 'asset-tools', name: '絵・音・3D・SB3をURLから入れる、複製、並び順、変数の表示位置、SB3保存、取り消し', menus: {}, blocks: [
       B('edit_assets', '写真やPNG・JPG・WebPの絵を入れる。スプライトごと作るなら action は add_sprite、入れ替えるなら target に今の名前。大きさは props の width（省略すると画面に合わせる）。短いデータなら url の代わりに data（base64）', [A('action', 'add_costume'), A('sprite', 'スプライト名'), A('name', '絵の名前'), A('url', 'https://…')]),
       B('edit_assets', 'MP3・WAV・OGG・M4Aの音を入れる', [A('action', 'add_sound'), A('sprite', 'スプライト名'), A('name', '音の名前'), A('url', 'https://…')]),
-      B('edit_assets', 'OBJ・GLB・それが入ったZIP・SB3・sprite3 を入れる。3Dはリスト「名前.obj」になる（三角形はへらさない）。SB3はスプライトだけが入る（props の sprites で選べる）。OBJの色は mtl_url、画像は images にURLの配列', [A('action', 'import'), A('name', '名前'), A('url', 'https://…')]),
+      B('edit_assets', 'OBJ・GLB・それが入ったZIP・SB3・sprite3 を入れる。3Dはリスト「名前.obj」になる（三角形はへらさない）。SB3はスプライトだけが入る（props の sprites で選べる）。GLB・OBJを拡張機能「3D」でそのまま動かすなら props に {"3d": true}（リストにしない。三角形が多くてもよい）。OBJの色は mtl_url、画像は images にURLの配列', [A('action', 'import'), A('name', '名前'), A('url', 'https://…')]),
       B('edit_assets', 'スプライトを、コード・絵・音ごと複製する', [A('action', 'duplicate_sprite'), A('sprite', '元の名前'), A('name', '新しい名前')]),
       B('edit_assets', 'スプライト一覧の並び順を変える', [A('action', 'reorder_sprites'), A('props', '{"order": ["先頭", "2番目"]}')]),
       B('edit_assets', '変数・リストを画面に出す・隠す。左上が 0, 0（右下が 480, 360）。mode は normal / large / slider（min, max も）。リストは width, height も', [A('action', 'set_monitor'), A('name', '変数の名前'), A('props', '{"x": 5, "y": 5, "mode": "large"}')]),
@@ -479,8 +479,9 @@
       B('edit_assets', '1. 最初に action だけで呼ぶ。基本の書き方が返る。続けて name に「書き方 人」のように書くと、分野（人、動物、建物、乗り物・機械、家具、動き）の命令が返る。部屋を開いている人が必要', [M]),
       B('edit_assets', '人は、体の幅と、顔の輪郭・目・鼻・口の線を、毎回自分で決めて数字で書いて作る(出来合いの体や顔はない)。書き方は name の「書き方 人」で返る。作ると、突き抜けや見本とのずれを調べた「見直し」も返る', [M, A('name', 'ミナ'), A('svg', "b=body('ミナ','female'); body_lines(b,chin=…,torso=[…],…); face_lines(b,front=[…],eye=[…],…); hair('髪',b,hairdo(b,back=.5,front=.15),color='#f2c14e'); garment('服',b,'#6a86d8',bottom=.7,sleeve=.3,ease=[(1,.006),(.7,.12)]); pose(b,'wave'); express(b,'smile')"), A('props', '{"obj": true}')]),
       B('edit_assets', '2. svg に書き方どおりのコードを入れて作る。props に {"obj": true} を付けると、作ったモデルが画像と色も一緒に、リスト「名前.obj」として作品に入る。OBJの文章を set_data で送る必要はない', [M, A('name', 'モデルの名前'), A('svg', 'コード全部'), A('props', '{"obj": true}')]),
+      B('edit_assets', 'ステージに出して動かすなら、obj ではなく {"3d": true} を付ける。リストを使わず形のまま入るので、三角形が多くても軽い。拡張機能「3D」（twc3d）が入り、位置・回転・カメラ・動き・部品・光・影をブロックで動かせる。物や部品には、あとで動かす時に使う名前を付けておく', [M, A('name', 'モデルの名前'), A('props', '{"3d": true}')]),
       B('view_costume', '3. 作ったモデルを、全身・顔・手と、変な所のアップで見る。変なら edit_assets の props の edits で直す。顔のアップは name に 顔、動きは name に 動き 歩く', [A('sprite', '3Dモデル')])
-    ] }, { id: 'obj-loader', name: 'OBJファイルを読み込む拡張機能（IDは twcobj）。読み込みのコードを自分で書かずにこれを使う', menus: {}, blocks: [
+    ] }, { id: 'obj-loader', name: 'OBJファイルを読み込む拡張機能（IDは twcobj）。描く所を自分で作る時に使う。出すだけなら拡張機能「3D」（twc3d）の方が簡単で速い', menus: {}, blocks: [
       B('edit_assets', '1. 拡張機能を入れる（人に頼まなくてよい。モデルを props の obj で入れた時は、もう入っている）', [A('action', 'add_extension'), A('name', 'twcobj')]),
       B('write_code', '2. 読み込むブロック。WHAT は geo（点・三角形・色）、uv、tex（画像の色）。MODE は new（入れ直す）、add（後ろに足す）。保存するとScratchの普通のブロックに変わる', [A('code', 'twcobj_load(LIST: "名前.obj", WHAT: "geo", MODE: "new")')]),
       B('read_list', 'geo でできるリスト: OBJ 点x、OBJ 点y、OBJ 点z（上が y、手前が z）、OBJ 三角形1〜3（点の番号。1から）、OBJ 色（三角形ごと。赤*65536+緑*256+青）', []),
@@ -923,7 +924,7 @@
       '#twc-md .h .t{flex:0 1 auto;min-width:0;padding:0 8px 0 10px}#twc-md .h .t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#twc-md .h .t svg{flex:none;width:16px;height:16px;opacity:.6}#twc-md .h i{flex:1}' +
       '#twc-md iframe{flex:1;width:100%;border:0;min-height:0;display:block}#twc-md.drag iframe{pointer-events:none}#twc-md .rz{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;touch-action:none}#twc-md .rz::after{content:"";position:absolute;right:5px;bottom:5px;width:8px;height:8px;border-right:2px solid var(--line2,#9db0a6);border-bottom:2px solid var(--line2,#9db0a6)}#twc-md.ph .rz,#twc-md.big .rz{display:none}' +
       '#twc-md .ml{position:absolute;left:8px;top:52px;z-index:3;width:min(300px,calc(100% - 16px));max-height:calc(100% - 64px);overflow:auto;box-sizing:border-box;padding:6px;border:1px solid var(--line2,#c9d6ce);border-radius:14px;background:var(--panel,var(--surface,#fff));box-shadow:0 12px 34px rgba(0,0,0,.26)}#twc-md .ml.no{padding:16px;font:500 14px/1.5 system-ui,sans-serif;opacity:.75}#twc-md .ml div{display:flex}#twc-md .ml .nm{flex:1;min-width:0;justify-content:flex-start;padding:0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;text-align:left;line-height:42px}#twc-md .ml .cur{color:var(--brand,#17955a)}#twc-md .ml .nm+button{opacity:.6}'; document.head.appendChild(st); }
-    var el = document.createElement('div'), h = document.createElement('div'), t = document.createElement('button'), f = document.createElement('iframe'), rz = document.createElement('div'); el.id = 'twc-md'; el.className = 'off'; el.inert = true; h.className = 'h'; f.title = '3Dモデル'; f.src = 'w/model.html?embed=1&v=24';
+    var el = document.createElement('div'), h = document.createElement('div'), t = document.createElement('button'), f = document.createElement('iframe'), rz = document.createElement('div'); el.id = 'twc-md'; el.className = 'off'; el.inert = true; h.className = 'h'; f.title = '3Dモデル'; f.src = 'w/model.html?embed=1&v=25';
     t.type = 'button'; t.className = 't'; t.innerHTML = '<span>3Dモデル</span>' + mdSvg('down'); t.title = 'モデルを選ぶ'; t.setAttribute('aria-expanded', 'false'); t.onclick = function () { mdMenu(!el.querySelector('.ml')); }; h.appendChild(t); h.appendChild(document.createElement('i'));
     var btn = function (k, l, fn) { var b = document.createElement('button'); b.type = 'button'; b.innerHTML = mdSvg(k); b.title = l; b.setAttribute('aria-label', l); b.onclick = function () { fn(b); }; h.appendChild(b); return b; };
     btn('full', '全画面', function (b) { var g = el.classList.toggle('big'); b.innerHTML = mdSvg(g ? 'small' : 'full'); b.title = g ? '元の大きさ' : '全画面'; b.setAttribute('aria-label', b.title); mdFit(); }); btn('x', '閉じる', mdHide);
@@ -937,6 +938,7 @@
     return mdl.ready;
   }
   function mdDone() { mdBtn(); var b = document.getElementById('twc-co-model'); if (b && !mdShown()) b.classList.add('new'); }
+  window.__twCoIdle = async function () { await sleep(50); for (var q = 0; q < 300 && (queue.length || sending); q++) await sleep(50); };
   window.__twMd = { show: mdShow, hide: mdHide, shown: mdShown, toggle: function () { if (mdShown()) mdHide(); else mdShow(); }, _load: mdLoad, _keep: mdKeep, _name: mdName, _open: mdOpen };
   async function aiModel(p) {
     if (p.name && p.svg == null && !(p.props && p.props.code) && !/^書き方/.test(p.name)) { if (await mdSync(String(p.name).slice(0, 60)) && mdl && mdl.name === String(p.name).slice(0, 60)) mdl.name = ''; }   // ほかの人が直した後なら、新しい方を使う
@@ -950,6 +952,8 @@
     }
     if (ed) { if (!all[nm]) throw new Error('モデル「' + nm + '」がありません'); code = all[nm]; (Array.isArray(ed) ? ed : [ed]).forEach(function (e, i) { var n = e && e.old ? code.split(e.old).length - 1 : 0; if (n !== 1) throw new Error((i + 1) + '番目の old が、コードの中に' + (n ? n + 'か所あります' : 'ありません') + '。何も変えていません'); code = code.split(e.old).join(String(e.new == null ? '' : e.new)); }); }
     var putIt = async function (c) { var q = await c.put(nm, true); setTimeout(sendExt, 0); return '\n作品に入れました: リスト「' + nm.replace(/(\.obj)?$/i, '.obj') + '」、三角形 ' + q.tris + '、画像 ' + q.images + '枚' + (q.items > 200000 ? '。項目が ' + q.items + ' 個あり、Scratchの上限20万個を超えています' : '') + (q.moves && q.moves.length ? '、動き ' + q.moves.join('・') + '\n動かし方: 「OBJ ◯.obj の 形と色 を 読み込む」を1回。そのあと毎フレーム「OBJ ◯ の動き ' + q.moves[0] + ' を（タイマー）秒の形に、点 1 から」で OBJ 点x・点y・点z が書きかわる。色と三角形はそのまま' : ''); };
+    var put3 = async function (c) { var q = await c.put3(nm); setTimeout(sendExt, 0); return '\n作品に入れました: スプライト「' + q.sprite + '」のコスチューム「' + nm + '」（形そのまま。リストは使わない）。' + (q.added ? '旗で表示して回るスクリプトも付けた。' : '') + '動かすブロックは list_extension_blocks の twc3d'; };
+    if (pr['3d'] && code == null && !mdJob) { if (mdl && mdl.name === nm || await mdLoad(nm)) return put3(await mdOpen()).then(function (x) { return x.trim(); }); code = all[nm]; }
     if (pr.obj != null && code == null && !mdJob) {
       if (mdl && mdl.name === nm || await mdLoad(nm)) return putIt(await mdOpen()).then(function (x) { return x.trim(); });
       code = all[nm];
@@ -959,7 +963,7 @@
       if (mdJob && !mdJob.end) throw new Error('前のモデルを作っている途中です。少し待ってから、もう一度ためしてください');
       var c = await mdOpen(); all[nm] = code = String(code); mdStore(all); mdName(nm);
       var hid = null; try { hid = localStorage.getItem('bf_md_hide'); } catch (_) {} if (!mdShown() && !hid && !mdPhone()) mdShow();   // 自分で閉じた後は、勝手に出さない
-      var j = mdJob = { end: false }; mdBtn(); j.p = c.make(code, nm).then(async function (r) { var sh = r.ok ? await mdKeep(c) : null, ad = r.ok && pr.obj != null ? await putIt(c) : ''; if (sh) ad += sh.ok ? '\n部屋に保存しました。GLBやOBJのファイルは action: "get_model", name: "' + nm + '" で受け取れます' : '\n注意: 部屋に保存できませんでした（' + sh.error + '）。この画面の端末にだけあります'; j.end = true; mdDone(); var rv = null, df = null; if (r.ok) try { rv = await c.review(); df = c.diff(); } catch (_) {} mdRev = rv; return c.brief(r) + (rv ? '\n見直し: ' + (rv.text.length ? rv.text.join('、') + '（わざとでなければ直す）' : '突き抜けなし') : '') + (df ? '\n見本との違い:\n' + df.join('\n') : '') + (rv ? '\n次に: view_costume の sprite: "3Dモデル"' + (df ? ', name: "見本"' : '') + ' で絵を1回見て、悪い所を props の edits で直す' : '') + ad + (r.out ? '\nprint の結果:\n' + r.out : ''); }, function (e) { j.end = true; mdBtn(); return 'エラー ' + (e && e.message || e); });
+      var j = mdJob = { end: false }; mdBtn(); j.p = c.make(code, nm).then(async function (r) { var sh = r.ok ? await mdKeep(c) : null, ad = r.ok && pr['3d'] ? await put3(c) : ''; if (r.ok && pr.obj != null) ad += await putIt(c); if (sh) ad += sh.ok ? '\n部屋に保存しました。GLBやOBJのファイルは action: "get_model", name: "' + nm + '" で受け取れます' : '\n注意: 部屋に保存できませんでした（' + sh.error + '）。この画面の端末にだけあります'; j.end = true; mdDone(); var rv = null, df = null; if (r.ok) try { rv = await c.review(); df = c.diff(); } catch (_) {} mdRev = rv; return c.brief(r) + (rv ? '\n見直し: ' + (rv.text.length ? rv.text.join('、') + '（わざとでなければ直す）' : '突き抜けなし') : '') + (df ? '\n見本との違い:\n' + df.join('\n') : '') + (rv ? '\n次に: view_costume の sprite: "3Dモデル"' + (df ? ', name: "見本"' : '') + ' で絵を1回見て、悪い所を props の edits で直す' : '') + ad + (r.out ? '\nprint の結果:\n' + r.out : ''); }, function (e) { j.end = true; mdBtn(); return 'エラー ' + (e && e.message || e); });
     }
     var job = mdJob, r = await Promise.race([job.p, sleep(33000)]); if (r == null) return 'まだ途中です（' + (await mdOpen()).state() + '）。初めてのときは、Blenderの読み込みに時間がかかります。action: "model" だけでもう一度呼ぶと、続きを待ちます';
     if (mdJob === job) mdJob = null; return '「' + nm + '」: ' + r;
@@ -1043,7 +1047,7 @@
       if (/^(all around|left-right|don't rotate)$/.test(v.rotationStyle || '')) P2.rotationStyle = v.rotationStyle; if (v.costume != null) P2.cc = idx(costumesOf(tg), v.costume);
       depth++; try { applyProps(tg, P2); } finally { depth--; } sendProps(tg); await sleep(300); msg = '変えました';
     } else if (a === 'add_extension') {
-      var em = vm.extensionManager, x = String(p.name || ''), own = { twcp2p: 'p2p', twcpixel: 'pixel' }[x]; if (own && !em.isExtensionLoaded(x)) x = 'https://0823ils.github.io/boostfrog/ext/' + own + '.js';
+      var em = vm.extensionManager, x = String(p.name || ''), own = { twcp2p: 'p2p', twcpixel: 'pixel', twc3d: 'model3d' }[x]; if (own && !em.isExtensionLoaded(x)) x = 'https://0823ils.github.io/boostfrog/ext/' + own + '.js';
       if (x === 'obj' || x === 'OBJ') x = 'twcobj'; if (extOn(x)) msg = 'すでに入っています';
       else if (/^(structs|localStructs)$/.test(x)) { window.__twStructExt.added[x] = true; window.__twxRefreshToolbox && window.__twxRefreshToolbox(x); extSig = ''; setTimeout(sendExt, 0); msg = '追加しました。ブロック一覧に出ます'; }
       else if ((window.__twExtIds || []).indexOf(x) >= 0) { if (x === 'localVars') window.__twHideLv = false; await em.loadExtensionURL(window.__twExtUrlOf(x)); setTimeout(sendExt, 0); await sleep(600); msg = '追加しました'; }

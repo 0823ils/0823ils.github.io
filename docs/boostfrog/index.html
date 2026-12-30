@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja">
-<head><script>window.__bfVer=241</script>
+<head><script>window.__bfVer=242</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -52813,7 +52813,7 @@ function translate(target,proc){
     for(var k in top)if(cnt[k]===1&&isChg(top[k])){var sx=stepOf(I(top[k],'VALUE'));if(!sx)continue;temp(top[k].fields.VARIABLE);inds.push({f:top[k].fields.VARIABLE,st:sx,i:temps.indexOf(k)});}})();
   body=body.replace(/\bpi(\d+)\(f32\(pn\1\)\)/g,'pt$1()').replace(/\bpd(\d+)\(f32\(pn\1\)\)/g,'pn$1=max(0,pn$1-1)');   // 最後を読む・最後を消す、は、ずらす処理がいらない
   var LW=usesPen&&!pat&&!ord&&/\bfor\(/.test(body)&&!lists.some(function(l,i){return wl[i]||atm[i];})?gridW(body):null;
-  var PK=regroup(body,lists,wl,atm);body=noBranch(PK.body);PK=PK.g;
+  var PK=regroup(body,lists,wl,atm);body=noBranch(PK.body);PK=PK.g;var NEAR={};body=nearReads(body,PK,NEAR);
   var uni0=moves?[uni('mx',function(t){return t.x;}),uni('my',function(t){return t.y;}),uni('md',function(t){return t.direction;})]:[];
   var need=temps.map(function(t,i){return !deadInit(body,i);});
   var pin='';for(var pk in pinit){var pl0=list({fields:{LIST:pinit[pk]}});pin+='pn'+pk+'=min(64,i32(len'+pl0+'()));for(var j=0;j<pn'+pk+';j++){pl'+pk+'[j]=item'+pl0+'(f32(j+1));}';}
@@ -52837,7 +52837,7 @@ function translate(target,proc){
     if(apI[i])code+='fn laq'+i+'(n:u32)->u32{return atomicAdd(&N[u32(P['+(o+1)+'])],n);}\nfn law'+i+'(q:u32,v:f32){if(q<atomicLoad(&N[u32(P['+(o+1)+'])+1u])){G[u32(P['+o+'])+q]=v;}}\n';
     if(apI[i])code+='fn lap'+i+'(v:f32){let c=u32(P['+(o+1)+']);let q=atomicAdd(&N[c],1u);if(q<atomicLoad(&N[c+1u])){G[u32(P['+o+'])+q]=v;}}\n';
     var AT=place[i]&&hasAt,V=place[i]?'H':'G',LD=function(a){return AT?'bitcast<f32>(atomicLoad(&H['+a+']))':V+'['+a+']';},ST=function(a,v){return AT?'atomicStore(&H['+a+'],bitcast<u32>('+v+'));':V+'['+a+']='+v+';';};
-    code+='fn len'+i+'()->f32{return '+(apU[i]?'f32(nl'+i+'())':'P['+(o+1)+']')+';}\nfn item'+i+'(x:f32)->f32{let i=u32(x)-1u;return select(0.0,'+LD(A)+',i<'+LE0+');}\n';   // 枝分かれにしない(何百回も読むので、準備も計算も重くなる)。範囲の外は、読んでも捨てる
+    code+='fn len'+i+'()->f32{return '+(apU[i]?'f32(nl'+i+'())':'P['+(o+1)+']')+';}\nfn item'+i+'(x:f32)->f32{let i=u32(x)-1u;return select(0.0,'+LD(A)+',i<'+LE0+');}\n'+(NEAR[i]?'fn itn'+i+'(x:f32,k:i32)->f32{let i=u32(i32(floor(x))+k);return select(0.0,'+LD(A)+',i<'+LE0+');}\n':'');   // 枝分かれにしない(何百回も読むので、準備も計算も重くなる)。範囲の外は、読んでも捨てる
     code+='fn ix'+i+'(v:f32)->f32{let n=i32('+LE0+');let q=u32(P['+o+'])-1u;for(var k=1;k<=n;k=k+1){if('+LD('q+u32(k)')+'==v){return f32(k);}}return 0.0;}\n'+(place[i]||gw?'fn lw'+i+'(x:f32,v:f32){let i=u32(x)-1u;if'+OK+'{return;}'+ST(A,'v')+'}\n':'');
     if(!atm[i])return;
     code+='fn ldb'+i+'(x:f32)->u32{let i=u32(x)-1u;if'+OK+'{return 0u;}return atomicLoad(&H['+A+']);}\n';
@@ -52885,6 +52885,9 @@ R.rpk=new Set();
 function pow2(c){var m=/^f32\(([\d.]+)\)$/.exec(c),v=m?+m[1]:0,k=Math.log2(v);return v>=2&&v<=1048576&&k===Math.floor(k)?'f32('+1/v+')':'';}
 /* 「もし a<b なら c=d」だけの物は、枝分かれなしにする */
 function noBranch(b){return b.replace(/if\((t\d+[<>](?:t\d+|f32\([\d.]+\)))\)\{(t\d+)=(t\d+|f32\([\d.]+\));\n\}(?!else)/g,function(_,c,v,x){return v+'=select('+v+','+x+','+c+');';});}
+/* 「x+1番目、x+2番目、…」と続けて読む時は、x を整数にする計算を1回で済ませる */
+function nearReads(b,pk,near){var re=/\bitem(\d+)\(\((t\d+)\+f32\((\d{1,6})\.0\)\)\)/g,n={},m;while(m=re.exec(b))n[m[1]+m[2]]=(n[m[1]+m[2]]||0)+1;
+  return b.replace(re,function(a,l,t,k){if(n[l+t]<2||pk.some(function(g){return g.indexOf(+l)>=0;}))return a;near[l]=1;return 'itn'+l+'('+t+','+(k-1)+')';});}
 /* from から、そのかたまりの終わりまでで、変数 v の中身がまだ変わっていない所を調べる */
 function sameSpan(body,from,v){var as=new RegExp('(^|[;{}\\n])'+v+'[-+*/]?=[^=]','g'),A=[],m,e=from,d=0;
   for(;e<body.length;e++){if(body[e]==='{')d++;else if(body[e]==='}'){if(!d)break;d--;}}

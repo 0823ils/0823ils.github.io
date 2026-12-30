@@ -9,6 +9,8 @@
     var GEO = __GEO__, UVS = __UVS__, TEX = __TEX__, GRAY = __GRAY__, vm = Scratch.vm;
     function lists(t) { var o = {}, s = vm.runtime.getTargetForStage(); [s, t].forEach(function (x) { if (x) for (var i in x.variables) if (x.variables[i].type === 'list') o[x.variables[i].name] = x.variables[i]; }); return o; }
     function out(names, t) { var L = lists(t), st = vm.runtime.getTargetForStage(); return names.map(function (n) { if (!L[n]) { var id = 'twcobj_' + n.replace(/^OBJ /, ''); st.createVariable(id, n, 'list'); L[n] = st.variables[id]; } return L[n]; }); }
+    /* コンパイルしない動かし方では、LIST という名前の欄は {id, name} の形で渡ってくる */
+    function lname(x) { return String(x && typeof x === 'object' ? x.name : x); }
     class Obj {
       getInfo() {
         var S = Scratch.ArgumentType.STRING;
@@ -29,14 +31,14 @@
       mvs() { var L = lists(vm.editingTarget), o = []; Object.keys(L).forEach(function (k) { if (!/\.動き$/.test(k)) return; var v = L[k].value, i = 0; while (i < v.length) { var n = String(v[i]); if (o.indexOf(n) < 0) o.push(n); i += 5 + (Number(v[i + 3]) * Number(v[i + 4]) * 3 || v.length); } }); return o.length ? o.map(function (x) { return { text: x, value: x }; }) : [{ text: '歩く', value: '歩く' }]; }
       /* 動きのリスト: 名前, 秒, くり返すか, コマ数, 点の数, そのあと コマごとに 点の x y z */
       move(a, u) {
-        var t = u && u.target, L = lists(t)[String(a.LIST) + '.動き'], O = out(GEO.slice(0, 3), t); if (!L) return; var v = L.value, i = 0, m = String(a.MOVE), num = function (x) { return Number(x) || 0; };
+        var t = u && u.target, L = lists(t)[lname(a.LIST) + '.動き'], O = out(GEO.slice(0, 3), t); if (!L) return; var v = L.value, i = 0, m = String(a.MOVE), num = function (x) { return Number(x) || 0; };
         while (i < v.length && String(v[i]) !== m) i += 5 + num(v[i + 3]) * num(v[i + 4]) * 3; if (i >= v.length) return;
-        var T = num(a.T) / num(v[i + 1]), lp = String(v[i + 2]) === '1', F = num(v[i + 3]), N = num(v[i + 4]), f = lp ? (T - Math.floor(T)) * F : Math.max(0, Math.min(.99999, T)) * (F - 1), k = Math.floor(f), r = f - k, A = i + 5 + k * N * 3, B = i + 5 + ((k + 1) % F) * N * 3, s = Math.round(num(a.START)) - 1, x = O[0].value, y = O[1].value, z = O[2].value;
+        var T = num(a.T) / num(v[i + 1]), lp = String(v[i + 2]) === '1', F = num(v[i + 3]), N = num(v[i + 4]), f = lp ? (T - Math.floor(T)) * F : Math.max(0, Math.min(.99999, T)) * (F - 1), k = Math.floor(f), r = f - k, A = i + 5 + k * N * 3, B = i + 5 + ((k + 1) % F) * N * 3, s = Math.floor(num(a.START)) - 1, x = O[0].value, y = O[1].value, z = O[2].value;
         for (var j = 0; j < N; j++) { var q = s + j; if (q < 0 || q >= x.length) { A += 3; B += 3; continue; } x[q] = v[A] + (v[B] - v[A]) * r; y[q] = v[A + 1] + (v[B + 1] - v[A + 1]) * r; z[q] = v[A + 2] + (v[B + 2] - v[A + 2]) * r; A += 3; B += 3; }
         O.forEach(function (l) { l._monitorUpToDate = false; });
       }
       load(a, u) {
-        var t = u && u.target, src = lists(t)[String(a.LIST)], uv = a.WHAT === 'uv', tx = a.WHAT === 'tex', O = out(tx ? TEX : uv ? UVS : GEO, t); if (a.MODE !== 'add') O.forEach(function (l) { l.value = []; }); O.forEach(function (l) { l._monitorUpToDate = false; }); if (!src) return;
+        var t = u && u.target, src = lists(t)[lname(a.LIST)], uv = a.WHAT === 'uv', tx = a.WHAT === 'tex', O = out(tx ? TEX : uv ? UVS : GEO, t); if (a.MODE !== 'add') O.forEach(function (l) { l.value = []; }); O.forEach(function (l) { l._monitorUpToDate = false; }); if (!src) return;
         var v = O.map(function (l) { return l.value; }), base = v[0].length, mat = Object.create(null), cur = null, col = GRAY, num = function (x) { return Number(x) || 0; }, h = function (x) { return Math.round(num(x) * 255); };
         if (tx) {
           var at = 0, nt = v[1].length, any = false;

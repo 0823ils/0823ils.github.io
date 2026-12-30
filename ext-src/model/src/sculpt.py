@@ -1175,7 +1175,7 @@ def _dress(b):   # 形・絵・骨をまとめて、書き出す形にする
         if a.get('soft') and isinstance(a.get('mp'), np.ndarray) and len(a['mp']) == len(X):
             q = _parts(b)['arm']; lm = a.get('limb'); kk = {'torso': 'n', 'arm': 'a'}.get(lm, '*'); f = b.F[b.G < 2]
             if kk not in ct: f = f[q[f].mean(1) < .5] if kk == 'n' else f[q[f].mean(1) > .3] if kk == 'a' else f; ct[kk] = _BVH.FromPolygons([Vector(p) for p in W.tolist()], f.tolist())
-            Y1 = _cloth(a, Y, X, ct[kk], a['soft']); mv.append((X[:a['n0']], (Y1 - Y)[:a['n0']])); Y = Y1
+            Y1 = _memo('布', _hash(Y, X, a['mp'], a['T'], np.array(a['pin']) if a.get('pin') is not None else 0, a.get('gap'), a['soft'], a['n0'], W, f), lambda: _cloth(a, Y, X, ct[kk], a['soft'])); mv.append((X[:a['n0']], (Y1 - Y)[:a['n0']])); Y = Y1
         if isinstance(a.get('mp'), np.ndarray) and len(a['mp']) == len(X):   # 着た順に、内側の服とぶつからないようにする
             n0 = a['n0']; Y0 = Y[:n0].copy(); lm = a.get('limb')
             for t2, ed, l2 in lay:
@@ -1293,21 +1293,17 @@ def _shadow(b, g, I, pm, m):   # アニメの決まった影: 前髪の下、あ
             if n in bpy.data.objects: q = bpy.data.objects[n]; v = _wv(q); L.append(v); F.append(_tris(q.data) + o); o += len(v)
         if not L: return
         t = _BVH.FromPolygons([Vector(p) for p in np.concatenate(L).tolist()], np.concatenate(F).tolist()); n = 88; x0, x1, z0, z1 = -.11 * s, .11 * s, m['chin'][2] - .01 * s, m['eye_L'][2] + .085 * s; G = np.zeros((n, n)); d = Vector((.0, -.50, .86)).normalized(); ft = b.tree('head'); y = Vector((0, 1, 0))
-        for i in range(n):
-            for j in range(n):
-                h = ft.ray_cast(Vector((x0 + (x1 - x0) * (j + .5) / n, -1, z0 + (z1 - z0) * (i + .5) / n)), y)
-                if h[0] is not None and t.ray_cast(h[0] + h[1] * .0015 * s, d, .034 * s)[0] is not None: G[i, j] = 1
+        def rays():
+            for i in range(n):
+                for j in range(n):
+                    h = ft.ray_cast(Vector((x0 + (x1 - x0) * (j + .5) / n, -1, z0 + (z1 - z0) * (i + .5) / n)), y)
+                    if h[0] is not None and t.ray_cast(h[0] + h[1] * .0015 * s, d, .034 * s)[0] is not None: G[i, j] = 1
+            return G
+        G = _memo('髪の影', _hash(np.concatenate(L), b.V, [float(x0), float(x1), float(z0), float(z1)]), rays)
         for _ in range(6): Q = np.pad(G, 1, mode='edge'); G = (Q[1:-1, 1:-1] * 2 + Q[:-2, 1:-1] + Q[2:, 1:-1] + Q[1:-1, :-2] + Q[1:-1, 2:]) / 6
         u = np.clip((P[..., 0] - x0) / (x1 - x0) * n - .5, 0, n - 1.001); v = np.clip((P[..., 2] - z0) / (z1 - z0) * n - .5, 0, n - 1.001); i, j = v.astype(int), u.astype(int); fu, fv = u - j, v - i; H = (G[i, j] * (1 - fu) + G[i, j + 1] * fu) * (1 - fv) + (G[i + 1, j] * (1 - fu) + G[i + 1, j + 1] * fu) * fv; a = np.clip((H - .5) / .16 + .5, 0, 1) * M * (N[..., 1] < .1) * np.clip(1 - (m['eye_L'][2] - .004 * s - P[..., 2]) / (.016 * s) + 9 * np.clip(np.abs(P[..., 0]) / s - .052, 0, 1) * 10, 0, 1)
     a = a[..., None]; I[..., :3] *= 1 - a + a * (sh / np.maximum(sk, .01))
 
 
 def _co(me): V = np.zeros(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', V); return V
-def _pre():   # 書き出しの前: 体に着せて、ポーズを付ける
-    SCENE.pop('heads', None); SCENE.pop('wear', None); _SCUL['k'] = [_dress(b) for b in list(_BD.values())]
-def _post():   # 書き出しの後: 続きを作れるように、Tポーズへ戻す
-    for keep, made in _SCUL.pop('k', []):
-        for o, M, V in keep: o.matrix_basis = M; o.data.vertices.foreach_set('co', V); o.data.update()
-        for n in made:
-            if n in bpy.data.objects: bpy.data.objects.remove(bpy.data.objects[n])
-            _AT.pop(n, None)
+

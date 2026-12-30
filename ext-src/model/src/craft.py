@@ -87,7 +87,7 @@ KINDS = {'plain': (1, .55, 0, '#cccccc'), 'brick': (1.0, .85, 0, '#9a5138'), 'co
          'marble': (2.4, .12, 0, '#e9e6e0'), 'terrazzo': (1.2, .22, 0, '#d8d3c8'), 'parquet': (1.6, .35, 0, '#a9784c'), 'travertine': (2.4, .6, 0, '#cbbca3'), 'louver': (1, .5, 0, '#8a5a34')}
 
 
-def _tex(kind, base, wear, seed, n):
+def _tex(kind, base, wear, seed, n, fine_=0.):
     c = np.ones((n, n, 3), np.float32) * base
     big, mid, fine = noise(n, 2.6, seed), noise(n, 1.6, seed + 1), noise(n, .4, seed + 2)
     size, rough, metal, _ = KINDS[kind]
@@ -142,6 +142,7 @@ def _tex(kind, base, wear, seed, n):
     if wear > 0:   # 汚れ
         d = np.clip((big * .7 + mid * .5 - (1.05 - wear * .6)) * 3, 0, 1) * min(1, .4 + wear * .5)
         c = c * (1 - d[..., None]) + c * _hex('#3a3026') * 1.3 * d[..., None]; R = R + d * .25; Mt = Mt * (1 - d * .7)
+    if fine_: H = H + (noise(n, .3, seed + 31) - .5) * 1.6 * fine_ / max(depth, 1.); R = R + (noise(n, .8, seed + 32) - .5) * .25 * fine_
     k = depth * n / 512
     N = np.dstack([(np.roll(H, 1, 1) - np.roll(H, -1, 1)) * k, (np.roll(H, 1, 0) - np.roll(H, -1, 0)) * k, np.ones((n, n), np.float32)])
     N /= np.linalg.norm(N, axis=2, keepdims=True)
@@ -171,9 +172,9 @@ def _img(name, a, color):
     im.pixels.foreach_set(np.dstack([a, np.ones((n, n))]).astype(np.float32).ravel()); im.update(); return _asfile(im, 'JPEG', color)
 
 
-def mat(kind='plain', color=None, rough=None, metal=None, wear=0., size=None, glow=0., alpha=1., seed=0, res=512):
-    """質感を作る。kind は KINDS か 'glass' 'water'。wear 0〜1 は汚れ。glow は光る強さ"""
-    key = json.dumps([kind, str(color), rough, metal, wear, size, glow, alpha, seed, res])
+def mat(kind='plain', color=None, rough=None, metal=None, wear=0., size=None, glow=0., alpha=1., seed=0, res=512, coat=0., coat_rough=.03, brushed=0., brush_turn=0., fine=0.):
+    """質感を作る。kind は KINDS か 'glass' 'water'。wear 0〜1 は汚れ。glow は光る強さ。coat=透明な膜0〜1 brushed=みがき筋で光が伸びる0〜1 fine=細かなざらつき0〜1"""
+    key = json.dumps([kind, str(color), rough, metal, wear, size, glow, alpha, seed, res, coat, coat_rough, brushed, brush_turn, fine])
     if key in _M: return _M[key]
     if kind == 'toon': return _toon(color or '#cccccc')
     m = bpy.data.materials.new(f'{kind}_{len(_M)}')
@@ -186,10 +187,10 @@ def mat(kind='plain', color=None, rough=None, metal=None, wear=0., size=None, gl
     elif kind not in KINDS: raise ValueError(f'質感「{kind}」はありません。使えるのは: ' + ' '.join(KINDS) + ' glass water')
     else:
         d = KINDS[kind]; base = _hex(color or d[3]); m['size'] = float(size or d[0]); m['grain'] = int(kind in ('wood', 'planks', 'bark', 'parquet', 'louver'))
-        if kind == 'plain' and not wear or glow:
+        if kind == 'plain' and not wear and not fine or glow:
             inp('Base Color', (*_lin(base), 1)); inp('Roughness', d[1] if rough is None else rough); inp('Metallic', float(d[2] if metal is None else metal))
         else:
-            c, N, O = _tex(kind, base, wear, seed, res)
+            c, N, O = _tex(kind, base, wear, seed, res, fine)
             if rough is not None: O[..., 1] = np.clip(O[..., 1] - d[1] + rough, .04, 1)
             if metal is not None: O[..., 2] = metal
             def node(a, nm, col, x, y):
@@ -203,6 +204,8 @@ def mat(kind='plain', color=None, rough=None, metal=None, wear=0., size=None, gl
     if p.inputs['Alpha'].default_value < 1:
         try: m.surface_render_method = 'BLENDED'
         except Exception: pass
+    if coat: m['coat'], m['coat_rough'] = float(coat), float(coat_rough)
+    if brushed: m['brush'], m['brush_turn'] = float(brushed), float(brush_turn)
     _M[key] = m; return m
 
 
@@ -474,15 +477,15 @@ def _report():
         for k in np.flatnonzero(~link)[:6]: WARN.append(f'「{B[k][0]}」が宙に浮いている')
         size = [round(float(x), 2) for x in hi.max(0) - lo.min(0)]
     else: size = [0, 0, 0]; WARN.append('何も置かれていない')
-    if total > 300000: WARN.append(f'面が多い（{total}）。スマホでは10万以下がよい')
     return {'size': size, 'tris': total, 'objects': rows}
 
 
 SCENE = {}
 
 
-def light(at, color='#ffd2a0', power=40, radius=.08):
-    """部屋の明かり。power はワットのような目安（ペンダント20、部屋60）。全部で14個くらいまで"""
+def light(at, color='#ffd2a0', power=40, radius=.08, size=None, to=None):
+    """部屋の明かり。power はワットのような目安（ペンダント20、部屋60）。何個でもよい。size=(幅,高さ)m で、面で光る大きな明かりになる(影がやわらかい。to=(x,y,z) を向く)"""
+    if size is not None: s = tuple(np.broadcast_to(np.asarray(size, float), 2)); SCENE.setdefault('areas', []).append([[float(x) for x in at], [float(x) for x in (to if to is not None else (at[0], at[1], 0))], _lin(_hex(color)).tolist(), float(power), float(s[0]), float(s[1])]); return None
     l = bpy.data.lights.new('明かり', 'POINT'); l.color = _lin(_hex(color)); l.energy = power; l.shadow_soft_size = radius; o = bpy.data.objects.new('明かり', l); bpy.context.scene.collection.objects.link(o); o.location = at; return o
 
 
@@ -507,7 +510,7 @@ def clear():
         for x in list(c):
             try: c.remove(x)
             except Exception: pass
-    _M.clear(); _BD.clear(); _AT.clear(); _MV.clear(); _RIG.clear(); _CV.clear(); _SCUL.clear(); _KD_.clear()
+    _GR.clear(); _LK.clear(); _ED.clear(); _EB.clear(); _EB_mesh.clear(); _PH.clear(); _M.clear(); _BD.clear(); _AT.clear(); _MV.clear(); _RIG.clear(); _CV.clear(); _SCUL.clear(); _KD_.clear()
 
 
 API = {k: globals()[k] for k in 'light view sky chara mat box cyl lathe ball prism tube mesh text get cut rough bend mirror copies group join move grid clear noise'.split()}
@@ -521,17 +524,13 @@ def handle(req):
     global G
     t = time.perf_counter(); rep = {'ok': True}; buf = io.StringIO(); WARN.clear(); code = req['job'].get('code', '')
     try:
-        if not req['job'].get('keep'): clear(); G = {}
-        _rnd.seed(1); np.random.seed(1); G.update(API); G.update(random=_rnd, __name__='model')
-        
-        with contextlib.redirect_stdout(buf): exec(compile(code, 'model.py', 'exec'), G)
-        t1 = time.perf_counter(); _pre(); _finish(); rep.update(_report()); mv_ = _rig_pre(); rep.update(SCENE); t2 = time.perf_counter()
+        with contextlib.redirect_stdout(buf): rep['reuse'] = _run_code(code)
+        t1 = time.perf_counter(); _pre(); _finish(); _edits(); rep.update(_report()); _INC['mvsrc'] = code_mv(code); mv_ = _rig_pre(); rep.update(SCENE); rep['links'] = {k: v for k, v in _LK.items()}; rep['check'] = _check(); t2 = time.perf_counter()
         os.makedirs('/out', exist_ok=True)
         if rep['tris']:
             bpy.ops.export_scene.gltf(filepath='/out/model.glb', export_format='GLB', export_image_format='AUTO', export_jpeg_quality=88, export_apply=False, export_vertex_color='ACTIVE', export_animations=False, export_attributes=mv_, export_cameras=False, export_lights=True, export_import_convert_lighting_mode='COMPAT', export_yup=True, use_visible=False)
-        if rep['tris']: _rig_post()
+        if rep['tris']: _rig_post(); _matpost()
         if req['job'].get('blend'): bpy.ops.wm.save_as_mainfile(filepath='/out/model.blend', copy=True, compress=True)
-        _post()
         rep['ms'] = [round((b - a) * 1000) for a, b in ((t, t1), (t1, t2), (t2, time.perf_counter()))]
     except NeedFile as e: rep = {'ok': False, 'need': str(e), 'error': 'データを読み込み中'}
     except BaseException as e:
@@ -539,6 +538,11 @@ def handle(req):
         if not tb and not isinstance(e, SyntaxError): rep['trace'] = traceback.format_exc()[-900:]
     rep['out'] = buf.getvalue()[-2500:]; rep['warn'] = list(WARN)[:12]; os.makedirs('/out', exist_ok=True)
     with open('/out/report.json', 'w') as f: json.dump(rep, f, ensure_ascii=False)
+
+
+def code_mv(code):   # 動きの文だけを取り出す。変わらなければ、体の動きの計算を使い回す
+    try: return '\n'.join(ast.get_source_segment(code, n) or '' for n in ast.parse(code).body if any(isinstance(m, ast.Name) and m.id in ('motion', 'gait') for m in ast.walk(n)))
+    except SyntaxError: return ''
 
 
 def poll():

@@ -930,7 +930,7 @@ pen_clear は中では何もしない（書いてもエラーにはならない�
   足し込み: L[k] += v（L[k] = L[k] + v も同じ）
   最大・最小の更新: if (Z[k] < v) { Z[k] = v 改行 C[k] = 色 }（> なら最小）。一番大きい v を書いた回の値だけが C に残る（v が同点だと、どちらか決まらない）。深度バッファはこれで書く。if の中は、同じ番号への代入だけにする
 - 中だけのリスト: L.push / L.insert / L.delete / L.clear を中で使うリストは、各回専用の空のリスト（64個まで）になる。元のリストとは関係なく、終わると消える
-- みんなで追加するリスト: 中で L.push だけをして、中では L を読まない（L[i] も L.length も使わない）なら、全部の回が同じ L に追加する（順番は決まらない。20万個まで）。次の GPU ループの回数に L.length や L.length * 16 を使うと、その数だけ動く（弾・パーティクル・見えている物だけを処理するときに速い）。毎コマ使うなら、先に普通の L.clear() で空にする。CPU のブロックから長さや中身が見えるのは、次のコマ以降
+- みんなで追加するリスト: 中で L.push だけをして、中では L を読まない（L[i] も L.length も使わない）なら、全部の回が同じ L に追加する（順番は決まらない）。次の GPU ループの回数に L.length や L.length * 16 を使うと、その数だけ動く（弾・パーティクル・見えている物だけを処理するときに速い）。毎コマ使うなら、先に普通の L.clear() で空にする。CPU のブロックから長さや中身が見えるのは、次のコマ以降
 - GPUが書いたリストを、繰り返しの外のブロックで読むと、少し遅れて届く（直後に読むと前の値のことがある）。次のGPUの繰り返しから読むなら遅れない。run の read は、届くのを待ってから読む
 ## 数
 - 32ビットの小数（有効数字は約7桁）。整数は 16777216 まで正確。普通の実行（約16桁）とは、最後の桁が少し違う
@@ -1559,7 +1559,7 @@ export async function runTool(host, name, a) {
   if (name === 'set_data') {
     const stage = json.targets.find(x => x.isStage), t = a.sprite ? findSprite(json, a.sprite) : stage, L = Array.isArray(a.value), k = L ? 'lists' : 'variables', f = [t, stage].map(q => [q, Object.entries(q[k] || {}).find(([, v]) => v[0] === a.name)]).find(x => x[1]);
     if (!f) throw new CodeError(`${L ? 'リスト' : '変数'}「${a.name}」がありません`);
-    const one1 = (v) => typeof v === 'number' || typeof v === 'boolean' ? v : String(v ?? '').slice(0, 10000); if (L && a.value.length > 50000) throw new CodeError('リストが長すぎます（50000個まで）');
+    const one1 = (v) => typeof v === 'number' || typeof v === 'boolean' ? v : String(v ?? '').slice(0, 10000); if (L && a.value.length > 5e6) throw new CodeError('一度に入れられるのは500万個までです。分けて入れてください');
     host.push(keyOf(f[0]), [{ type: 'vm', k: 'var_val', items: [{ t: keyOf(f[0]), id: f[1][0], n: a.name, ty: L ? 'list' : '', v: L ? a.value.map(one1) : one1(a.value) }] }]);
     return L ? `${a.name} に${a.value.length}個入れました` : `${a.name} = ${JSON.stringify(one1(a.value))}`;
   }

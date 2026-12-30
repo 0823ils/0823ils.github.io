@@ -8,7 +8,7 @@
 //     POST snapshot?room&cid&req&seq&own  -> （本文: sb3のバイト列）部屋の人が、新しい人のために、いまの状態を渡す
 //     GET  snapshot?req                   -> sb3のバイト列（ヘッダー X-Seq / X-Own / X-Donor）
 //     POST op { room, cid, ops:[{ln,t,e}] } -> { ok, seq }   （受け取った順に番号を付けて、全員（本人も）に配る）
-//     POST asset?room&cid&key             -> （本文: 画像・音・スプライトのバイト列）部屋の素材置き場に入れる（最大32MB）
+//     POST asset?room&cid&key             -> （本文: 画像・音・スプライトのバイト列）部屋の素材置き場に入れる（最大160MB）
 //     GET  asset?room&key                 -> 素材のバイト列
 //     POST presence { room, cid, p }      -> { ok }   （カーソル・いま見ているスプライト・選択中のブロック。保存せず、他の全員に event: pres で配るだけ）
 //     POST leave { room, cid }            -> { ok }
@@ -39,8 +39,8 @@ const CID_RE = /^[A-Za-z0-9_-]{6,40}$/;
 const SNAP_MAX = 64 * 1024 * 1024;
 const OP_BODY_MAX = 512 * 1024;
 const LOG_MAX = 20000;
-const ASSET_MAX = 32 * 1024 * 1024;
-const ROOM_ASSETS_MAX = 256 * 1024 * 1024;
+const ASSET_MAX = 160 * 1024 * 1024;
+const ROOM_ASSETS_MAX = 4 * 1024 * 1024 * 1024;
 const KEY_RE = /^[A-Za-z0-9_.-]{1,90}$/;
 
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, n);
@@ -506,7 +506,7 @@ export function createCollabHub(deps = {}) {
         if (sub === 'model' && req.method === 'GET') { const room = roomOf(url.searchParams.get('room')), x = room && room.peers.has(url.searchParams.get('cid') || '') && mds(room).find(q => q.n === url.searchParams.get('name')); return x ? json(200, { ...x, ...mdText(room, x) }) : json(404, { error: 'no_model' }); }
         if (sub === 'model' && req.method === 'POST') {
           const room = roomOf(url.searchParams.get('room')), peer = room && room.peers.get(url.searchParams.get('cid') || ''); if (!peer || peer.role === 'view' || peer.stale) { for await (const _ of req) { /* 読み捨て */ } return json(403, { error: 'forbidden', why: '編集できる人だけが置けます' }); }
-          const buf = await body(ASSET_MAX); let h, glb; try { const n = buf.readUInt32LE(0); if (n > 2e6) throw 0; h = JSON.parse(buf.toString('utf8', 4, 4 + n)); glb = buf.subarray(4 + n); } catch { return json(400, { error: 'bad_model' }); }
+          const buf = await body(ASSET_MAX); let h, glb; try { const n = buf.readUInt32LE(0); if (n > 4e7) throw 0; h = JSON.parse(buf.toString('utf8', 4, 4 + n)); glb = buf.subarray(4 + n); } catch { return json(400, { error: 'bad_model' }); }
           try { return json(200, { key: mdPut(room, h, glb, peer) }); } catch (e) { return json(400, { error: 'bad_model', why: String(e.message).slice(0, 120) }); }
         }
         if (sub === 'model_del' && req.method === 'POST') {
@@ -632,8 +632,8 @@ export function createCollabHub(deps = {}) {
   const mdSave = (room) => { fs.mkdirSync(path.join(rdir(room.id), 'models'), { recursive: true }); writeAtomic(aiFile(room, 'models/index.json'), JSON.stringify(mds(room))); };
   const mdGone = (room, x) => { try { fs.unlinkSync(mdFile(room, x)); } catch {} try { fs.unlinkSync(path.join(rdir(room.id), 'assets', x.key)); } catch {} room.assetBytes -= room.assets.get(x.key) || 0; room.assets.delete(x.key); };
   function mdPut(room, h, glb, peer) {
-    const n = clean(h && h.name, 60), info = AI ? AI.glbInfo(glb) : {}; if (!n || n !== h.name) throw new Error('名前が使えません'); const code = String(h.code || ''), rep = h.rep && typeof h.rep === 'object' ? h.rep : null; if (code.length > 400000 || JSON.stringify(rep).length > 800000) throw new Error('コードが長すぎます');
-    const l = mds(room), old = l.find(x => x.n === n); if (!old && l.length >= 60) throw new Error('部屋のモデルは60個までです。いらないものを消してください'); if (room.assetBytes + glb.length > ROOM_ASSETS_MAX) throw new Error('部屋の素材置き場がいっぱいです');
+    const n = clean(h && h.name, 60), info = AI ? AI.glbInfo(glb) : {}; if (!n || n !== h.name) throw new Error('名前が使えません'); const code = String(h.code || ''), rep = h.rep && typeof h.rep === 'object' ? h.rep : null; if (code.length > 8e6 || JSON.stringify(rep).length > 3e7) throw new Error('コードが長すぎます');
+    const l = mds(room), old = l.find(x => x.n === n); if (room.assetBytes + glb.length > ROOM_ASSETS_MAX) throw new Error('部屋の素材置き場がいっぱいです');
     const key = 'model-' + randomBytes(10).toString('hex') + '.glb', x = { n, at: now(), by: peer.bot ? 'AI' : peer.name, key, bytes: glb.length, ...info, ...(rep && Array.isArray(rep.size) ? { size: rep.size.slice(0, 3).map(Number) } : {}) };
     fs.mkdirSync(path.join(rdir(room.id), 'assets'), { recursive: true }); fs.mkdirSync(path.join(rdir(room.id), 'models'), { recursive: true }); writeAtomic(path.join(rdir(room.id), 'assets', key), glb); addAsset(room, key, glb.length); writeAtomic(mdFile(room, x), JSON.stringify({ code, rep }));
     if (old) l.splice(l.indexOf(old), 1); l.push(x); mdSave(room); if (old) mdGone(room, old); return key;
@@ -656,7 +656,7 @@ export function createCollabHub(deps = {}) {
       const q = https.get(l, { lookup, agent: false, timeout: 15000, headers: { 'User-Agent': 'BoostFrog', Accept: '*/*' } }, (r) => {
         if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location) { r.destroy(); return hop >= 4 ? no(new Error('転送が多すぎます')) : safeGet(new URL(r.headers.location, l).href, hop + 1).then(ok, no); }
         if (r.statusCode !== 200) { r.destroy(); return no(new Error('HTTP ' + r.statusCode)); }
-        const c = []; let n = 0; r.on('data', d => { n += d.length; if (n > ASSET_MAX) { r.destroy(); no(new Error('32MBより大きいファイルは入れられません')); } else c.push(d); }); r.on('end', () => ok(Buffer.concat(c))); r.on('error', no);
+        const c = []; let n = 0; r.on('data', d => { n += d.length; if (n > ASSET_MAX) { r.destroy(); no(new Error('160MBより大きいファイルは入れられません')); } else c.push(d); }); r.on('end', () => ok(Buffer.concat(c))); r.on('error', no);
       });
       const T = setTimeout(() => q.destroy(new Error('時間内に読み込めませんでした')), 40000); q.on('close', () => clearTimeout(T)); q.on('timeout', () => q.destroy(new Error('時間内に読み込めませんでした'))); q.on('error', no);
     });

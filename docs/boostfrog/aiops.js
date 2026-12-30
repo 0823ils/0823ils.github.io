@@ -3,7 +3,7 @@
   'use strict';
   window.__twAiOps = function (X) {
     var vm = X.vm, rt = vm.runtime, sleep = X.sleep, stack = [];
-    var MAXF = 32 * 1024 * 1024, rand = function () { return Math.random().toString(36).slice(2, 12) + Date.now().toString(36); };
+    var MAXF = 160 * 1024 * 1024, rand = function () { return Math.random().toString(36).slice(2, 12) + Date.now().toString(36); };
     var list = function (tg, snd) { return snd ? X.soundsOf(tg) : X.costumesOf(tg); }, nameOf = function (tg) { return tg.isStage ? 'Stage' : tg.sprite.name; };
     var find = function (n) { return X.byKey(/^(stage|ステージ)$/i.test(n || '') ? '*' : ':' + n); };
     var need = function (n) { var t = find(n); if (!t) throw new Error('スプライト「' + n + '」がありません'); return t; };
@@ -14,7 +14,7 @@
       if (p.data) { var s = String(p.data).replace(/^data:[^,]*,/, '').replace(/\s+/g, ''), b; try { b = atob(s); } catch (_) { throw new Error('data は base64 で書いてください'); } var u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
       var l; try { l = new URL(String(p.url || '')); } catch (_) { throw new Error('url（https://…）か data（base64）が必要です'); } if (l.protocol !== 'https:') throw new Error('url は https:// だけ使えます');
       var why = '';
-      try { var r = await fetch(l.href, { credentials: 'omit', referrerPolicy: 'no-referrer' }); if (r.ok) { if (+r.headers.get('content-length') > MAXF) throw new Error('32MBより大きいファイルは入れられません'); var a = new Uint8Array(await r.arrayBuffer()); if (a.length > MAXF) throw new Error('32MBより大きいファイルは入れられません'); return a; } why = 'HTTP ' + r.status; } catch (e) { if (/32MB/.test(e.message)) throw e; why = 'ブラウザから直接は読めないサイト'; }
+      try { var r = await fetch(l.href, { credentials: 'omit', referrerPolicy: 'no-referrer' }); if (r.ok) { if (+r.headers.get('content-length') > MAXF) throw new Error('160MBより大きいファイルは入れられません'); var a = new Uint8Array(await r.arrayBuffer()); if (a.length > MAXF) throw new Error('160MBより大きいファイルは入れられません'); return a; } why = 'HTTP ' + r.status; } catch (e) { if (/160MB/.test(e.message)) throw e; why = 'ブラウザから直接は読めないサイト'; }
       var q = await X.jpost('fetch', { room: X.ROOM, cid: X.CID, url: l.href }).catch(function () { return null; }), j = q && await q.json().catch(function () { return null; });   // サイトがブラウザからの読み込みを許していない時は、サーバーに頼む
       if (q && q.ok && j && j.key) return X.getAsset(j.key);
       throw new Error('ファイルを読み込めませんでした（' + (j && j.error && j.error !== 'not_found' ? j.error : why) + '）。raw.githubusercontent.com や cdn.jsdelivr.net のような、直接ファイルが開けるURLを使うか、data に base64 で入れてください');
@@ -70,11 +70,11 @@
     async function model(b, k, p, undo) {
       var nm = String(p.name || 'モデル').replace(/\.(obj|glb|gltf|zip)$/i, '').slice(0, 50), full = nm + '.obj', v = p.props || {}, was = listVar(full), info; undo.push(was ? { o: 'lset', id: was.id, key: await keep(JSON.stringify(was.value)) } : { o: 'ldel', n: full });
       var fs = k === 'glb' ? [] : await files(b, k, full), g = k === 'glb' ? b : null; if (k === 'zip') { var gf = fs.filter(function (f) { return /\.glb$/i.test(f.name); })[0]; if (gf && !fs.some(function (f) { return /\.obj$/i.test(f.name); })) g = new Uint8Array(await gf.arrayBuffer()); }
-      if (g) { var c = await X.mdOpen(nm); await c.load(g, nm); info = await c.put(nm, v.image !== false); await X.mdKeep(); return '3Dモデルをリスト「' + full + '」に入れました。三角形 ' + info.tris + '、画像 ' + info.images + '枚' + (info.items > 200000 ? '。項目が ' + info.items + ' 個あり、Scratchの上限20万個を超えています' : ''); }
+      if (g) { var c = await X.mdOpen(nm); await c.load(g, nm); info = await c.put(nm, v.image !== false); await X.mdKeep(); return '3Dモデルをリスト「' + full + '」に入れました。三角形 ' + info.tris + '、画像 ' + info.images + '枚'; }
       var T = function (x) { return new Response(x).text(); }, ob = fs.filter(function (f) { return /\.obj$/i.test(f.name); })[0], mt = ''; if (!ob) throw new Error('ZIPの中に、OBJかGLBがありません');
       for (var f of fs) if (/\.mtl$/i.test(f.name)) mt += await T(f) + '\n'; if (p.mtl_url) mt += text(await bytesOf({ url: p.mtl_url })); var im = fs.filter(function (f) { return /\.(png|jpe?g|webp|bmp|gif)$/i.test(f.name); }); for (var u of [].concat(p.images || v.images || []).slice(0, 32)) im.push(new File([await bytesOf({ url: u })], decodeURIComponent(new URL(u).pathname.split('/').pop())));
       var r = await window.__twObjPack(await T(ob), mt, im), tris = 0; r.lines.forEach(function (x) { if (/^f /i.test(x)) tris += x.split(' ').length - 3; }); if (!tris) throw new Error('OBJの中に、形のデータがありません'); await window.__twObjPut(nm, r.lines);
-      return '3Dモデルをリスト「' + full + '」に入れました。三角形 ' + tris + '、画像 ' + r.images + '枚' + (r.lines.length > 200000 ? '。項目が ' + r.lines.length + ' 個あり、Scratchの上限20万個を超えています' : '');
+      return '3Dモデルをリスト「' + full + '」に入れました。三角形 ' + tris + '、画像 ' + r.images + '枚';
     }
     var listVar = function (n) { var s = rt.getTargetForStage().variables; for (var i in s) if (s[i].type === 'list' && s[i].name === n) return s[i]; return null; };
     async function keep(str) { var k = 'aiundo-' + rand() + '.txt'; await X.putAsset(k, new TextEncoder().encode(str)); return k; }

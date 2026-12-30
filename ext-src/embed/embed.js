@@ -95,7 +95,7 @@
     }
     function direct() {
       via = 'own'; try { ws = new WebSocket(CLOUD); } catch (_) { closed(0); return; } var w = ws;
-      w.onopen = function () { if (w !== ws) return; w.send(JSON.stringify({method: 'handshake', user: 'player', project_id: id})); opened(); };
+      w.onopen = function () { if (w !== ws) return; w.send(JSON.stringify({method: 'handshake', user: s.__bfUser || 'player', project_id: id})); opened(); };
       w.onmessage = function (e) { if (w === ws) data(e.data); }; w.onclose = function (e) { if (w === ws) closed(e.code); };
     }
     function connect() {
@@ -109,7 +109,7 @@
     /* サーバーは1秒に10回まとめて配るので、こちらも、変わった分の最後の値だけを、短い間隔でまとめて送る */
     function flush() {
       sendT = 0; if (state !== 'on' || !buf.size) return; last = performance.now(); var a = []; buf.forEach(function (v, n) { a.push([n, v]); }); buf.clear();
-      if (via === 'up') tell({bfe: 'cloud', op: 'set', sets: a}); else a.forEach(function (x) { ws.send(JSON.stringify({method: 'set', user: 'player', project_id: id, name: x[0], value: x[1]})); });
+      if (via === 'up') tell({bfe: 'cloud', op: 'set', sets: a}); else a.forEach(function (x) { ws.send(JSON.stringify({method: 'set', user: s.__bfUser || 'player', project_id: id, name: x[0], value: x[1]})); });
     }
     var p = {enable: function () {}, reload: function () {}, handleUpdateVariable: function (n, v) {
       if (typeof v === 'boolean') v = String(v); if (typeof v === 'number' ? !isFinite(v) : !/^(-?(\d+\.?\d*|\.\d+))?$/.test(v) || v.length > 100000) return;   // 数字だけ。それ以外は、サーバーも受け取らない

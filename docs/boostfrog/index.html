@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja">
-<head><script>window.__bfVer=254</script>
+<head><script>window.__bfVer=255</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -17073,6 +17073,8 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
     </section>
     <div class="project-meta">
       <span id="projectName">プロジェクト未読み込み</span>
+      <button id="cloudButton" type="button" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 18.500h10.200a4 4 0 0 0 .600-7.950 6 6 0 0 0-11.500 1.100A3.500 3.500 0 0 0 7 18.500z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+      <style>#cloudButton[hidden]{display:none!important}html body #cloudButton{all:unset;box-sizing:border-box;display:inline-flex;flex:0 0 auto;padding:4px;cursor:pointer;color:var(--muted,#8a948f);opacity:.8}#cloudButton:focus-visible{outline:2px solid currentColor;border-radius:6px}#cloudButton[data-state=wait],#cloudButton[data-state=local]{opacity:.4!important}#cloudButton[data-state=full]{color:#c0564f!important}</style>
       <span id="status" role="status" aria-live="polite">SB3ファイルまたはScratchのURLを読み込んでください</span>
     </div>
     <div class="hint">実行ランタイムとTurboWarp Scratch BlocksエディターをこのHTMLに内蔵。ブロックの追加・削除・ドラッグ・接続・フィールド編集ができ、変更はVMへ即時反映されます。編集済みプロジェクトはSB3として保存できます。Scratch Blocksの初回起動を含め、エディター本体はオフラインで動作します。</div>
@@ -43405,7 +43407,9 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
     }
     function speedKey() { return projectKey(opened.id, opened.name); }
     /* 自分で作っている時のクラウド変数: 値をこのブラウザの中だけに残し、同じパソコンの別のタブとも合わせる。外には何も送らない。
-       作品は、開いた時の番号か名前で見分ける(アドレスの #番号 は、あとで別のファイルを開いても残るので使わない)。共同編集の部屋と、まだ名前のない作品では残さない。プレイ画面(埋め込み)は、別のしくみを使う */
+       作品は、開いた時の番号か名前で見分ける(アドレスの #番号 は、あとで別のファイルを開いても残るので使わない)。共同編集の部屋と、まだ名前のない作品では残さない。プレイ画面(埋め込み)は、別のしくみを使う。
+       Scratchの番号で開いて遊ぶ時は、ターボワープのサーバーの、その番号の部屋につなぐ(net)。中身を変えたら切り離して、このブラウザの中だけにする */
+    const bfUserName = 'player' + (1000000 + Math.floor(Math.random() * 9000000));   // 「ユーザー名」ブロックの値。ターボワープと同じで、開くたびに変わる仮の名前
     const cloudLocal = (() => {
       const HEAD = 'bf_cloud:', MAX = 1500000, dirty = new Set(); let key = '', timer = 0, got = null;
       const vars = () => { const st = scaffolding && scaffolding.vm.runtime.getTargetForStage(); return st ? Object.values(st.variables).filter(v => v.isCloud && v.type === '') : []; };
@@ -43424,17 +43428,46 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         } catch (_) {}
       }
       const note = n => { dirty.add(n); if (!timer) timer = setTimeout(flush, 100); };
-      const me = {enable() {}, reload() {}, handleUpdateVariable: note};
+      const JA = /^ja/.test(document.documentElement.lang || 'ja'), btn = document.getElementById('cloudButton');
+      const show = k => {   // k: '' = クラウド変数なし
+        if (!btn) return; btn.hidden = !k; btn.dataset.state = k; if (!k) return;
+        btn.title = {on: JA ? 'クラウド変数: オンライン（ターボワープと同じサーバー）' : 'Cloud variables: online (TurboWarp server)', wait: JA ? 'クラウド変数: 接続しています…' : 'Cloud variables: connecting', full: JA ? 'クラウド変数: いまは使えません' : 'Cloud variables: unavailable right now', local: JA ? 'クラウド変数: このブラウザの中だけ' : 'Cloud variables: this browser only'}[k]; btn.setAttribute('aria-label', btn.title);
+      };
+      if (btn) btn.onclick = () => setStatus(btn.title);
+      let net = null;
+      function goOnline(id) {   // 通信の形: https://github.com/TurboWarp/cloud-server/blob/master/doc/protocol.md
+        const buf = new Map(); let ws = null, tries = 0, timer = 0, sendT = 0, last = 0, dead = false;
+        const wire = o => { o.user = bfUserName; o.project_id = id; ws.send(JSON.stringify(o)); };
+        const send = () => { sendT = 0; if (!ws || ws.readyState !== 1) return; last = performance.now(); buf.forEach((v, n) => wire({method: 'set', name: n, value: v})); buf.clear(); };   // 変わった分の、最後の値だけをまとめて送る
+        const closed = code => { ws = null; if (dead) return; if (code >= 4002 && code <= 4006) { show('full'); return; } show('wait'); timer = setTimeout(dial, 1000 + Math.random() * (Math.pow(2, Math.min(++tries, 6)) - 1) * 1000); };
+        function dial() {
+          show('wait'); let w; try { w = ws = new WebSocket(window.__bfCloudHost || 'wss://clouddata.turbowarp.org'); } catch (_) { closed(0); return; }
+          w.onopen = () => { if (w !== ws) return; tries = 0; wire({method: 'handshake'}); show('on'); send(); };
+          w.onmessage = e => { if (w === ws) String(e.data).split('\n').forEach(l => { let m; try { m = JSON.parse(l); } catch (_) { return; } if (m && m.method === 'set' && !buf.has(m.name)) got.setVariable(me, m.name, m.value); }); };
+          w.onclose = e => { if (w === ws) closed(e.code); };
+        }
+        net = {
+          set(n, v) { if (typeof v === 'boolean') v = String(v); if (!isNum(v) || !/^(☁ |:cloud: )./.test(n) || n.length > 1024) return; buf.set(n, v); if (!sendT) sendT = setTimeout(send, Math.max(0, 50 - (performance.now() - last))); },
+          end() { send(); dead = true; clearTimeout(timer); clearTimeout(sendT); const w = ws; ws = null; net = null; if (w) w.close(); }
+        };
+        dial();
+      }
+      const me = {enable() {}, reload() {}, handleUpdateVariable: (n, v) => net ? net.set(n, v) : note(n)};
+      const edited = () => { if (!net) return; const k = projectKey(opened.id, opened.name); net.end(); key = k; vars().forEach(v => note(v.name)); show(vars().length ? 'local' : ''); };   // 作りかけの値を、遊んでいる人に送らない
       return {
-        close() { flush(); key = ''; },
+        close() { if (net) net.end(); flush(); key = ''; show(''); },
         open(id, name) {
           if (window.__twEmbed) return;
           if (!got) {
             got = scaffolding.cloudManager; got.addProvider(me);
-            got.createVariable = n => note(n); got.renameVariable = (a, b) => note(b); got.deleteVariable = n => note(n);
+            const upd = n => { edited(); note(n); if (key) setTimeout(() => show(vars().length ? 'local' : ''), 0); };
+            got.createVariable = n => upd(n); got.renameVariable = (a, b) => upd(b); got.deleteVariable = n => upd(n);
+            scaffolding.vm.on('PROJECT_CHANGED', () => { if (projectLoaded && !isLoading) edited(); });
             window.addEventListener('storage', e => { if (key && e.key === HEAD + key && e.newValue) take(); }); window.addEventListener('pagehide', flush);
           }
-          dirty.clear(); key = projectKey(id, name); if (key.startsWith('r:')) key = ''; if (key) take();
+          dirty.clear(); key = projectKey(id, name); if (key.startsWith('r:')) key = ''; if (!vars().length) return;
+          if (/^p:\d{1,12}$/.test(key)) { key = ''; goOnline(String(id)); return; }
+          show('local'); if (key) take();
         }
       };
     })();
@@ -45893,7 +45926,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         _onresize() { if (this.renderer) super._onresize(); }
       }
       scaffolding = new StageRunner();
-      window.__scaf = scaffolding;
+      window.__scaf = scaffolding; scaffolding.__bfUser = bfUserName;
       scaffolding.width = 480;
       scaffolding.height = 360; scaffolding.editableLists = true;
       scaffolding.resizeMode = 'preserve-ratio';
@@ -45904,6 +45937,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         scaffolding = window.__scaf = null;
         throw error;
       }
+      scaffolding.setUsername(bfUserName);
       // 「三角形を塗りつぶす」は、ペンが登録される前に足す(あとから足すと、一覧に出たり出なかったりする)
       const penManager = scaffolding.vm.extensionManager;
       const registerInternal = penManager._registerInternalExtension;

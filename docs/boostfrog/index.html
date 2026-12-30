@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja">
-<head><script>window.__bfVer=255</script>
+<head><script>window.__bfVer=256</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -17073,8 +17073,19 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
     </section>
     <div class="project-meta">
       <span id="projectName">プロジェクト未読み込み</span>
-      <button id="cloudButton" type="button" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 18.500h10.200a4 4 0 0 0 .600-7.950 6 6 0 0 0-11.500 1.100A3.500 3.500 0 0 0 7 18.500z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
-      <style>#cloudButton[hidden]{display:none!important}html body #cloudButton{all:unset;box-sizing:border-box;display:inline-flex;flex:0 0 auto;padding:4px;cursor:pointer;color:var(--muted,#8a948f);opacity:.8}#cloudButton:focus-visible{outline:2px solid currentColor;border-radius:6px}#cloudButton[data-state=wait],#cloudButton[data-state=local]{opacity:.4!important}#cloudButton[data-state=full]{color:#c0564f!important}</style>
+      <span id="cloudRow"><button id="cloudButton" type="button" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 18.500h10.200a4 4 0 0 0 .600-7.950 6 6 0 0 0-11.500 1.100A3.500 3.500 0 0 0 7 18.500z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+      <style>#cloudRow{display:inline-flex;align-items:center;gap:6px;min-width:0}#cloudButton[hidden]{display:none!important}html body #cloudButton{all:unset;box-sizing:border-box;display:inline-flex;flex:0 0 auto;padding:4px;cursor:pointer;color:var(--mute,#8a948f);opacity:.8}#cloudButton:focus-visible{outline:2px solid currentColor;border-radius:6px}#cloudButton[data-state=wait],#cloudButton[data-state=local]{opacity:.4!important}#cloudButton[data-state=full]{color:#c0564f!important}
+#userNameButton[hidden]{display:none!important}html body #userNameButton{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;max-width:14em;padding:4px;cursor:pointer;color:var(--mute,#8a948f);font-size:12px;line-height:20px;opacity:.9}#userNameButton span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#userNameButton:focus-visible{outline:2px solid currentColor;border-radius:6px}
+#cloudBox{position:fixed;z-index:9000;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:min(480px,calc(100vw - 24px));max-height:min(560px,calc(100dvh - 24px));overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:14px 16px;border:1px solid var(--line,#d5ddd8);border-radius:14px;background:var(--surface,#fff);color:var(--ink,#1c2b24);box-shadow:0 12px 36px #0003;font-size:14px;line-height:1.5;text-align:left}
+#cloudBox *{box-sizing:border-box}#cloudBox h3{margin:0;font-size:14px;font-weight:700}#cloudBox .cb-state:not([data-state=''])::before{content:'';display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:#9aa8a1;vertical-align:1px}#cloudBox .cb-state[data-state=on]::before{background:#22a565}#cloudBox .cb-state[data-state=full]::before{background:#d0453b}html body #cloudBox form>.cb-line:last-child{margin-top:4px}html body #cloudBox form>.cb-line:last-child button{min-height:28px;padding:0;border:0;color:var(--brand-ink,#11794a)}#cloudBox small,#cloudBox .tip{color:var(--mute,#65736c);font-size:12px}#cloudBox p{margin:6px 0 0}#cloudBox section{margin-top:14px;padding-top:12px;border-top:1px solid var(--line,#d5ddd8)}#cloudBox [hidden]{display:none!important}
+#cloudBox .cb-head,#cloudBox .cb-line{display:flex;align-items:center;gap:8px}#cloudBox .cb-line{margin-top:8px}#cloudBox .cb-head .x{margin-left:auto}#cloudBox .err{color:#b3372f;font-size:12px}#cloudBox .err:empty{display:none}
+#cloudBox input,#cloudBox select{flex:1;min-width:0;height:38px;padding:0 10px;border:1px solid var(--line,#c9d3cd);border-radius:9px;background:var(--surface,#fff);color:inherit;font:inherit;font-size:16px}#cloudBox select{font-size:14px}
+#cloudBox button{flex:0 0 auto;min-height:38px;padding:0 12px;border:1px solid var(--line,#c9d3cd);border-radius:9px;background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer}#cloudBox button.cb-save{border-color:transparent;background:var(--brand,#17935a);color:#fff;font-weight:700}#cloudBox button.x{border:0;font-size:20px}
+#cloudBox ol{list-style:none;margin:8px 0;padding:0;max-height:240px;overflow:auto;border:1px solid var(--line,#d5ddd8);border-radius:9px;font-size:12px}#cloudBox li,#cloudBox .cb-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.9fr) 4.6em;gap:0 8px;align-items:baseline;padding:6px 9px;border-bottom:1px solid var(--line,#e6ece8)}#cloudBox .cb-cols{margin-top:8px;padding-bottom:4px;border:0;font-size:12px;font-weight:700;color:var(--mute,#65736c)}#cloudBox .cb-cols+ol{margin-top:0}#cloudBox li:nth-child(even){background:var(--surface2,#f6f9f7)}#cloudBox li:last-child{border-bottom:0}#cloudBox li.none{display:block;color:var(--mute,#65736c)}#cloudBox li b,#cloudBox li .cb-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#cloudBox li .cb-other{font-weight:400;color:var(--mute,#65736c)}#cloudBox time{color:var(--mute,#65736c);font-variant-numeric:tabular-nums}#cloudBox li i{font-style:normal;font-weight:700}#cloudBox li .d-in{color:#1f6fb8}#cloudBox li .d-out{color:#17794a}#cloudBox a{display:inline-block;margin-top:6px;font-size:13px;color:var(--brand-ink,#11794a)}
+html body #cloudBox button.cb-v{all:unset;min-width:0;overflow-wrap:anywhere;font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer}html body #cloudBox button.cb-v:disabled{cursor:auto;color:inherit;opacity:1}#cloudBox button.cb-v:focus-visible{outline:2px solid currentColor}
+@media(max-width:640px){#cloudBox .cb-cols{display:none}#cloudBox .cb-cols+ol{margin-top:8px}#cloudBox li{grid-template-columns:minmax(0,1fr) auto}#cloudBox li b{order:1}#cloudBox li time{order:2;text-align:right}#cloudBox li .cb-n{order:3}html body #cloudBox li button.cb-v{order:4;text-align:right}}
+</style>
+      <button id="userNameButton" type="button" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4.500 20a7.500 7.500 0 0 1 15 0"/></svg><span></span></button></span>
       <span id="status" role="status" aria-live="polite">SB3ファイルまたはScratchのURLを読み込んでください</span>
     </div>
     <div class="hint">実行ランタイムとTurboWarp Scratch BlocksエディターをこのHTMLに内蔵。ブロックの追加・削除・ドラッグ・接続・フィールド編集ができ、変更はVMへ即時反映されます。編集済みプロジェクトはSB3として保存できます。Scratch Blocksの初回起動を含め、エディター本体はオフラインで動作します。</div>
@@ -43409,7 +43420,20 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
     /* 自分で作っている時のクラウド変数: 値をこのブラウザの中だけに残し、同じパソコンの別のタブとも合わせる。外には何も送らない。
        作品は、開いた時の番号か名前で見分ける(アドレスの #番号 は、あとで別のファイルを開いても残るので使わない)。共同編集の部屋と、まだ名前のない作品では残さない。プレイ画面(埋め込み)は、別のしくみを使う。
        Scratchの番号で開いて遊ぶ時は、ターボワープのサーバーの、その番号の部屋につなぐ(net)。中身を変えたら切り離して、このブラウザの中だけにする */
-    const bfUserName = 'player' + (1000000 + Math.floor(Math.random() * 9000000));   // 「ユーザー名」ブロックの値。ターボワープと同じで、開くたびに変わる仮の名前
+    /* 「ユーザー名」ブロックの値。自分で決めた名前(bf_username) → ログイン中の名前 → この端末の仮の名前(bf_player。サイトの再生画面と同じ) の順。'*' は「仮の名前を使う」 */
+    const bfUser = (() => {
+      const OK = /^[A-Za-z0-9_-]{1,20}$/, get = k => { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } }, put = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); return true; } catch (_) { return false; } };
+      let guest = '', temp = '', name = '';
+      const login = () => { try { const u = JSON.parse(get('twc_user') || 'null'); return u && u.token && u.expires_at > Date.now() && OK.test(u.username) ? u.username : ''; } catch (_) { return ''; } };
+      const anon = () => { if (!guest) { guest = get('bf_player'); if (!/^player\d{4}$/.test(guest)) { guest = 'player' + String(Math.floor(Math.random() * 1e4)).padStart(4, '0'); put('bf_player', guest); } } return guest; };
+      const own = () => temp || get('bf_username');
+      const me = {OK, login, mode: () => own() === '*' ? 'anon' : OK.test(own()) ? 'own' : login() ? 'login' : 'anon', now: () => name || me.pick(),
+        pick() { const m = me.mode(); return name = m === 'own' ? own() : m === 'login' ? login() : anon(); },
+        set(v) { temp = put('bf_username', v) ? '' : v; me.apply(); },
+        apply() { const old = name, n = me.pick(); if (scaffolding) { scaffolding.__bfUser = n; scaffolding.setUsername(n); } if (old !== n) cloudLocal.renamed(); cloudLocal.draw(); }};
+      window.addEventListener('storage', e => { if (!window.__twEmbed && (e.key === 'bf_username' || e.key === 'twc_user')) me.apply(); });
+      return me;
+    })();
     const cloudLocal = (() => {
       const HEAD = 'bf_cloud:', MAX = 1500000, dirty = new Set(); let key = '', timer = 0, got = null;
       const vars = () => { const st = scaffolding && scaffolding.vm.runtime.getTargetForStage(); return st ? Object.values(st.variables).filter(v => v.isCloud && v.type === '') : []; };
@@ -43419,7 +43443,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       function flush() {
         clearTimeout(timer); timer = 0; if (!key || !dirty.size) { dirty.clear(); return; }
         const old = read(key), o = {};   // ほかのタブが変えた値を消さないように、変わった分だけ重ねる
-        for (const v of vars()) { if (dirty.has(v.name) && isNum(v.value)) o[v.name] = v.value; else if (Object.prototype.hasOwnProperty.call(old, v.name)) o[v.name] = old[v.name]; }
+        for (const v of vars()) { if (dirty.has(v.name) && isNum(v.value)) { if (!Object.prototype.hasOwnProperty.call(old, v.name) || String(old[v.name]) !== String(v.value)) rec('keep', v.name, v.value); o[v.name] = v.value; } else if (Object.prototype.hasOwnProperty.call(old, v.name)) o[v.name] = old[v.name]; }
         dirty.clear(); const text = JSON.stringify({t: Date.now(), v: o}); if (text.length > MAX) return;
         try {
           const all = Object.keys(localStorage).filter(k => k.startsWith(HEAD) && k !== HEAD + key).map(k => { const x = localStorage.getItem(k) || ''; return [k, x.length, Number((x.match(/^\{"t":(\d+)/) || [])[1]) || 0]; }).sort((a, b) => b[2] - a[2]);
@@ -43430,23 +43454,67 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       const note = n => { dirty.add(n); if (!timer) timer = setTimeout(flush, 100); };
       const JA = /^ja/.test(document.documentElement.lang || 'ja'), btn = document.getElementById('cloudButton');
       const show = k => {   // k: '' = クラウド変数なし
-        if (!btn) return; btn.hidden = !k; btn.dataset.state = k; if (!k) return;
-        btn.title = {on: JA ? 'クラウド変数: オンライン（ターボワープと同じサーバー）' : 'Cloud variables: online (TurboWarp server)', wait: JA ? 'クラウド変数: 接続しています…' : 'Cloud variables: connecting', full: JA ? 'クラウド変数: いまは使えません' : 'Cloud variables: unavailable right now', local: JA ? 'クラウド変数: このブラウザの中だけ' : 'Cloud variables: this browser only'}[k]; btn.setAttribute('aria-label', btn.title);
+        if (!btn) return; btn.hidden = !k; btn.dataset.state = k; btn.dataset.bad = ''; if (!k) { btn.title = ''; draw(); return; }
+        btn.title = {on: JA ? 'クラウド変数: オンライン（ターボワープと同じサーバー）' : 'Cloud variables: online (TurboWarp server)', wait: JA ? 'クラウド変数: 接続しています…' : 'Cloud variables: connecting', full: JA ? 'クラウド変数: いまは使えません' : 'Cloud variables: unavailable right now', local: JA ? 'クラウド変数: このブラウザの中だけ' : 'Cloud variables: this browser only'}[k]; btn.setAttribute('aria-label', btn.title); draw();
       };
-      if (btn) btn.onclick = () => setStatus(btn.title);
+      /* 履歴: この作品を開いてからの、送った・届いた・残した値。サーバーには履歴が無いので、ここで見えた分だけ */
+      const LOG = 300, log = []; let drawT = 0;
+      const rec = (d, n, v) => { log.push([Date.now(), d, n, String(v), d === 'in' ? '' : bfUser.now()]); if (log.length > LOG) log.shift(); if (box && !drawT) drawT = setTimeout(drawLog, 200); };
+      const nameBtn = document.getElementById('userNameButton'); let box = null, usesName = false;
+      const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+      const SHORT = JA ? {on: 'オンライン', wait: '接続中…', full: 'つながりません', local: 'このブラウザだけ'} : {on: 'Online', wait: 'Connecting…', full: 'Unavailable', local: 'This browser only'};
+      const WHO = {own: JA ? '自分で決めた名前' : 'Your own name', login: JA ? 'ログイン中の名前' : 'Signed-in name', anon: JA ? '仮の名前' : 'Guest name'};
+      function draw() {
+        if (nameBtn) { nameBtn.hidden = !(usesName || vars().length); nameBtn.lastChild.textContent = bfUser.now(); nameBtn.title = (JA ? 'ユーザー名: ' : 'Username: ') + bfUser.now() + ' (' + WHO[bfUser.mode()] + ')'; nameBtn.setAttribute('aria-label', nameBtn.title); }
+        if (!box) return; const m = bfUser.mode();
+        if (document.activeElement !== box.input) box.input.value = bfUser.now();
+        box.useLogin.hidden = !bfUser.login() || m === 'login'; box.useAnon.hidden = m === 'anon';
+        box.cloud.hidden = btn.hidden; box.state.textContent = btn.hidden ? (JA ? 'ユーザー名' : 'Username') : SHORT[btn.dataset.state] + (btn.dataset.bad ? (JA ? '（この名前は使えません）' : ' (name not allowed)') : ''); box.state.dataset.state = btn.dataset.state || '';
+      }
+      function drawLog() {
+        drawT = 0; if (!box) return; const pick = box.sel.value, names = [...new Set([...vars().map(v => v.name), ...log.map(x => x[2])])], sig = names.join('\n');
+        if (box.sig !== sig) { box.sig = sig; box.sel.replaceChildren(new Option(JA ? 'すべての変数' : 'All variables', ''), ...names.map(n => new Option(n, n))); box.sel.value = names.includes(pick) ? pick : ''; box.tools.hidden = names.length < 2; }
+        const f = box.sel.value, rows = log.filter(x => !f || x[2] === f).slice(-100).reverse();
+        const cut = s => s.length > 24 ? s.slice(0, 10) + '…' + s.slice(-10) : s === '' ? (JA ? '(空)' : '(empty)') : s;   // Scratchの履歴と同じで、長い値は真ん中を省く。押すと全部見える
+        box.list.replaceChildren(...(rows.length ? rows.map(x => { const r = el('li'), d = new Date(x[0]), v = el('button', 'cb-v', box.full.has(x) ? x[3] : cut(x[3])); v.type = 'button'; v.disabled = x[3].length <= 24; v.onclick = () => { box.full.has(x) ? box.full.delete(x) : box.full.add(x); drawLog(); };
+          r.append(el('b', x[4] ? '' : 'cb-other', x[4] || (JA ? 'ほかの人' : 'someone')), el('span', 'cb-n', '☁ ' + x[2].replace(/^(☁|:cloud:) /, '')), v, el('time', '', d.toTimeString().slice(0, 8))); return r; }) : [el('li', 'none', JA ? 'まだ何もありません' : 'Nothing yet')]));
+      }
+      function closeBox() { if (!box) return; const b = box; box = null; clearTimeout(drawT); drawT = 0; b.root.remove(); document.removeEventListener('pointerdown', b.out, true); document.removeEventListener('keydown', b.esc); if (b.from && b.from.isConnected) b.from.focus({preventScroll: true}); }
+      function openBox(from) {
+        if (box) { const same = box.from === from; closeBox(); if (same) return; }
+        const root = el('div'); root.id = 'cloudBox'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', JA ? 'ユーザー名とクラウド変数' : 'Username and cloud variables');
+        const button = (text, fn, cls) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
+        const input = el('input'), err = el('p', 'err'), form = el('form'), sel = el('select'), list = el('ol'), state = el('h3', 'cb-state'), cloud = el('section');
+        input.maxLength = 20; input.autocapitalize = 'off'; input.autocomplete = 'off'; input.spellcheck = false; input.setAttribute('aria-label', JA ? 'ユーザー名' : 'Username'); sel.setAttribute('aria-label', JA ? '変数をしぼる' : 'Filter by variable'); err.setAttribute('role', 'alert');
+        const useLogin = button(JA ? 'ログイン名に戻す' : 'Use signed-in name', () => { err.textContent = ''; bfUser.set(''); input.value = bfUser.now(); }), useAnon = button(JA ? '仮の名前にする' : 'Use a guest name', () => { err.textContent = ''; bfUser.set(bfUser.login() ? '*' : ''); input.value = bfUser.now(); });
+        const save = el('button', 'cb-save', JA ? '変更' : 'Change'), line = el('div', 'cb-line'), more = el('div', 'cb-line'), head = el('div', 'cb-head'), tools = el('div', 'cb-line');
+        form.onsubmit = e => { e.preventDefault(); const v = input.value.trim(); if (!bfUser.OK.test(v)) { err.textContent = JA ? '半角の英数字と _ - で、1〜20文字にしてください' : 'Use 1-20 letters, digits, _ or -'; return; } err.textContent = ''; bfUser.set(v === bfUser.login() ? '' : v); input.blur(); draw(); };
+        const x = button('×', closeBox, 'x'); x.setAttribute('aria-label', JA ? '閉じる' : 'Close'); head.append(state, x);
+        line.append(input, save); more.append(useLogin, useAnon); form.append(line, err, more);
+        tools.append(sel); sel.onchange = drawLog;
+        const cols = el('div', 'cb-cols'); cols.setAttribute('aria-hidden', 'true'); cols.append(...(JA ? ['ユーザー', '変数', '値', '時間'] : ['User', 'Variable', 'Value', 'Time']).map(s => el('span', '', s)));
+        cloud.append(tools, cols, list); root.append(head, form, cloud);
+        for (const k of ['keydown', 'keyup', 'keypress']) root.addEventListener(k, e => { e.stopPropagation(); if (k === 'keydown' && e.key === 'Escape') closeBox(); });
+        const esc = e => { if (e.key === 'Escape') closeBox(); }; document.addEventListener('keydown', esc);   // 入力中の文字を、作品のキー操作にしない
+        const out = e => { if (!root.contains(e.target) && !e.target.closest('#cloudButton,#userNameButton,#stageShell')) closeBox(); }; document.addEventListener('pointerdown', out, true);
+        box = {root, input, useLogin, useAnon, cloud, state, sel, list, tools, out, esc, from, full: new Set()}; document.body.append(root); draw(); drawLog();
+        if (from === nameBtn && matchMedia('(pointer: fine)').matches) { input.focus(); input.select(); } else x.focus({preventScroll: true});
+      }
+      if (btn) btn.onclick = () => openBox(btn); if (nameBtn) nameBtn.onclick = () => openBox(nameBtn);
       let net = null;
       function goOnline(id) {   // 通信の形: https://github.com/TurboWarp/cloud-server/blob/master/doc/protocol.md
         const buf = new Map(); let ws = null, tries = 0, timer = 0, sendT = 0, last = 0, dead = false;
-        const wire = o => { o.user = bfUserName; o.project_id = id; ws.send(JSON.stringify(o)); };
-        const send = () => { sendT = 0; if (!ws || ws.readyState !== 1) return; last = performance.now(); buf.forEach((v, n) => wire({method: 'set', name: n, value: v})); buf.clear(); };   // 変わった分の、最後の値だけをまとめて送る
-        const closed = code => { ws = null; if (dead) return; if (code >= 4002 && code <= 4006) { show('full'); return; } show('wait'); timer = setTimeout(dial, 1000 + Math.random() * (Math.pow(2, Math.min(++tries, 6)) - 1) * 1000); };
+        const wire = o => { o.user = bfUser.now(); o.project_id = id; ws.send(JSON.stringify(o)); };
+        const send = () => { sendT = 0; if (!ws || ws.readyState !== 1) return; last = performance.now(); buf.forEach((v, n) => { wire({method: 'set', name: n, value: v}); rec('out', n, v); }); buf.clear(); };   // 変わった分の、最後の値だけをまとめて送る
+        const closed = code => { ws = null; if (dead) return; if (code >= 4002 && code <= 4006) { show('full'); if (code === 4002) { btn.dataset.bad = 1; btn.title = JA ? 'クラウド変数: この名前は使えません。ユーザー名を変えてください' : 'Cloud variables: this username is not allowed. Please change it'; draw(); } return; } show('wait'); timer = setTimeout(dial, 1000 + Math.random() * (Math.pow(2, Math.min(++tries, 6)) - 1) * 1000); };
         function dial() {
           show('wait'); let w; try { w = ws = new WebSocket(window.__bfCloudHost || 'wss://clouddata.turbowarp.org'); } catch (_) { closed(0); return; }
           w.onopen = () => { if (w !== ws) return; tries = 0; wire({method: 'handshake'}); show('on'); send(); };
-          w.onmessage = e => { if (w === ws) String(e.data).split('\n').forEach(l => { let m; try { m = JSON.parse(l); } catch (_) { return; } if (m && m.method === 'set' && !buf.has(m.name)) got.setVariable(me, m.name, m.value); }); };
+          w.onmessage = e => { if (w === ws) String(e.data).split('\n').forEach(l => { let m; try { m = JSON.parse(l); } catch (_) { return; } if (m && m.method === 'set' && !buf.has(m.name)) { got.setVariable(me, m.name, m.value); rec('in', m.name, m.value); } }); };
           w.onclose = e => { if (w === ws) closed(e.code); };
         }
         net = {
+          again() { send(); clearTimeout(timer); const w = ws; ws = null; if (w) w.close(); tries = 0; dial(); },   // 名前を変えた時は、新しい名前でつなぎ直す
           set(n, v) { if (typeof v === 'boolean') v = String(v); if (!isNum(v) || !/^(☁ |:cloud: )./.test(n) || n.length > 1024) return; buf.set(n, v); if (!sendT) sendT = setTimeout(send, Math.max(0, 50 - (performance.now() - last))); },
           end() { send(); dead = true; clearTimeout(timer); clearTimeout(sendT); const w = ws; ws = null; net = null; if (w) w.close(); }
         };
@@ -43455,9 +43523,11 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
       const me = {enable() {}, reload() {}, handleUpdateVariable: (n, v) => net ? net.set(n, v) : note(n)};
       const edited = () => { if (!net) return; const k = projectKey(opened.id, opened.name); net.end(); key = k; vars().forEach(v => note(v.name)); show(vars().length ? 'local' : ''); };   // 作りかけの値を、遊んでいる人に送らない
       return {
-        close() { if (net) net.end(); flush(); key = ''; show(''); },
+        draw, renamed() { if (net) net.again(); },
+        close() { if (net) net.end(); flush(); key = ''; log.length = 0; usesName = false; closeBox(); show(''); },
         open(id, name) {
-          if (window.__twEmbed) return;
+          if (window.__twEmbed) return; bfUser.apply();
+          usesName = scaffolding.vm.runtime.targets.some(t => t.isOriginal && Object.values(t.blocks._blocks).some(b => b.opcode === 'sensing_username')); draw();
           if (!got) {
             got = scaffolding.cloudManager; got.addProvider(me);
             const upd = n => { edited(); note(n); if (key) setTimeout(() => show(vars().length ? 'local' : ''), 0); };
@@ -45926,7 +45996,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         _onresize() { if (this.renderer) super._onresize(); }
       }
       scaffolding = new StageRunner();
-      window.__scaf = scaffolding; scaffolding.__bfUser = bfUserName;
+      window.__scaf = scaffolding; scaffolding.__bfUser = bfUser.now();
       scaffolding.width = 480;
       scaffolding.height = 360; scaffolding.editableLists = true;
       scaffolding.resizeMode = 'preserve-ratio';
@@ -45937,7 +46007,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         scaffolding = window.__scaf = null;
         throw error;
       }
-      scaffolding.setUsername(bfUserName);
+      scaffolding.setUsername(bfUser.now());
       // 「三角形を塗りつぶす」は、ペンが登録される前に足す(あとから足すと、一覧に出たり出なかったりする)
       const penManager = scaffolding.vm.extensionManager;
       const registerInternal = penManager._registerInternalExtension;

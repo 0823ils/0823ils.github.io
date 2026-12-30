@@ -169,7 +169,7 @@
     }
     lay(); window.addEventListener('resize', lay); document.addEventListener('fullscreenchange', lay);
     var t = setInterval(function () {
-      if (!$('runButton').disabled) { clearInterval(t); ready = true; er.hidden = true; try { window.__scaf.setUsername(/^player\d{4}$/.test(P.get('player') || '') ? P.get('player') : 'player' + String(Math.floor(Math.random() * 1e4)).padStart(4, '0')); } catch (_) {} lay(); shown(); tell({bfe: 'ready'}); if (want) start(); else go.hidden = P.has('quiet'); /* リールは自動で始まるので、大きな旗は出さない */ return; }
+      if (!$('runButton').disabled) { clearInterval(t); ready = true; er.hidden = true; try { window.__scaf.setUsername(window.__scaf.__bfUser = /^[A-Za-z0-9_-]{1,20}$/.test(P.get('player') || '') ? P.get('player') : 'player' + String(Math.floor(Math.random() * 1e4)).padStart(4, '0')); } catch (_) {} lay(); shown(); tell({bfe: 'ready'}); if (want) start(); else go.hidden = P.has('quiet'); /* リールは自動で始まるので、大きな旗は出さない */ return; }
       var s = $('status'); if (s.classList.contains('error') && $('loadingOverlay').classList.contains('hidden')) { if (window.__bfGlWait) { if (er.hidden) { fail(s.textContent); shown(); } return; } clearInterval(t); fail(s.textContent); shown(); tell({bfe: 'error'}); }
     }, 120);
   });

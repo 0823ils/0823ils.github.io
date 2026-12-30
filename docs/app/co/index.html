@@ -47,7 +47,7 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);co
 (function () {
   'use strict';
   var Q = new URLSearchParams(location.search), EN = Q.get('lang') === 'en', DEV = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
-  var API = DEV && Q.get('api') || 'https://twc-api.twc-scratch.workers.dev', HOST = DEV && Q.get('api') || 'https://macbook-pro.tail11d08f.ts.net', TTL = 10 * 60 * 1000;
+  var API = DEV && Q.get('api') || 'https://twc-api.twc-scratch.workers.dev', HOST = DEV && Q.get('api') || 'https://twc-host.duckdns.org', TTL = 10 * 60 * 1000;
   var PROJECT = 'https://scratch.mit.edu/projects/1410118669/#comments';
   function T(ja, en) { return EN ? en : ja; }
   function $(id) { return document.getElementById(id); }

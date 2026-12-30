@@ -38,14 +38,15 @@
     on: '<path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3z"/><path d="M15 9a4 4 0 0 1 0 6M17.500 6.500a7.500 7.500 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     off: '<path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3z"/><path d="M16 9.500l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     kb: '<rect x="2.500" y="6" width="19" height="12" rx="2.500" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6.500 10h.01M10 10h.01M14 10h.01M17.500 10h.01M7 14h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    cloud: '<path d="M7 18.500h10.200a4 4 0 0 0 .600-7.950 6 6 0 0 0-11.500 1.100A3.500 3.500 0 0 0 7 18.500z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
     full: '<path d="M8 4H4v4M16 4h4v4M20 16v4h-4M4 16v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'};
   function svg(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>'; }
   if (P.get('theme') === 'dark') H.classList.add('bfe-dark'); if (P.has('quiet')) H.classList.add('bfe-quiet'); if (P.has('card')) H.classList.add('bfe-card');   // card: チャットなどのカードの中。枠と角の丸みは、外のカードが付ける
   var bar = document.createElement('div'), wait = document.createElement('div'), B = {}; bar.id = 'bfeBar'; wait.id = 'bfeWait'; wait.innerHTML = '<i></i>';
   if (P.has('card') && /^\d{1,12}$/.test(P.get('id') || '')) wait.style.backgroundImage = 'linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.6)),url(https://cdn2.scratch.mit.edu/get_image/project/' + P.get('id') + '_480x360.png)';   // 待つ間は、作品の絵をうすく出す
-  [['run', '始める', 'Start'], ['pause', '一時停止', 'Pause'], ['stop', '止める', 'Stop'], 0, ['in', '中を見る', 'See inside'], ['kb', 'キーボード・ゲームパッド', 'Keyboard and gamepad'], ['on', '音', 'Sound'], ['full', '全画面', 'Full screen']].forEach(function (a) {
+  [['run', '始める', 'Start'], ['pause', '一時停止', 'Pause'], ['stop', '止める', 'Stop'], 0, ['in', '中を見る', 'See inside'], ['kb', 'キーボード・ゲームパッド', 'Keyboard and gamepad'], ['on', '音', 'Sound'], ['cloud', '', ''], ['full', '全画面', 'Full screen']].forEach(function (a) {
     if (!a) { bar.appendChild(document.createElement('i')); return; }
-    var b = B[a[0]] = document.createElement('button'); b.type = 'button'; b.className = 'b-' + a[0]; b.disabled = true; if (a[0] === 'in') b.textContent = JA ? a[1] : a[2]; else b.innerHTML = svg(a[0]); b.title = JA ? a[1] : a[2]; b.setAttribute('aria-label', b.title); bar.appendChild(b);
+    var b = B[a[0]] = document.createElement('button'); b.type = 'button'; b.className = 'b-' + a[0]; b.disabled = true; if (a[0] === 'in') b.textContent = JA ? a[1] : a[2]; else b.innerHTML = svg(a[0]); b.title = JA ? a[1] : a[2]; b.setAttribute('aria-label', b.title); if (a[0] === 'cloud') b.hidden = true; bar.appendChild(b);
   });
   H.appendChild(bar); H.appendChild(wait);
 
@@ -66,8 +67,60 @@
   var want = P.has('autoplay'), ready = false;
   window.addEventListener('message', function (e) { if (e.source !== up || !e.data || !e.data.bfe) return; if (e.data.bfe === 'run') { want = true; if (ready) start(); } if (e.data.bfe === 'stop') { want = false; if (ready) halt(); } });
   function $(i) { return document.getElementById(i); }
-  function start() { $('bfeGo').hidden = true; $('runButton').click(); }
-  function halt() { $('stopButton').click(); $('bfeGo').hidden = P.has('quiet'); }
+  var going = 0;
+  function start() {
+    $('bfeGo').hidden = true; var c = cloud(), n = ++going; if (!c) { $('runButton').click(); return; }
+    c.open(function () { if (n === going) $('runButton').click(); });   // 今の値が届いてから始める(届かなくても、少し待ったら始める)
+  }
+  function halt() { going++; $('stopButton').click(); $('bfeGo').hidden = P.has('quiet'); if (CL) CL.close(); }
+
+  /* クラウド変数: Scratchの作品番号で開いた時だけ、ターボワープのサーバーの、その番号の部屋につなぐ(ターボワープで遊ぶ人と同じ部屋)。
+     つなぐのは、旗を押して遊び始めてから。通信の形: https://github.com/TurboWarp/cloud-server/blob/master/doc/protocol.md
+     隔離した画面からだと、どのサイトから来たのかが相手に伝わらないので、外のページに代わりにつないでもらう(できない時は自分でつなぐ) */
+  var CL, CLOUD = window.__bfCloudHost || 'wss://clouddata.turbowarp.org';
+  function cloud() {
+    if (CL !== undefined) return CL; var s = window.__scaf, id = P.get('id') || ''; CL = null;
+    if (!/^\d{1,12}$/.test(id) || !s || !s.cloudManager || !s.vm.runtime.hasCloudData()) return CL;
+    var state = 'off', via = '', ws = null, tries = 0, timer = 0, sendT = 0, last = 0, buf = new Map(), waits = [], lead = 0, bt = B.cloud;
+    function show(k) { state = k; bt.hidden = false; bt.className = 'b-cloud is-' + k; bt.title = {off: JA ? 'クラウド変数: つながっていません' : 'Cloud variables: not connected', wait: JA ? 'クラウド変数: つないでいます' : 'Cloud variables: connecting', on: JA ? 'クラウド変数: つながっています（ターボワープのサーバー。値は、ほかの人にも見えます）' : 'Cloud variables: connected (TurboWarp server; values are visible to others)', full: JA ? 'クラウド変数: いまは使えません（満員か、この作品では使えません）' : 'Cloud variables: unavailable right now'}[k]; bt.setAttribute('aria-label', bt.title); }
+    function done() { clearTimeout(lead); lead = 0; var w = waits; waits = []; w.forEach(function (f) { f(); }); }
+    function opened() { tries = 0; show('on'); clearTimeout(lead); lead = setTimeout(done, 400); flush(); }   // 今の値は、つながった直後に届く。1つも無ければ、何も来ない
+    function data(t) {
+      String(t).split('\n').forEach(function (l) { if (!l) return; try { var m = JSON.parse(l); } catch (_) { return; } if (m && m.method === 'set' && !buf.has(m.name)) s.cloudManager.setVariable(p, m.name, m.value); });
+      if (waits.length) done();
+    }
+    function closed(code) {
+      ws = null; if (state === 'off') return; if (code >= 4002 && code <= 4006) { show('full'); done(); return; }   // 断られた時は、つなぎ直さない
+      show('wait'); timer = setTimeout(connect, 1000 + Math.random() * (Math.pow(2, Math.min(++tries, 6)) - 1) * 1000);
+    }
+    function direct() {
+      via = 'own'; try { ws = new WebSocket(CLOUD); } catch (_) { closed(0); return; } var w = ws;
+      w.onopen = function () { if (w !== ws) return; w.send(JSON.stringify({method: 'handshake', user: 'player', project_id: id})); opened(); };
+      w.onmessage = function (e) { if (w === ws) data(e.data); }; w.onclose = function (e) { if (w === ws) closed(e.code); };
+    }
+    function connect() {
+      clearTimeout(timer); show('wait'); if (!up || via === 'own') return direct();
+      tell({bfe: 'cloud', op: 'open'}); timer = setTimeout(function () { if (via !== 'up') direct(); }, 1500);
+    }
+    window.addEventListener('message', function (e) {
+      if (e.source !== up || !e.data || !e.data.bfeCloud || via === 'own' || state === 'off') return; var k = e.data.bfeCloud;
+      if (k === 'ack') { via = 'up'; clearTimeout(timer); } if (k === 'open') opened(); if (k === 'data') data(e.data.data); if (k === 'close') closed(e.data.code);
+    });
+    /* サーバーは1秒に10回まとめて配るので、こちらも、変わった分の最後の値だけを、短い間隔でまとめて送る */
+    function flush() {
+      sendT = 0; if (state !== 'on' || !buf.size) return; last = performance.now(); var a = []; buf.forEach(function (v, n) { a.push([n, v]); }); buf.clear();
+      if (via === 'up') tell({bfe: 'cloud', op: 'set', sets: a}); else a.forEach(function (x) { ws.send(JSON.stringify({method: 'set', user: 'player', project_id: id, name: x[0], value: x[1]})); });
+    }
+    var p = {enable: function () {}, reload: function () {}, handleUpdateVariable: function (n, v) {
+      if (typeof v === 'boolean') v = String(v); if (typeof v === 'number' ? !isFinite(v) : !/^(-?(\d+\.?\d*|\.\d+))?$/.test(v) || v.length > 100000) return;   // 数字だけ。それ以外は、サーバーも受け取らない
+      if (state === 'off') return; buf.set(n, v); if (!sendT) sendT = setTimeout(flush, Math.max(0, 50 - (performance.now() - last)));
+    }};
+    s.cloudManager.addProvider(p); show('off');
+    return CL = {
+      open: function (f) { if (state === 'on' && !lead || state === 'full') { f(); return; } waits.push(f); if (!lead) lead = setTimeout(done, 2500); if (state === 'off') connect(); },
+      close: function () { if (state === 'off' || state === 'full') return; flush(); clearTimeout(timer); var w = ws; ws = null; show('off'); buf.clear(); if (via === 'up' || !via) tell({bfe: 'cloud', op: 'close'}); else if (w) w.close(); }
+    };
+  }
   document.addEventListener('DOMContentLoaded', function () {
     var shell = $('stageShell');
     H.appendChild(bar); H.appendChild(wait);   // body のあとに並べ直す
@@ -89,8 +142,10 @@
     function room() { var n = kbOn() && !document.fullscreenElement ? Math.round(Math.max(230, (innerHeight - asked) * .5625)) : 0; if (!!n === !!asked) return; asked = n; tell({bfe: 'room', px: n}); }
     new MutationObserver(function () { B.kb.classList.toggle('on', kbOn()); room(); lay(); }).observe(document.body, {attributes: true, attributeFilter: ['class']});
     window.addEventListener('tw-fitted', lay);
-    B.run.onclick = function () { start(); }; B.stop.onclick = function () { $('stopButton').click(); }; B.pause.onclick = function () { $('pauseToggle').click(); }; B.kb.onclick = function () { var on = !kbOn(); window.__twKB.setMode(on); if (on && innerWidth > innerHeight && innerHeight < 420 && !document.fullscreenElement && H.requestFullscreen) H.requestFullscreen().catch(function () {}); };   // 横向きの小さな枠では狭すぎるので、全画面にする
+    B.run.onclick = function () { start(); }; B.stop.onclick = function () { going++; $('stopButton').click(); };   /* 止めても、クラウド変数はつないだまま(ターボワープと同じ) */ B.pause.onclick = function () { $('pauseToggle').click(); }; B.kb.onclick = function () { var on = !kbOn(); window.__twKB.setMode(on); if (on && innerWidth > innerHeight && innerHeight < 420 && !document.fullscreenElement && H.requestFullscreen) H.requestFullscreen().catch(function () {}); };   // 横向きの小さな枠では狭すぎるので、全画面にする
     B.in.onclick = function () { halt(); if (document.fullscreenElement) document.exitFullscreen(); tell({bfe: 'inside'}); };
+    var tip = 0, tb = document.createElement('div'); tb.id = 'bfeTip'; tb.hidden = true; tb.setAttribute('role', 'status'); H.appendChild(tb);
+    B.cloud.onclick = function () { tb.textContent = B.cloud.title; tb.hidden = false; clearTimeout(tip); tip = setTimeout(function () { tb.hidden = true; }, 5000); };
     B.full.onclick = function () { if (document.fullscreenElement) document.exitFullscreen(); else if (H.requestFullscreen) H.requestFullscreen().catch(function () {}); };
     B.on.onclick = function () { var v = $('volumeInput'), off = v.value !== '0'; v.value = off ? 0 : 100; v.dispatchEvent(new Event('input')); B.on.innerHTML = svg(off ? 'off' : 'on'); };
     new MutationObserver(function () { var p = $('pauseToggle').classList.contains('is-paused'); B.pause.innerHTML = svg(p ? 'play' : 'pause'); }).observe($('pauseToggle'), {attributes: true, attributeFilter: ['class']});
@@ -113,7 +168,7 @@
     }
     lay(); window.addEventListener('resize', lay); document.addEventListener('fullscreenchange', lay);
     var t = setInterval(function () {
-      if (!$('runButton').disabled) { clearInterval(t); ready = true; lay(); shown(); tell({bfe: 'ready'}); if (want) start(); else go.hidden = P.has('quiet'); /* リールは自動で始まるので、大きな旗は出さない */ return; }
+      if (!$('runButton').disabled) { clearInterval(t); ready = true; try { window.__scaf.setUsername(/^player\d{4}$/.test(P.get('player') || '') ? P.get('player') : 'player' + String(Math.floor(Math.random() * 1e4)).padStart(4, '0')); } catch (_) {} lay(); shown(); tell({bfe: 'ready'}); if (want) start(); else go.hidden = P.has('quiet'); /* リールは自動で始まるので、大きな旗は出さない */ return; }
       var s = $('status'); if (s.classList.contains('error') && $('loadingOverlay').classList.contains('hidden')) { clearInterval(t); fail(s.textContent); shown(); tell({bfe: 'error'}); }
     }, 120);
   });

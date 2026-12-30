@@ -243,8 +243,8 @@
     if (pg) { pg.hidden = false; return; }
     pg = document.createElement('div'); pg.style.cssText = 'position:fixed;inset:0;z-index:2147483200;display:flex;flex-direction:column;background:var(--surface,#fff);color:var(--ink,#16241d)'; var st = document.createElement('style'); st.textContent = '#twObjM[hidden]{display:none!important}'; document.head.appendChild(st); pg.id = 'twObjM';
     var h = document.createElement('div'), t = document.createElement('b'), b = document.createElement('button'), f = document.createElement('iframe'); h.style.cssText = 'display:flex;align-items:center;padding:4px 6px 4px 14px;font:600 15px/1.3 system-ui,sans-serif'; t.textContent = 'AIモデリング'; t.style.flex = '1'; b.type = 'button'; b.textContent = '閉じる'; b.style.cssText = 'height:42px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:inherit;font:inherit;cursor:pointer'; b.onclick = function () { pg.hidden = true; };
-    f.title = 'AIモデリング'; if (location.protocol === 'boostfrog:') fetch('https://0823ils.github.io/boostfrog/w/model.html?v=26').then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) { f.src = URL.createObjectURL(new Blob([b], { type: 'text/html' })); }).catch(function () { pg.remove(); pg = null; alert('AIモデリングの画面を読み込めませんでした。インターネットにつないで、もう一度開いてください'); });   // パソコンのアプリ: 作品へ入れられるように、同じ出どころの画面として開く
-    else f.src = 'w/model.html?v=26'; f.allow = 'clipboard-read; clipboard-write'; f.style.cssText = 'flex:1;width:100%;border:0;min-height:0'; h.append(t, b); pg.append(h, f); document.body.appendChild(pg);
+    f.title = 'AIモデリング'; if (location.protocol === 'boostfrog:') fetch('https://0823ils.github.io/boostfrog/w/model.html?v=27').then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) { f.src = URL.createObjectURL(new Blob([b], { type: 'text/html' })); }).catch(function () { pg.remove(); pg = null; alert('AIモデリングの画面を読み込めませんでした。インターネットにつないで、もう一度開いてください'); });   // パソコンのアプリ: 作品へ入れられるように、同じ出どころの画面として開く
+    else f.src = 'w/model.html?v=27'; f.allow = 'clipboard-read; clipboard-write'; f.style.cssText = 'flex:1;width:100%;border:0;min-height:0'; h.append(t, b); pg.append(h, f); document.body.appendChild(pg);
   };
   root.__twObjPick = function () {
     var f = document.createElement('input'); f.type = 'file'; f.multiple = true; if (!/Android/i.test(navigator.userAgent)) f.accept = '.obj,.mtl,.png,.jpg,.jpeg,.webp,.bmp,.gif,.zip';
@@ -255,7 +255,7 @@
       var mt = ''; for (var i = 0; i < m.length; i++) mt += await T(m[i]) + '\n';
       for (i = 0; i < o.length; i++) {
         var pk; try { pk = await pack(await T(o[i]), mt, imgs); } catch (e) { console.warn('[obj]', e); say('画像を読み込めませんでした'); continue; } var l = pk.lines, v = 0, t = 0; l.forEach(function (x) { if (/^v /i.test(x)) v++; else if (/^f /i.test(x)) t += x.split(' ').length - 3; }); if (!t) { say('「' + o[i].name + '」に、形のデータがありません'); continue; }
-        root.__twObjAdd(o[i].name.replace(/(\.obj)?$/i, '.obj'), l); say('「' + o[i].name + '」を入れました。点 ' + v + '、三角形 ' + t + (pk.images ? '、画像 ' + pk.images + '枚' : '') + (l.length > 200000 || t > 200000 ? '。Scratchのリストは20万個までなので、Scratchでは全部は入りません' : ''));
+        root.__twObjAdd(o[i].name.replace(/(\.obj)?$/i, '.obj'), l); say('「' + o[i].name + '」を入れました。点 ' + v + '、三角形 ' + t + (pk.images ? '、画像 ' + pk.images + '枚' : ''));
       }
     }; f.click();
   };

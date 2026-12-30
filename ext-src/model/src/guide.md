@@ -10,6 +10,10 @@
  直し方: 作るたびに、結果の「見直し」に突き抜けや浮いた物、見本とのずれが数字で返る。①土台(体、hairdo、garment、ポーズ。建物や動物なら全体の寸法)を一度に作る → ②必ず絵を見る(1枚に全身4方向、顔、手、変な所のアップが入る) → ③「頼まれた物に見えるか、比率、輪郭、色、細かい所」の順に、悪い所を3つ書き出して、その数字だけを edits で直す → ④もう一度見る。「見直し」に何も出なくなり、絵で気になる所もなくなったら終わり(多くても5回)
  見本の絵がある時は、最初に「見本」で見て、頭身・髪型・色・服の形を言葉で書き出してから作る。直す時は「見本」の絵で、赤(足りない所)と青(はみ出した所)を減らし、高さごとの幅と色の数字に合わせる。輪郭は75%をこえれば十分で、そのあとは顔と飾りを見る
 
+ 早く直す: 書きかえていない物は作り直されず、前の計算がそのまま使われる。1つだけ直すなら、その物の行だけを edits で変える。できあがった形を、作り直さずに手直しするのは edit。コードのいちばん下に書く
+  edit('右翼',move=(x,y,z),turn=(x,y,z度),size=倍率,color='#…',mat=質感,at=回す中心,hide=True) 書いた物だけでよい。回す中心は、書かなければ付け根。一部の点だけなら where=lambda x,y,z: x<-2.6(作品の中の場所),soft=境目のなめらかさm。行の終わりに「# 手直し」とあるのは、人が画面で直した分なので、消さずに残す
+  link('右翼','羽1','羽2') 親子にする。親を edit や motion で動かすと、子も一緒に動く
+
 形（どれも最初が名前、戻り値は物）
 box(名前,(幅x,奥行y,高さz),at,mat,rot,bevel=.01)  cyl(名前,r,h,at,mat,r2=上の半径,rot,sides=28)  ball(名前,r または (x,y,z),at,mat)
 lathe(名前,[(半径,高さ),...],at,mat) 回転体  prism(名前,[(x,y),...],h,at,mat,rot) 輪郭を伸ばす  tube(名前,[点,...],r,mat,curve=True) 管、電線、枝
@@ -26,13 +30,16 @@ grid(横の数,縦の数,横の間,縦の間,z=0,plane='xy'|'xz'|'yz',at) 格子
 
 ほかの生き物や、なめらかな形 clay(名前,[((x,y,z),太さ,(x,y,z),太さ,'#色'),...],blend=つなぎ目のなめらかさm,res=70,at,rot,fur=0,toon=False) 太さの変わる棒を粘土のようにつなぐ。鳥、魚、恐竜、竜、怪獣、木の幹に。手前(-y)向きに作り、目は ball で足す
 
-明かり light((x,y,z),'#ffd2a0',power=40) 14個まで。view(名前,(目の場所),(見る場所),画角60) 視点ボタンを作る。部屋の中を見せる時は必ず付け、目の高さは床+1.6。sky('day'|'evening'|'night')
+明かり light((x,y,z),'#ffd2a0',power=40) 何個でもよい。light(…,size=(幅,高さ),to=(x,y,z)) で面で光る大きな明かり。view(名前,(目の場所),(見る場所),画角60) 視点ボタンを作る。部屋の中を見せる時は必ず付け、目の高さは床+1.6。sky('day'|'evening'|'night')
 
-質感 mat(種類,色='#rrggbb',wear=汚れ0〜1,rough,metal,glow=光る強さ,seed)
+写し方 photo(bright=明るさの倍率,bloom=光のにじみ0〜1,blur=前後のぼけ0〜1,focus=(x,y,z),sun=(横の向き度,高さ度),soft=影のやわらかさ0〜1,ao=すき間の影0〜2,env=まわりの明るさ,hdri='まわりの景色の画像のURL') 夜で暗い時は bright を上げる。光る物(glow)には bloom=.4 くらい
+
+質感 mat(種類,色='#rrggbb',wear=汚れ0〜1,rough,metal,glow=光る強さ,seed,coat=透明な膜のつや0〜1,brushed=みがいた金属の伸びる光0〜1,brush_turn=その向き度,fine=細かなざらつき0〜1)
+ 場所を選んで汚す stain(物,色か None,where='edge'角|'hollow'すき間|'low'下|'top'上向き|'under'下向き|lambda x,y,z,nx,ny,nz: 0〜1,amount=.7,size=むらの大きさm) mat=質感 を書くと、そこだけ別の質感になる。塗装の角がはげた金属 stain(箱,where='edge',mat=mat('metal'),amount=1,size=.05)
 種類: brick concrete plaster stone wood planks tile asphalt metal painted rust corrugated fabric leather roof grass dirt bark rubber marble terrazzo parquet travertine plain glass water
 同じ mat は変数に入れて使い回す。bpy bmesh math np random Vector sin cos（度）も使える。
 
-本物らしくするコツ: 実物の寸法を守る。大きな形、中くらいの形（枠、段、ひさし、柱）、小さな形（ボルト、管、取っ手、配線）の3段階を必ず入れる。質感は3種類以上、色はくすませ、wear を .2〜.6 入れる。同じ物を並べる時は copies か group を使う。面は合計10万以下。物どうしは少しめり込ませ、宙に浮かせない。
+本物らしくするコツ: 実物の寸法を守る。大きな形、中くらいの形（枠、段、ひさし、柱）、小さな形（ボルト、管、取っ手、配線）の3段階を必ず入れる。質感は3種類以上、色はくすませ、wear を .2〜.6 入れる。同じ物を並べる時は copies か group を使う。物どうしは少しめり込ませ、宙に浮かせない。
 @@ 人
  人 body → 体の線 body_lines → 顔の線 face_lines → 目 iris → 髪 hairdo → 服 garment → くつ shoe → pose express
  はじめに決める: 年齢、頭身、体つき、顔の印象(面長・丸い・角ばった、目が大きい・細い・たれ・つり、鼻が高い・低い、口が大きい・小さい)。見本の絵があれば、あご先と頭のてっぺんの高さを測って、同じ物差しで目や口の場所を数字にする。それから線にする。下の例は書き方を見せるだけなので、数字を写さない。人ごとに、輪郭も目も口も必ず変える
@@ -86,7 +93,7 @@ grid(横の数,縦の数,横の間,縦の間,z=0,plane='xy'|'xz'|'yz',at) 格子
  質感: 色の代わりに toon('#色','metal'|'leather'|'satin'|'velvet'|'gem'|'gloss') を渡す(金属・革・つや布・ビロード・宝石・つるつる)。織り目と模様は、服を作った後に fabric(服,'denim'|'knit'|'weave'|'leather'|'satin'|'velvet'|'brushed'|'plaid'|'stripes'|'dots'|'check'|'scales'|'fur'|'lace'|'camo',色,2色目,size=目の倍率)。よろいや剣は metal、ベルトとくつは leather、セーターは knit のように、材質を必ず変える
 5 絵 paint(体か物,[('fill',色),('line',[(x,z),…],太さか[太さ,…],色),('shape',[(x,z),…],色,ぼかし),('oval',(x,z),(rx,rz),色,ぼかし,角度),('ring',(x,z),(rx,rz),太さ,色),('brush',[(x,z),…],太さ,色,{'soft':.35,'dry':かすれ.25,'mode':'normal'|'multiply'|'screen'}) 筆,('rays',(x,z),(内,外),本数,色),('fade',(x0,z0),(x1,z1),色0,色1)],side='front'|'back'|'left'|'right'|'top'|'all'|'uv',sym=True) その向きから見た座標(m)で描く。ほくろ、もよう、ボタン、しま。around の服は 'uv' だと横0〜1・下0上1 で、すそのラインが描ける。色は '#rrggbbaa' で透ける
 6 pose(b,'stand',hand_R=(x,y,z),hand_L=…,foot_L=…,look=(左+右-の度,上+度)) 手足は届かせる場所(m、足もとが0)を書くだけで、ひじとひざは自動。体重のかけ方と指も自動。骨の角度なら leftUpperArm=(x,y,z度)。名前: stand wave peace run walk sit fight cheer jump hips think shy fly tpose。express(b,'smile',joy=.3) normal smile happy sad angry surprised sleep wink talk shout laugh(joy fun angry sorrow surprised blink a i u e o 0〜1)
- 注意: 外側の服ほど gap を大きく。スカートの上のはしは、上着のすそより上にする。色は3〜4色にしぼる。面は5万くらいまで。既存の作品のキャラは作らず、オリジナルにする。前髪とあごの影、背景(sky('studio') が自動)は書かなくてよい
+ 注意: 外側の服ほど gap を大きく。スカートの上のはしは、上着のすそより上にする。色は3〜4色にしぼる。既存の作品のキャラは作らず、オリジナルにする。前髪とあごの影、背景(sky('studio') が自動)は書かなくてよい
 例
 b=body('ユイ','female',height=1.58); body_lines(b,…); face_lines(b,…)   # 線は、上の書き方でこの人のために書く
 iris(b,'#3f8f6a',color2='#b6e08a'); m=marks(b); w=m['waist'][2]; hair('髪',b,hairdo(b,back=.5,front=.15,volume=.6,wave=.006),color='#e9bd63',tip='#f3d28a')
@@ -129,5 +136,8 @@ pose(b,'wave',look=(-4,2)); express(b,'smile')
  motion(b か生き物か物,'名前',[(秒,dict(…)),…],secs=全体の秒,loop=True,at=回る中心) その時の形を何個か書くと、間はなめらかにつながる。書かない所は元のポーズ。体は pose と同じ書き方(hand_R=(x,y,z) foot_L= look=(左右,上下) 骨の名前=(x,y,z度)) と move=(x,y,z)腰の移動 turn=体の向き度。1回だけの動き(ジャンプ、たおれる、おじぎ)は loop=False
   手をふる motion(b,'手をふる',[(0,dict(hand_R=(-.42,-.12,1.42))),(.35,dict(hand_R=(-.24,-.16,1.48)))],secs=.7)  ジャンプ motion(b,'ジャンプ',[(0,{}),(.25,dict(move=(0,0,-.18),hand_L=(.25,.25,.8),hand_R=(-.25,.25,.8))),(.55,dict(move=(0,0,.45),foot_L=(.1,.05,.42),foot_R=(-.1,.1,.40),hand_L=(.35,-.1,1.6),hand_R=(-.35,-.1,1.6))),(.85,dict(move=(0,0,-.12))),(1.1,{})],loop=False)
   生き物の骨: body neck head tail1〜tail4 ear_L ear_R leg_FL leg_FR leg_BL leg_BR knee_ foot_(FL など)=(x前後,yひねり,z左右 の度)。物: move=(x,y,z) turn=(x,y,z度) size=倍率。ドア motion(ドア,'開く',[(0,dict(turn=(0,0,0))),(1,dict(turn=(0,0,95)))],loop=False,at=ちょうつがいの場所)
+ 自由な骨 rig('竜',{'首':[(付け根),…,(先)],'右翼':[…],'尾':[…]},rigid={'頭':'首3'}) 体でも生き物でもない物(竜、鳥、魚、触手、ロボットの腕、木の枝)に骨を入れる。点と点の間が1本で、名前は 首1 首2 …。ほかの骨の先につなぐ時は '手':('腕3',[…])。parts=[物,…] で動く物をしぼる。rigid は曲がらずに付いて動く物。このあと motion('竜',…) で、骨1本は 首2=(x,y,z度)、まとめて曲げるなら 首=(x,y,z度)、先を場所へ届かせるなら 首_to=(x,y,z)、全体は move turn
+  羽ばたき motion('竜','飛行',[(0,dict(右翼=(0,45,0),左翼=(0,-45,0),move=(0,0,-.1))),(.5,dict(右翼=(0,-35,0),左翼=(0,35,0),move=(0,0,.25)))],secs=1)  かみつく motion('竜','かみつく',[(0,{}),(.4,dict(首_to=(.8,-3,2))),(.9,{})],loop=False)
+ 生き物の足先を届かせる foot_FL_to=(x,y,z)(FR BL BR も)
  spin(物か並び,軸'x'|'y'|'z',何回転,秒,'名前') 回し続ける。車輪、歯車(かみ合う相手は逆向きに歯の数の比で)、風車
  同じ物に同じ名前でもう一度書くと重なる(歩きながら手をふる、走る車の車体がゆれて車輪も回る)。別々の物でも同じ名前にすると、一緒に再生される

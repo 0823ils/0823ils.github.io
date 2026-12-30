@@ -1,4 +1,5 @@
 # ===== 動き: 体や生き物に骨を入れ、数字で決めた動きを GLB に書きこむ =====
+_FAM = []
 _MV, _RIG = {}, {}   # 動き: {持ち主: {名前: (秒, fps, 関数)}}、生き物の骨
 
 
@@ -6,6 +7,7 @@ def _own(o):
     if isinstance(o, _Body): return ('b', o.name)
     if isinstance(o, str) and o in _BD: return ('b', o)
     n = o if isinstance(o, str) else o.name
+    if n in _GR: return ('g', n)
     return ('c', n) if n in _RIG else ('o', n)
 
 
@@ -64,6 +66,11 @@ def motion(who, name, keys, secs=None, loop=True, fps=24, at=None):
     同じ物に同じ名前でもう一度書くと重なる(gait で歩かせて、motion で手をふる)"""
     if isinstance(who, (list, tuple)):
         ro_ = any('turn' in d or 'size' in d for _, d in keys); c = at if at is not None else np.mean([_mid(q) for q in who], 0) if ro_ else None; [motion(q, name, keys, secs, loop, fps, tuple(c) if c is not None else None) for q in who]; return who
+    if not _FAM and _own(who)[0] == 'o' and _family(who if isinstance(who, str) else who.name):   # 親を動かすと、子も一緒
+        fam = [who] + [q for n in _family(who if isinstance(who, str) else who.name) for q in _find(n)]; _FAM.append(1)
+        try: motion(fam, name, keys, secs, loop, fps, tuple(at) if at is not None else tuple(_joint(get(who))))
+        finally: _FAM.clear()
+        return who
     k = _own(who); T = float(secs or max(t for t, _ in keys) or 1.); f = _keys(keys, T, loop); k[0] == 'o' and (at is not None or any('turn' in d or 'size' in d for _, d in keys)) and pivot(who, at if at is not None else _mid(who)); _reg(k, name, T, fps, f, loop); return who
 
 
@@ -261,12 +268,12 @@ def _petrig(name, V, sz, L, sh, hp, n0, hd, Rh, hr, ch, wa, nr, ml, TP, tr, E, e
 def _creature_anim(n):
     g = _RIG[n]; nm, par, P0 = g['names'], g['par'], g['pos']; ix = {k: i for i, k in enumerate(nm)}; o = bpy.data.objects.get(n); M = np.array(o.matrix_basis) if o else np.eye(4); Rz, T0 = M[:3, :3], M[:3, 3]; sc = np.cbrt(max(np.linalg.det(Rz), 1e-9)); Rz = Rz / sc; out = {}
     for name, (T, fps, f, loop) in _MV.get(('c', n), {}).items():
-        _rest(f, {**{k: 0. for k in nm}, 'move': 0., 'turn': 0.})
+        _rest(f, {**{k: 0. for k in nm}, 'move': 0., 'turn': 0., **{'foot_%s_to' % q: Rz @ v * sc + T0 for q, v in g['tip'].items()}})
         ts = _frames(T, fps, loop); QS, MS = [], []
         for t in ts:
-            r = dict(f(float(t))); legs = r.pop('legs', None); mv = np.asarray(r.pop('move', (0, 0, 0)), float); tn = float(np.ravel(r.pop('turn', 0.))[-1])
+            r = dict(f(float(t))); legs = r.pop('legs', None); to_ = {q: (Rz.T @ (np.asarray(r.pop('foot_%s_to' % q), float) - T0)) / sc - g['tip'][q] for q in g['tip'] if 'foot_%s_to' % q in r}; legs = {**(legs or {}), **{q: (float(v[1]), float(v[2]), 0.) for q, v in to_.items()}} if to_ else legs; mv = np.asarray(r.pop('move', (0, 0, 0)), float); tn = float(np.ravel(r.pop('turn', 0.))[-1])
             for k in r:
-                if k not in ix: raise ValueError(f'動き「{name}」: 骨「{k}」はない。使えるのは ' + ' '.join(nm[1:]) + ' と move turn')
+                if k not in ix: raise ValueError(f'動き「{name}」: 骨「{k}」はない。使えるのは ' + ' '.join(nm[1:]) + ' と、足先を届かせる foot_FL_to(FR BL BR も) と move turn')
             Q = [np.eye(3)] * len(nm); P = [None] * len(nm)
             for i, k in enumerate(nm):
                 p = par[i]
@@ -294,6 +301,7 @@ def _rig_pre():   # 書き出す前: 点に骨の重みを付ける
     for k in _MV:
         if k[0] == 'b' and k[1] in _BD: R.append(_body_anim(_BD[k[1]]))
         elif k[0] == 'c' and k[1] in _RIG and k[1] in bpy.data.objects: R.append(_creature_anim(k[1]))
+        elif k[0] == 'g' and k[1] in _GR: R.append(_generic_anim(k[1]))
     for g in R:
         for n, W in g['w'].items():
             if n in bpy.data.objects: _wattr(bpy.data.objects[n], W)

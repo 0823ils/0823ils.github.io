@@ -429,7 +429,7 @@
       donor = d.donor; donorOwn = Number(d.own) || 0;
       appliedSeq = Number(d.seq) || 0;
       if (await window.__twLoadProject(buf, '共同編集') === false) throw new Error(window.__twLastLoadError || '');   // 読み込めていないのに参加すると、空の画面が、みんなの作品として保存されてしまう
-    } catch (e) { loading = false; status('プロジェクトを読み込めませんでした: ' + (e && e.message || e)); return; }
+    } catch (e) { loading = false; status(/WebGL context/i.test(e && e.message) ? '画面(WebGL)を始められず、部屋に入れませんでした' : 'プロジェクトを読み込めませんでした: ' + (e && e.message || e)); return; }
     loading = false; becomeReady();
   }
 

@@ -1297,7 +1297,7 @@
         var step = function (fn) { try { fn(); } catch (er) { console.warn('[collab] 同名変数の統合', er); } };
         step(function () { if (ws.getVariableById(lose)) ws.renameVariableById(lose, name + '\u0001dup'); });
         step(function () { if (!ws.getVariableById(keep)) ws.createVariable(name, ty, keep); });
-        step(function () { ws.getAllBlocks(false).forEach(function (b) { b.inputList.forEach(function (i) { i.fieldRow.forEach(function (f) { if (f.getValue && f.getValue() === lose && (f.name === 'VARIABLE' || f.name === 'LIST')) f.setValue(keep); }); }); }); });
+        step(function () { ws.getVariableMap().getVariableUsesById(lose).forEach(function (b) { b.inputList.forEach(function (i) { i.fieldRow.forEach(function (f) { if (f.getValue && f.getValue() === lose && (f.name === 'VARIABLE' || f.name === 'LIST')) f.setValue(keep); }); }); }); });
         step(function () { ws.getVariableMap().deleteVariableById(lose); });
       } finally { Blockly.Events.setGroup(pg || false); Blockly.Events.recordUndo = pu; }
     }
@@ -1608,7 +1608,7 @@
   function selfDiff() {
     var ws = window.__inspWS, tg = window.__twxTarget && window.__twxTarget(); if (!ws || !tg || wsBusy(tg)) return null;
     var sel = document.querySelector('#inspectorBackdrop .tw-script-select'); if (sel && sel.value !== 'all') return null;
-    var bl = tg.blocks._blocks, all = ws.getAllBlocks(false), on = {}, out = [];
+    var bl = tg.blocks._blocks, all = ws.__bfNow ? ws.__bfNow() : ws.getAllBlocks(false), on = {}, out = [], lz = ws.__bfLazy;
     all.forEach(function (b) {
       var v = bl[b.id]; on[b.id] = 1;
       if (!v || v.opcode !== (window.__twRec ? window.__twRec.back(b.type) : b.type)) { if (!b.isShadow() || v) out.push('種類 ' + b.type + ' ' + b.id); return; }
@@ -1618,7 +1618,7 @@
       for (var k in v.fields) { var f = b.getField(k); if (f && String(f.getValue()) !== String(v.fields[k].id || v.fields[k].value) && String(f.getValue()) !== String(v.fields[k].value)) out.push('項目 ' + b.type + '.' + k + ' ' + b.id); }
     });
     // どのスクリプトにもつながっていないブロックは、画面に出ないのが正しいので数えない
-    var seen = {}, todo = tg.blocks._scripts.slice();
+    var seen = {}, todo = tg.blocks._scripts.filter(function (id) { return !lz || !lz.list.has(id); });   // まだ画面に作っていない物は、違いに数えない
     while (todo.length) { var id = todo.pop(), n = bl[id]; if (!n || seen[id]) continue; seen[id] = 1; if (!n.shadow && !on[id]) out.push('画面にない ' + n.opcode + ' ' + id); if (n.next) todo.push(n.next); for (var q in n.inputs) if (n.inputs[q].block) todo.push(n.inputs[q].block); }
     var tc = {}; ws.getTopComments().forEach(function (c) { if (!c.blockId) tc[c.id] = c.getText(); });
     Object.keys(tg.comments).forEach(function (id) { var c = tg.comments[id]; if (!c.blockId) { if (tc[id] !== c.text) out.push('メモ ' + id); delete tc[id]; } });

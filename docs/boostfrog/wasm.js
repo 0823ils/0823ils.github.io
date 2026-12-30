@@ -377,13 +377,17 @@
       }
       no(x.type);
     }
-    var ctl = [];
+    var ctl = [], sn = -1;
     function br(kind, label) { for (var i = ctl.length - 1, d = 0; i >= 0; i--, d++) if (label ? ctl[i].label === label && ctl[i].k === kind : ctl[i].k === kind && ctl[i].loop) return d; no('break'); }
     function stm(x, label) {
       var tx = /^(Expression|If)Statement$/.test(x.type) && x.end - x.start < 90 && fn.text.slice(x.start, x.end); if (tx && /^(if \(target\.interpolationData\) )?\{?\s*target\.interpolationData = null;?\s*\}?$/.test(tx)) { op(0x41); s32(out, env.host(tx)); add(call('host')); return; }
       switch (x.type) {
         case 'EmptyStatement': return;
-        case 'ExpressionStatement': ex(x.expression, 'x'); return;
+        case 'ExpressionStatement':
+          if (x.expression.type === 'Identifier' && x.expression.name === 'sn') {   // 終わらない繰り返しで固まらないように、ときどき時間を見る(scaf.js の stuckAsk と同じ)
+            if (sn < 0) sn = local(0x7f); op(0x20); u(out, sn); op(0x41, 1, 0x6a, 0x22); u(out, sn); op(0x41, 0xff, 0x01, 0x71, 0x45, 0x04, VOID, 0x41); s32(out, env.host('window.__twStuckLook()')); add(call('host')); op(0x0b); return;
+          }
+          ex(x.expression, 'x'); return;
         case 'BlockStatement': if (label) { ctl.push({ k: 'break', label: label }); op(0x02, VOID); } seq(x.body); if (label) { op(0x0b); ctl.pop(); memo = Object.create(null); } return;
         case 'VariableDeclaration': x.declarations.forEach(function (d) { if (d.init) { ex(d.init, types[d.id.name]); st(idx[d.id.name]); mod(d.id.name); } }); return;
         case 'IfStatement': ex(x.test, 'b'); op(0x04, VOID); ctl.push({ k: 'if' }); a = snap(); stm(x.consequent); back(a); if (x.alternate) { op(0x05); stm(x.alternate); } op(0x0b); ctl.pop(); back(a); return;

@@ -13,23 +13,20 @@ open(os.path.join(D, 'w', 'ver.txt'), 'w').write(ver)
 def cut(pat, new, n=1):
     global s
     s, k = re.subn(pat, lambda m: new, s, flags=re.S); assert k == n, (pat, k)
-cut(r'(?m)^    window\.__CS_DOC = "[^\n]*";?\r?$', '    window.__CS_DOC = "";')
-cut(r'(?m)^    window\.__SS_DOC = "[^\n]*";?\r?$', '    window.__SS_DOC = "";')
-cut(r'(?m)^<script>window\.__TW_SCRATCH_MEDIA__=\{[^\n]*$', '<script>window.__TW_SCRATCH_MEDIA__={};</script>')
+cut(r'<!-- 使う時に読む物.*?-->', '')
+cut(r'<script src="media\.js\?v=\d+"></script>', '<script>window.__TW_SCRATCH_MEDIA__={};</script>')
 cut(r'(?m)^  var ICONS=\{"twcobj"[^\n]*$', '  var ICONS={};')
 cut(r'<meta name="color-scheme" content="light dark">', '<meta name="color-scheme" content="light">')
-# エディタのブロックの部品(文字として置いてあるだけのもの)
-a = s.index('<script type="text/plain" id="tw-sb-core">')
-for i in ('core', 'en', 'locales', 'common-blocks', 'vertical-blocks'):
-    b = s.index('<script type="text/plain" id="tw-sb-%s">' % i); e = re.compile(r'(?m)^\s*</script>[ \t]*\r?$').search(s, b); s = s[:b] + s[e.end():]
-for f in ('info', 'cokey', 'aiops', 'collab', 'backpack', 'tools', 'debug', 'app'):
+for f in ('info', 'cokey', 'aiops', 'collab', 'backpack', 'tools', 'restore', 'debug', 'app'):
     cut(r'<script src="%s\.js\?v=\d+"></script>' % f, '')
 # 絵(SVG)の大きさを測る場所: 隔離した画面の中では iframe の中身に触れないので、シャドウDOMの箱にする
+m = rd(os.path.join(D, 'scaf.js')); page, s = s, m   # 本体(scaf.js)は、ここだけ変えた物を w/ に作る
 orig = re.search(r't\.exports=(\(\)=>\(e\|\|\(e=document\.createElement\("iframe"\),e\.className="scratch-svg-renderer-sandbox".*?e\.contentDocument\.close\(\)\),e\.contentDocument\.body\))', s, re.S).group(1)   # own=1(隔離をゆるめた画面)では、本体と同じ、命令の動かない iframe を使う
 cut(r't\.exports=\(\)=>\(e\|\|\(e=document\.createElement\("iframe"\),e\.className="scratch-svg-renderer-sandbox".*?e\.contentDocument\.close\(\)\),e\.contentDocument\.body\)',
     't.exports=/[?&]own=1(&|$)/.test(location.search)?' + orig + ':()=>{if(!e){const h=document.createElement("div");h.style.cssText="position:absolute;top:-10000px;left:-10000px;width:0;height:0;opacity:0;pointer-events:none";document.body.appendChild(h);e=document.createElement("div");e.style.cssText="all:initial";h.attachShadow({mode:"open"}).appendChild(e)}return e}')
+open(os.path.join(D, 'w', 'scaf.js'), 'w', encoding='utf-8', newline='').write(s); s = page
 # w/ に置くので、隣の部品は1つ上から読む
-s = re.sub(r'(<script src="|<link rel="icon" href=")(?=[\w-]+\.(?:js|svg))', r'\1../', s)
+s = re.sub(r'(<script src="|<link rel="icon" href=")(?=[\w-]+\.(?:js|svg))', r'\1../', s).replace('"../scaf.js', '"scaf.js')
 i = re.search(r'<head[^>]*>', s).end()
 s = s[:i] + '\n<meta name="robots" content="noindex">\n<style>' + rd(os.path.join(H, 'early.css')) + '</style>\n<script>' + rd(os.path.join(H, 'embed.js')) + '</script>' + s[i:]
 j = s.rindex('</body>'); s = s[:j] + '<style id="bfe-css">' + rd(os.path.join(H, 'embed.css')) + '</style>\n' + s[j:]

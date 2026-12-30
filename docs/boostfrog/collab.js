@@ -1072,6 +1072,7 @@
   function becomeReady() {
     ready = true; replaying = true; status('');
     try { window.__twOpenInspector(); } catch (e) { console.warn(e); }
+    try { parent.postMessage({ twc: 'co-ready' }, '*'); } catch (_) {}   // ここからは、中の退出ボタンが使える
     startWatch();
     hookVm();
     window.__twLoadGuard = function () {   // 共同編集が始まったあとに、作品を丸ごと入れ替えると、ほかの人とずれてしまうので、止める

@@ -644,6 +644,11 @@
         #co-overlay { position: fixed; inset: 0; z-index: 2000; background: var(--page); }
         #co-frame { display: block; width: 100%; height: calc(100% - env(safe-area-inset-bottom, 0px)); max-height: 100svh; border: 0; background: var(--page); }
         body.co-open { overflow: hidden; }
+        /* 編集画面の中の退出ボタンは、読み込みが終わるまで出ない。それまでは、外側のこのボタンで出られる */
+        #co-out { display: none; position: absolute; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); right: 14px; z-index: 4; min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font-weight: 800; font-size: 14px; cursor: pointer; }
+        #co-overlay.opening #co-out { display: block; }
+        #co-overlay.opening.chat-on #co-out { right: 344px; }
+        @media (max-width: 700px) { #co-overlay.opening.chat-on #co-out { right: 14px; bottom: calc(49% + 12px); } }
         #co-overlay.chat-on #co-frame { width: calc(100% - 330px); }
         #co-dock { position: absolute; top: 0; right: 0; bottom: 0; width: 330px; display: none; flex-direction: column; background: var(--tint); border-left: 1px solid var(--line); z-index: 3; }
         #co-overlay.chat-on #co-dock { display: flex; }
@@ -2130,7 +2135,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
         <!-- 作り方・解説 -->
         <div id="guide-section" style="display:none"><div id="gd-body"></div></div>
         <div id="link-section" style="display:none"><div id="sl-ov"></div></div>
-        <div id="co-overlay" style="display:none"><iframe id="co-frame" data-i18n-title="collabTitle" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe><div id="co-dock"><div class="co-dk-h"><span data-i18n="roomChat">チャット</span><span class="sp"></span><button onclick="chatSearchToggle()" title="投稿を検索" aria-label="投稿を検索" data-i18n-title="roomSearch" data-i18n-aria="roomSearch" class="co-dk-s"><svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4"/></svg></button><button onclick="coSetOpen()" id="co-dk-setb" style="display:none" data-i18n="roomSettings">部屋の設定</button><button onclick="coGoHome()" data-i18n="roomHome">ホームへ</button><button onclick="coChatToggle(false)" data-i18n="roomHide">隠す</button></div><div class="co-dk-call" id="co-dk-call"></div><div id="co-dk-chat"></div></div><i id="co-dk-badge" style="display:none">0</i></div>
+        <div id="co-overlay" style="display:none"><iframe id="co-frame" data-i18n-title="collabTitle" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe><button id="co-out" type="button" onclick="coClose()" data-i18n="coLeave">退出</button><div id="co-dock"><div class="co-dk-h"><span data-i18n="roomChat">チャット</span><span class="sp"></span><button onclick="chatSearchToggle()" title="投稿を検索" aria-label="投稿を検索" data-i18n-title="roomSearch" data-i18n-aria="roomSearch" class="co-dk-s"><svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4"/></svg></button><button onclick="coSetOpen()" id="co-dk-setb" style="display:none" data-i18n="roomSettings">部屋の設定</button><button onclick="coGoHome()" data-i18n="roomHome">ホームへ</button><button onclick="coChatToggle(false)" data-i18n="roomHide">隠す</button></div><div class="co-dk-call" id="co-dk-call"></div><div id="co-dk-chat"></div></div><i id="co-dk-badge" style="display:none">0</i></div>
         <div id="boost-section" style="display:none"><iframe id="boost-frame" title="BoostFrog" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope" allowfullscreen></iframe></div>
 
         <!-- 作品ページ -->
@@ -2179,6 +2184,7 @@ const LANG = {
         roomChat: 'チャット',
         roomSearch: '投稿を検索',
         roomHide: '隠す',
+        coLeave: '退出',
         roomHome: 'ホームへ',
         roomSettings: '部屋の設定',
         collabTitle: '共同編集',
@@ -2319,6 +2325,7 @@ const LANG = {
         roomChat: 'Chat',
         roomSearch: 'Search posts',
         roomHide: 'Hide',
+        coLeave: 'Leave',
         roomHome: 'Home',
         roomSettings: 'Room settings',
         collabTitle: 'Collaborative editing',
@@ -2556,7 +2563,21 @@ function loadLangPref() {
 const PAGE_SIZE = 50;
 let db = null;
 
+/* 部屋のリンクで開いた時は、作品の一覧やランキングを待たずに、すぐ部屋を開く。一覧は、そのあとで読む。
+   読み終わる前に、一覧を使う画面へ移ろうとしたら、読み終わってから移る */
+let dbLater = null;
+function roomFirst() {
+    const st = readUrlState();
+    if (!(st && st.m === 'c' && st.join && st.room === 'collab' && loginUser && apiEnabled() && TWC_CHAT_API)) return false;
+    chatRoom = 'collab'; coPending = st.join; coGoTo = st.blk;
+    document.getElementById('loading-screen').style.display = 'none';
+    document.getElementById('main-ui').style.display = 'block';
+    setMode('chat'); historyReady = true; siteReady();
+    return true;
+}
 async function initDB() {
+    let room = false;
+    try { room = roomFirst(); } catch (e) { console.warn('[room]', e); }
     try {
         const SQL = await initSqlJs({
             locateFile: f => 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.2/' + f
@@ -2588,6 +2609,11 @@ async function initDB() {
 
         db = new SQL.Database(buf);
 
+        if (room) {
+            applyRanking();
+            if (dbLater) { const a = dbLater; dbLater = null; document.getElementById('main-ui').style.display = 'block'; document.getElementById('loading-screen').style.display = 'none'; setMode.apply(null, a); }
+            loadTWPref(); return;
+        }
         await applyDefaultView();
         historyReady = true;
 
@@ -2607,7 +2633,7 @@ async function initDB() {
 // 知らない人の作品も動かすので、サイトのログインやデータに触れないように隔離する（sandbox に allow-same-origin は付けない）
 function bfEmbedSrc(what, opt) {
     var q = /^\d{1,12}$/.test(String(what)) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    return '/boostfrog/w/embed.html?v=262&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '') + (opt && opt.card ? '&card' : '') + '&player=' + bfPlayer();
+    return '/boostfrog/w/embed.html?v=263&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '') + (opt && opt.card ? '&card' : '') + '&player=' + bfPlayer();
 }
 // 作品の「ユーザー名」ブロックが返す名前。BoostFrogで自分で決めた名前 → ログイン中の名前 → この端末の仮の名前。'*' は「仮の名前を使う」
 function bfPlayer() {
@@ -2700,7 +2726,7 @@ var bfInSkip = false;
 function bfInside(what) {
     if (document.getElementById('bf-inside')) return;
     var q = /^\d+$/.test(what) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    var url = '/boostfrog/?v=266&' + q + '&inside&lang=' + currentLang;
+    var url = '/boostfrog/?v=267&' + q + '&inside&lang=' + currentLang;
     if (window.parent !== window) { window.open(url.replace('&inside', ''), '_blank', 'noopener'); return; }
     var d = document.createElement('div'); d.id = 'bf-inside';
     d.innerHTML = '<iframe title="BoostFrog" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera" allowfullscreen></iframe><button type="button" aria-label="' + esc(ct('sb3Close')) + '"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
@@ -3371,6 +3397,7 @@ var MODE_TABS = { home: 'mode-home-btn', search: 'mode-search-btn', browse: 'mod
 var prevMode = 'browse';
 
 function setMode(mode, forcePush) {
+    if (!db && historyReady && mode !== 'chat') { dbLater = Array.prototype.slice.call(arguments); document.getElementById('main-ui').style.display = 'none'; document.getElementById('loading-screen').style.display = 'block'; return; }   // 部屋を先に開いた時だけ
     var changedMode = mode !== currentMode;
     if ((mode === 'user' || mode === 'project') && currentMode !== 'user' && currentMode !== 'project') prevMode = currentMode;
     currentMode = mode;
@@ -7069,8 +7096,7 @@ function fewestPage(where, params, offset, limit, ratedOnly) {
 
 // 起動時の表示。URLに条件があればそれを再現し、なければ「全作品」を技術力順で開く。
 // 順位表が取れなければ、ランダムで開く
-async function applyDefaultView() {
-    var st = readUrlState();
+async function applyRanking() {
     var rankingOk = false;
     if (apiEnabled()) {
         try {
@@ -7088,6 +7114,11 @@ async function applyDefaultView() {
         document.getElementById('b-sort-select').value = 'skill';
         document.getElementById('b-refresh-btn').style.display = 'none';
     }
+    return rankingOk;
+}
+async function applyDefaultView() {
+    var st = readUrlState();
+    var rankingOk = await applyRanking();
     if (st && (st.m === 's' || st.m === 'b')) {
         applyUrlState(st, rankingOk);
         // Preload a shared filter before retRestore reapplies the previous scroll position.
@@ -8431,7 +8462,7 @@ function chatSb3CardHTML(f, mb) {
         '<div class="sc-head"><span class="sc-ico">sb3</span><span class="sc-body"><b>' + esc(f.name) + '</b><small>' + mb + '</small></span></div>' +
         '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">' + scRunHTML() + '</button>' +
         '<a class="sc-sub" href="' + esc(f.url) + '" download="' + esc(f.name) + '" target="_blank" rel="noopener">' + scIco('save') + esc(ct('sb3Save')) + '</a>' +
-        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=266&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '" title="' + esc(ct('sb3Open')) + '" aria-label="' + esc(ct('sb3Open')) + '">' + scIco('out') + 'BoostFrog</a></div></div></div>';
+        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=267&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '" title="' + esc(ct('sb3Open')) + '" aria-label="' + esc(ct('sb3Open')) + '">' + scIco('out') + 'BoostFrog</a></div></div></div>';
 }
 
 function scIco(k) {
@@ -8961,11 +8992,11 @@ function collabSync() {
     coPaint();
     coLoad();
     coTimer = setInterval(function() { if (chatRoom !== 'collab' || currentMode !== 'chat' || document.hidden) return; coLoad(); }, 5000);
-    if (coPending) { var id = coPending; coPending = ''; coOpen(id, 'blank'); }
+    if (coPending) { var id = coPending; coPending = ''; coOpen(id, 'blank', true); }
 }
 async function coLoad() {
     if (!TWC_CHAT_API) return;
-    if (chatRoom === 'collab' && loginUser && !document.getElementById('co-name-in')) { coPaint(); if (coPending) { var pid = coPending; coPending = ''; coOpen(pid, 'blank'); } }
+    if (chatRoom === 'collab' && loginUser && !document.getElementById('co-name-in')) { coPaint(); if (coPending) { var pid = coPending; coPending = ''; coOpen(pid, 'blank', true); } }
     try {
         // 「特定の人だけ」の部屋は、名前が入れる人に入っている人と、作った人（鍵を持つ人）にだけ出る
         var okq = TwcCoKey.list(coUser());
@@ -9095,8 +9126,19 @@ async function coCreate(mode) {
     } catch (e) { showToast(coText('部屋を作れませんでした', 'Could not create the room.')); }
     coBusy = false;
 }
-async function coOpen(id, mode) {
+/* 部屋にいる間だけ付ける印。ふつうに閉じれば消える。残っていたら、固まったまま閉じられたということ */
+var CO_LIVE = 'twc_co_live';
+function coLive(on) { try { if (on && coJoin) localStorage.setItem(CO_LIVE, coJoin); else localStorage.removeItem(CO_LIVE); } catch (e) {} }
+function coCrashed(id) { try { return localStorage.getItem(CO_LIVE) === id; } catch (e) { return false; } }
+window.addEventListener('pagehide', function() { if (coJoin) coLive(false); });
+window.addEventListener('pageshow', function(e) { if (e.persisted && coJoin) coLive(true); });
+document.addEventListener('visibilitychange', function() { if (coJoin) coLive(!document.hidden); });
+async function coOpen(id, mode, auto) {
     if (!/^[a-z0-9]{6,16}$/.test(id)) return;
+    if (auto && coCrashed(id)) {   // 固まった部屋に、開き直すたびに勝手に入って、また固まるのを防ぐ
+        coLive(false);
+        if (!confirm(coText('前回、この部屋で画面が固まったようです。\nもう一度入りますか？', 'The page seems to have frozen in this room last time.\nEnter it again?'))) { coJoin = ''; updateUrl(); return; }
+    }
     var name = coName();
     if (!loginUser) { coPending = id; showToast(coText('共同開発は、ログインが必要です', 'Log in to collaborate.')); coPaint(); return; }
     if (!name) { coPending = id; showToast(coText('先に、名前を入れてください', 'Enter your display name first.')); coPaint(); var i = document.getElementById('co-name-in'); if (i) i.focus(); return; }
@@ -9106,9 +9148,11 @@ async function coOpen(id, mode) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=266&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=267&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
+    document.getElementById('co-overlay').classList.add('opening');
     document.body.classList.add('co-open');
+    coLive(true);
     coVisit(id, { title: (info && info.title) || '' });
     coChatInit();
     updateUrl();
@@ -9117,7 +9161,9 @@ function coClose() {
     var f = document.getElementById('co-frame');
     f.src = 'about:blank';
     document.getElementById('co-overlay').style.display = 'none';
+    document.getElementById('co-overlay').classList.remove('opening');
     document.body.classList.remove('co-open');
+    coLive(false);
     coChatStop();
     coVisit(coJoin, { left: true });
     coJoin = '';
@@ -9241,6 +9287,7 @@ window.addEventListener('message', function(e) {
     var d = e.data;
     if (!d || !document.getElementById('co-frame') || e.source !== document.getElementById('co-frame').contentWindow) return;
     if (d.twc === 'collab-exit') coClose();
+    else if (d.twc === 'co-ready') document.getElementById('co-overlay').classList.remove('opening');
     else if (d.twc === 'collab-link') coLinkCopy();
     else if (d.twc === 'co-chat-toggle') coChatToggle(!coChat.on);
     else if (d.twc === 'co-chat-ask') { coChatTell(); if (coGoTo && coGoTo.room === coJoin) { coGoSend(coGoTo); coGoTo = null; } }
@@ -11419,7 +11466,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=266&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=267&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

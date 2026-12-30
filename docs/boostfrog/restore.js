@@ -847,6 +847,7 @@ const makeRestorePoint = (type, now) => {
     }).then(ok => {
         creating = null;
         if (view) refreshState();
+        setTimeout(createRestorePointIfDue, 0);
         return ok;
     });
 };
@@ -918,13 +919,14 @@ const loadRestorePoint = async id => {
         if (changed) await makeRestorePoint(RestorePointAPI.TYPE_AUTOMATIC, true);
         const data = await result.blob.arrayBuffer();
         if (parts()) parts().closePanel();
-        window.__twSaveHandle = null;
         if (await window.__twLoadProject(data, result.title) === false) throw new Error(window.__twLastLoadError || '?');
+        window.__twSaveHandle = null;   // 上書き保存で、前に開いていたファイルを消してしまわないように
     } catch (error) {
         console.error(error);
         alert(fmt(MSG.loadError, {error}));
     } finally {
         loadingProject = false;
+        createRestorePointIfDue();
     }
 };
 
@@ -978,10 +980,10 @@ window.__bfSaved = () => {
     (creating || ready).then(() => RestorePointAPI.getAllRestorePoints()).then(d => { if (d.restorePoints[0]) setItem(SAVED_KEY, d.restorePoints[0].id); }).catch(() => {});
 };
 
-/* 前の「自動保存」(boostfrog-autosave)の中身を、1回だけ復元ポイントに移す。全部移せた時だけ、前の物を消す */
+/* 前の「自動保存」(boostfrog-autosave)の中身を、復元ポイントに移す。移せた物だけ、前の所から消す。前の版を開いたままのタブが、あとから保存することもあるので、開くたびに見る */
 const migrate = async () => {
     const NAME = 'boostfrog-autosave';
-    if (getItem('bfAutosaveMoved') || typeof indexedDB === 'undefined') return;
+    if (typeof indexedDB === 'undefined') return;
     const old = await new Promise((resolve, reject) => {
         const q = indexedDB.open(NAME, 1);
         let fresh = false;
@@ -989,16 +991,15 @@ const migrate = async () => {
         q.onsuccess = () => resolve(q.result);
         q.onerror = () => (fresh ? resolve(null) : reject(q.error));
     });
-    if (!old) { setItem('bfAutosaveMoved', 1); return; }
+    if (!old) return;
     const get = (store, f) => new Promise((resolve, reject) => { const q = f(old.transaction([store], 'readonly').objectStore(store)); q.onsuccess = () => resolve(q.result); q.onerror = () => reject(q.error); });
-    let left = false;
     try {
         const metas = (await get('meta', s => s.getAll())).sort((a, b) => a.id - b.id), db = await openDB();
         for (const m of metas) {
             const blob = await get('data', s => s.get(m.id));
             if (!blob) continue;
             let files;
-            try { files = await unzip(blob); } catch (e) { console.warn('[restore point]', m.name, e); left = true; continue; }
+            try { files = await unzip(blob); } catch (e) { console.warn('[restore point]', m.name, e); continue; }
             // 引っ越した物は、自動では消さない
             const id = await writeRestorePoint(db, files, {type: 'image/png', data: new ArrayBuffer(0)}, m.name, TYPE_MANUAL, Math.round(m.id / 1000), 480, 360);
             if (m.saved) setItem(SAVED_KEY, id);
@@ -1007,9 +1008,6 @@ const migrate = async () => {
     } finally {
         old.close();
     }
-    if (left) return;
-    setItem('bfAutosaveMoved', 1);
-    indexedDB.deleteDatabase(NAME);
 };
 const whenVM = () => new Promise(resolve => { const f = () => { const v = vmNow(); if (v && v.exports && v.exports.JSZip) resolve(); else setTimeout(f, 300); }; f(); });
 const ready = whenVM().then(() => (navigator.locks ? navigator.locks.request('bf-restore-move', migrate) : migrate())).catch(e => console.warn('[restore point] move', e));

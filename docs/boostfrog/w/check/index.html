@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>ラスタの欠けを調べる（本物の画面）</title>
+<style>body{margin:0;background:#f3f5f2;color:#16241d;font:16px/1.7 system-ui,sans-serif}main{max-width:640px;margin:auto;padding:20px 16px}h1{font-size:22px;line-height:1.4}button{width:100%;min-height:52px;border:0;border-radius:10px;background:#17755a;color:#fff;font:700 17px system-ui;cursor:pointer}button:disabled{opacity:.5}#box iframe{width:480px;height:360px;border:0;max-width:100%}#st{font-weight:700;margin:12px 0}table{width:100%;border-collapse:collapse;font-size:14px}td{border-top:1px solid #cdd6cf;padding:6px 4px;vertical-align:top}img{width:150px;display:block;border-radius:4px}</style></head>
+<body><main><h1>ラスタの欠けを調べる（本物の画面）</h1><p>本物のプレイ画面を、機能を1つずつ切りながら動かします。ボタンを押して、1〜2分、この画面を開いたまま待ってください。</p>
+<button id="go">調べる</button><div id="st" role="status"></div><div id="box"></div><table id="out"></table><button id="cp" hidden style="margin-top:14px">結果をコピー</button></main>
+<script>
+const $=i=>document.getElementById(i),W=t=>new Promise(r=>setTimeout(r,t)),C=[['ふつう',''],['今日の対策なし','onepass'],['分担なし','ch=1'],['ためずに送る','nobatch'],['待たせない','nosync'],['組にしない','nopk'],['毎回表示','eachshow'],['別の足し方','nocas'],['もう一度ふつう','']],LOG=[];
+let ref=null;
+const px=async u=>{const i=new Image();i.src=u;await i.decode();const c=document.createElement('canvas');c.width=480;c.height=360;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(i,0,0,480,360);return x.getImageData(0,0,480,360).data;};
+async function one(name,q){const f=document.createElement('iframe');f.allow='webgpu';f.src='../embed.html?own=1&v=244'+(q?'&'+q:'');$('box').replaceChildren(f);const w=f.contentWindow;
+ for(let i=0;i<200&&!(w.__twLoadProject&&w.__scaf&&w.__raster);i++)await W(100);const errs=[];const ow=w.console.warn;w.console.warn=function(...a){const s=a.map(String).join(' ');if(/raster|gpu/i.test(s)&&errs.length<4)errs.push(s.slice(0,160));return ow.apply(this,a);};
+ await w.__twLoadProject(await (await fetch('raster.sb3')).arrayBuffer(),'check');const vm=w.__scaf.vm,rt=vm.runtime,R=w.__raster;vm.start();await W(500);vm.greenFlag();
+ const T=()=>rt.targets.find(t=>t.sprite.name==='高速ラスタ'),V=n=>Object.values(T().variables).find(v=>v.name===n&&v.type!=='list');
+ for(let i=0;i<600&&!(R.sub>30);i++)await W(100);
+ const pose=()=>{V('距離').value=.6;V('自動回転').value=0;V('角度').value=30;V('上下').value=20;};
+ const peek=async()=>{const S=R.S,o={};try{const d=R._d,b=d.createBuffer({size:32,usage:9}),e=d.createCommandEncoder();if(S.N){e.copyBufferToBuffer(S.N.buf,0,b,0,16);}d.queue.submit([e.finish()]);await b.mapAsync(1);o.N=[...new Uint32Array(b.getMappedRange()).slice(0,4)];b.destroy();}catch(x){o.N=String(x.message).slice(0,60);}
+  o.ap=[...S.map.values()].filter(e=>e.ap).map(e=>[e.ns,e.jl,e.cap,e.capN,e.off,e.vis?1:0]);o.G=[S.G.top,S.G.cap];o.H=[S.H.top,S.H.cap];return o;};
+ const shot=async lab=>{const u=await new Promise(r=>{rt.renderer.requestSnapshot(r);rt.renderer.dirty=true;rt.renderer.draw();}),d=await px(u);let bad=0;if(ref)for(let i=0;i<d.length;i+=4)if(Math.abs(d[i]-ref[i])>30||Math.abs(d[i+1]-ref[i+1])>30||Math.abs(d[i+2]-ref[i+2])>30)bad++;
+  const r={name,lab,bad:+(bad/1728).toFixed(2),k:V('重ねる').value,fps:V('FPS').value,small:V('小の上限').value,k1:V('くり返し1').value,k2:V('くり返し2').value,sk:Object.values(R.sk||{}).map(s=>s.ch+':'+s.n).join(' '),lost:R.lostN||0,sub:R.sub,skip:R.skip||0,peek:await peek()};LOG.push(r);
+  const tr=document.createElement('tr');tr.innerHTML='<td><img src="'+u+'"></td><td>'+name+' '+lab+'<br>ちがう点 '+r.bad+'%・重ねる '+r.k+'・FPS '+r.fps+'</td>';$('out').append(tr);return u;};
+ pose();await W(2500);const u=await shot('静止');if(window.__make&&!ref){window.__ref=u;ref=await px(u);}
+ for(const k of[8,64]){if(window.__make)break;V('重ねる').value=k;await W(1800);await shot('重ねる');}V('重ねる').value=1;
+ rt.startHats('event_whenbroadcastreceived',{BROADCAST_OPTION:'測る'});for(const t of[700,1500,2500]){await W(t);await shot('計測中');}
+ LOG.push({name,stt:Object.values(R.stt||{}).join(','),w:JSON.stringify(R.w||{}).slice(0,300),errs,note:[...w.document.querySelectorAll('[role=status]')].map(x=>x.textContent.slice(0,120)).filter(Boolean)});vm.stop&&vm.stop();$('box').replaceChildren();}
+$('go').onclick=async()=>{$('go').disabled=true;$('out').textContent='';LOG.length=0;try{if(!window.__make&&!ref)ref=await px('ref.png');LOG.push({ua:navigator.userAgent.replace(/^.*?\((.*?)\).*(Chrome\S+).*$/,'$1 $2')});for(const[n,q]of window.__make?C.slice(0,1):C){$('st').textContent='調べています: '+n;try{await one(n,q);}catch(e){LOG.push({name:n,err:String(e&&e.message||e)});}}$('st').textContent='終わり！「結果をコピー」を押して、チャットにはりつけてね';$('cp').hidden=false;}catch(e){$('st').textContent='エラー: '+e.message;}$('go').disabled=false;window.__done=1;};
+$('cp').onclick=async()=>{const x=LOG.map(o=>o.lab?[o.name,o.lab,'ちがう点'+o.bad+'%','重'+o.k,'FPS'+o.fps,'小'+o.small,'段'+o.k1+o.k2,'N'+o.peek.N,'表'+o.peek.ap.map(a=>a.join('/')),'分担'+o.sk,'停止'+o.lost,'回'+o.sub+'/'+o.skip].join(' '):JSON.stringify(o)).join('\n');try{await navigator.clipboard.writeText(x);$('cp').textContent='コピーしました';}catch(e){const t=document.createElement('textarea');t.value=x;t.style.width='100%';t.rows=8;$('cp').after(t);t.select();}};
+</script></body></html>

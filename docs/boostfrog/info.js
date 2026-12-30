@@ -94,7 +94,7 @@
     }
     var info = el('div'), head = el('div'), how = el('div'), rate = el('div');
     info.id = 'twc-info';
-    var facts = el('div'); info.append(head, facts, how, rate);
+    var facts = el('div'); info.append(head, how, rate, facts);
     function fromMeta() {
       if (!meta || (meta.instructions === undefined && meta.description === undefined)) return null;
       return { title: meta.title, author: meta.author && meta.author.username, instructions: meta.instructions, description: meta.description };

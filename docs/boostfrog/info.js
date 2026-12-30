@@ -253,29 +253,36 @@
       failure = null;
       return;
     }
-    if (raw !== lastSummary) diagnostic = raw.replace(/^.*?（(.*WebGL context.*)）$/i, '$1');
+    if (raw !== lastSummary) diagnostic = raw.replace(/^.*（([^（]*WebGL context[^（]*)）$/i, '$1');
     var graphics = /webgl/i.test(diagnostic);
     var summary = graphics ? T('WebGLを開始できませんでした。', 'WebGL could not start.') :
       T('作品を開けませんでした。', 'Could not open the project.');
-    if (failure && lastSummary === summary && raw === summary) return;
+    var waiting = graphics && window.__bfGlWait, look = summary + (waiting ? 1 : 0);
+    if (failure && failure.look === look && raw === summary) return;
     lastSummary = summary;
     if (raw !== summary) status.textContent = summary;
+    var openD = !!(failure && failure.querySelector('details[open]'));
     if (failure) failure.remove();
     failure = el('div');
-    failure.id = 'twc-load-error';
-    failure.style.cssText = 'position:absolute;inset:0;z-index:5;overflow:auto;display:grid;align-content:safe center;text-align:center;padding:16px;gap:10px;background:var(--surface,#fff);color:var(--ink,#223);overflow-wrap:anywhere';
-    var more = el('details');
+    failure.id = 'twc-load-error'; failure.look = look;
+    failure.style.cssText = 'position:absolute;inset:0;z-index:5;overflow:auto;display:grid;align-content:safe center;justify-items:center;text-align:center;padding:10px 14px;gap:8px;font:400 13px/1.5 system-ui,sans-serif;background:var(--surface,#fff);color:var(--ink,#223);overflow-wrap:anywhere';
+    var more = el('details'); more.open = openD;
     more.append(el('summary', '', T('詳細', 'Details')), el('p', '', diagnostic));
-    var hint = graphics ? T(
-      'ほかのタブを閉じるか、ブラウザのグラフィック アクセラレーションをオンにして、開き直してください。',
-      'Close other tabs or enable graphics acceleration in your browser, then reopen this page.') :
+    var phone = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+    var hint = graphics ? (waiting ? T('自動でやり直しています。このままお待ちください（長くて3分ほど）。', 'Retrying automatically. Please wait (up to about 3 minutes). ') : '') + (phone ? T(
+      '直らない時は、ブラウザを「最近使ったアプリ」の一覧から消して、開き直してください。',
+      'If it does not recover, close the browser from the recent apps list and open it again.') : T(
+      '直らない時は、ほかのタブを閉じるか、ブラウザの「グラフィック アクセラレーション」をオンにして、ブラウザを開き直してください。',
+      'If it does not recover, close other tabs or enable graphics acceleration, then restart the browser.')) :
       T('通信環境と作品の公開状態を確認してください。', 'Check your connection and whether the project is shared.');
     var actions = el('div');
     var load = document.getElementById('loadUrlButton'), input = document.getElementById('projectInput');
-    if (load && input && input.value.trim()) {
-      var retry = el('button', '', T('再試行', 'Try again'));
-      retry.type = 'button';
-      retry.onclick = function () { load.click(); };
+    actions.style.cssText = 'display:flex;gap:8px;justify-content:center';
+    var again = input && input.value.trim() && load && !load.disabled ? function () { load.click(); } : graphics ? function () { location.reload(); } : null;
+    if (waiting || again) {
+      var retry = el('button', '', T('もう一度試す', 'Try again'));
+      retry.type = 'button'; retry.style.cssText = 'background:var(--brand,#17955a);color:#fff';
+      retry.onclick = function () { if (window.__bfGlWait) window.__bfGlWait.now(); else again(); };
       actions.appendChild(retry);
     }
     var dismiss = el('button', '', T('閉じる', 'Dismiss'));

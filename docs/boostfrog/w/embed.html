@@ -146,7 +146,7 @@ html.bf-running #bfeBar .b-run{background:color-mix(in srgb,var(--bb) 20%,transp
     }, 120);
   });
 })();
-</script><script>window.__bfVer=244</script>
+</script><script>window.__bfVer=245</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -26947,7 +26947,7 @@ function regroup(body,lists,wl,atm){var none={body:body,g:[]};if(R.nopk||/[?&]no
   var calls=[],re=/\bitem(\d+)\(/g,m,AL=R.atomL||new Set();
   while(m=re.exec(body)){var d=1,j=re.lastIndex;for(;d&&j<body.length;j++){if(body[j]==='(')d++;else if(body[j]===')')d--;}calls.push({l:+m[1],a:body.slice(re.lastIndex,j-1),s:m.index,e:j,h:0});}
   var st0=[],fd=0,ci=0;for(var y=0;y<body.length;y++){while(ci<calls.length&&calls[ci].s<=y)calls[ci++].h=fd;if(body[y]==='{'){var fr=/for\([^{}]*\)$/.test(body.slice(Math.max(0,y-300),y));st0.push(fr);if(fr)fd++;}else if(body[y]==='}'&&st0.pop())fd--;}   // 繰り返しの深さ
-  var ok=lists.map(function(l,i){var id=l.id||l.value,e=S.map.get(id);return !(R.apL&&R.apL.has(id))&&!wl[i]&&!atm[i]&&!AL.has(id)&&!R.rpk.has(id)&&!(e&&e.gw&&e.len>20000)&&!(e&&e.len>400000);});
+  var ok=lists.map(function(l,i){var id=l.id||l.value,e=S.map.get(id);return !(R.apL&&R.apL.has(id))&&!wl[i]&&!atm[i]&&!AL.has(id)&&!R.rpk.has(id)&&!(e&&e.gw&&e.len>20000)&&!(R.big&&e&&e.len>400000);});
   var by={},pr={};calls.forEach(function(c){if(!ok[c.l]||/item|\brnd\(|\brf\(/.test(c.a)&&!/^\(item\d+\(t\d+\)\+f32\(1\.0\)\)$/.test(c.a))return;var s=by[c.a]||(by[c.a]=[]);s.h=Math.max(s.h||0,c.h);if(s.indexOf(c.l)<0)s.push(c.l);});
   /* 深い繰り返しの中で読む組から順に、8個まで。先に読む物ほど前に置く */
   var G=[],of={};Object.keys(by).map(function(a){return by[a];}).filter(function(s){return s.length>1;}).sort(function(x,y){return y.h-x.h||y.length-x.length;}).forEach(function(s){
@@ -26971,12 +26971,13 @@ function regroup(body,lists,wl,atm){var none={body:body,g:[]};if(R.nopk||/[?&]no
 var KP=null;
 function packGroups(k,ent,PU,o){var U=GPUBufferUsage,NK=k.pk.length,SK=S.K||(S.K={buf:null,cap:0,top:0,m:new Map()}),L=k.pk.map(function(g){var es=g.map(function(i){return ent[i];}),n=1;es.forEach(function(e){n=Math.max(n,e.len);});return {es:es,n:n,st:g.length+3>>2,key:g.map(function(i){return ent[i].uid;}).join()};});
   L.forEach(function(q){var c=SK.m.get(q.key);if(!c||c.cap<q.n+1){c={off:SK.top,cap:c?Math.max(q.n+1,c.cap*2):Math.max(q.n+1,16),sig:'',b:c&&c.b,q:null};SK.top+=c.cap*q.st;SK.m.set(q.key,c);}q.c=c;});
-  if(SK.top>SK.cap||!SK.buf){flush();if(SK.top*16>dev.limits.maxStorageBufferBindingSize)throw Error('GPUに置くリストの合計が大きすぎます');SK.cap=Math.max(SK.top,SK.cap*2,16384);while(SK.cap*16>dev.limits.maxStorageBufferBindingSize)SK.cap=SK.top;if(SK.buf)SK.buf.destroy();SK.buf=dev.createBuffer({size:SK.cap*16,usage:U.STORAGE});SK.m.forEach(function(c){c.sig='';});}
+  if(SK.top>SK.cap||!SK.buf){flush();if(SK.top*16>dev.limits.maxStorageBufferBindingSize){if(R.big)throw Error('GPUに置くリストの合計が大きすぎます');R.big=true;S.K=null;return false;}   // 組にするとGPUに入らない時は、とても長いリストは組にしないで作り直す
+    SK.cap=Math.max(SK.top,SK.cap*2,16384);while(SK.cap*16>dev.limits.maxStorageBufferBindingSize)SK.cap=SK.top;if(SK.buf)SK.buf.destroy();SK.buf=dev.createBuffer({size:SK.cap*16,usage:U.STORAGE});SK.m.forEach(function(c){c.sig='';});}
   L.forEach(function(q,gi){var c=q.c,sig=q.es.map(function(e){return e.off+':'+e.len+':'+(e.ver||0);}).join();PU[o+gi]=c.off;PU[o+NK+gi]=q.n;if(c.sig===sig){c.rn=0;return;}c.sig=sig;var vs=q.es.map(function(e){return e.ver||0;});c.rn=c.vs?(c.rn||0)+1:0;if(c.rn>=20){c.rn=0;k.pk[gi].forEach(function(li,x){if(vs[x]!==c.vs[x])R.rpk.add(k.lists[li].id||k.lists[li].value);});k.re=true;}c.vs=vs;
     if(!KP)KP=dev.createComputePipeline({layout:'auto',compute:{entryPoint:'k',module:dev.createShaderModule({code:'@group(0)@binding(0) var<storage,read> G:array<f32>;@group(0)@binding(1) var<uniform> P:array<vec4u,5>;@group(0)@binding(2) var<storage,read_write> K:array<vec4f>;\nfn r(i:u32,q:u32)->f32{let n=P[3u+(q>>2u)][q&3u];if(i>=n){return 0.0;}return G[P[1u+(q>>2u)][q&3u]+i];}\n@compute @workgroup_size(64) fn k(@builtin(global_invocation_id) g:vec3u){let i=g.x+g.y*4194240u;if(i>=P[0].x){return;}for(var v=0u;v<P[0].y;v++){let q=v*4u;K[P[0].z+i*P[0].y+v]=vec4f(r(i,q),r(i,q+1u),r(i,q+2u),r(i,q+3u));}}'})}});
     if(c.q&&c.q===Q.enc)flush();
     var a=new Uint32Array(20);a[0]=q.n+1;a[1]=q.st;a[2]=c.off;q.es.forEach(function(e,i){a[4+i]=e.off;a[12+i]=e.len;});if(!c.b)c.b=dev.createBuffer({size:80,usage:U.UNIFORM|U.COPY_DST});dev.queue.writeBuffer(c.b,0,a);
-    var cp=qPass(),wg=Math.ceil((q.n+1)/64),wy=Math.ceil(wg/65535);c.q=Q.enc;cp.setPipeline(KP);cp.setBindGroup(0,dev.createBindGroup({layout:KP.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:S.G.buf}},{binding:1,resource:{buffer:c.b}},{binding:2,resource:{buffer:SK.buf}}]}));cp.dispatchWorkgroups(wy>1?65535:wg,wy);});}
+    var cp=qPass(),wg=Math.ceil((q.n+1)/64),wy=Math.ceil(wg/65535);c.q=Q.enc;cp.setPipeline(KP);cp.setBindGroup(0,dev.createBindGroup({layout:KP.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:S.G.buf}},{binding:1,resource:{buffer:c.b}},{binding:2,resource:{buffer:SK.buf}}]}));cp.dispatchWorkgroups(wy>1?65535:wg,wy);});return true;}
 R.translate=translate;R.run=run;R.kernel=kernel;
 /* どんなブロックでも、普通の実行と同じ処理で値を出す(GPUに渡す前の計算用) */
 var LIT=/^(math_|text$|colour_picker$|note$|matrix$)/;
@@ -27138,13 +27139,13 @@ function syncHook(rt){if(R.hooked===rt||!rt||!rt.sequencer)return;R.hooked=rt;va
 R.nofrm=/[?&]nofrm/.test(location.search);
 function endFrame(rt){if(R.nofrm||!rt||R.tmOff||!rt.turboMode)return;R.tmOff=true;rt.turboMode=false;}
 var S=R.S||(R.S={G:{buf:null,cap:0,top:0},H:{buf:null,cap:0,top:0},map:new Map()});
-function storeEnsure(ar,need){if(ar.buf&&need<=ar.cap)return;flush();var nc=Math.max(need,ar.cap*2,ar===S.G?1048576:65536),U=GPUBufferUsage,nb=dev.createBuffer({size:nc*4,usage:U.STORAGE|U.COPY_DST|U.COPY_SRC});
+function storeEnsure(ar,need){if(ar.buf&&need<=ar.cap)return;flush();var nc=Math.max(need,Math.min(ar.cap*2,Math.floor(dev.limits.maxStorageBufferBindingSize/4)),ar===S.G?1048576:65536),U=GPUBufferUsage,nb=dev.createBuffer({size:nc*4,usage:U.STORAGE|U.COPY_DST|U.COPY_SRC});
   if(ar.buf){var e=dev.createCommandEncoder();e.copyBufferToBuffer(ar.buf,0,nb,0,ar.cap*4);dev.queue.submit([e.finish()]);ar.buf.destroy();}ar.buf=nb;ar.cap=nc;}
 function alloc(lo,len,inH){var e=S.map.get(lo.id),ar=inH?S.H:S.G;if(e&&(len>e.cap||e.ar!==ar))flush();
   if(!e){e={uid:S.uid=(S.uid||0)+1,ver:0,ar:ar,off:ar.top,cap:Math.max(len,64),len:-1,clean:false,rb:false,gw:false,last:null};ar.top+=e.cap;S.map.set(lo.id,e);}
   else if(len>e.cap){e.ar=ar;e.off=ar.top;e.cap=Math.max(len,e.cap*2);ar.top+=e.cap;e.clean=false;e.len=-1;e.last=null;}
   else if(e.ar!==ar){var o=e.ar,oo=e.off;e.ar=ar;e.off=ar.top;ar.top+=e.cap;storeEnsure(ar,ar.top);var c=dev.createCommandEncoder();c.copyBufferToBuffer(o.buf,oo*4,ar.buf,e.off*4,e.cap*4);dev.queue.submit([c.finish()]);}
-  if(S.G.top+S.H.top>16000000)throw Error('GPUに置くリストの合計が大きすぎます');storeEnsure(ar,ar.top);return e;}
+  if(Math.max(S.G.top,S.H.top)*4>Math.min(268435456,dev.limits.maxStorageBufferBindingSize)||S.G.top+S.H.top>64000000)throw Error('GPUに置くリストの合計が大きすぎます');storeEnsure(ar,ar.top);return e;}
 /* CPUで書き換えたリストを送る。GPUが書かないリストは、前に送った内容と比べて変わった範囲だけを送る */
 function upload(e,l){var n=l.length,f=e.last&&e.last.length===n&&!e.gw&&e.clean?e.last:null,j,v,a=n,b=-1;
   if(f){for(j=0;j<n;j++){v=Math.fround(+l[j]||0);if(f[j]!==v){f[j]=v;if(a>j)a=j;b=j;}}if(b<0)return;}
@@ -27227,7 +27228,7 @@ function run(k,target){syncHook(target.runtime);
   /* 分担数を測っている間は、ほかの計算と混ぜずに1つだけで投入する */
   if(R.nobatch||ME)flush();
   if(k.low)PU[8+nv+2*nl+2*NK]=LO?LO.u:0;if(k.pen)R.fill=LO?LO.s:0;
-  if(NK)packGroups(k,ent,PU,8+nv+2*nl);
+  if(NK&&!packGroups(k,ent,PU,8+nv+2*nl)){target.runtime.targets.forEach(function(x){var c=x.blocks&&x.blocks._cache;if(c)c.__raster={};});return true;}
   /* 前のコマと、式も変数もリストも同じなら、絵も同じ。計算を休んで、出ている絵をそのまま使う(電池と熱の節約) */
   if(k.same&&!ME&&R.dir&&cvG){var ks=ent.map(function(e){return e.uid+':'+e.ver+':'+e.off+':'+e.len;}).join(),f0=1+nv+2*nl,o1=k._o,eq=!!o1&&R.lastPen===k&&k._oe===ks&&k._ep===R.ep&&o1.length===PU.length&&R.fill===k._of;for(var pi=0;eq&&pi<PU.length;pi++)if(pi!==f0&&PU[pi]!==o1[pi])eq=false;
     if(eq&&(k._os=(k._os||0)+1)%60){if(k.ind){var iv0=target.lookupVariableById(k.ind.f.id);if(iv0)iv0.value=a0+n*k.ind.st.ev(target);}k.inds.forEach(function(q){var v=target.lookupVariableById(q.f.id);if(v)v.value=(+v.value||0)+n*q.st.ev(target);});R.same=(R.same||0)+1;endFrame(target.runtime);return true;}

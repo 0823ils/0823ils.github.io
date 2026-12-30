@@ -22,3 +22,10 @@ html:fullscreen{background:var(--page)!important}
   .bfe-acts {gap:4px}
   .bfe-acts>* {padding:6px 9px;min-height:36px;box-sizing:border-box}
 }
+
+/* クラウド変数の印。つながったら色がつく */
+.b-cloud{opacity:.55}.b-cloud.is-on{opacity:1;color:var(--brand)!important}.b-cloud.is-wait{animation:bfeCloud 1.2s ease-in-out infinite alternate}
+@keyframes bfeCloud{to{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.b-cloud.is-wait{animation:none}}
+#bfeTip{position:absolute;right:8px;top:48px;z-index:22;max-width:260px;padding:8px 12px;border-radius:10px;background:var(--surface);color:var(--ink);border:1px solid var(--line);font:600 12px/1.5 system-ui,sans-serif}
+#bfeTip[hidden]{display:none}

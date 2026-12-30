@@ -201,7 +201,7 @@ html.bf-running #bfeBar .b-run{background:color-mix(in srgb,var(--bb) 20%,transp
     }, 120);
   });
 })();
-</script><script>window.__bfVer=248</script>
+</script><script>window.__bfVer=249</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -17482,6 +17482,43 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
       const room = new URLSearchParams(location.search).get('collab'), id = (location.hash.match(/^#(\d{1,12})$/) || [])[1], name = String(ui.name.textContent || '').trim();
       return room ? 'r:' + room : id ? 'p:' + id : name && !/^(新規プロジェクト|Scratchプロジェクト|共同編集|New project)$/.test(name) ? 'n:' + name : '';
     }
+    /* 自分で作っている時のクラウド変数: 値をこのブラウザの中だけに残し、同じパソコンの別のタブとも合わせる。外には何も送らない。
+       作品の見分け方は speedKey と同じ。共同編集の部屋と、まだ名前のない作品では残さない。プレイ画面(埋め込み)は、別のしくみを使う */
+    const cloudLocal = (() => {
+      const HEAD = 'bf_cloud:', MAX = 1500000, dirty = new Set(); let key = '', timer = 0, got = null;
+      const vars = () => { const st = scaffolding && scaffolding.vm.runtime.getTargetForStage(); return st ? Object.values(st.variables).filter(v => v.isCloud && v.type === '') : []; };
+      const isNum = v => typeof v === 'number' ? isFinite(v) : v === '' || typeof v === 'string' && v.length <= 100000 && /^-?(\d+\.?\d*|\.\d+)$/.test(v);   // 公開した時と同じで、数字だけ
+      const nameKey = () => window.__twEmbed || new URLSearchParams(location.search).get('collab') ? '' : speedKey();
+      const read = k => { try { const o = JSON.parse(localStorage.getItem(HEAD + k)); return o && o.v && typeof o.v === 'object' ? o.v : {}; } catch (_) { return {}; } };
+      function take() { const o = read(key); for (const v of vars()) if (Object.prototype.hasOwnProperty.call(o, v.name) && !dirty.has(v.name)) got.setVariable(me, v.name, o[v.name]); }
+      function flush() {
+        clearTimeout(timer); timer = 0; if (!key || !dirty.size) { dirty.clear(); return; }
+        const old = read(key), o = {};   // ほかのタブが変えた値を消さないように、変わった分だけ重ねる
+        for (const v of vars()) { if (dirty.has(v.name) && isNum(v.value)) o[v.name] = v.value; else if (Object.prototype.hasOwnProperty.call(old, v.name)) o[v.name] = old[v.name]; }
+        dirty.clear(); const text = JSON.stringify({t: Date.now(), v: o}); if (text.length > MAX) return;
+        try {
+          const all = Object.keys(localStorage).filter(k => k.startsWith(HEAD) && k !== HEAD + key).map(k => { const x = localStorage.getItem(k) || ''; return [k, x.length, Number((x.match(/^\{"t":(\d+)/) || [])[1]) || 0]; }).sort((a, b) => b[2] - a[2]);
+          let sum = text.length; all.forEach((a, i) => { sum += a[1]; if (sum > MAX || i > 98) localStorage.removeItem(a[0]); });   // ためすぎない(古い作品から消す)
+          localStorage.setItem(HEAD + key, text);
+        } catch (_) {}
+      }
+      const note = n => { dirty.add(n); if (!timer) timer = setTimeout(flush, 100); };
+      const all = () => { for (const v of vars()) note(v.name); };
+      const me = {enable() {}, reload() {}, handleUpdateVariable: note};
+      return {
+        close() { flush(); key = ''; },
+        open() {
+          if (window.__twEmbed) return;
+          if (!got) {
+            got = scaffolding.cloudManager; got.addProvider(me);
+            got.createVariable = n => note(n); got.renameVariable = (a, b) => note(b); got.deleteVariable = n => note(n);
+            window.addEventListener('storage', e => { if (key && e.key === HEAD + key && e.newValue) take(); }); window.addEventListener('pagehide', flush);
+            scaffolding.vm.runtime.on('PROJECT_START', () => { const k = projectLoaded && nameKey(); if (k && k !== key) { flush(); key = k; all(); } });   // 途中で名前がついた時
+          }
+          dirty.clear(); key = nameKey(); if (key) take();
+        }
+      };
+    })();
     function speedSaved(key) { try { return (JSON.parse(localStorage.getItem('bf_speed') || '{}') || {})[key] || null; } catch (_) { return null; } }
     function hasGpuLoop() {
       try { return scaffolding.vm.runtime.targets.some(t => t.isOriginal && Object.values(t.comments || {}).some(c => c && c.blockId && t.blocks.getBlock(c.blockId) && /^\s*gpu\s*(\n|$)/i.test(String(c.text)))); } catch (_) { return false; }
@@ -20027,7 +20064,7 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
     async function loadProjectData(data, name, again) {
         if (window.__twLoadGuard && window.__twLoadGuard(name)) return false;
         let loadedOK = false;
-      setBusy(true);
+      setBusy(true); cloudLocal.close();
       setStatus('プロジェクトを読み込み中…');
       try { window.__twcInfo && window.__twcInfo.hide(); } catch (_) {}
       try {
@@ -20057,7 +20094,7 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
         syncRuntimeSettingsFromVM();
         if (!runner.vm.__bfSpeed) { runner.vm.__bfSpeed = 1; watchSpeed(runner.vm); }
         twSetProjectTitle(name || 'Scratchプロジェクト');
-        initSpeed(speedKey());
+        initSpeed(speedKey()); try { cloudLocal.open(); } catch (e) { console.warn('[cloud]', e); }
         if (ui.settings.performance.checked) {
           applyPerformancePreset(true);
         } else {
@@ -27606,7 +27643,7 @@ function varEditor(t,v){
       btns(btn('適用','p',function(){
         var nm=n.value.trim();if(!nm){alert('名前を入力してください');return}
         if(nm!==v.name){if(dup(t,nm,false,v)){alert('同じ名前の変数がすでにあります');return}t.renameVariable(v.id,nm)}
-        v.value=num(val.value);window.__twcValue&&__twcValue(t,v);refresh();close()}),
+        v.value=num(val.value);if(v.isCloud)t.runtime.ioDevices.cloud.requestUpdateVariable(v.name,v.value);window.__twcValue&&__twcValue(t,v);refresh();close()}),
         btn('削除','d',function(){if(confirm('変数「'+v.name+'」を削除しますか?')){t.deleteVariable(v.id);refresh();close()}}),
         btn('キャンセル','',close)));
     n.focus();

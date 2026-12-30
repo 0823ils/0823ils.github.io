@@ -63,7 +63,7 @@
     aiUse.close(); if (!mode) return; mode = ''; pick(false); clearInterval(tick); clean(); D.on = false; D.s = null; D.at = null;
     if (vm()) { engine(null); if (vm().isPaused && vm().isPaused()) toggle(); } if (bar) { bar.remove(); bar = null; }
   }
-  function each(fn) { var w = ws(); if (w) try { w.getAllBlocks().forEach(fn); } catch (_) {} }
+  function each(fn) { var w = ws(); if (w) try { (w.__bfNow ? w.__bfNow() : w.getAllBlocks()).forEach(fn); } catch (_) {} }
   function clean() { each(unheat); document.querySelectorAll('.bf-bp').forEach(function (e) { e.remove(); }); document.querySelectorAll('.bf-stop').forEach(function (e) { e.classList.remove('bf-stop'); }); }
 
   /* ---------- 重い所を色で表示 ---------- */

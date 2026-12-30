@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja">
-<head><script>window.__bfVer=267</script>
+<head><script>window.__bfVer=268</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -2128,11 +2128,34 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
     function twPatchCulling(Blockly) {
       const IO = Blockly.IntersectionObserver && Blockly.IntersectionObserver.prototype; if (!IO || IO.__bf) return; IO.__bf = true;
       const st = document.createElement('style'); st.textContent = '.bfCut{display:none!important}'; document.head.appendChild(st);
-      const check = IO.checkForIntersections, root = b => b.svgGroup_, PAD = 300;
+      const check = IO.checkForIntersections, root = b => b.svgGroup_, PAD = 300, P0 = Blockly.BlockSvg.prototype;
+      /* つながったブロック全部の大きさは、数えるのに全部をたどるので、形が変わるまで覚えておく */
+      const size = b => { const r = b.workspace.__bfRev || 0; if (!b.__bfSz || b.__bfSz.r !== r) { const q = b.getHeightWidth(); b.__bfSz = {r, w: q.width, h: q.height}; } return b.__bfSz; };
+      const box0 = P0.getBoundingRectangle; P0.getBoundingRectangle = function () {
+        if (this.RTL || !this.workspace.__bfHid || !this.rendered) return box0.call(this); const q = this.getRelativeToSurfaceXY(), z = size(this), C = window.goog.math.Coordinate; return {topLeft: new C(q.x, q.y), bottomRight: new C(q.x + z.w, q.y + z.h)};
+      };
+      /* 一覧(パレット)の、見えない所にある部品(押す場所の四角・チェック)も描かない */
+      const flat = ws => {
+        const svg = ws.getParentSvg(), H = svg.height.baseVal.value, s = ws.scale, o = Blockly.utils.getRelativeXY(ws.getCanvas()); if (!H) return;
+        for (const e of ws.getCanvas().children) {
+          let y, h = 40; if (e.localName === 'rect') { y = +e.getAttribute('y'); h = +e.getAttribute('height') || 60; } else if (e.firstChild && e.firstChild.getAttribute && e.firstChild.getAttribute('class') === 'blocklyFlyoutCheckbox') y = Blockly.utils.getRelativeXY(e).y; else continue;
+          const off = o.y + (y + h) * s < -60 || o.y + y * s > H + 60; if (off !== e.classList.contains('bfCut')) e.classList.toggle('bfCut', off);
+        }
+      };
       IO.checkForIntersections = function () {
         const ws = this.workspace; if (!ws || ws.__bfHold) { this.intersectionCheckQueued = false; return; }
-        check.call(this); if (ws !== inspectorBlocklyWorkspace && !ws.__bfHid) return;
-        if (ws.__bfWait) for (const b of ws.getTopBlocks(false)) if (b.intersects_ && ws.__bfWait.has(b.svgGroup_)) twAttach(ws, b.svgGroup_);
+        if (ws !== inspectorBlocklyWorkspace) { check.call(this); if (ws.isFlyout) flat(ws); if (!ws.__bfHid) return; }
+        else {
+          this.intersectionCheckQueued = false; const cv = ws.getCanvas(), see = twView(ws, 12 * ws.scale), near = twView(ws, PAD), far = twView(ws, PAD + 700);   // 描くのは見えている物だけ。近い物は、付けておくだけ
+          for (const b of ws.getTopBlocks(false)) {
+            const g = root(b), up = g.parentNode; if (!b.rendered || up && up !== cv) continue;   // 持ち上げている物は、さわらない
+            const q = b.getRelativeToSurfaceXY(), z = size(b), e = {x: q.x, y: q.y, w: z.w, h: z.h};
+            b.setIntersects(twIn(e, see));
+            if (twIn(e, near)) { if (!up) twPut(ws, g); }
+            else if (up && !twIn(e, far) && window.Blockly.selected !== b) { if (g.__bfZ === undefined) g.__bfZ = ws.__bfTop = (ws.__bfTop || 1e6) + 1; g.remove(); }
+          }
+          if (ws.__bfLazy) { if (ws.__bfLazy.box) twBoxes(ws.__bfLazy); twPump(ws.__bfLazy); }
+        }
         const cut = new Set(), old = ws.__bfHid || new Set();
         if (ws === inspectorBlocklyWorkspace) {
           const svg = ws.getParentSvg(), H = svg.height.baseVal.value, o = Blockly.utils.getRelativeXY(ws.isDragSurfaceActive_ ? ws.workspaceDragSurface_.SVG_ : ws.getCanvas()), lo = (-o.y - PAD) / ws.scale, hi = (H - o.y + PAD) / ws.scale;
@@ -2160,6 +2183,10 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
       const wrap = (o, k, f) => { const old = o[k]; o[k] = function () { const r = old.apply(this, arguments); f.call(this); return r; }; };
       wrap(P, 'moveToDragSurface_', function () { const q = this.workspace && this.workspace.intersectionObserver; if (q && this.workspace.__bfHid) q.checkForIntersections(); });
       wrap(P, 'moveOffDragSurface_', function () { if (this.workspace && this.workspace.queueIntersectionCheck) this.workspace.queueIntersectionCheck(); });
+      wrap(P, 'render', function () { const w = this.workspace; if (w) w.__bfRev = (w.__bfRev || 0) + 1; });
+      wrap(P, 'setParent', function () { const w = this.workspace; if (w) w.__bfRev = (w.__bfRev || 0) + 1; });
+      const front = P.bringToFront; P.bringToFront = function () { const b = this.getRootBlock(), w = this.workspace, g = b.svgGroup_; if (w.__bfHid && g) { if (!g.parentNode) twPut(w, g); g.__bfZ = w.__bfTop = (w.__bfTop || 1e6) + 1; } return front.apply(this, arguments); };
+      twPatchLazy(Blockly);
       wrap(W, 'resizeContents', function () { if (this.__bfHid && !this.__bfHold) this.queueIntersectionCheck(); });   // ブロックが増えたり、動いたりしたとき
     }
 
@@ -2188,7 +2215,7 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
     /* 全部のブロックを消す。1つ消すたびに、つなぎ目の一覧から探して抜くのと、ページから外すのが重いので、先にまとめて外し、一覧は最後に作り直す */
     function twClearFast(Blockly, ws) {
       const cv = ws.getCanvas(), DB = Blockly.ConnectionDB, rm = DB.prototype.removeConnection_, spot = document.createComment('blocks');
-      ws.__bfWait = ws.__bfAll = null; ws.__bfHid = ws.__bfHid ? new Set() : ws.__bfHid;
+      twLazyDrop(ws); ws.__bfHid = ws.__bfHid ? new Set() : ws.__bfHid;
       if (ws.__bfSpot || !cv.parentNode) { ws.clear(); return; }
       cv.replaceWith(spot);
       DB.prototype.removeConnection_ = function (c) { c.inDB_ = false; };
@@ -2222,16 +2249,17 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
     }
 
     // ブロックの部品を、先に取りに行っておく。部屋や「中を見る」では開いてすぐ、ほかの時は、手が空いてから
+    window.__bfPartV = {'sb-core': 2, 'sb-vertical-blocks': 2};   // 部品を直したら、ここと、下の一覧の数字を上げる
     window.__bfAhead = () => {
       if (window.__bfAhead.done) return; window.__bfAhead.done = true;
-      ['core', 'en', 'locales', 'common-blocks', 'vertical-blocks'].forEach(k => { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = `sb-${k}.js?v=1`; document.head.appendChild(l); });
+      ['core', 'en', 'locales', 'common-blocks', 'vertical-blocks'].forEach(k => { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = `sb-${k}.js?v=${window.__bfPartV['sb-' + k] || 1}`; document.head.appendChild(l); });
     };
     if (/[?&](collab|inside)\b/.test(location.search)) window.__bfAhead();
     else if (document.getElementById('inspectorBackdrop')) window.addEventListener('load', () => setTimeout(window.__bfAhead, 2500));
     // 大きい部品は別のファイルに置き、使う時に読む(どの部屋・作品でも同じ物を使い回せる)
     window.__bfPart = (name, again) => new Promise((ok, ng) => {
       const script = document.createElement('script');
-      script.src = `${name}.js?v=1`;
+      script.src = `${name}.js?v=${window.__bfPartV[name] || 1}`;
       script.onload = () => { script.remove(); ok(); };
       script.onerror = () => { script.remove(); if ((again || 0) < 3) setTimeout(() => window.__bfPart(name, (again || 0) + 1).then(ok, ng), 600 * ((again || 0) + 1)); else ng(new Error(`${name}.js を読み込めませんでした。通信を確かめてください`)); };
       document.head.appendChild(script);
@@ -2565,8 +2593,18 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
       } catch (_) {}
       return Array.from(types.keys()).sort((a, b) => a.localeCompare(b, 'ja'));
     }
+    /* スプライトごとに、見ていた場所と倍率を覚えておく(TurboWarp と同じ) */
+    const twAt = new WeakMap();
+    function twKeepAt() {
+      const ws = inspectorBlocklyWorkspace, t = inspectorWorkspaceTarget, svg = ws && ws.getParentSvg(); if (!t || ws.__bfHold || !ws.scrollbar || !svg.isConnected || !svg.height.baseVal.value) return;
+      const m = twAt.get(t) || {}; m[ws.__bfPick || 'all'] = [ws.scrollX, ws.scrollY, ws.scale]; twAt.set(t, m);
+    }
+    function twBackAt(ws, target) {
+      const q = (twAt.get(target) || {})[ws.__bfPick || 'all']; if (!q || !ws.scrollbar) return false;
+      if (ws.scale !== q[2]) ws.setScale(q[2]); const m = ws.getMetrics(); if (!m) return false; ws.scrollbar.set(-q[0] - m.contentLeft, -q[1] - m.contentTop); return true;
+    }
     function disposeInspectorWorkspace() {
-      inspectorRenderToken++;
+      inspectorRenderToken++; try { twKeepAt(); } catch (_) {}
       if (twWS && twWS.workspace && twWS.listener) {
         try { twWS.workspace.removeChangeListener(twWS.listener); } catch (_) {}
         twWS.listener = null;
@@ -2601,8 +2639,8 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
       const looseCommentsXML = Object.values(comments)
         .filter(comment => comment && !comment.blockId && typeof comment.toXML === 'function')
         .map(comment => comment.toXML()).join('');
-      const blocksXML = target.blocks.toXML(comments);
-      return `<xml xmlns="http://www.w3.org/1999/xhtml"><variables>${variablesXML}</variables>${looseCommentsXML}${blocksXML}</xml>`;
+      const head = `<xml xmlns="http://www.w3.org/1999/xhtml"><variables>${variablesXML}</variables>${looseCommentsXML}`;
+      return {head, get all() { return head + target.blocks.toXML(comments); }};
     }
 
     function showInspectorWorkspaceMessage(container, message, isError = false) {
@@ -2709,7 +2747,7 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
         stage.replaceChildren();
         const workspaceHost = twWS && twWS.host ? twWS.host : document.createElement('div');
         workspaceHost.className = 'inspector-block-workspace';
-        stage.appendChild(workspaceHost); twPreviewEnd(workspaceHost);
+        stage.appendChild(workspaceHost);
 
         const vm = scaffolding && scaffolding.vm;
         if (!vm) throw new Error('Scratch VMに接続できません。');
@@ -2723,7 +2761,7 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
         const toolbox = buildInspectorToolbox(target, Blockly);
         twPatchCulling(Blockly); twPatchScroll(Blockly); twWatchSize(Blockly, workspaceHost);
         // 閉じて開き直しただけで、中身が前と同じなら、作り直さない
-        const wsKey = target.id + '|' + twPick + '|' + twLang(), same = !!twWS && !!twWS.workspace && twWS.key === wsKey && twWS.xml === xmlText;
+        const wsKey = target.id + '|' + twPick + '|' + twLang(), same = !!twWS && !!twWS.workspace && twWS.key === wsKey && twWS.xml === xmlText.all;
         if (twWS) twWS.key = '';
         const workspace = twReuseWorkspace(Blockly, workspaceHost, toolbox, same) || Blockly.inject(workspaceHost, {
           toolbox,
@@ -2751,7 +2789,7 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
         });
         inspectorBlocklyWorkspace = workspace;
         inspectorWorkspaceTarget = target; window.__twxTarget=function(){return inspectorWorkspaceTarget}; window.__twxToolbox=function(){return buildInspectorToolbox(inspectorWorkspaceTarget, window.Blockly)};
-        window.__inspWS = workspace;
+        window.__inspWS = workspace; workspace.__bfPick = twPick;
         try { window.__twApplyFlyoutScale && window.__twApplyFlyoutScale(workspace); setTimeout(function(){ try{ window.__twApplyFlyoutScale(workspace); }catch(_){} }, 700); } catch (_) {}
         twWatchImages(workspaceHost);
         setTimeout(function(){ try { if (window.__inspWS === workspace && window.Blockly.twRec) window.Blockly.twRec.fit(workspace); } catch (e) { console.warn('[struct]', e); } }, 1200);   // 開いていない間に変わった型に、このスプライトの構造体をそろえる
@@ -2771,108 +2809,22 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
         await twNextTask();
         if (renderToken !== inspectorRenderToken || inspectorBlocklyWorkspace !== workspace) return;
         if (!same) { workspace.__bfHold = true; const cv = workspace.getCanvas(); if (!workspace.__bfSpot && cv.parentNode) cv.replaceWith(workspace.__bfSpot = document.createComment('blocks')); }   // 作っている間は描かない(途中で何度も並べ直すと、とても遅い)
-        const dom = Blockly.Xml.textToDom(same ? '<xml></xml>' : xmlText);
-        // 六角形(真偽値)の穴に残った数値の影ブロックは表示を崩すので取り除く
-        const twBool = {control_if: ['CONDITION'], control_if_else: ['CONDITION'], control_repeat_until: ['CONDITION'], control_wait_until: ['CONDITION'],
-          operator_and: ['OPERAND1', 'OPERAND2'], operator_or: ['OPERAND1', 'OPERAND2'], operator_not: ['OPERAND']};
-        for (const value of Array.from(dom.getElementsByTagName('value'))) {
-          const owner = value.parentNode, names = owner && twBool[owner.getAttribute('type')];
-          if (!names || !names.includes(value.getAttribute('name'))) continue;
-          for (const child of Array.from(value.childNodes)) if (child.nodeName.toLowerCase() === 'shadow') value.removeChild(child);
-          if (!value.firstElementChild) owner.removeChild(value);
-        }
+        const dom = Blockly.Xml.textToDom(same ? '<xml></xml>' : xmlText.head + '</xml>');
         // Load in time-sliced batches with Blockly events disabled (same as Scratch GUI),
         // so the page stays responsive and the VM does not receive a flood of
         // "create" events for blocks it already has.
-        const ownerDoc = dom.ownerDocument;
-        const children = Array.from(dom.childNodes).filter(n => n.nodeType === 1 &&
-          (twPick === 'all' || n.nodeName.toLowerCase() !== 'block' || n.getAttribute('id') === twPick));
         const loadStart = performance.now();
-        let loadedCount = 0, shownAt = 0;
-        let skippedScripts = 0;
-        let relaxedScripts = 0;
         try { window.__twMissBlocks(); } catch (e) { console.warn('[ext]', e); }
         Blockly.Events.disable();
         // 変数を1個作るたびにパレット全体が作り直されると固まるので、読み込み中は止める。
-        workspace.setToolboxRefreshEnabled(false); workspace.__bfWait = workspace.__bfAll = null;
-        workspace.__bfOwns = g => workspace.getTopBlocks(false).some(b => b.svgGroup_ === g);
+        workspace.setToolboxRefreshEnabled(false);
         let twTbx = null, twRefBefore = -1;
         try {
-          if (!same && twPick === 'all') {
-            while (loadedCount < children.length && children[loadedCount].nodeName.toLowerCase() === 'variables') { const v = ownerDoc.createElement('xml'); v.appendChild(children[loadedCount++]); Blockly.Xml.domToWorkspace(v, workspace); }
-            twPreview(Blockly, workspace, workspaceHost, children.slice(loadedCount));
-          }
-          while (loadedCount < children.length) {
-            if (renderToken !== inspectorRenderToken || inspectorBlocklyWorkspace !== workspace) return;
-            details.textContent = `${roots.length} ${twT('スクリプト', 'scripts')} · ${count} ${twT('ブロック', 'blocks')} · ${twT('読み込み中', 'loading')} ${loadedCount}/${children.length}`;
-            if (!loadedCount || performance.now() - shownAt > 200) { await twPaintFrame(); shownAt = performance.now(); } else await twNextTask();
-            if (renderToken !== inspectorRenderToken || inspectorBlocklyWorkspace !== workspace) return;
-            const part = ownerDoc.createElement('xml');
-            const sliceStart = performance.now();
-            let inSlice = 0;
-            const long = children[loadedCount]; let sum = 0;
-            if (long.nodeName.toLowerCase() === 'block' && (sum = long.getElementsByTagName('block').length) > 250) {
-              let ok = false; try { ok = await twLoadLong(Blockly, long, workspace, () => renderToken === inspectorRenderToken && inspectorBlocklyWorkspace === workspace, workspaceHost); if (!ok) return; } catch (e) { console.warn('[editor] まとめて作り直します:', e); }
-              if (ok) { loadedCount++; if (loadedCount < children.length) await twNextTask(); continue; }
-            }
-            // 小さなスクリプトは、合わせて150ブロックくらいまでを1回分にする
-            do { sum += children[loadedCount].getElementsByTagName('*').length >> 3; part.appendChild(children[loadedCount++]); inSlice++; } while (loadedCount < children.length && inSlice < 40 && sum < 150 && children[loadedCount].getElementsByTagName('block').length < 250);
-            twPreviewStep(workspaceHost, part.getElementsByTagName('block').length);
-            const topBefore = new Set(workspace.getTopBlocks(false));
-            const dropPartial = () => {
-              for (const tb of workspace.getTopBlocks(false)) {
-                if (!topBefore.has(tb)) { try { tb.dispose(false); } catch (_) {} }
-              }
-            };
-            try {
-              Blockly.Xml.domToWorkspace(part, workspace);
-            } catch (batchError) {
-              // One bad script must not kill the whole editor: undo the partial batch
-              // and retry each top-level item on its own, skipping the broken ones.
-              console.error('[editor] batch load failed, retrying one by one:', batchError && batchError.stack || batchError);
-              dropPartial();
-              for (const child of Array.from(part.childNodes)) {
-                const single = ownerDoc.createElement('xml');
-                single.appendChild(child);
-                const singleBefore = new Set(workspace.getTopBlocks(false));
-                try {
-                  Blockly.Xml.domToWorkspace(single, workspace);
-                } catch (singleError) {
-                  for (const tb of workspace.getTopBlocks(false)) {
-                    if (!singleBefore.has(tb)) { try { tb.dispose(false); } catch (_) {} }
-                  }
-                  const tag = child.nodeName + ' ' + (child.getAttribute && (child.getAttribute('type') || '') + ' ' + (child.getAttribute('id') || ''));
-                  // 原因が「型の合わない接続」だけなら(例: if の条件に数値が入っている)、
-                  // 接続チェックを一時的に外して、データのままの姿で表示する。
-                  // 以前はこのスクリプトを丸ごと捨てていたため、GPUブロックの定義やパレットが欠けていた。
-                  let recovered = false;
-                  if (/Connection checks failed/.test(String(singleError && singleError.message || singleError))) {
-                    const CP = Blockly.Connection.prototype, origCheck = CP.checkType_;
-                    CP.checkType_ = function () { return true; };
-                    try {
-                      Blockly.Xml.domToWorkspace(single, workspace);
-                      recovered = true;
-                      relaxedScripts++;
-                      console.warn('[editor] 型の合わない入力があるため、チェックを外して表示:', tag, String(singleError && singleError.message || singleError).slice(0, 200));
-                    } catch (retryError) {
-                      for (const tb of workspace.getTopBlocks(false)) {
-                        if (!singleBefore.has(tb)) { try { tb.dispose(false); } catch (_) {} }
-                      }
-                    } finally {
-                      CP.checkType_ = origCheck;
-                    }
-                  }
-                  if (!recovered) {
-                    skippedScripts++;
-                    console.error('[editor] skipped (cannot display):', tag, singleError && singleError.stack || singleError);
-                  }
-                }
-              }
-            }
-            if (loadedCount < children.length) {
-              details.textContent = `${roots.length} ${twT('スクリプト', 'scripts')} · ${count} ${twT('ブロック', 'blocks')} · ${twT('読み込み中', 'loading')} ${Math.min(100, Math.round(loadedCount / children.length * 100))}%`;
-              await twNextTask();
-            }
+          if (!same) {
+            Blockly.Xml.domToWorkspace(dom, workspace);   // 変数と、どこにも付いていないコメント
+            const lz = twLazyStart(Blockly, workspace, target, target.blocks._scripts.filter(id => twPick === 'all' || id === twPick));
+            lz.done = z => { if (inspectorBlocklyWorkspace !== workspace) return; if (z.relaxed || z.bad) details.textContent += (z.relaxed ? ` · 入力の型が合わないスクリプト ${z.relaxed} 件(そのまま表示)` : '') + (z.bad ? ` · 表示できないスクリプト ${z.bad} 件(実行には影響なし)` : ''); if (z.bad || z.relaxed) twWS.key = ''; };   // 表示できない物があれば、次に開いた時に作り直す
+            twFirst(lz);
           }
         } finally {
           Blockly.Events.enable();
@@ -2888,7 +2840,7 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
         // setToolboxRefreshEnabled(true) already rebuilt the flyout with the loaded blocks; skip an identical second rebuild
         if (!(workspace.toolbox_ && workspace.toolbox_ === twTbx && (twTbx.__twRefCnt || 0) > twRefBefore)) workspace.refreshToolboxSelection_();
         try { twFixImages(workspaceHost); } catch (_) {}
-        details.textContent = `${roots.length} ${twT('スクリプト', 'scripts')} · ${count} ${twT('ブロック', 'blocks')} · ${twT('編集可能', 'editable')}` + (relaxedScripts ? ` · 入力の型が合わないスクリプト ${relaxedScripts} 件(そのまま表示)` : '') + (skippedScripts ? ` · 表示できないスクリプト ${skippedScripts} 件(実行には影響なし)` : '');
+        details.textContent = `${roots.length} ${twT('スクリプト', 'scripts')} · ${count} ${twT('ブロック', 'blocks')} · ${twT('編集可能', 'editable')}`;
         if (typeof workspace.clearUndo === 'function') workspace.clearUndo();
         console.log('[editor] workspace loaded in', (performance.now() - loadStart).toFixed(0) + 'ms');
 
@@ -2915,20 +2867,18 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
         }
         addInspectorEditorToolbar(toolbar, workspace, Blockly, target);
         patchScratchMedia(Blockly);
-        if (!skippedScripts && !relaxedScripts && !window.__twMissingExts?.size) { twWS.key = wsKey; twWS.xml = xmlText; }
+        if (!window.__twMissingExts?.size) {   /* 閉じて開き直した時に比べる物は、手が空いてから作っておく(その間に触っていたら、作らない) */
+          let n = 0; const seen = e => { if (e.type !== 'ui') n++; }; if (same) { twWS.key = wsKey; } else { workspace.addChangeListener(seen); setTimeout(() => { workspace.removeChangeListener(seen); if (n || count > 20000 || inspectorBlocklyWorkspace !== workspace || renderToken !== inspectorRenderToken) return; twWS.key = wsKey; twWS.xml = buildInspectorWorkspaceXML(target).all; }, 2500); }
+        }
         requestAnimationFrame(() => {
           if (inspectorBlocklyWorkspace !== workspace) return;
           if (typeof Blockly.svgResize === 'function') Blockly.svgResize(workspace);
-          if (!same) {
-            const pre = workspaceHost.__bfPre; if (pre) workspace.setScale(pre.s); else if (typeof workspace.zoomToFit === 'function') workspace.zoomToFit(24);
-            twSettleZoom(workspace, !!pre);
-          }
+          if (same) twBackAt(workspace, target);
           twShowBlocks(workspace);
           applyInspectorSearch();
         });
       } catch (error) {
         if (renderToken !== inspectorRenderToken) return;
-        try { twPreviewEnd(twWS && twWS.host); } catch (_) {}
         stage.replaceChildren();
         showInspectorWorkspaceMessage(stage,
           `${error && error.message ? error.message : String(error)}\n\n内蔵Scratch Blocksの初期化またはVM接続に失敗しました。実行機能はそのまま使用できます。`, true);
@@ -2942,96 +2892,270 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
       }
     }
 
-    /* 大きい作品: 最初に見える分だけを先に作り、その「写し」を見せておく。全部できたら、同じ位置のまま本物と入れかえる */
-    function twPreview(Blockly, ws, host, nodes) {
-      twPreviewEnd(host); const small = Math.min(innerWidth, innerHeight) < 520, max = small ? 0.55 : 0.75, min = small ? 0.5 : 0.4;
-      const tops = nodes.filter(n => n.nodeName.toLowerCase() === 'block').map(n => ({n, x: parseInt(n.getAttribute('x'), 10) || 0, y: parseInt(n.getAttribute('y'), 10) || 0, c: n.getElementsByTagName('block').length + 1})); if (!tops.length) return;
-      let total = 0, best = tops[0], x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const t of tops) { total += t.c; if (t.y + t.x * 0.5 < best.y + best.x * 0.5) best = t; x0 = Math.min(x0, t.x); y0 = Math.min(y0, t.y); x1 = Math.max(x1, t.x + 320); y1 = Math.max(y1, t.y + 30 * t.c); }
-      const m = ws.getMetrics(); if (total < 350 || !m || !ws.scrollbar) return;
-      const s = Math.max(min, Math.min(max, m.viewWidth / (x1 - x0), m.viewHeight / (y1 - y0))), pad = small ? 12 : 24, padY = small ? 24 : 36, L = best.x - pad / s, T = best.y - padY / s, R = L + m.viewWidth / s, B = T + m.viewHeight / s;
-      const doc = nodes[0].ownerDocument, part = doc.createElement('xml'), st = {all: 600};
-      const strip = e => { e.removeAttribute('id'); for (const q of Array.from(e.getElementsByTagName('*'))) { const k = q.nodeName.toLowerCase(); if (k === 'block' || k === 'shadow') q.removeAttribute('id'); else if (k === 'comment') q.remove(); } return e; };
-      /* 続きと、中に入るブロックは、画面の下に届くところまでで打ち切る */
-      const copy = (e, b) => {
-        const o = e.cloneNode(false); o.removeAttribute('id'); b.left--; st.all--;
-        for (const c of Array.from(e.childNodes)) {
-          if (c.nodeType !== 1) continue; const k = c.nodeName.toLowerCase(), q = c.firstElementChild; if (k === 'comment') continue;
-          if ((k === 'next' || k === 'statement') && q && q.nodeName.toLowerCase() === 'block') { if (b.left > 0 && st.all > 0) { const w = c.cloneNode(false); w.appendChild(copy(q, b)); o.appendChild(w); } }
-          else { const d = c.cloneNode(true); strip(d); st.all -= d.getElementsByTagName('block').length; o.appendChild(d); }
+    /* ---------- スクリプトを、見えている所から作る ----------
+       ブロックの本当の中身はVMにあるので、画面のブロックは、近づいた時に、その時のVMの中身から作ればよい。
+       (考え方は MistWarp の deferred workspace loading を参考にした。作りは別)
+       まだ作っていない物は ws.__bfLazy.list にあり、必要になったら twNeed / twNeedAll / getBlockById がその場で作る */
+    const TW_EAGER = 6000;   // これより多いスプライトは、近づくか、必要になるまで作らない
+    function twLazyDrop(ws) { const z = ws && ws.__bfLazy; if (!z) return; ws.__bfLazy = null; z.dead = true; z.list.clear(); z.left = 0; clearTimeout(z.idle); if (z.lid) { z.lid.remove(); z.lid = null; } if (z.box) z.box.remove(); }
+    function twLazyStart(Blockly, ws, target, ids) {
+      twLazyDrop(ws); const B = target.blocks._blocks, z = {ws, target, Blockly, list: new Map(), left: 0, total: 0, widths: Object.create(null), busy: false, idle: 0, raf: 0, bad: 0, relaxed: 0, top: 0};
+      for (const id of ids) {
+        const b = B[id]; if (!b || b.shadow || !b.topLevel) continue;
+        const m = {n: 0, w: 0}, h = twGuess(B, id, m); z.list.set(id, {id, x: +b.x || 0, y: +b.y || 0, w: 90 + m.w, h, n: m.n, z: ++z.top, gen: null}); z.total += m.n;
+      }
+      z.left = z.list.size; z.eager = z.total <= TW_EAGER; ws.__bfLazy = z; return z;
+    }
+    /* 作る前の、だいたいの大きさ */
+    function twGuess(B, id, m) {
+      let h = 0;
+      for (let b = B[id]; b; b = b.next && B[b.next]) {
+        m.n++; let w = 60, tall = 0, inner = 0;
+        for (const k in b.inputs) { const c = B[b.inputs[k].block]; if (!c) continue; if (/^SUBSTACK/.test(k)) { const q = {n: 0, w: 0}; inner += twGuess(B, c.id, q) + 40; m.n += q.n; m.w = Math.max(m.w, q.w + 20); } else { const q = twGuessIn(B, c, m); w += q[0]; tall = Math.max(tall, q[1]); } }
+        m.w = Math.max(m.w, w + 40); h += 48 + tall * 8 + inner;
+      }
+      return h;
+    }
+    function twGuessIn(B, b, m) { let w = 0, d = 0; if (!b.shadow) m.n++; for (const k in b.fields) w += 30 + 9 * Math.min(40, String(b.fields[k].value == null ? '' : b.fields[k].value).length); for (const k in b.inputs) { const c = B[b.inputs[k].block]; if (c) { const q = twGuessIn(B, c, m); w += q[0]; d = Math.max(d, q[1]); } } return [w + 40, d + (b.shadow ? 0 : 1)]; }
+
+    // 六角形(真偽値)の穴に残った数値の影ブロックは表示を崩すので取り除く
+    const twBool = {control_if: ['CONDITION'], control_if_else: ['CONDITION'], control_repeat_until: ['CONDITION'], control_wait_until: ['CONDITION'],
+      operator_and: ['OPERAND1', 'OPERAND2'], operator_or: ['OPERAND1', 'OPERAND2'], operator_not: ['OPERAND']};
+    /* VMのブロックを、ブロックの画面用のXMLにする。of を渡すと、つづきや中身を切りはなした物を作る */
+    function twNodes(z, list, of) {
+      const t = z.target, src = of ? Object.assign(Object.create(t.blocks), {_blocks: of}) : t.blocks;
+      const dom = z.Blockly.Xml.textToDom('<xml xmlns="http://www.w3.org/1999/xhtml">' + list.map(id => src.blockToXML(id, t.comments)).join('') + '</xml>');
+      for (const value of Array.from(dom.getElementsByTagName('value'))) {
+        const owner = value.parentNode, names = owner && twBool[owner.getAttribute('type')];
+        if (!names || !names.includes(value.getAttribute('name'))) continue;
+        for (const child of Array.from(value.childNodes)) if (child.nodeName.toLowerCase() === 'shadow') value.removeChild(child);
+        if (!value.firstElementChild) owner.removeChild(value);
+      }
+      return Array.from(dom.childNodes).filter(n => n.nodeType === 1);
+    }
+    const twNode = (z, id) => twNodes(z, [id])[0];
+    const twSub = b => Object.keys(b.inputs).filter(k => /^SUBSTACK/.test(k) && b.inputs[k].block && !b.inputs[k].shadow);
+    /* Blockly.Xml.domToBlockHeadless_ と同じ物を作る。長い物は、つづきと中身を切り分けて、間で手を休める */
+    function* twTree(z, id) {
+      const X = z.Blockly.Xml, B = z.target.blocks._blocks, chain = []; let next = id;
+      const many = (q, n) => { const st = [q]; let c = 0; while (st.length) { const b = B[st.pop()]; if (!b) continue; if (++c > n) return true; if (b.next) st.push(b.next); for (const k in b.inputs) if (b.inputs[k].block) st.push(b.inputs[k].block); } return false; };
+      while (next) {
+        const ids = [], cut = Object.create(B), inner = {};
+        for (; next && B[next] && ids.length < 12; next = B[next].next) {
+          const b = B[next], c = Object.assign({}, b, {next: null}); for (const k of twSub(b)) if (many(b.inputs[k].block, 25)) { if (c.inputs === b.inputs) c.inputs = Object.assign({}, b.inputs); delete c.inputs[k]; (inner[next] = inner[next] || []).push([k, b.inputs[k].block]); }
+          cut[next] = c; ids.push(next);
+        }
+        if (next && !B[next]) next = null;
+        const nodes = twNodes(z, ids, cut);
+        for (let i = 0; i < ids.length; i++) {
+          const b = X.domToBlockHeadless_(nodes[i], z.ws); yield;
+          for (const [name, q] of inner[ids[i]] || []) { const p = b.getInput(name); if (!p) { console.warn('Ignoring non-existent input ' + name + ' in block ' + b.type); continue; } const c = yield* twTree(z, q); p.connection.connect(c.previousConnection); }
+          if (inner[ids[i]]) { const at = Object.keys(B[ids[i]].inputs), of = c => { const p = b.getInputWithBlock(c); return p ? at.indexOf(p.name) : 1e9; }; b.childBlocks_.sort((p, q) => of(p) - of(q)); }   // 中の順番も、一度に作った時と同じにする
+          chain.push(b);
+        }
+      }
+      for (let i = chain.length - 2; i >= 0; i--) { chain[i].nextConnection.connect(chain[i + 1].previousConnection); if (!(i & 15)) yield; }
+      return chain[0];
+    }
+    function* twMake(z, e) {
+      const ws = z.ws, v = z.target.blocks._blocks[e.id], x = parseInt(v.x, 10), y = parseInt(v.y, 10), b = yield* twTree(z, e.id), d = b.getDescendants(false); b.setConnectionsHidden(true);
+      for (let i = d.length - 1; i >= 0; i--) { d[i].initSvg(); if (!(i & 7)) yield; }
+      try { if (window.__twGpuPaint) window.__twGpuPaint(d); } catch (_) {}
+      for (let i = d.length - 1; i >= 0; i--) { d[i].render(false); if (!(i & 7)) yield; }
+      b.updateDisabled(); yield;
+      b.moveBy(isNaN(x) ? 10 : x, isNaN(y) ? 10 : y); if (b.comment && typeof b.comment === 'object') { const q = b.comment.getXY(); b.comment.moveTo(q.x, q.y); }
+      yield; b.setConnectionsHidden(false); return b;
+    }
+    /* 1つのスクリプトを until の時刻まで作る。できたら true。作りかけの物は、ほかからは見えない所に置いておく */
+    function twStep(z, e, until) {
+      const ws = z.ws, Blockly = z.Blockly, F = Blockly.Field, real = {top: ws.topBlocks_, db: ws.blockDB_, cv: ws.svgBlockCanvas_, seen: ws.intersectionObserver && ws.intersectionObserver.observing, size: ws.resizesEnabled_, st: window.setTimeout};
+      const swap = v => { ws.topBlocks_ = v.top; ws.blockDB_ = v.db; ws.svgBlockCanvas_ = v.cv; if (real.seen) ws.intersectionObserver.observing = v.seen; };
+      const fresh = () => { e.own = {top: [], db: Object.create(null), cv: document.createElementNS('http://www.w3.org/2000/svg', 'g'), seen: []}; e.later = []; };
+      let r = null, err = null; z.busy = true; Blockly.Events.disable(); F.startCache(); const w0 = F.cacheWidths_; F.cacheWidths_ = z.widths; ws.resizesEnabled_ = false;
+      try {
+        if (!e.gen) { const v = z.target.blocks._blocks[e.id]; if (!v || !v.topLevel || v.shadow) r = {done: true, value: null}; else { fresh(); e.gen = twMake(z, e); } }
+        if (!r) {
+          window.setTimeout = f => { e.later.push(f); return 0; };   // コメントは「描き終わったあとに開く」と予約される。できあがるまで待たせる
+          swap(e.own);
+          const run = () => { do r = e.gen.next(); while (!r.done && performance.now() < until); };
+          try { run(); } catch (x) {
+            /* 型の合わない接続だけなら(例: if の条件に数値)、データのままの姿で表示する。だめな物は、それだけ飛ばす */
+            console.warn('[editor] 作り直します:', e.id, x && x.message || x); fresh(); swap(e.own); err = x;
+            const CP = Blockly.Connection.prototype, ok = CP.checkType_, loose = /Connection checks failed/.test(String(x && x.message || x)); if (loose) CP.checkType_ = () => true;
+            try { const one = document.createElementNS('http://www.w3.org/1999/xhtml', 'xml'); one.appendChild(twNode(z, e.id)); Blockly.Xml.domToWorkspace(one, ws); ws.resizesEnabled_ = false; r = {done: true, value: ws.topBlocks_[0]}; if (loose) z.relaxed++; }
+            catch (y) { console.error('[editor] skipped (cannot display):', e.id, y && y.stack || y); z.bad++; fresh(); r = {done: true, value: null}; }
+            finally { CP.checkType_ = ok; }
+          }
+          e.own = {top: ws.topBlocks_, db: ws.blockDB_, cv: ws.svgBlockCanvas_, seen: real.seen ? ws.intersectionObserver.observing : []};
+        }
+      } finally { window.setTimeout = real.st; swap(real); ws.resizesEnabled_ = real.size; F.cacheWidths_ = w0; F.stopCache(); Blockly.Events.enable(); z.busy = false; }
+      if (!r.done) return false;
+      z.list.delete(e.id); z.left = z.list.size; if (e.pic) { e.pic.remove(); e.pic = null; }
+      const b = r.value, o = e.own; e.gen = e.own = null;
+      if (b) {
+        ws.topBlocks_.push(...o.top); Object.assign(ws.blockDB_, o.db); if (real.seen) ws.intersectionObserver.observing.push(...o.seen);
+        const g = b.svgGroup_; g.__bfZ = e.z; g.remove(); if (g.querySelector('image')) twFixImages(g); b.setIntersects(false);
+        const later = e.later; if (later.length) setTimeout(() => { if (!b.workspace) return; Blockly.Events.disable(); try { for (const f of later) try { f(); } catch (x) { console.warn('[editor]', x); } } finally { Blockly.Events.enable(); } }, 1);
+        if (b.initSvg && b.getHeightWidth) { const s = b.getHeightWidth(); if (e.x + s.width > (z.r || 0) || e.y + s.height > (z.b || 0) || s.height < e.h * 0.8) z.dirty = true; }
+      }
+      z.box0 = null; if (!z.left) twLazyDone(z); else if (z.box) twBoxes(z); return true;
+    }
+    function twLazyDone(z) { const ws = z.ws; if (ws.__bfLazy !== z) return; ws.__bfLazy = null; z.dead = true; if (z.lid) { z.lid.remove(); z.lid = null; } if (z.box) z.box.remove(); if (!ws.__bfHold) twLazySize(z); if (z.done) z.done(z); }
+    /* スクロールできる広さを合わせる */
+    function twLazySize(z) { z.dirty = false; const ws = z.ws; try { if (ws.isDraggingSurface_ || ws.isDragging && ws.isDragging()) { z.dirty = true; return; } ws.resizeContents(); } catch (_) {} }
+    const twFinish = (z, e) => { twStep(z, e, Infinity); if (!z.ws.__bfHold) { z.ws.queueIntersectionCheck(); if (z.dirty) setTimeout(() => twLazySize(z), 0); } };
+    /* test に合うブロックを含むスクリプトだけ、今すぐ作る */
+    function twNeed(ws, test) {
+      const z = ws.__bfLazy; if (!z || z.busy) return; const B = z.target.blocks._blocks, roots = new Set();
+      for (const id in B) { const b = B[id]; if (!test(b)) continue; const r = twRootOf(B, b); if (r && z.list.has(r)) roots.add(r); }
+      for (const r of roots) { const e = z.list.get(r); if (e) twFinish(z, e); }
+    }
+    function twRootOf(B, b) { let n = 0; while (b && b.parent && n++ < 1e6) b = B[b.parent]; return b && b.id; }
+    function twNeedAll(ws) { const z = ws.__bfLazy; if (!z || z.busy) return; for (const e of Array.from(z.list.values())) if (z.list.has(e.id)) twStep(z, e, Infinity); if (!ws.__bfHold) ws.queueIntersectionCheck(); }
+    /* 全部そろってから f をする。多い時は、進みぐあいを出しながら、画面を固めずに作る */
+    function twAll(ws, f) {
+      const z = ws.__bfLazy; if (!z) return f(); let sum = 0; for (const e of z.list.values()) sum += e.n; if (sum < 400) { twNeedAll(ws); return f(); }
+      const host = ws.getParentSvg().closest('.inspector-block-workspace'); (z.after = z.after || []).push(f); if (z.lid) return;
+      const lid = z.lid = document.createElement('div'); lid.className = 'bf-lid'; lid.setAttribute('role', 'status'); lid.style.cssText = 'position:absolute;inset:0;z-index:60;cursor:progress;touch-action:none';
+      const chip = document.createElement('span'); chip.style.cssText = 'position:absolute;right:14px;top:12px;padding:7px 14px;border-radius:999px;background:var(--surface,#fff);color:var(--ink,#16241d);border:1px solid var(--line,#cfe0d7);box-shadow:0 2px 10px rgba(10,40,25,.18);font:600 13px/1.3 system-ui,sans-serif'; lid.appendChild(chip); host.appendChild(lid);
+      const n0 = z.left, go = () => {
+        if (ws.__bfLazy !== z) { lid.remove(); if (!z.left && z.ws === inspectorBlocklyWorkspace && !z.gone) for (const q of z.after.splice(0)) try { q(); } catch (e) { console.warn('[editor]', e); } return; }
+        const t = performance.now() + 60; for (const e of Array.from(z.list.values())) { twStep(z, e, t); if (performance.now() > t) break; }
+        chip.textContent = twT('読み込み中 ', 'Loading ') + Math.min(99, Math.floor((n0 - z.left) / n0 * 100)) + '%'; setTimeout(go, 0);
+      };
+      go();
+    }
+    /* 今見えている広さ(ブロックの座標で) */
+    function twView(ws, pad) {
+      const svg = ws.getParentSvg(), o = ws.Blockly_ ? 0 : window.Blockly.utils.getRelativeXY(ws.isDragSurfaceActive_ ? ws.workspaceDragSurface_.SVG_ : ws.getCanvas()), s = ws.scale;
+      return {l: (-o.x - pad) / s, t: (-o.y - pad) / s, r: (svg.width.baseVal.value - o.x + pad) / s, b: (svg.height.baseVal.value - o.y + pad) / s};
+    }
+    const twIn = (e, v) => e.x < v.r && e.y < v.b && e.x + e.w > v.l && e.y + e.h > v.t;
+    /* 次に作る物。見えている物が先、次に近い物 */
+    function twPick1(z, v, only) {
+      const cx = (v.l + v.r) / 2, cy = (v.t + v.b) / 2; let best = null, d0 = Infinity;
+      for (const e of z.list.values()) { const dx = Math.max(e.x - cx, 0, cx - e.x - e.w), dy = Math.max(e.y - cy, 0, cy - e.y - e.h), i = twIn(e, v); if (only && !i) continue; const d = dx * dx + dy * dy + (i ? 0 : 1e12) - (e.gen ? 1 : 0); if (d < d0) { d0 = d; best = e; } }
+      return best;
+    }
+    const twHands = ws => ws !== inspectorBlocklyWorkspace || document.hidden || ws.currentGesture_ && ws.isDragging && ws.isDragging();
+    function twPump(z) {
+      const ws = z.ws; if (z.dead || z.lid || ws.__bfHold) return;
+      const run = (ms, only) => { const t = performance.now() + ms, v = twView(ws, 200); let e, made = 0; while (!z.dead && performance.now() < t && (e = twPick1(z, v, only))) if (twStep(z, e, t)) made++; if (made) ws.queueIntersectionCheck(); return only ? !z.dead && !!twPick1(z, v, true) : false; };
+      if (!z.raf && ws === inspectorBlocklyWorkspace && twPick1(z, twView(ws, 200), true)) z.raf = requestAnimationFrame(() => { z.raf = 0; if (z.dead || ws !== inspectorBlocklyWorkspace) return; run(twHands(ws) ? 7 : 20, true); twBoxes(z); setTimeout(() => twPump(z), 0); });
+      if (!z.idle) z.idle = setTimeout(() => {
+        const go = q => { z.idle = 0; if (z.dead || ws !== inspectorBlocklyWorkspace) return; if (z.dirty) twLazySize(z); if (z.eager && !z.raf && !twHands(ws) && !(window.Blockly.Events.FIRE_QUEUE_ || []).length) run(q && !q.didTimeout ? Math.max(6, Math.min(16, q.timeRemaining() - 1)) : 12, false); if (z.eager || z.dirty || z.raf) twPump(z); };
+        if (window.requestIdleCallback && !document.hidden) requestIdleCallback(go, {timeout: 60}); else go();   // 手が空いた時に進める
+      }, document.hidden ? 1000 : z.raf ? 60 : z.eager ? 4 : 200);
+    }
+    /* まだ作っていない物のある所に、うすい四角を出しておく */
+    function twBoxes(z) {
+      const ws = z.ws, v = twView(ws, 50); let d = ''; for (const e of z.list.values()) if (!e.pic && twIn(e, v)) d += `M${e.x} ${e.y}h${Math.round(Math.min(e.w, 420))}v${Math.round(Math.max(40, e.h))}h${-Math.round(Math.min(e.w, 420))}z`;
+      if (!d) { if (z.box) { z.box.remove(); z.box = null; } return; }
+      if (!z.box) { z.box = document.createElementNS('http://www.w3.org/2000/svg', 'path'); z.box.setAttribute('class', 'bf-box'); z.box.style.cssText = 'fill:rgba(128,140,134,.16);pointer-events:none'; z.box.__bfZ = -1; ws.getCanvas().insertBefore(z.box, ws.getCanvas().firstChild); }
+      if (z.box.getAttribute('d') !== d) z.box.setAttribute('d', d);
+    }
+    /* 長いスクリプトは、見えている分だけの写しを先に出す。できたら本物と入れかわる */
+    function twGhost(z, e, v, max) {
+      const B = z.target.blocks._blocks, few = Object.create(null), t = z.target, keep = [z.list, z.bad, z.relaxed]; let left = Math.min(max, Math.ceil((v.b - e.y) / 44) + 2), b = null;
+      const copy = (id, all) => {   // 画面の下に届く所で打ち切る
+        const o = B[id]; if (!o) return; const c = few[id] = Object.assign({}, o, {comment: null}), sub = twSub(o); left--;
+        if (sub.length) { c.inputs = Object.assign({}, o.inputs); for (const k of sub) if (left > 0) copy(o.inputs[k].block); else delete c.inputs[k]; }
+        for (const k in c.inputs) for (const q of [c.inputs[k].block, c.inputs[k].shadow]) if (q && !few[q]) deep(q);
+        if (o.next) { if (left > 0) copy(o.next); else c.next = null; }
+      }, deep = id => { const o = B[id]; if (!o) return; few[id] = Object.assign({}, o, {comment: null}); for (const k in o.inputs) for (const q of [o.inputs[k].block, o.inputs[k].shadow]) if (q && !few[q]) deep(q); };
+      copy(e.id); z.list = new Map([['', null]]); z.target = {blocks: Object.assign(Object.create(t.blocks), {_blocks: few}), comments: {}};   // 写しは、数に入れない
+      try { twStep(z, {id: e.id, n: 0, x: e.x, y: e.y, w: 0, h: 0, z: e.z, gen: null}, Infinity); b = z.ws.blockDB_[e.id]; } catch (x) { console.warn('[editor] 写し', x); }
+      z.target = t; [z.list, z.bad, z.relaxed] = keep; z.left = z.list.size; if (!b) return;
+      const pic = b.svgGroup_.cloneNode(true); pic.classList.remove('blocklyCulled'); pic.classList.add('bf-pre'); pic.style.pointerEvents = 'none'; for (const q of [pic, ...pic.querySelectorAll('[data-id]')]) q.removeAttribute('data-id'); pic.__bfZ = e.z;
+      z.Blockly.Events.disable(); try { b.dispose(false); } finally { z.Blockly.Events.enable(); }
+      e.pic = pic; twPut(z.ws, pic);
+    }
+    /* 元の重なり順の所に付ける。あとから前に出した物(番号なし)は、いつも上 */
+    function twPut(ws, g) {
+      const cv = ws.getCanvas(); if (g.parentNode === cv) return; let n = cv.lastChild, after = null;
+      if (g.__bfZ === undefined) { cv.appendChild(g); return; }
+      for (; n && (n.__bfZ === undefined || n.__bfZ > g.__bfZ); n = n.previousSibling) after = n;
+      cv.insertBefore(g, after);
+    }
+
+    /* 開いてすぐの1枚: 倍率と場所を決めて、見えている物を、少しの間だけ作る。残りは twPump が続ける */
+    function twFirst(z) {
+      const ws = z.ws, L = Array.from(z.list.values()); ws.__bfTop = 1e6; if (!twBackAt(ws, z.target)) twSettleZoom(ws, L);
+      const v = twView(ws, 0), until = performance.now() + 60; let e;
+      for (const q of L.filter(q => twIn(q, v) && q.n > 80).slice(0, 3)) { twGhost(z, q, v, 40); if (performance.now() > until + 60) break; }
+      while (performance.now() < until && (e = twPick1(z, v, true))) twStep(z, e, until);
+    }
+    /* 隠していたブロックを、見える分だけ出す */
+    function twShowBlocks(ws) {
+      ws.__bfHold = false; ws.__bfHid = ws.__bfHid || new Set(); const cv = ws.getCanvas(); twFixImages(cv);
+      if (ws.__bfSpot) { ws.__bfSpot.replaceWith(cv); ws.__bfSpot = null; }
+      try { ws.intersectionObserver.checkForIntersections(); } catch (e) { console.warn('[editor]', e); }
+      if (ws.__bfLazy) twBoxes(ws.__bfLazy);
+    }
+    /* 全部のブロックがある前提の所で、まだ作っていない分を先に作る・VMから答える */
+    function twPatchLazy(Blockly) {
+      const A = Blockly.Workspace.prototype, W = Blockly.WorkspaceSvg.prototype, R = Blockly.Procedures, V = Blockly.VariableMap.prototype;
+      const byId = A.getBlockById, all = A.getAllBlocks, top = A.getTopBlocks; let quiet = 0;
+      const calm = f => { quiet++; try { return f(); } finally { quiet--; } };
+      W.getBlockById = function (id) {
+        const z = this.__bfLazy;
+        if (z && !z.busy && id && !this.blockDB_[id]) { const B = z.target.blocks._blocks, b = B[id], r = b && twRootOf(B, b), e = r && z.list.get(r); if (e) twFinish(z, e); }
+        return byId.call(this, id);
+      };
+      W.getAllBlocks = function (o) { if (this.__bfLazy && !quiet) twNeedAll(this); return all.call(this, o); };
+      W.getTopBlocks = function (o) { if (this.__bfLazy && !quiet && o !== false) twNeedAll(this); return top.call(this, o); };   // false を付けて呼ぶ所は、今ある分だけでよい所
+      W.__bfNow = function () { const o = []; for (const id in this.blockDB_) o.push(this.blockDB_[id]); return o; };   // 今ある分だけ(順番はばらばら)
+      W.__bfNeed = function (test) { twNeed(this, test); };
+      W.__bfAll = function (f) { twAll(this, f); };
+      const box = W.getBlocksBoundingBox; W.getBlocksBoundingBox = function () {
+        const z = this.__bfLazy, q = box.call(this); if (!z || !z.list.size) return q;
+        let b = z.box0; if (!b) { b = z.box0 = {l: Infinity, t: Infinity, r: -Infinity, b: -Infinity}; for (const e of z.list.values()) if (e) { b.l = Math.min(b.l, e.x); b.t = Math.min(b.t, e.y); b.r = Math.max(b.r, e.x + e.w); b.b = Math.max(b.b, e.y + e.h); } }
+        if (b.l === Infinity) return q; if (!this.topBlocks_.length && !this.getTopComments(false).length) return {x: b.l, y: b.t, width: b.r - b.l, height: b.b - b.t};
+        const l = Math.min(q.x, b.l), t = Math.min(q.y, b.t); return {x: l, y: t, width: Math.max(q.x + q.width, b.r) - l, height: Math.max(q.y + q.height, b.b) - t};
+      };
+      const clean = W.cleanUp; W.cleanUp = function () { if (!this.__bfLazy) return clean.call(this); twAll(this, () => clean.call(this)); };
+      const uses = id => b => { for (const k in b.fields) if (b.fields[k].id === id) return true; return false; };
+      const ren = V.renameVariable; V.renameVariable = function (v, n) { if (this.workspace.__bfLazy) twNeed(this.workspace, uses(v.getId())); return calm(() => ren.call(this, v, n)); };
+      const use = V.getVariableUsesById; V.getVariableUsesById = function (id) { if (this.workspace.__bfLazy) twNeed(this.workspace, uses(id)); return calm(() => use.call(this, id)); };
+      const code = b => b.mutation && b.mutation.proccode;
+      const call = R.getCallers; R.getCallers = function (n, ws) { if (ws.__bfLazy) twNeed(ws, b => b.opcode === 'procedures_call' && code(b) === n); return calm(() => call.apply(this, arguments)); };
+      const defs = function* (z) { const B = z.target.blocks._blocks; for (const e of z.list.values()) { const b = e && B[e.id], q = b && b.opcode === 'procedures_definition' && b.inputs.custom_block, p = q && B[q.block]; if (p && p.mutation) yield [e, p.mutation]; } };
+      const def = R.getDefineBlock; R.getDefineBlock = function (n, ws) { const z = ws.__bfLazy; if (z && !z.busy) for (const [e, m] of Array.from(defs(z))) if (m.proccode === n) twFinish(z, e); return def.apply(this, arguments); };
+      const kind = R.getProcedureReturnType; R.getProcedureReturnType = function (n, ws) {
+        const z = ws.__bfLazy; if (z) for (const [e, m] of defs(z)) if (m.proccode === n) { const B = z.target.blocks._blocks, st = [e.id]; let has = false; while (st.length && !has) { const b = B[st.pop()]; if (!b) continue; has = b.opcode === 'procedures_return'; if (b.next) st.push(b.next); for (const k in b.inputs) if (b.inputs[k].block) st.push(b.inputs[k].block); } if (!has) return Blockly.PROCEDURES_CALL_TYPE_STATEMENT; break; }
+        return kind.apply(this, arguments);
+      };
+      const mut = R.allProcedureMutations; R.allProcedureMutations = function (ws) {
+        const z = ws.__bfLazy, o = calm(() => mut.call(this, ws)); if (!z) return o;
+        for (const [, m] of defs(z)) {
+          const e = document.createElement('mutation'); e.setAttribute('generateshadows', true); for (const k of ['proccode', 'argumentids', 'argumentnames', 'argumentdefaults', 'warp']) if (m[k] !== undefined) e.setAttribute(k, m[k]); o.push(e);
         }
         return o;
       };
-      for (const t of tops.sort((a, b) => (a.y + a.x * 0.5) - (b.y + b.x * 0.5))) { if (st.all <= 0) break; if (t.x > R || t.y > B || t.y + 160 * t.c < T) continue; part.appendChild(copy(t.n, {left: Math.ceil((B - t.y) / 38)})); }
-      const had = new Set(ws.getTopBlocks(false));
-      try {
-        Blockly.Xml.domToWorkspace(part, ws); ws.setScale(s); const q = ws.getMetrics(); ws.scrollbar.set(best.x * s - q.contentLeft - pad, best.y * s - q.contentTop - padY);
-        const cv = ws.getCanvas(), pic = cv.cloneNode(true); if (!ws.__bfSpot) return; pic.classList.add('bf-pre'); pic.querySelectorAll('[data-id]').forEach(e => e.removeAttribute('data-id')); twFixImages(pic); ws.__bfSpot.parentNode.insertBefore(pic, ws.__bfSpot);
-        const lid = document.createElement('div'); lid.className = 'bf-lid'; lid.setAttribute('role', 'status'); lid.style.cssText = 'position:absolute;inset:0;z-index:60;cursor:progress;touch-action:none'; const chip = document.createElement('span'); chip.style.cssText = 'position:absolute;right:14px;top:12px;padding:7px 14px;border-radius:999px;background:var(--surface,#fff);color:var(--ink,#16241d);border:1px solid var(--line,#cfe0d7);box-shadow:0 2px 10px rgba(10,40,25,.18);font:600 13px/1.3 system-ui,sans-serif'; lid.appendChild(chip); host.appendChild(lid);
-        host.__bfPre = {pic, lid, chip, s, n: 0, total}; twPreviewStep(host, 0);
-      } catch (e) { console.warn('[editor] 先に見せる分を作れません:', e && e.message); twPreviewEnd(host); }
-      finally { for (const b of ws.getTopBlocks(false)) if (!had.has(b)) try { b.dispose(false); } catch (_) {} }
-    }
-    function twPreviewStep(host, n) { const p = host && host.__bfPre; if (!p) return; p.n += n; p.chip.textContent = twT('読み込み中 ', 'Loading ') + Math.min(99, Math.floor(p.n / p.total * 100)) + '%'; }
-    function twPreviewEnd(host) { const p = host && host.__bfPre; if (!p) return; host.__bfPre = null; p.pic.remove(); p.lid.remove(); }
-
-    /* 隠していたブロックを、見える分だけ出す */
-    function twShowBlocks(ws) {
-      try { twShowBlocks1(ws); } finally { twPreviewEnd(ws.getParentSvg().closest('.inspector-block-workspace')); }
-    }
-    function twShowBlocks1(ws) {
-      ws.__bfHold = false; ws.__bfHid = ws.__bfHid || new Set();
-      try { ws.intersectionObserver.checkForIntersections(); } catch (e) { console.warn('[editor]', e); }
-      const cv = ws.getCanvas(); if (!ws.__bfSpot) return;
-      twFixImages(cv);
-      /* 見えないスクリプトは、いったん外しておき、手が空いたときに少しずつ付ける(一度に付けると固まる) */
-      const all = Array.from(cv.children), wait = new Map();
-      for (const b of ws.getTopBlocks(false)) { const g = b.svgGroup_; if (g && !b.intersects_ && g.parentNode === cv) wait.set(g, all.indexOf(g)); }
-      for (const g of wait.keys()) g.remove();
-      ws.__bfWait = wait; ws.__bfAll = all;
-      ws.__bfSpot.replaceWith(cv); ws.__bfSpot = null;
-      const go = () => { if (ws.__bfWait !== wait) return; const t = performance.now(); for (const g of Array.from(wait.keys())) { twAttach(ws, g); if (performance.now() - t > 8) break; } if (wait.size) setTimeout(go, 30); else ws.__bfWait = ws.__bfAll = null; };
-      setTimeout(go, 250);
-    }
-    /* 外しておいたスクリプト1つを、元の重なり順の所に付ける。消された・よそへつながれたものは、そのままにする */
-    function twAttach(ws, g) {
-      const w = ws.__bfWait, cv = ws.getCanvas(); if (!w || !w.has(g)) return;
-      const i = w.get(g), all = ws.__bfAll; w.delete(g); if (g.parentNode || !ws.__bfOwns(g)) return;
-      let n = null; for (let k = i + 1; k < all.length; k++) if (all[k].parentNode === cv) { n = all[k]; break; }
-      cv.insertBefore(g, n);
-    }
-    /* 長いスクリプト1本を、途中で手を休めながら作る(中身は Blockly.Xml.domToWorkspace と同じ) */
-    async function twLoadLong(Blockly, node, ws, alive, host) {
-      let t = performance.now(); const rest = async () => { if (performance.now() - t < 40) return true; await twNextTask(); t = performance.now(); return alive(); };
-      let b = null; Blockly.Field.startCache(); ws.setResizesEnabled(false);
-      try {
-        const later = [], st = window.setTimeout;   // コメントは「描き終わったあとに開く」と予約される。区切って描くので、本当に描き終わるまで待たせる
-        window.setTimeout = function (f) { later.push(f); return 0; };
-        try { b = Blockly.Xml.domToBlockHeadless_(node, ws); } finally { window.setTimeout = st; }
-        const d = b.getDescendants(false); if (!await rest()) return false;
-        b.setConnectionsHidden(true);
-        const n = node.getElementsByTagName('block').length + 1, k = 16 * n / Math.max(1, d.length) / 2;   // 進みぐあいは、作る・描くを半分ずつで数える
-        for (let i = d.length - 1; i >= 0; i--) { d[i].initSvg(); if (!(i & 15)) { twPreviewStep(host, k); if (!await rest()) return false; } }
-        for (let i = d.length - 1; i >= 0; i--) { d[i].render(false); if (!(i & 15)) { twPreviewStep(host, k); if (!await rest()) return false; } }
-        setTimeout(() => { if (b.workspace) b.setConnectionsHidden(false); }, 1); b.updateDisabled();
-        const x = parseInt(node.getAttribute('x'), 10), y = parseInt(node.getAttribute('y'), 10);
-        b.moveBy(isNaN(x) ? 10 : x, isNaN(y) ? 10 : y);
-        setTimeout(() => { if (b.workspace) for (const f of later) try { f(); } catch (e) { console.warn('[editor]', e); } }, 1);
-        if (b.comment && typeof b.comment === 'object') { const q = b.comment.getXY(); b.comment.moveTo(q.x, q.y); }
-        return true;
-      } catch (e) { if (b) try { b.dispose(false); } catch (_) {} throw e; }
-      finally { Blockly.Field.stopCache(); ws.setResizesEnabled(true); }
+      const ret = W.processProcedureReturnsChanged_; W.processProcedureReturnsChanged_ = function () {   // 単独で置いてある呼び出しは、返す値の種類が変わると形も変わる
+        const z = this.__bfLazy; if (z) { const B = z.target.blocks._blocks; twNeed(this, b => b.opcode === 'procedures_call' && b.topLevel && !b.next); }
+        return ret.apply(this, arguments);
+      };
+      const M = Blockly.ContextMenu, menu = W.showContextMenu_; W.showContextMenu_ = function (ev) {   // 右クリックのたびに全部作らず、「整理」「全部消す」を選んだ時に作る
+        const z = this.__bfLazy; if (!z) return menu.call(this, ev);
+        const show = M.show, B = z.target.blocks._blocks; let n = 0; for (const id in B) if (!B[id].shadow) n++;
+        M.show = (e, list, rtl) => {
+          M.show = show; const del = list[list.length - 1], tidy = list.find(o => o.text === Blockly.Msg.CLEAN_UP); if (tidy) tidy.enabled = true;
+          del.text = Blockly.Msg.DELETE_X_BLOCKS.replace('%1', String(n)); del.enabled = n > 0;
+          del.callback = () => twAll(this, () => { M.show = (e2, l2) => { M.show = show; l2[l2.length - 1].callback(); }; try { menu.call(this, ev); } finally { M.show = show; } });
+          return show.call(M, e, list, rtl);
+        };
+        try { calm(() => menu.call(this, ev)); } finally { M.show = show; }
+      };
     }
 
     /* 開いた時: 大きすぎ・小さすぎない倍率にして、左上のスクリプトの先頭を見せる */
-    function twSettleZoom(ws, kept) {
+    function twSettleZoom(ws, L) {
       try {
         const small = Math.min(innerWidth, innerHeight) < 520, max = small ? 0.55 : 0.75, min = small ? 0.5 : 0.4;
-        const tops = ws.getTopBlocks(false); if (!tops.length) { ws.setScale(max); return; }
-        const s = kept ? ws.scale : Math.max(min, Math.min(max, ws.scale)); if (s === ws.scale && !small && !kept) return;
-        if (s !== ws.scale) ws.setScale(s);
-        let b = null, best = Infinity;
-        for (const t of tops) { const q = t.getRelativeToSurfaceXY(), k = q.y + q.x * 0.5; if (k < best) { best = k; b = q; } }
+        if (!L.length) { ws.setScale(max); return; }
+        let b = L[0], x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const e of L) { if (e.y + e.x * 0.5 < b.y + b.x * 0.5) b = e; x0 = Math.min(x0, e.x); y0 = Math.min(y0, e.y); x1 = Math.max(x1, e.x + e.w); y1 = Math.max(y1, e.y + e.h); }
+        const k = ws.getMetrics(), s = Math.max(min, Math.min(max, k.viewWidth / (x1 - x0), k.viewHeight / (y1 - y0))); ws.setScale(s);
         const pad = small ? 12 : 24, m = ws.getMetrics(); if (!m || !ws.scrollbar || !b) return;
         ws.scrollbar.set(b.x * s - m.contentLeft - pad, b.y * s - m.contentTop - (small ? 24 : 36));
       } catch (_) {}
@@ -3102,7 +3226,7 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
     function replaceSelectedInspectorBlock(workspace, Blockly, newType) {
       const oldBlock = Blockly.selected && Blockly.selected.workspace === workspace
         ? Blockly.selected
-        : workspace.getAllBlocks(false).find(block => block.isSelected && block.isSelected());
+        : workspace.__bfNow().find(block => block.isSelected && block.isSelected());
       if (!oldBlock) throw new Error('先にワークスペース内の置き換えたいブロックをクリックしてください。');
       if (!newType || !Blockly.Blocks[newType]) throw new Error('置き換え先ブロックを選択してください。');
       if (oldBlock.type === newType) throw new Error('同じ種類のブロックです。');
@@ -3303,6 +3427,7 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
       const query = String(inspectorState.search || '').trim().toLocaleLowerCase();
       if (inspectorBlocklyWorkspace && inspectorWorkspaceTarget === inspectorState.selectedTarget) {
         if (!query && !inspectorSearchActive) return; // nothing to clear
+        if (query && inspectorBlocklyWorkspace.__bfLazy) return inspectorBlocklyWorkspace.__bfAll(applyInspectorSearch);
         const blocks = inspectorBlocklyWorkspace.getAllBlocks(false);
         if (!query) {
           for (const block of blocks) {
@@ -6140,6 +6265,7 @@ function distance(pos, next) {
     }
 
     showDropDown(focusID, instanceBlock) {
+      const w0 = this.selectedTab === 0 && this.workspace; if (w0 && w0.__bfLazy) return w0.__bfAll(() => this.showDropDown(focusID, instanceBlock));   // 一覧は、全部のスクリプトから作る
       if (!focusID && this.dropdownOut.classList.contains("visible")) {
         return;
       }
@@ -11886,7 +12012,7 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
   }
   function refresh(ws){
     if(!ws||!ws.getAllBlocks)return;
-    var bs;try{bs=ws.getAllBlocks()}catch(e){return}
+    var bs;try{bs=ws.__bfNow?ws.__bfNow():ws.getAllBlocks()}catch(e){return}
     var ids=[],miss=false;known=[];
     var vt=null;try{vt=vmx().editingTarget}catch(e){}
     bs.forEach(function(b){
@@ -11898,12 +12024,15 @@ if(/[?&]rstat/.test(location.search)){var pv={t:performance.now(),d:{},skip:0,ca
           if(vb){if(!(vb.comment&&vt.comments[vb.comment])){vt.createComment(b.comment.id,b.id,String(b.comment.getText()),null,null,200,60,false);vt.blocks.resetCache()}}
           else if(vt)miss=true}catch(e){}}
     });
+    /* まだ画面に作っていないスクリプトの分は、VMのコメントで数える(作り終わっても、数が変わらないように) */
+    try{if(ws.__bfLazy&&vt)for(var i0 in vt.comments){var c0=vt.comments[i0],b0=c0.blockId&&RX.test(String(c0.text))&&vt.blocks._blocks[c0.blockId];if(b0&&LOOP[b0.opcode]&&!ws.blockDB_[b0.id])ids.push(b0.id)}}catch(e){}
     if(miss)schedule(400);
     /* gpu の付け外しが変わったら、コンパイル済みのスクリプトを作り直させる */
     try{var t=vmx().editingTarget,k=t.id,sg=ids.sort().join(',');
       if(k in sigs&&sigs[k]!==sg){t.blocks.resetCache();var R=window.__raster;if(R){R.w={};R.wb={}}}
       sigs[k]=sg}catch(e){}
   }
+  window.__twGpuPaint=function(l){l.forEach(function(b){if(LOOP[b.type]){var g=isG(b);paint(b,g);hide(b,g);if(g)b.updateColour()}})};
   function schedule(ms){if(tm){if(ms==null)return;clearTimeout(tm)}tm=setTimeout(function(){tm=null;refresh(cur)},ms==null?60:ms)}
   /* 変更があったブロックだけは、待たずにその場で色とコメントを合わせる（全体の見直しは、少し後で） */
   function quick(e){
@@ -13841,13 +13970,13 @@ html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!impor
 <script src="info.js?v=4"></script>
 <script src="cokey.js?v=2"></script>
 <script src="aiops.js?v=8"></script>
-<script src="collab.js?v=129"></script>
+<script src="collab.js?v=130"></script>
 <script src="pad.js?v=6"></script>
 <script src="backpack.js?v=2"></script>
-<!-- 使う時に読む物(アプリ版は、ここを見て取りに行く): <script src="sb-core.js?v=1"></script><script src="sb-en.js?v=1"></script><script src="sb-locales.js?v=1"></script><script src="sb-common-blocks.js?v=1"></script><script src="sb-vertical-blocks.js?v=1"></script><script src="cs.js?v=1"></script><script src="ss.js?v=1"></script> -->
+<!-- 使う時に読む物(アプリ版は、ここを見て取りに行く): <script src="sb-core.js?v=2"></script><script src="sb-en.js?v=1"></script><script src="sb-locales.js?v=1"></script><script src="sb-common-blocks.js?v=1"></script><script src="sb-vertical-blocks.js?v=2"></script><script src="cs.js?v=1"></script><script src="ss.js?v=1"></script> -->
 <script src="tools.js?v=11"></script>
 <script src="restore.js?v=2"></script>
-<script src="debug.js?v=4"></script>
+<script src="debug.js?v=5"></script>
 <script src="app.js?v=8"></script>
 <script id="tw-new">(function(){
  var B='UEsDBBQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAcHJvamVjdC5qc29uxZPNjtMwFIVfxfK6VEmbNCHbkUZCQmLRWYAQixv7NkTjn8q+CS1VN9MNb8ALsOEReJ6+CLKTdjIIiZkVq+gc51wf+0sOnMA1SJ5X7OOBt35N0CCvGLkOZ4wb0EHxwZ4x3oNroVYYAofjjHHVerqK2lmQAqaOsuL+qoTVGs3jquicQ0M31lMXN0riS1GNlcB7pDcylNiIusyzlcgTTFOZLRZ1UW5knuMykwUWsd+lcA3iXjq7TYOpZY47es6Iue+bkJBAcGudhpgaTWcJqLXmBg2hez/Wfep+CO7x04xxbzsj4yGC6q0aTpgmIaRgj+6dk+jGKYR6a3nFVkH0rUR758D4LTg0Ys8rll8X1gQUz2gNj8kd3dn1FlF8fgum6QaAplPqOGNTphtQfgr1/PDrfPp+Pv08P/w4n76l/5vvApKslKnAYrWp6yVsClGIpMRVWpSFwHrKdxzyB95/TXgh3qz8K9+sfCHgNKLzba0mv9ZuvI79+PTt18e4bB2KsCuv2OtoOGgaGAZcOF6arWkffQ5KMXChFo8NtTUtWXftiDtC41trro5GggCLe9R97MqX82SexE9BB5nMF4OEBk28LvoiXgmrFNT8ePwNUEsDBBQAAAAIAKaFkV3PFW0magAAAJAAAAAkAAAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnbYsxDsMgDAC/YnkPxnQiChn6liKwmkIVEOb5VaOO3U66u62NBCOeTWoJyIYRVB49B3QIOUrK/cIhUe91BlwYFgYHDmG+jtIC5t7fK5GqGr2ZeiZy1lpqI/2SdR5Snv9C9t7TZXHfvsf+AVBLAwQUAAAACACmhZFdV/Hea9UAAABvAQAAJAAAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z32Qy27DIBBFf2U0WdcQQ7FdhSyy76KfEGGwUShYQI3z95XrJH0suhp0dTlzNIc0DzDrmGzwEvfVHqHYPo8SO4EwajuMeXvPVpdTWCRSoNAJWLPl3fkkccx5eiGklFIVVoU4kJpSStI84PGgbFROg1ok8hZBXbcZJXKOYKxzEndcdY0xCCnHcNESd4w1TKl78HRz4kh+ARm/AekXUDx4xpg/VVH/X53OeYRe4iujIGp44y00LQgB68et6oPXPxTNt/Dd7/kROOu1Ok8SY/jw/bpgPcfxE1BLAQIUAxQAAAAIAKaFkV2r+80dywEAAEEEAAAMAAAAAAAAAAAAAACAAQAAAABwcm9qZWN0Lmpzb25QSwECFAMUAAAACACmhZFdzxVtJmoAAACQAAAAJAAAAAAAAAAAAAAAgAH1AQAAZmNiODU0NmM1MGUxMWQ0MjJiNzhmZDU1ZTM0ZDdlN2Uuc3ZnUEsBAhQDFAAAAAgApoWRXVfx3mvVAAAAbwEAACQAAAAAAAAAAAAAAIABoQIAADJhMDQ4ZDFjZTc2ZmJiM2FmN2M3YzA4ZTYxNzg3Y2ViLnN2Z1BLBQYAAAAAAwADAN4AAAC4AwAAAAA=';
@@ -14625,7 +14754,7 @@ class DevTools {
    */
   getTopBlockIDs() {
     let wksp = this.getWorkspace();
-    let topBlocks = wksp.getTopBlocks();
+    let topBlocks = wksp.getTopBlocks(false);
     let ids = new Set();
     for (const block of topBlocks) {
       ids.add(block.id);
@@ -14644,7 +14773,7 @@ class DevTools {
       return;
     }
     let wksp = this.getWorkspace();
-    let topBlocks = wksp.getTopBlocks();
+    let topBlocks = wksp.getTopBlocks(false);
     for (const block of topBlocks) {
       if (!ids.has(block.id)) {
         // console.log("I found a new block!!! - " + block.id);
@@ -16379,7 +16508,7 @@ async function jumpToDef(){
  Bl.Gesture.prototype.doBlockClick_=function(){
   if(this.mostRecentEvent_&&(this.mostRecentEvent_.button===1||this.mostRecentEvent_.shiftKey)){
    for(var block=this.startBlock_;block;block=block.getSurroundParent()){
-    if(block.type==='procedures_call'){var code=block.getProcCode();var tops=ws().getTopBlocks();
+    if(block.type==='procedures_call'){var code=block.getProcCode();var df=Bl.Procedures.getDefineBlock(code,ws()),tops=df?[df]:[];
      for(var i=0;i<tops.length;i++){var root=tops[i];if(root.type==='procedures_definition'){var label=root.getChildren()[0];var pc=label&&label.getProcCode&&label.getProcCode();if(pc&&pc===code){scrollInto(root);return}}}}}
   }
   _doBlockClick_.call(this)};

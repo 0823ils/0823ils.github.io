@@ -23,7 +23,27 @@
     /* ---- 演算 ---- */
     var O = rt.__op = {
       min: function (a, b) { return a < b ? a : b; }, max: function (a, b) { return a > b ? a : b; }, atan2: window.__twAtan2Deg, pow: window.__twPow,
-      substr: function (s, a, b) { return P.operator_substring({ S: s, A: a, B: b }); }, splitAt: function (s, d, n) { return P.operator_splitat({ S: s, D: d, N: n }); },
+      substr: function (s, a, b) { return P.operator_substring({ S: s, A: a, B: b }); }, splitAt: function (s, d, n) { return window.__twSoOps.at(s, d, n); },
+      list: function (t, id, name) { return t.lookupVariableById(id) || t.lookupVariableByNameAndType(name, 'list') || t.lookupOrCreateList(id, name); },
+      put: function (l, a) { l.value = a; l._monitorUpToDate = false; l._searchIndex = null; },
+      base: function (v, from, to) {   // 進数。答えは extraMath_convertBase と同じ
+        from = Math.trunc(Number(from)); to = Math.trunc(Number(to)); if (!(from >= 2 && from <= 36 && to >= 2 && to <= 36)) return '';
+        var n = 0;
+        if (from === 10 && typeof v === 'number' && v >= 0 && v <= 9007199254740991 && v % 1 === 0) n = v;
+        else {
+          var s = String(v === undefined || v === null ? '' : v), i = 0, neg = false; if (s.charCodeAt(0) === 45) { neg = true; i = 1; }
+          for (; i < s.length; i++) { var c = s.charCodeAt(i); if (c > 127) return P.extraMath_convertBase({ VAL: v, FROM: from, TO: to }); c = c < 58 ? c - 48 : c > 96 ? c - 87 : c > 64 ? c - 55 : 99; if (c < 0 || c >= from) return ''; n = n * from + c; }
+          if (n > 9007199254740991) return P.extraMath_convertBase({ VAL: v, FROM: from, TO: to });
+          if (neg && n > 0) return '-' + (to > 10 ? n.toString(to).toUpperCase() : n.toString(to));
+        }
+        return to > 10 ? n.toString(to).toUpperCase() : n.toString(to);
+      },
+      place: function (t, name) {   // 「〜へ」「〜に向ける」の相手の場所
+        var X = O.xy; if (name === '_mouse_') { var m = rt.ioDevices.mouse; X[0] = m.getScratchX(); X[1] = m.getScratchY(); return X; }
+        var q = rt.getSpriteTargetByName(typeof name === 'string' ? name : String(name)); if (!q) return null; X[0] = q.x; X[1] = q.y; return X;
+      }, xy: [0, 0],
+      goTo: function (t, name) { if (name === '_random_') return t.setXY(Math.round(rt.stageWidth * (Math.random() - .5)), Math.round(rt.stageHeight * (Math.random() - .5))); var p = O.place(t, name); if (p) t.setXY(p[0], p[1]); },
+      face: function (t, name) { if (name === '_random_') return t.setDirection(Math.round(360 * Math.random()) - 180); var p = O.place(t, name); if (p) t.setDirection(90 - 180 * Math.atan2(p[1] - t.y, p[0] - t.x) / Math.PI); },
       round: function (x, n) { var f = Math.pow(10, Math.trunc(n)); return Math.round(x * f) / f; }
     };
     set('operator_power', 'numberOrNaN', function (u) { return 'runtime.__op.pow(' + u.input.number('NUM1') + ', ' + u.input.number('NUM2') + ')'; });
@@ -33,6 +53,14 @@
     set('operator_substring', 'string', function (u) { return 'runtime.__op.substr(' + u.input.string('S') + ', ' + u.input.number('A') + ', ' + u.input.number('B') + ')'; });
     set('operator_splitat', 'string', function (u) { return 'runtime.__op.splitAt(' + u.input.string('S') + ', ' + u.input.string('D') + ', ' + u.input('N') + ')'; });
     set('extraMath_roundN', 'numberOrNaN', function (u) { return 'runtime.__op.round(' + u.input.number('X') + ', ' + u.input.number('N') + ')'; });
+
+    // 三角形を塗りつぶす(色の読み方は、もとのブロックと同じ)
+    rt.__tri = function (a, b, c, d, e, f, k) { var r = rt.renderer, p = rt.ext_pen; if (!r || !p || !r.penTriangle) return; var i = p._getPenLayerID(); if (i < 0) return; r.penTriangle(i, a, b, c, d, e, f, k, window.__twTriColor); rt.requestRedraw(); };
+    set('pen_fillTriangle', 'command', function (u) { return 'runtime.__tri(' + ['X1', 'Y1', 'X2', 'Y2', 'X3', 'Y3'].map(function (n) { return u.input.number(n); }).join(', ') + ', ' + u.input('COLOR') + ')'; });
+
+    set('extraMath_convertBase', 'string', function (u) { return 'runtime.__op.base(' + u.input('VAL') + ', ' + u.input('FROM') + ', ' + u.input('TO') + ')'; });
+    set('motion_goto', 'command', function (u) { return 'runtime.__op.goTo(target, ' + u.input('TO') + ')'; });
+    set('motion_pointtowards', 'command', function (u) { return 'runtime.__op.face(target, ' + u.input('TOWARDS') + ')'; });
 
     /* ---- ローカル変数 ---- */
     var V = '(thread.__lv || (thread.__lv = {}))', L = '(thread.__ll || (thread.__ll = {}))';

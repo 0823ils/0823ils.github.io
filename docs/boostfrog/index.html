@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja">
-<head><script>window.__bfVer=250</script>
+<head><script>window.__bfVer=251</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -43397,17 +43397,19 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
     // 始めの速さ: 30fps・ターボモードOFF（Scratchと同じ）。「gpu」の繰り返しがある作品は、ターボモードON。
     // 作品に保存された設定（TurboWarpの設定コメント）と、前に自分で変えた設定（作品ごとに覚える）があれば、そちらを使う
     const speed = {auto: false, own: false};
-    function speedKey() {
-      const room = new URLSearchParams(location.search).get('collab'), id = (location.hash.match(/^#(\d{1,12})$/) || [])[1], name = String(ui.name.textContent || '').trim();
+    /* 作品の見分け方: 開いた時の番号か名前。アドレスの #番号 や画面の題名は、別の作品を開いた・読み込みに失敗した時に、中身と合わなくなるので使わない */
+    const opened = {id: '', name: ''};
+    function projectKey(id, name) {
+      const room = new URLSearchParams(location.search).get('collab'); name = String(name || '').trim();
       return room ? 'r:' + room : id ? 'p:' + id : name && !/^(新規プロジェクト|Scratchプロジェクト|共同編集|New project)$/.test(name) ? 'n:' + name : '';
     }
+    function speedKey() { return projectKey(opened.id, opened.name); }
     /* 自分で作っている時のクラウド変数: 値をこのブラウザの中だけに残し、同じパソコンの別のタブとも合わせる。外には何も送らない。
        作品は、開いた時の番号か名前で見分ける(アドレスの #番号 は、あとで別のファイルを開いても残るので使わない)。共同編集の部屋と、まだ名前のない作品では残さない。プレイ画面(埋め込み)は、別のしくみを使う */
     const cloudLocal = (() => {
       const HEAD = 'bf_cloud:', MAX = 1500000, dirty = new Set(); let key = '', timer = 0, got = null;
       const vars = () => { const st = scaffolding && scaffolding.vm.runtime.getTargetForStage(); return st ? Object.values(st.variables).filter(v => v.isCloud && v.type === '') : []; };
       const isNum = v => typeof v === 'number' ? isFinite(v) : v === '' || typeof v === 'string' && v.length <= 100000 && /^-?(\d+\.?\d*|\.\d+)$/.test(v);   // 公開した時と同じで、数字だけ
-      const keyOf = (id, name) => new URLSearchParams(location.search).get('collab') ? '' : id ? 'p:' + id : name && !/^(新規プロジェクト|Scratchプロジェクト|共同編集|New project)$/.test(name) ? 'n:' + name : '';
       const read = k => { try { const o = JSON.parse(localStorage.getItem(HEAD + k)); return o && o.v && typeof o.v === 'object' ? o.v : {}; } catch (_) { return {}; } };
       function take() { const o = read(key); for (const v of vars()) if (Object.prototype.hasOwnProperty.call(o, v.name) && !dirty.has(v.name)) got.setVariable(me, v.name, o[v.name]); }
       function flush() {
@@ -43432,7 +43434,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
             got.createVariable = n => note(n); got.renameVariable = (a, b) => note(b); got.deleteVariable = n => note(n);
             window.addEventListener('storage', e => { if (key && e.key === HEAD + key && e.newValue) take(); }); window.addEventListener('pagehide', flush);
           }
-          dirty.clear(); key = keyOf(id, String(name || '').trim()); if (key) take();
+          dirty.clear(); key = projectKey(id, name); if (key.startsWith('r:')) key = ''; if (key) take();
         }
       };
     })();
@@ -46013,7 +46015,7 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         syncRuntimeSettingsFromVM();
         if (!runner.vm.__bfSpeed) { runner.vm.__bfSpeed = 1; watchSpeed(runner.vm); }
         twSetProjectTitle(name || 'Scratchプロジェクト');
-        initSpeed(speedKey()); try { cloudLocal.open(openId, name); } catch (e) { console.warn('[cloud]', e); }
+        opened.id = openId; opened.name = name || ''; initSpeed(speedKey()); try { cloudLocal.open(openId, name); } catch (e) { console.warn('[cloud]', e); }
         if (ui.settings.performance.checked) {
           applyPerformancePreset(true);
         } else {
@@ -53169,7 +53171,7 @@ function qPass(){if(!Q.cp)Q.cp=qEnc().beginComputePass();return Q.cp;}
 function qEnd(){if(Q.cp){Q.cp.end();Q.cp=null;}}
 /* 前のコマで2回以上描いた作品では、画面に出すのをコマの最後の1回だけにする(同じコマで何度描いても、見えるのは最後の絵だけ)。1コマ1回の作品は、描いたらすぐ出す */
 function present(){var cb=Q.show;Q.show=null;if(!ctxG)return;var enc=qEnc();qEnd();var rp=enc.beginRenderPass({colorAttachments:[{view:ctxG.getCurrentTexture().createView(),loadOp:'clear',clearValue:{r:0,g:0,b:0,a:0},storeOp:'store'}]});var sP=Q.fill?fillPipe(Q.fill):R.showP;rp.setPipeline(sP);if(!R._sbg||R._sbc!==cb||R._sbp!==sP){R._sbp=sP;R._sbg=dev.createBindGroup({layout:sP.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:cb}}]});R._sbc=cb;}rp.setBindGroup(0,R._sbg);rp.draw(3);rp.end();}
-function flush(last){var sw=last&&Q.show?Q.late:null;if(last&&Q.show)present();if(!Q.enc)return;qEnd();var e=Q.enc,cb=Q.cb,rl=[],rb=Q.rb;Q.rb=[];rb.forEach(function(x){if(x.rb){x.again=true;return;}var z=x.len*4,b=rbGet(z);e.copyBufferToBuffer(x.ar.buf,x.off*4,b,0,z);x.rb=true;rl.push([x,b,z]);});Q.enc=null;Q.n=0;Q.cb=[];Q.ks.forEach(function(k){k._sl=0;});Q.ks=[];var qa=Q.ap;Q.ap=[];dev.queue.submit([e.finish()]);qa.forEach(function(f){R.apP=f();});cb.forEach(function(f){f();});rl.forEach(function(r){rbMap(r[0],r[0].lo,r[1],r[2]);});if(sw)show(sw,true);}
+function flush(last){var sw=last&&Q.show?Q.late:null;if(last&&Q.show)present();if(!Q.enc)return;qEnd();var e=Q.enc,cb=Q.cb,rl=[],rb=Q.rb;Q.rb=[];rb.forEach(function(x){if(x.rb){x.again=true;return;}var z=x.len*4,b=rbGet(z);e.copyBufferToBuffer(x.ar.buf,x.off*4,b,0,z);x.rb=true;rl.push([x,b,z,x.la]);});Q.enc=null;Q.n=0;Q.cb=[];Q.ks.forEach(function(k){k._sl=0;});Q.ks=[];var qa=Q.ap;Q.ap=[];dev.queue.submit([e.finish()]);qa.forEach(function(f){R.apP=f();});cb.forEach(function(f){f();});rl.forEach(function(r){rbMap(r[0],r[0].lo,r[1],r[2],r[3]);});if(sw)show(sw,true);}
 R.flush=flush;R.onepass=/[?&]onepass/.test(location.search);R.nobatch=/[?&](nobatch|gputime)/.test(location.search);
 /* GPUが追加するリスト。長さは GPU の中の数え場 N に置く([今の長さ, 入る数] の組)。CPUで空にしたり書きかえたりした時だけ、送り直す */
 var APC=200000;
@@ -53188,8 +53190,9 @@ function apRead(e){if(e.rb){e.again=true;return;}e.rb=true;e.again=false;var g=M
     b.unmap();rbPut(b);if(e.again&&S.map.get(e.lo.id)===e){apRead(e);flush();}}).catch(function(x){e.rb=false;say(x.message);});});}
 var rbPool=[];function rbGet(sz){for(var i=0;i<rbPool.length;i++)if(rbPool[i].size>=sz&&rbPool[i].size<=sz*2+256)return rbPool.splice(i,1)[0];return dev.createBuffer({size:sz,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});}
 /* GPUの結果をCPUのリストへ写す。写している間に次の計算が来ていたら、最後の結果が必ず届くように、もう1回読む */
-function rbMap(e,lobj,sb,sz){sb.mapAsync(GPUMapMode.READ,0,sz).then(function(){var f=new Float32Array(sb.getMappedRange(0,sz)),l=lobj.value;for(var j=0,m=Math.min(l.length,f.length);j<m;j++)l[j]=f[j];if(lobj.__wm)lobj.__wm.ok=false;sb.unmap();rbPut(sb);lobj._monitorUpToDate=!e.vis;e.rb=false;
-    if(e.again){e.again=false;if(!e.clean||e.len!==l.length)return;var z2=e.len*4,b2=rbGet(z2);qEnd();qEnc().copyBufferToBuffer(e.ar.buf,e.off*4,b2,0,z2);e.rb=true;flush();rbMap(e,lobj,b2,z2);}
+function rbMap(e,lobj,sb,sz,la){sb.mapAsync(GPUMapMode.READ,0,sz).then(function(){var f=new Float32Array(sb.getMappedRange(0,sz)),l=lobj.value,ok=l===la&&l.length*4===sz;   /* 届くまでの間に、CPUが空にして作り直したり、長さを変えたりしたリストには、古い結果を入れない */
+    if(ok){for(var j=0,m=l.length;j<m;j++)l[j]=f[j];if(lobj.__wm)lobj.__wm.ok=false;lobj._monitorUpToDate=!e.vis;}sb.unmap();rbPut(sb);e.rb=false;
+    if(e.again){e.again=false;if(!e.clean||e.len!==l.length)return;var z2=e.len*4,b2=rbGet(z2);qEnd();qEnc().copyBufferToBuffer(e.ar.buf,e.off*4,b2,0,z2);e.rb=true;flush();rbMap(e,lobj,b2,z2,e.la);}
   }).catch(function(er){e.rb=false;say(er.message);});}
 /* GPUが書いたリストを、今の中身に合わせる(AIが値を読む前に使う)。CPUのブロックが読まないリストは、ふだんは写していないため */
 R.pull=function(){var ps=[];if(typeof dev==='undefined'||!dev)return Promise.resolve();try{flush();}catch(_){}
@@ -53265,7 +53268,7 @@ function run(k,target){syncHook(target.runtime);
     var rr=target.runtime.renderer;if(late&&rr&&!rr.__gpuLate){rr.__gpuLate=true;var od=rr.draw;rr.draw=function(){if(Q.show&&Q.late)try{flush(true);}catch(e){say(e.message);}return od.apply(this,arguments);};}}
   if(usePack){qEnd();slot=acq();enc.copyBufferToBuffer(ib,0,slot.b,0,691200);}
   /* 読み戻しは投入のときに1リスト1回だけ(同じフレームで何度書いても、最後の結果だけを読む) */
-  ent.forEach(function(e,i){if(k.wl[i]&&(e.vis||cr.has(lo[i].id))&&e.len>0){e.lo=lo[i];if(e.ap){apRead(e);return;}if(Q.rb.indexOf(e)<0)Q.rb.push(e);}});
+  ent.forEach(function(e,i){if(k.wl[i]&&(e.vis||cr.has(lo[i].id))&&e.len>0){e.lo=lo[i];if(e.ap){apRead(e);return;}e.la=lo[i].value;if(Q.rb.indexOf(e)<0)Q.rb.push(e);}});
   var T0=performance.now(),tg=0;R.sub=(R.sub||0)+1;if(k.ind){var iv=target.lookupVariableById(k.ind.f.id);if(iv)iv.value=a0+n*k.ind.st.ev(target);}k.inds.forEach(function(q){var v=target.lookupVariableById(q.f.id);if(v)v.value=(+v.value||0)+n*q.st.ev(target);});
   var fini=function(f){if(ME)dev.queue.onSubmittedWorkDone().then(function(){f(0);},function(){f(1);});else qDone(f);};
   var ep=R.ep,rec=function(er){if(ep!==R.ep)return;R.pend--;kick();if(er)return;if(k.til&&!LO)tileRec(k,TL,target.runtime);var d=performance.now()-T0;R.stat={ch:CH,ms:d,n:n,split:!!k.split,gpu:d,ap:0};(R.sk||(R.sk={}))[k.id]=R.stat;(R.done||(R.done={}))[k.id]=((R.done||{})[k.id]||0)+1;if(ME)tuneRec(k,CH,d,CU);};

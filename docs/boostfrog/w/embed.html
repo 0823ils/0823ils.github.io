@@ -143,7 +143,7 @@ html.bf-running #bfeBar .b-run{background:color-mix(in srgb,var(--bb) 20%,transp
     }, 120);
   });
 })();
-</script><script>window.__bfVer=242</script>
+</script><script>window.__bfVer=243</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -27221,7 +27221,9 @@ function run(k,target){syncHook(target.runtime);
   if(tsI>=0){qEnd();cp=Q.cp=enc.beginComputePass({timestampWrites:{querySet:R.tq.qs,beginningOfPassWriteIndex:tsI*2,endOfPassWriteIndex:tsI*2+1}});}else cp=qPass();
   var wg=Math.ceil((LO?LO.n:n)*CH/64),wy=Math.max(1,Math.ceil(wg/65535)),wx=wy>1?65535:wg;
   var bl0=[k.useG?S.G.buf:null,pb,k.useH?S.H.buf:null,cb,zb,NK?S.K.buf:null,k.useN?S.N.buf:null],xb=null;
-  if(k.gcx){xb=buffer('X'+k.uid,16,U.STORAGE|U.INDIRECT);cp.setPipeline(k.prep);cp.setBindGroup(0,bind(k.prep,bl0.concat(xb)));cp.dispatchWorkgroups(1);}
+  /* 回数をGPUが決める時は、「追加する」「回数を計算する」「その回数だけ動かす」を別々のまとまりに分ける。
+     1つのまとまりに入れると、回数が届く前に動き出して、途中までしか動かないことがあるらしい(Mac で大きい三角形が消えたので、念のため) */
+  if(k.gcx){xb=buffer('X'+k.uid,16,U.STORAGE|U.INDIRECT);if(tsI<0){qEnd();cp=qPass();}cp.setPipeline(k.prep);cp.setBindGroup(0,bind(k.prep,bl0.concat(xb)));cp.dispatchWorkgroups(1);if(tsI<0){qEnd();cp=qPass();}}
   k.es.forEach(function(e){var p=k[e];cp.setPipeline(p);cp.setBindGroup(0,bind(p,bl0));if(xb)cp.dispatchWorkgroupsIndirect(xb,0);else cp.dispatchWorkgroups(wx,wy);});ent.forEach(function(e,i){if(k.wl[i])e.ver++;});Q.n++;
   if(usePack){ib=buffer('Ip',691200,S2|U.COPY_SRC);var pp=packPipe();cp.setPipeline(pp);cp.setBindGroup(0,bind(pp,[cb,ib]));cp.dispatchWorkgroups(2700);}
   var tsMb=null;if(tsI>=0){qEnd();var q=R.tq;if(!q.m[tsI])q.m[tsI]={b:dev.createBuffer({size:16,usage:U.COPY_DST|U.MAP_READ}),busy:false};if(!q.m[tsI].busy){tsMb=q.m[tsI];tsMb.busy=true;enc.resolveQuerySet(q.qs,tsI*2,2,q.rb,tsI*256);enc.copyBufferToBuffer(q.rb,tsI*256,tsMb.b,0,16);}}

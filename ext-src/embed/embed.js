@@ -82,7 +82,7 @@
     if (CL !== undefined) return CL; var s = window.__scaf, id = P.get('id') || ''; CL = null;
     if (!/^\d{1,12}$/.test(id) || !s || !s.cloudManager || !s.vm.runtime.hasCloudData()) return CL;
     var state = 'off', via = '', ws = null, tries = 0, timer = 0, sendT = 0, last = 0, buf = new Map(), waits = [], lead = 0, bt = B.cloud;
-    function show(k) { state = k; bt.hidden = false; bt.className = 'b-cloud is-' + k; bt.title = {off: JA ? 'クラウド変数: つながっていません' : 'Cloud variables: not connected', wait: JA ? 'クラウド変数: つないでいます' : 'Cloud variables: connecting', on: JA ? 'クラウド変数: つながっています（ターボワープのサーバー。値は、ほかの人にも見えます）' : 'Cloud variables: connected (TurboWarp server; values are visible to others)', full: JA ? 'クラウド変数: いまは使えません（満員か、この作品では使えません）' : 'Cloud variables: unavailable right now'}[k]; bt.setAttribute('aria-label', bt.title); }
+    function show(k) { state = k; bt.hidden = false; bt.className = 'b-cloud is-' + k; bt.title = {off: JA ? 'クラウド変数: 未接続' : 'Cloud variables: not connected', wait: JA ? 'クラウド変数: 接続しています…' : 'Cloud variables: connecting', on: JA ? 'クラウド変数: 接続中' : 'Cloud variables: connected', full: JA ? 'クラウド変数: いまは使えません' : 'Cloud variables: unavailable right now'}[k]; bt.setAttribute('aria-label', bt.title); }
     function done() { clearTimeout(lead); lead = 0; var w = waits; waits = []; w.forEach(function (f) { f(); }); }
     function opened() { tries = 0; show('on'); clearTimeout(lead); lead = setTimeout(done, 400); flush(); }   // 今の値は、つながった直後に届く。1つも無ければ、何も来ない
     function data(t) {
@@ -145,7 +145,7 @@
     B.run.onclick = function () { start(); }; B.stop.onclick = function () { going++; $('stopButton').click(); };   /* 止めても、クラウド変数はつないだまま(ターボワープと同じ) */ B.pause.onclick = function () { $('pauseToggle').click(); }; B.kb.onclick = function () { var on = !kbOn(); window.__twKB.setMode(on); if (on && innerWidth > innerHeight && innerHeight < 420 && !document.fullscreenElement && H.requestFullscreen) H.requestFullscreen().catch(function () {}); };   // 横向きの小さな枠では狭すぎるので、全画面にする
     B.in.onclick = function () { halt(); if (document.fullscreenElement) document.exitFullscreen(); tell({bfe: 'inside'}); };
     var tip = 0, tb = document.createElement('div'); tb.id = 'bfeTip'; tb.hidden = true; tb.setAttribute('role', 'status'); H.appendChild(tb);
-    B.cloud.onclick = function () { tb.textContent = B.cloud.title; tb.hidden = false; clearTimeout(tip); tip = setTimeout(function () { tb.hidden = true; }, 5000); };
+    B.cloud.onclick = function () { tb.textContent = B.cloud.title; tb.hidden = false; clearTimeout(tip); tip = setTimeout(function () { tb.hidden = true; }, 2000); };
     B.full.onclick = function () { if (document.fullscreenElement) document.exitFullscreen(); else if (H.requestFullscreen) H.requestFullscreen().catch(function () {}); };
     B.on.onclick = function () { var v = $('volumeInput'), off = v.value !== '0'; v.value = off ? 0 : 100; v.dispatchEvent(new Event('input')); B.on.innerHTML = svg(off ? 'off' : 'on'); };
     new MutationObserver(function () { var p = $('pauseToggle').classList.contains('is-paused'); B.pause.innerHTML = svg(p ? 'play' : 'pause'); }).observe($('pauseToggle'), {attributes: true, attributeFilter: ['class']});

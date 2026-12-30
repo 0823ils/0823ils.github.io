@@ -23,9 +23,7 @@ html:fullscreen{background:var(--page)!important}
   .bfe-acts>* {padding:6px 9px;min-height:36px;box-sizing:border-box}
 }
 
-/* クラウド変数の印。つながったら色がつく */
-.b-cloud{opacity:.55}.b-cloud.is-on{opacity:1;color:var(--brand)!important}.b-cloud.is-wait{animation:bfeCloud 1.2s ease-in-out infinite alternate}
-@keyframes bfeCloud{to{opacity:.25}}
-@media (prefers-reduced-motion:reduce){.b-cloud.is-wait{animation:none}}
-#bfeTip{position:absolute;right:8px;top:48px;z-index:22;max-width:260px;padding:8px 12px;border-radius:10px;background:var(--surface);color:var(--ink);border:1px solid var(--line);font:600 12px/1.5 system-ui,sans-serif}
+/* クラウド変数の印。目立たせない: 小さく薄い灰色のまま、つながっていない時だけもっと薄くする */
+.b-cloud{opacity:.2}.b-cloud.is-on{opacity:.45}.b-cloud svg{width:16px!important;height:16px!important}
+#bfeTip{position:absolute;right:8px;top:46px;z-index:22;padding:2px 7px;border-radius:6px;background:var(--surface);color:var(--ink);opacity:.75;font:400 11px/1.5 system-ui,sans-serif;pointer-events:none}
 #bfeTip[hidden]{display:none}

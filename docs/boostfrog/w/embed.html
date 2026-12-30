@@ -110,7 +110,7 @@ html.bf-running #bfeBar .b-run{background:color-mix(in srgb,var(--bb) 20%,transp
     if (CL !== undefined) return CL; var s = window.__scaf, id = P.get('id') || ''; CL = null;
     if (!/^\d{1,12}$/.test(id) || !s || !s.cloudManager || !s.vm.runtime.hasCloudData()) return CL;
     var state = 'off', via = '', ws = null, tries = 0, timer = 0, sendT = 0, last = 0, buf = new Map(), waits = [], lead = 0, bt = B.cloud;
-    function show(k) { state = k; bt.hidden = false; bt.className = 'b-cloud is-' + k; bt.title = {off: JA ? 'クラウド変数: つながっていません' : 'Cloud variables: not connected', wait: JA ? 'クラウド変数: つないでいます' : 'Cloud variables: connecting', on: JA ? 'クラウド変数: つながっています（ターボワープのサーバー。値は、ほかの人にも見えます）' : 'Cloud variables: connected (TurboWarp server; values are visible to others)', full: JA ? 'クラウド変数: いまは使えません（満員か、この作品では使えません）' : 'Cloud variables: unavailable right now'}[k]; bt.setAttribute('aria-label', bt.title); }
+    function show(k) { state = k; bt.hidden = false; bt.className = 'b-cloud is-' + k; bt.title = {off: JA ? 'クラウド変数: 未接続' : 'Cloud variables: not connected', wait: JA ? 'クラウド変数: 接続しています…' : 'Cloud variables: connecting', on: JA ? 'クラウド変数: 接続中' : 'Cloud variables: connected', full: JA ? 'クラウド変数: いまは使えません' : 'Cloud variables: unavailable right now'}[k]; bt.setAttribute('aria-label', bt.title); }
     function done() { clearTimeout(lead); lead = 0; var w = waits; waits = []; w.forEach(function (f) { f(); }); }
     function opened() { tries = 0; show('on'); clearTimeout(lead); lead = setTimeout(done, 400); flush(); }   // 今の値は、つながった直後に届く。1つも無ければ、何も来ない
     function data(t) {
@@ -173,7 +173,7 @@ html.bf-running #bfeBar .b-run{background:color-mix(in srgb,var(--bb) 20%,transp
     B.run.onclick = function () { start(); }; B.stop.onclick = function () { going++; $('stopButton').click(); };   /* 止めても、クラウド変数はつないだまま(ターボワープと同じ) */ B.pause.onclick = function () { $('pauseToggle').click(); }; B.kb.onclick = function () { var on = !kbOn(); window.__twKB.setMode(on); if (on && innerWidth > innerHeight && innerHeight < 420 && !document.fullscreenElement && H.requestFullscreen) H.requestFullscreen().catch(function () {}); };   // 横向きの小さな枠では狭すぎるので、全画面にする
     B.in.onclick = function () { halt(); if (document.fullscreenElement) document.exitFullscreen(); tell({bfe: 'inside'}); };
     var tip = 0, tb = document.createElement('div'); tb.id = 'bfeTip'; tb.hidden = true; tb.setAttribute('role', 'status'); H.appendChild(tb);
-    B.cloud.onclick = function () { tb.textContent = B.cloud.title; tb.hidden = false; clearTimeout(tip); tip = setTimeout(function () { tb.hidden = true; }, 5000); };
+    B.cloud.onclick = function () { tb.textContent = B.cloud.title; tb.hidden = false; clearTimeout(tip); tip = setTimeout(function () { tb.hidden = true; }, 2000); };
     B.full.onclick = function () { if (document.fullscreenElement) document.exitFullscreen(); else if (H.requestFullscreen) H.requestFullscreen().catch(function () {}); };
     B.on.onclick = function () { var v = $('volumeInput'), off = v.value !== '0'; v.value = off ? 0 : 100; v.dispatchEvent(new Event('input')); B.on.innerHTML = svg(off ? 'off' : 'on'); };
     new MutationObserver(function () { var p = $('pauseToggle').classList.contains('is-paused'); B.pause.innerHTML = svg(p ? 'play' : 'pause'); }).observe($('pauseToggle'), {attributes: true, attributeFilter: ['class']});
@@ -201,7 +201,7 @@ html.bf-running #bfeBar .b-run{background:color-mix(in srgb,var(--bb) 20%,transp
     }, 120);
   });
 })();
-</script><script>window.__bfVer=247</script>
+</script><script>window.__bfVer=248</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -40525,11 +40525,9 @@ html:fullscreen{background:var(--page)!important}
   .bfe-acts>* {padding:6px 9px;min-height:36px;box-sizing:border-box}
 }
 
-/* クラウド変数の印。つながったら色がつく */
-.b-cloud{opacity:.55}.b-cloud.is-on{opacity:1;color:var(--brand)!important}.b-cloud.is-wait{animation:bfeCloud 1.2s ease-in-out infinite alternate}
-@keyframes bfeCloud{to{opacity:.25}}
-@media (prefers-reduced-motion:reduce){.b-cloud.is-wait{animation:none}}
-#bfeTip{position:absolute;right:8px;top:48px;z-index:22;max-width:260px;padding:8px 12px;border-radius:10px;background:var(--surface);color:var(--ink);border:1px solid var(--line);font:600 12px/1.5 system-ui,sans-serif}
+/* クラウド変数の印。目立たせない: 小さく薄い灰色のまま、つながっていない時だけもっと薄くする */
+.b-cloud{opacity:.2}.b-cloud.is-on{opacity:.45}.b-cloud svg{width:16px!important;height:16px!important}
+#bfeTip{position:absolute;right:8px;top:46px;z-index:22;padding:2px 7px;border-radius:6px;background:var(--surface);color:var(--ink);opacity:.75;font:400 11px/1.5 system-ui,sans-serif;pointer-events:none}
 #bfeTip[hidden]{display:none}
 </style>
 </body>

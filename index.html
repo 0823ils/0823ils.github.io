@@ -1761,7 +1761,43 @@
 .site-boot .container{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
 .site-boot body{overflow:hidden}
 /* 中身が届く前と後で、枠の高さが変わらないようにする */
-body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:calc(100dvh - 150px);box-sizing:border-box}</style>
+body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:calc(100dvh - 150px);box-sizing:border-box}
+        .sort-pair {display:inline-flex; align-items:center; gap:8px; max-width:100%}
+        .sort-pair select {min-width:0}
+        .small-label, .brand-mini, .home-tile.topic {display:none}
+        @media (min-width: 900px) {
+            .home-tiles:has(.topic) .home-tile:nth-child(-n+3) {display:none}
+            .home-tile.topic {display:flex; color:var(--brand-ink)}
+        }
+        #header-mode-tabs-explore.more-right {mask-image:linear-gradient(to left,transparent,#000 26px)}
+        #header-mode-tabs-explore.more-left {mask-image:linear-gradient(to right,transparent,#000 26px)}
+        #header-mode-tabs-explore.more-left.more-right {mask-image:linear-gradient(to right,transparent,#000 26px,#000 calc(100% - 26px),transparent)}
+        @media (max-width: 640px), (pointer: coarse) {
+            .card-short-btn {height:40px; top:6px; left:6px}
+            .save-btn {width:40px; height:40px}
+            .filter-chip {min-height:40px}
+            .sh-stars {flex-wrap:wrap; max-width:100%}
+            .sh-star {width:40px; min-height:40px; padding:0}
+        }
+        @media (max-width: 460px) {
+            #header-mode-tabs-explore {padding:0 4px; gap:0; justify-content:space-between}
+            #header-mode-tabs-explore .header-mode-tab {padding:9px 4px; min-height:40px; font-size:12px}
+            html[lang="en"] #mode-browse-btn .long-label {display:none}
+            html[lang="en"] #mode-browse-btn .small-label {display:inline}
+        }
+        @media (max-width: 420px) {
+            body.mode-wide .container {padding-left:14px; padding-right:14px}
+            .brand-full {display:none}
+            .brand-mini {display:inline}
+            .header-inner .header-logo {flex-shrink:0}
+            .header-inner {padding:0 6px; gap:4px}
+            .row .tab {padding:6px 8px; font-size:13px}
+            .row .spacer {display:none}
+            .loves-range {display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+            .loves-range .filter-label {grid-column:1/-1}
+            .loves-range .filter-input {width:100%; min-width:0}
+        }
+    </style>
 </head>
 <body>
 <!-- ===== サイトヘッダー ===== -->
@@ -1773,7 +1809,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
             </button>
 
         </div>
-        <h1 class="header-logo" style="cursor:pointer" onclick="setMode('home')">scratch-TWC</h1>
+        <h1 class="header-logo" style="cursor:pointer" onclick="setMode('home')" aria-label="scratch-TWC"><span class="brand-full">scratch-TWC</span><span class="brand-mini">TWC</span></h1>
         <div class="header-spacer"></div>
         <div class="header-menu-wrap" id="notif-wrap" style="display:none">
             <button class="header-icon-btn" id="notif-btn" onclick="toggleNotifMenu(event)" aria-label="Notifications" title="Notifications" style="position:relative">
@@ -1834,10 +1870,10 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
             </div>
         </div>
     </div>
-    <nav class="header-mode-nav" id="header-mode-nav" aria-label="ページナビゲーション">
+    <nav class="header-mode-nav" id="header-mode-nav" aria-label="ページナビゲーション" data-i18n-aria="pageNav">
         <div class="header-mode-tabs" id="header-mode-tabs-explore"><button type="button" class="header-mode-tab active" id="mode-home-btn" onclick="setMode('home')" data-i18n="modeHome">ホーム</button>
             <button type="button" class="header-mode-tab" id="mode-search-btn" onclick="setMode('search')" data-i18n="modeSearch">検索</button>
-            <button type="button" class="header-mode-tab" id="mode-browse-btn" onclick="setMode('browse')" data-i18n="modeBrowse">全作品</button>
+            <button type="button" class="header-mode-tab" id="mode-browse-btn" onclick="setMode('browse')" data-i18n-aria="modeBrowse"><span class="long-label" data-i18n="modeBrowse">全作品</span><span aria-hidden="true" class="small-label">All</span></button>
             <button type="button" class="header-mode-tab" id="mode-rank-btn" onclick="setMode('rank')" data-i18n="modeRank">ランキング</button>
             <button type="button" class="header-mode-tab" id="mode-short-btn" onclick="setMode('short')" data-i18n="modeShort">ショート</button>
             <button type="button" class="header-mode-tab" id="mode-saved-btn" onclick="setMode('saved')" style="display:none" data-i18n="modeSaved">保存</button></div>
@@ -1854,12 +1890,13 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
     </div>
 </header>
 <div class="nav-backdrop" id="nav-backdrop" onclick="closeHeaderMenus()" aria-hidden="true"></div>
-<nav class="header-menu navigation-menu" id="nav-menu" aria-label="カテゴリ選択" aria-hidden="true" onclick="event.stopPropagation()">
+<nav class="header-menu navigation-menu" id="nav-menu" aria-label="カテゴリ選択" data-i18n-aria="categoryNav" aria-hidden="true" onclick="event.stopPropagation()">
     <button type="button" class="drawer-category-btn active" onclick="selectDrawerCategory('explore')" data-i18n="navExploreGroup">見る・探す</button>
     <button type="button" class="drawer-category-btn" onclick="selectDrawerCategory('talk')" data-i18n="navTalkGroup">話す</button>
     <button type="button" class="drawer-category-btn" onclick="selectDrawerCategory('guide')" data-i18n="navGuideGroup">作り方・解説</button>
     <button type="button" class="drawer-category-btn" id="drawer-link-btn" onclick="selectDrawerCategory('link')" data-i18n="navLinkGroup">Scratch連携</button>
     <button type="button" class="drawer-category-btn" id="drawer-boost-btn" onclick="selectDrawerCategory('boost')">BoostFrog</button>
+    <button type="button" class="drawer-category-btn" id="drawer-saved" onclick="closeHeaderMenus();setMode('saved')" data-i18n="savedMenu">保存した作品</button>
     <a class="drawer-app-link" href="/app/"><img src="/app/icon.svg?v=2" width="26" height="26" alt=""><span data-i18n="appDl">BoostFrogをダウンロード</span></a>
 </nav>
 
@@ -1905,7 +1942,8 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                 <button class="tab" onclick="setSearchTab('title', this)" data-i18n="tabTitle">プロジェクト名</button>
                 <button class="tab" onclick="setSearchTab('author', this)" data-i18n="tabAuthor">ユーザー名</button>
                 <div class="spacer"></div>
-                <span class="sort-label" data-i18n="sortLabel">並び替え:</span>
+                <div class="sort-pair">
+                <label for="s-sort-select" class="sort-label" data-i18n="sortLabel">並び替え:</label>
                 <select class="sort-select" onchange="setSearchSort(this.value)" id="s-sort-select">
                     <option value="relevance" data-i18n="sortRelevance">関連度順</option>
                     <option value="random" data-i18n="sortRandom">ランダム</option>
@@ -1915,6 +1953,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                     <option value="skill" data-i18n="sortSkill">技術力順</option>
                     <option value="fewest" data-i18n="sortFewest">評価数が少ない順</option>
                 </select>
+                </div>
                 <button class="filter-toggle-btn" id="s-filter-btn" aria-expanded="false" aria-controls="s-filter-box" onclick="toggleFilter('s')" data-i18n-title="filterTitle" title="絞り込み">
                     <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 4h14M5 9h8M8 14h2" stroke="#888" stroke-width="2" stroke-linecap="round"/></svg>
                 </button>
@@ -1926,11 +1965,11 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                 </button>
             </div>
             <div class="filter-box hidden" id="s-filter-box" inert>
-                <div class="filter-row">
+                <div class="filter-row loves-range">
                     <span class="filter-label" data-i18n="lovesLabel">いいね数</span>
-                    <input class="filter-input" type="number" id="s-loves-min" placeholder="下限" min="0" oninput="onSearchInput()" data-i18n-placeholder="lovesMin">
+                    <input class="filter-input" type="number" id="s-loves-min" data-i18n-aria="lovesMin" placeholder="下限" min="0" oninput="onSearchInput()" data-i18n-placeholder="lovesMin">
                     <span class="filter-sep">〜</span>
-                    <input class="filter-input" type="number" id="s-loves-max" placeholder="上限" min="0" oninput="onSearchInput()" data-i18n-placeholder="lovesMax">
+                    <input class="filter-input" type="number" id="s-loves-max" data-i18n-aria="lovesMax" placeholder="上限" min="0" oninput="onSearchInput()" data-i18n-placeholder="lovesMax">
                 </div>
                 <div class="filter-row">
                     <span class="filter-label" data-i18n="authorLabel">ユーザー名</span>
@@ -1965,7 +2004,8 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
         <div id="browse-section" style="display:none">
             <div class="row">
                 <div class="spacer"></div>
-                <span class="sort-label" data-i18n="sortLabel">並び替え:</span>
+                <div class="sort-pair">
+                <label for="b-sort-select" class="sort-label" data-i18n="sortLabel">並び替え:</label>
                 <select class="sort-select" onchange="setBrowseSort(this.value)" id="b-sort-select">
                     <option value="random" data-i18n="sortRandom">ランダム</option>
                     <option value="loves" data-i18n="sortLoves">いいね順</option>
@@ -1974,6 +2014,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                     <option value="skill" data-i18n="sortSkill">技術力順</option>
                     <option value="fewest" data-i18n="sortFewest">評価数が少ない順</option>
                 </select>
+                </div>
                 <button class="filter-toggle-btn" id="b-filter-btn" aria-expanded="false" aria-controls="b-filter-box" onclick="toggleFilter('b')" data-i18n-title="filterTitle" title="絞り込み">
                     <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 4h14M5 9h8M8 14h2" stroke="#888" stroke-width="2" stroke-linecap="round"/></svg>
                 </button>
@@ -1985,11 +2026,11 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                 </button>
             </div>
             <div class="filter-box hidden" id="b-filter-box" inert>
-                <div class="filter-row">
+                <div class="filter-row loves-range">
                     <span class="filter-label" data-i18n="lovesLabel">いいね数</span>
-                    <input class="filter-input" type="number" id="b-loves-min" placeholder="下限" min="0" oninput="onBrowseFilterChange()" data-i18n-placeholder="lovesMin">
+                    <input class="filter-input" type="number" id="b-loves-min" data-i18n-aria="lovesMin" placeholder="下限" min="0" oninput="onBrowseFilterChange()" data-i18n-placeholder="lovesMin">
                     <span class="filter-sep">〜</span>
-                    <input class="filter-input" type="number" id="b-loves-max" placeholder="上限" min="0" oninput="onBrowseFilterChange()" data-i18n-placeholder="lovesMax">
+                    <input class="filter-input" type="number" id="b-loves-max" data-i18n-aria="lovesMax" placeholder="上限" min="0" oninput="onBrowseFilterChange()" data-i18n-placeholder="lovesMax">
                 </div>
                 <div class="filter-row">
                     <span class="filter-label" data-i18n="authorLabel">ユーザー名</span>
@@ -2075,7 +2116,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
         <!-- 作り方・解説 -->
         <div id="guide-section" style="display:none"><div id="gd-body"></div></div>
         <div id="link-section" style="display:none"><div id="sl-ov"></div></div>
-        <div id="co-overlay" style="display:none"><iframe id="co-frame" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe><div id="co-dock"><div class="co-dk-h"><span>チャット</span><span class="sp"></span><button onclick="chatSearchToggle()" title="投稿を検索" aria-label="投稿を検索" class="co-dk-s"><svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4"/></svg></button><button onclick="coSetOpen()" id="co-dk-setb" style="display:none">部屋の設定</button><button onclick="coGoHome()">ホームへ</button><button onclick="coChatToggle(false)">隠す</button></div><div class="co-dk-call" id="co-dk-call"></div><div id="co-dk-chat"></div></div><i id="co-dk-badge" style="display:none">0</i></div>
+        <div id="co-overlay" style="display:none"><iframe id="co-frame" data-i18n-title="collabTitle" title="共同編集" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe><div id="co-dock"><div class="co-dk-h"><span data-i18n="roomChat">チャット</span><span class="sp"></span><button onclick="chatSearchToggle()" title="投稿を検索" aria-label="投稿を検索" data-i18n-title="roomSearch" data-i18n-aria="roomSearch" class="co-dk-s"><svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4"/></svg></button><button onclick="coSetOpen()" id="co-dk-setb" style="display:none" data-i18n="roomSettings">部屋の設定</button><button onclick="coGoHome()" data-i18n="roomHome">ホームへ</button><button onclick="coChatToggle(false)" data-i18n="roomHide">隠す</button></div><div class="co-dk-call" id="co-dk-call"></div><div id="co-dk-chat"></div></div><i id="co-dk-badge" style="display:none">0</i></div>
         <div id="boost-section" style="display:none"><iframe id="boost-frame" title="BoostFrog" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera; accelerometer; gyroscope" allowfullscreen></iframe></div>
 
         <!-- 作品ページ -->
@@ -2120,6 +2161,15 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
 // ===== 翻訳 / Translations =====
 const LANG = {
     ja: {
+        savedMenu: '保存した作品',
+        roomChat: 'チャット',
+        roomSearch: '投稿を検索',
+        roomHide: '隠す',
+        roomHome: 'ホームへ',
+        roomSettings: '部屋の設定',
+        collabTitle: '共同編集',
+        categoryNav: 'カテゴリ選択',
+        pageNav: 'ページナビゲーション',
         loading: 'データベースを読み込み中...',
         loadError: '読み込みエラー: ',
         twToggleLabel: 'BoostFrog で開く',
@@ -2251,6 +2301,15 @@ const LANG = {
         rateSummary: function(avg, n) { return n ? '平均 ' + avg.toFixed(1) + '（' + n + '人）' : 'まだ評価がありません'; },
     },
     en: {
+        savedMenu: 'Saved projects',
+        roomChat: 'Chat',
+        roomSearch: 'Search posts',
+        roomHide: 'Hide',
+        roomHome: 'Home',
+        roomSettings: 'Room settings',
+        collabTitle: 'Collaborative editing',
+        categoryNav: 'Choose a category',
+        pageNav: 'Page navigation',
         loading: 'Loading database...',
         loadError: 'Load error: ',
         twToggleLabel: 'Open in BoostFrog',
@@ -2385,7 +2444,6 @@ const LANG = {
 };
 
 let currentLang = 'ja';
-var urlLang = '';   // URLの ?lang=。リンクに言語を含めるときだけ使う
 
 function t(key, a, b) {
     var val = LANG[currentLang][key];
@@ -2399,7 +2457,6 @@ function setLang(lang) {
     document.getElementById('lang-ja').classList.toggle('active', lang === 'ja');
     document.getElementById('lang-en').classList.toggle('active', lang === 'en');
     try { localStorage.setItem('lang_pref', lang); } catch(e) {}
-    urlLang = lang;
     try { document.querySelectorAll('iframe').forEach(function (fr) { try { fr.contentWindow.postMessage({ twcLang: lang }, '*'); } catch (e) {} }); } catch (e) {}
     applyLang();
     try { updateUrl(); } catch (e) {}
@@ -2409,6 +2466,9 @@ function applyLang() {
     // innerText
     document.querySelectorAll('[data-i18n]').forEach(function(el) {
         el.innerText = t(el.getAttribute('data-i18n'));
+    });
+    document.querySelectorAll('[data-i18n-aria]').forEach(function(el) {
+        el.setAttribute('aria-label', t(el.dataset.i18nAria));
     });
     // placeholder
     document.querySelectorAll('[data-i18n-placeholder]').forEach(function(el) {
@@ -2437,9 +2497,29 @@ function applyLang() {
     refreshLoginViewText();
     refreshRatingTexts();
     refreshSaveButtons();
-    if (db) { renderChips('s'); renderChips('b'); if (currentMode === 'search') triggerSearch(); }
+    document.querySelectorAll('a.card-link, a.project-author, a.ava-link').forEach(function(link) {
+        if (link.origin === location.origin) link.href = withLang(link.href);
+    });
+    if (db) {
+        renderChips('s'); renderChips('b');
+        if (currentMode === 'search') triggerSearch();
+        if (currentMode === 'browse' && bGenre && !genreIdCache[bGenre]) browseReset();
+    }
+    if (db && currentMode === 'rank') {
+        if (rankRender) rankRender(); else enterRank();
+    }
+    if (db && currentMode === 'saved') {
+        if (!loginUser) enterSaved();
+        else if (savedShown || !savedOrder.length) {
+            var limit = savedShown;
+            document.getElementById('sv-results').textContent = '';
+            savedShown = 0; savedLoadMore(limit);
+        }
+    }
     if (typeof refreshApplyText === 'function') refreshApplyText();
     if (typeof renderChatTabs === 'function') { renderChatTabs(); renderChatInput(); if (currentMode === 'chat') { chatSig = ''; loadChat(false); } }
+    if (currentMode === 'chat' && chatRoom === 'collab') coPaint();
+    if (coJoin) coChatPaintCall();
     if (typeof currentMode !== 'undefined' && currentMode === 'home') renderHome();
 }
 
@@ -2450,7 +2530,7 @@ function loadLangPref() {
     } catch(e) {}
     try {   // リンクに ?lang= があれば、それを使う（保存はしない）
         var ul = new URLSearchParams(location.search).get('lang');
-        if (ul === 'ja' || ul === 'en') { currentLang = ul; urlLang = ul; }
+        if (ul === 'ja' || ul === 'en') { currentLang = ul; }
     } catch (e) {}
     document.getElementById('lang-ja').classList.toggle('active', currentLang === 'ja');
     document.getElementById('lang-en').classList.toggle('active', currentLang === 'en');
@@ -2637,13 +2717,13 @@ function gdFind(w) { gd.mine = gd.saved = false; gd.view = 'list'; gd.tag = ''; 
 var ppId = null, ppDist = null, ppPlaying = false, ppFailed = false;
 window.addEventListener('message', function(e) {
     if (e.origin !== location.origin || !e.data || !/^\d{1,12}$/.test(String(e.data.twcProjectLink || ''))) return;
-    try { history.replaceState(history.state, '', '/project/' + e.data.twcProjectLink); } catch (_) {}
+    try { history.replaceState(history.state, '', withLang('/project/' + e.data.twcProjectLink)); } catch (_) {}
 });
 function goProject(id) {
     id = Number(id);
     if (!(Number.isInteger(id) && id > 0)) return;
     retSave();
-    location.assign('/project/' + id);
+    location.assign(withLang('/project/' + id));
 }
 // 作品から戻ったときに、見ていた一覧の続き（読み込んだ分とスクロールの位置）から始められるように覚えておく
 function retSave() {
@@ -2662,6 +2742,8 @@ function retRestore() {
     if (!r || !(go || (nav && nav.type === 'back_forward')) || r.url !== location.pathname + location.search || r.mode !== currentMode) return;
     try {
         if (r.ids.length && (r.mode === 'browse' || r.mode === 'search')) {
+            var genre = r.mode === 'browse' ? bGenre : sGenre;
+            if (genre && !genreIdCache[genre]) return;
             clearTimeout(sTimer);
             if (r.mode === 'search') { sPage = r.page; doSearch(); }
             var rows = {}, el = document.getElementById(r.mode === 'browse' ? 'b-results' : 's-results');
@@ -2825,18 +2907,18 @@ function renderProjectPage() {
 
 // ===== ショート（縦スクロールで次々に作品を見る） =====
 var SHORT_RANGE = 1;                       // いま見ている作品の前後、この数だけ読み込んでおく
+var shortSeen = new Set();
 var shortIds = [], shortCur = 0, shortObs = null, shortTimer = null, shortReady = false, shortWait = null;
 function shortAppend(n) {
     var feed = document.getElementById('short-feed');
     if (!db || !feed) return;
-    var have = {}; shortIds.forEach(function(i) { have[i] = 1; });
-    shortAddRows(queryAll('SELECT id, title, author_id, author_username, loves FROM projects ORDER BY RANDOM() LIMIT ' + Number(n)).filter(function(r) { return !have[r.id]; }));
+    shortAddRows(queryAll('SELECT id, title, author_id, author_username, loves FROM projects ORDER BY RANDOM() LIMIT ' + Number(n)));
 }
 function shortAddRows(rows) {
     var feed = document.getElementById('short-feed');
-    var have = {}; shortIds.forEach(function(i) { have[i] = 1; });
     rows.forEach(function(p) {
-        if (have[p.id]) return; have[p.id] = 1;
+        if (shortSeen.has(p.id)) return;
+        shortSeen.add(p.id);
         var i = shortIds.length; shortIds.push(p.id);
         var d = document.createElement('section');
         d.className = 'sh-slide'; d.setAttribute('data-i', i); d.setAttribute('data-id', p.id);
@@ -2882,13 +2964,21 @@ async function shortToggleInfo(id) {
     }
 }
 // 前後の作品の評価を読む（静的ファイルがあれば通信は増えない）
+var lastShortWindow = [];
+function shortWindow(feed) {
+    var rows = [];
+    for (var i = Math.max(0, shortCur - SHORT_RANGE); i <= shortCur + SHORT_RANGE && i < feed.children.length; i++) {
+        rows.push(feed.children[i]);
+    }
+    return rows;
+}
 async function shortLoadRatings() {
     var feed = document.getElementById('short-feed'); if (!feed || !apiEnabled()) return;
     var box = document.createElement('div');
-    feed.querySelectorAll('.sh-slide').forEach(function(sl) {
-        if (Math.abs(Number(sl.getAttribute('data-i')) - shortCur) <= SHORT_RANGE) {
-            var d = document.createElement('span'); d.setAttribute('data-rate-id', sl.getAttribute('data-id')); box.appendChild(d);
-        }
+    shortWindow(feed).forEach(function(sl) {
+        var d = document.createElement('span');
+        d.setAttribute('data-rate-id', sl.getAttribute('data-id'));
+        box.appendChild(d);
     });
     await loadRatings(box);
     box.querySelectorAll('[data-rate-id]').forEach(function(d) { shortStars(d.getAttribute('data-rate-id')); });
@@ -2897,8 +2987,10 @@ async function shortLoadRatings() {
 // 見ている作品を先に読み込み、それが終わってから、となりを1つずつ読み込む
 function shortSync() {
     var feed = document.getElementById('short-feed'); if (!feed) return;
-    var slides = Array.prototype.slice.call(feed.querySelectorAll('.sh-slide')), at = shortCur, busy = false;
-    slides.forEach(function(sl) {
+    var slides = shortWindow(feed), at = shortCur, busy = false;
+    var affected = new Set(lastShortWindow.concat(slides));
+    lastShortWindow = slides;
+    affected.forEach(function(sl) {
         var i = Number(sl.getAttribute('data-i')), box = sl.querySelector('.sh-embed'), fr = box.querySelector('iframe'), run = i === at;
         sl.classList.toggle('cur', run);
         if (Math.abs(i - at) > SHORT_RANGE) { if (fr) box.innerHTML = ''; return; }
@@ -2920,7 +3012,7 @@ function shortFrame(sl, run) {
 function shortNext() {
     var feed = document.getElementById('short-feed'); if (!feed) return;
     for (var n = 1; n <= SHORT_RANGE; n++) for (var k = 0; k < 2; k++) {
-        var sl = feed.querySelector('.sh-slide[data-i="' + (shortCur + (k ? -n : n)) + '"]'), fr = sl && sl.querySelector('.sh-embed iframe');
+        var sl = feed.children[shortCur + (k ? -n : n)], fr = sl && sl.querySelector('.sh-embed iframe');
         if (sl && !fr) { shortFrame(sl, false); return; }
         if (fr && !fr.bfDone) return;
     }
@@ -2937,6 +3029,7 @@ function shortSetCur(i) {
 }
 function shortMakeObs() {
     var feed = document.getElementById('short-feed');
+    lastShortWindow = [];
     if (shortObs) shortObs.disconnect();
     shortObs = new IntersectionObserver(function(es) {
         es.forEach(function(e) { if (e.isIntersecting && e.intersectionRatio >= 0.6) shortSetCur(Number(e.target.getAttribute('data-i'))); });
@@ -2953,7 +3046,7 @@ function shortFromCard(btn, ev) {
     var rows = queryAll('SELECT id, title, author_id, author_username, loves FROM projects WHERE id IN (' + ids.join(',') + ')');
     var byId = {}; rows.forEach(function(r) { byId[r.id] = r; });
     var feed = document.getElementById('short-feed');
-    feed.innerHTML = ''; shortIds = []; shortMakeObs();
+    feed.innerHTML = ''; shortIds = []; shortSeen.clear(); shortMakeObs();
     shortAddRows(ids.map(function(i) { return byId[i]; }).filter(Boolean));
     shortCur = Math.max(0, shortIds.indexOf(start));
     setMode('short', true);
@@ -2972,8 +3065,8 @@ function enterShort() {
 }
 function leaveShort() {
     clearTimeout(shortTimer); clearTimeout(shortWait);
-    var feed = document.getElementById('short-feed');
-    if (feed) feed.querySelectorAll('.sh-embed').forEach(function(b) { b.innerHTML = ''; });   // 全部止める
+    lastShortWindow.forEach(function(sl) { sl.querySelector('.sh-embed').textContent = ''; });
+    lastShortWindow = [];   // 全部止める
 }
 window.addEventListener('resize', function() { if (currentMode === 'short') enterShort(); });
 
@@ -3225,12 +3318,10 @@ function emptyHTML(prefix, msg) {
 }
 // 全作品を、そのジャンルで開く
 function browseGenre(g) {
-    loadGenreIds(g).then(function() {
-        ['loves-min', 'loves-max', 'author-exact'].forEach(function(k) { document.getElementById('b-' + k).value = ''; });
-        bSkillFilter = 'all'; document.getElementById('b-skill-filter').value = 'all';
-        bGenre = g; document.getElementById('b-genre-filter').value = g;
-        browseInitialized = true; setMode('browse', true); browseReset(); window.scrollTo(0, 0);
-    }).catch(function() { showToast(t('skillErr')); });
+    ['loves-min', 'loves-max', 'author-exact'].forEach(function(k) { document.getElementById('b-' + k).value = ''; });
+    bSkillFilter = 'all'; document.getElementById('b-skill-filter').value = 'all';
+    bGenre = g; document.getElementById('b-genre-filter').value = g;
+    browseInitialized = true; setMode('browse', true); browseReset(); window.scrollTo(0, 0);
 }
 
 // ===== モード切替 =====
@@ -3270,6 +3361,13 @@ function setMode(mode, forcePush) {
     if (mode === 'rank') enterRank();
     if (mode === 'admin') enterAdmin();
     if (mode !== 'project') ppStopEmbed();
+    var activeTab = document.getElementById(MODE_TABS[mode]);
+    if (activeTab && activeTab.parentNode.id === 'header-mode-tabs-explore') {
+        var tabs = activeTab.parentNode;
+        var dx = activeTab.getBoundingClientRect().left - tabs.getBoundingClientRect().left;
+        if (dx < 0 || dx + activeTab.offsetWidth > tabs.clientWidth)
+            tabs.scrollLeft += dx - (tabs.clientWidth - activeTab.offsetWidth) / 2;
+    }
     updateNavDots();
     renderCallPanel(); callBarSync();
     updateUrl(changedMode || !!forcePush);
@@ -4408,8 +4506,8 @@ var GT = {
 };
 function gt(k) { return (GT[currentLang] || GT.ja)[k] || GT.ja[k] || k; }
 // 読み込みの失敗: 何が読めなかったかと、やり直すボタンを出す（検索語やタブは、そのまま残る）
-function gdFailHTML(key, again) {
-    return '<div class="gd-note gd-fail" role="alert"><b>' + esc(gt(key)) + '</b><span>' + esc(gt('e_why')) + '</span><div><button class="gd-btn primary" onclick="' + again + '">' + esc(gt('reload')) + '</button><button class="gd-btn" onclick="setMode(\'browse\',true)">' + esc(gt('findWorks')) + '</button></div></div>';
+function gdFailHTML(key, again, err) {
+    return '<div class="gd-note gd-fail" role="alert"><b>' + esc(gt(key)) + '</b><span>' + esc(err ? guideFailure(err) : gt('e_why')) + '</span><div><button class="gd-btn primary" onclick="' + again + '">' + esc(gt('reload')) + '</button><button class="gd-btn" onclick="setMode(\'browse\',true)">' + esc(gt('findWorks')) + '</button></div></div>';
 }
 // 0件のとき: 同じ技術の作品があれば、そちらを案内する
 function gdNoneHTML(q, msg) {
@@ -4698,19 +4796,24 @@ function tutGridPaint() {
     var grid = document.getElementById('tut-grid'), foot = document.getElementById('tut-foot');
     if (!grid) return;
     grid.innerHTML = tut.items.map(tutCardHTML).join('');
-    foot.innerHTML = tut.state === 'load' ? '<div class="gd-note">' + esc(gt('loading')) + '</div>' : tut.state === 'err' ? gdFailHTML('e_tut', 'tutLoad(!tut.items.length)') :
+    foot.innerHTML = tut.state === 'load' ? '<div class="gd-note">' + esc(gt('loading')) + '</div>' : tut.state === 'err' ? gdFailHTML('e_tut', 'tutLoad(tut.retryReset)', tut.failure) :
         !tut.items.length ? gdNoneHTML(tut.q, tut.q ? gt('tutEmptyQ') : gt('tutEmpty')) : tut.more ? '<button class="gd-btn" onclick="tutLoad(false)">' + esc(gt('more')) + '</button>' : '';
 }
 async function tutLoad(reset) {
     var seq = ++tut.seq;
     if (reset) { tut.items = []; tut.more = false; }
+    var warm = reset && tut.last && tut.last.q === tut.q ? tut.last : null;
+    var offset = tut.items.length;
+    if (warm) tut.items = warm.items.slice();
     tut.state = 'load'; tutGridPaint();
     try {
-        var d = await apiCall('GET', '/api/chat/tutorials?offset=' + tut.items.length + (tut.q ? '&q=' + encodeURIComponent(tut.q) : ''));
+        var d = await guideGet('/api/chat/tutorials?offset=' + offset + (tut.q ? '&q=' + encodeURIComponent(tut.q) : ''));
         if (seq !== tut.seq || gd.view !== 'ext') return;
-        tut.items = tut.items.concat(d.items); tut.more = !!d.more; tut.state = 'done';
+        tut.items = reset ? d.items : tut.items.concat(d.items);
+        if (reset) tut.last = { q: tut.q, items: d.items.slice() };
+        tut.more = !!d.more; tut.state = 'done';
         if (d.admin !== undefined || reset) { var had = !!tut.admin; tut.admin = d.admin || null; if (!!tut.admin !== had) gdExtPaint(); else { var l = document.querySelector('.tut-add .gd-sub'); if (l) l.textContent = tutAdminLine(); } }
-    } catch (e) { if (seq !== tut.seq) return; tut.state = 'err'; }
+    } catch (e) { if (seq !== tut.seq) return; tut.retryReset = reset; tut.failure = e; tut.state = 'err'; }
     tutGridPaint();
 }
 async function tutAdd() {
@@ -4765,7 +4868,7 @@ function gdGridPaint() {
     grid.innerHTML = gd.items.map(gdCardHTML).join('');
     var f = '';
     if (gd.state === 'load') f = '<div class="gd-note">' + esc(gt('loading')) + '</div>';
-    else if (gd.state === 'err') f = gdFailHTML('e_list', 'gdLoad(!gd.items.length)');
+    else if (gd.state === 'err') f = gdFailHTML('e_list', 'gdLoad(gd.retryReset)', gd.failure);
     else if (!gd.items.length) f = gdNoneHTML(gd.saved || gd.mine ? '' : gd.q || gd.tag, gd.saved ? gt('savedNone') : gd.q || gd.tag ? gt('emptyQ') : gt('empty'));
     else if (gd.more) f = '<button class="gd-btn" onclick="gdLoad(false)">' + esc(gt('more')) + '</button>';
     foot.innerHTML = f;
@@ -4783,16 +4886,16 @@ async function gdLoad(reset) {
     gdGridPaint();
     try {
         var d;
-        if (gd.mine) d = await apiCall('GET', '/api/chat/guides/mine');
-        else if (gd.saved) d = await apiCall('GET', '/api/chat/guides/saved' + (cur.length ? '?offset=' + cur.length : ''));
+        if (gd.mine) d = await guideGet('/api/chat/guides/mine');
+        else if (gd.saved) d = await guideGet('/api/chat/guides/saved' + (cur.length ? '?offset=' + cur.length : ''));
         else {
             if (cur.length) qs += gd.sort === 'hot' ? '&offset=' + cur.length : '&before=' + cur[cur.length - 1].id;
-            d = await apiCall('GET', '/api/chat/guides' + qs);
+            d = await guideGet('/api/chat/guides' + qs);
         }
         if (seq !== gd.seq) return;
         gd.items = cur.concat(d.items || []); gd.more = !!d.has_more; gd.state = 'done';
         if (key !== null) gdCache.list[key] = { items: gd.items.slice(), more: gd.more };
-    } catch (e) { if (seq !== gd.seq) return; if (warm) return; gd.state = 'err'; }
+    } catch (e) { if (seq !== gd.seq) return; gd.retryReset = reset; gd.failure = e; gd.state = 'err'; }
     gdGridPaint();
 }
 function gdSetSort(s) { gd.sort = s; gdListPaint(); gdLoad(true); updateUrl(); }
@@ -4809,8 +4912,8 @@ async function gdOpen(id) {
     gd.keep = false;
     var warm = gdCache.art[id];
     // 記事と、コメントを、同時に取りにいく（順番に待たない）
-    var pd = apiCall('GET', '/api/chat/guides/' + id);
-    var pc = apiCall('GET', '/api/chat/guides/' + id + '/comments').catch(function() { return { comments: [] }; });
+    var pd = guideGet('/api/chat/guides/' + id);
+    var pc = guideGet('/api/chat/guides/' + id + '/comments').catch(function() { return { comments: [] }; });
     pd.catch(function() {});
     if (warm) {
         gd.cur = warm.guide; gd.can = warm.can; gd.comments = warm.comments;
@@ -4822,7 +4925,7 @@ async function gdOpen(id) {
     }
     var d, c;
     try { d = await pd; c = await pc; }
-    catch (e) { if (warm || gd.openId !== id) return; gdBox().innerHTML = '<button class="gd-back" onclick="gdList()">' + esc(gt('back')) + '</button>' + (e && e.status && e.status < 500 ? '<div class="gd-note">' + esc(gdErr(e)) + '</div>' : gdFailHTML('e_art', 'gdOpen(' + Number(id) + ')')); return; }
+    catch (e) { if (warm || gd.openId !== id) return; gdBox().innerHTML = '<button class="gd-back" onclick="gdList()">' + esc(gt('back')) + '</button>' + (e && e.status && e.status < 500 ? '<div class="gd-note">' + esc(gdErr(e)) + '</div>' : gdFailHTML('e_art', 'gdOpen(' + Number(id) + ')', e)); return; }
     var fresh = { guide: d.guide, can: { edit: !!d.can_edit, del: !!d.can_delete }, comments: c.comments || [] };
     var same = warm && JSON.stringify(warm) === JSON.stringify(fresh);
     gdCache.art[id] = fresh;
@@ -4946,7 +5049,7 @@ function gdNew() {
 async function gdEditOpen(id) {
     if (!loginUser) { openLogin(); return; }
     try {
-        var d = (gd.cur && gd.cur.id === id) ? { guide: gd.cur } : await apiCall('GET', '/api/chat/guides/' + id);
+        var d = (gd.cur && gd.cur.id === id) ? { guide: gd.cur } : await guideGet('/api/chat/guides/' + id);
         var g = d.guide;
         gd.edit = { id: g.id, title: g.title, body: g.body, tags: g.tags.join(' '), cover: g.cover ? { id: g.cover_id, url: g.cover } : null, published: g.published, files: Object.assign({}, g.files || {}), preview: false, busy: false, err: '', note: '' };
         try { var r = JSON.parse(localStorage.getItem(GD_DRAFT + g.id) || 'null'); if (r && (r.title !== g.title || r.body !== g.body) && (r.title || r.body)) { gd.edit.title = r.title || ''; gd.edit.body = r.body || ''; gd.edit.tags = r.tags || ''; gd.edit.note = gt('restored'); } } catch (x) {}
@@ -5991,7 +6094,12 @@ function renderHome() {
         guide: '<path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 2h13v-4"/><path d="M9 8h6M9 12h4"/>'
     };
     var tile = function(mode, key, id) { return '<button class="home-tile"' + (id ? ' id="' + id + '"' : '') + ' onclick="homeGo(\'' + mode + '\')"><svg viewBox="0 0 24 24" aria-hidden="true">' + ico[mode] + '</svg>' + esc(t(key)) + '</button>'; };
-    document.getElementById('home-tiles').innerHTML = tile('browse', 'homeTileBrowse') + tile('rank', 'homeTileRank') + tile('short', 'homeTileShort') + (apiEnabled() ? tile('collab', 'homeTileCollab') : '') + tile('chat', 'homeTileChat', 'home-tile-chat') + tile('guide', 'homeTileGuide', 'home-tile-guide');
+    // Desktop already has the full navigation. Keep the large shortcuts on phones.
+    var quick = tile('browse', 'homeTileBrowse') + tile('rank', 'homeTileRank') + tile('short', 'homeTileShort');
+    var topics = apiEnabled() ? ['3d', 'physics', 'engine'].map(function(g) {
+        return '<button type="button" class="home-tile topic" data-genre="' + g + '" onclick="browseGenre(this.dataset.genre)">' + esc(nt('g_' + g)) + '</button>';
+    }).join('') : '';
+    document.getElementById('home-tiles').innerHTML = quick + topics + (apiEnabled() ? tile('collab', 'homeTileCollab') : '') + tile('chat', 'homeTileChat', 'home-tile-chat') + tile('guide', 'homeTileGuide', 'home-tile-guide');
     homeTilesSync(); gdSync();
     var tab = document.getElementById('mode-chat-btn');
     var ht = document.getElementById('home-tile-chat');
@@ -6066,8 +6174,9 @@ function triggerSearch() {
     const lMin=document.getElementById('s-loves-min').value;
     const lMax=document.getElementById('s-loves-max').value;
     const auth=document.getElementById('s-author-exact').value.trim();
-    updateUrl();
+    if (currentMode === 'search') updateUrl();
     renderChips('s');
+    if (!genreReady('s')) return;
     if (!q && !lMin && !lMax && !auth && !sGenre && sSkillFilter === 'all') {
         document.getElementById('s-status').innerText='';
         document.getElementById('s-alts').innerHTML='';
@@ -6102,7 +6211,7 @@ function searchWord(w) {
 function setSearchTabTo(tab) { sTab = tab; document.querySelectorAll('#search-section .tab').forEach(function(el, i) { el.classList.toggle('active', ['all', 'title', 'author'][i] === tab); }); }
 
 function doSearch() {
-    if (!db) return;
+    if (!db || !genreReady('s')) return;
     const srb = document.getElementById('s-refresh-btn');
     srb.classList.add('spinning'); setTimeout(()=>srb.classList.remove('spinning'),600);
 
@@ -6184,7 +6293,7 @@ function onBrowseFilterChange() {
 
 function browseReset() {
     if (!db) return;
-    updateUrl();
+    if (currentMode === 'browse') updateUrl();
     renderChips('b');
     bPage=1; bTotal=0; bTotalPages=1;
     document.getElementById('b-results').innerHTML='';
@@ -6196,7 +6305,7 @@ function browseReset() {
 }
 
 function browseLoadMore() {
-    if (bLoading || !db) return;
+    if (bLoading || !db || !genreReady('b')) return;
     bLoading=true;
     const btn=document.getElementById('b-load-more-btn');
     btn.disabled=true; btn.innerText=t('loadingMore');
@@ -6274,12 +6383,35 @@ function apiBase(path) {
 
 function apiEnabled() { return !!TWC_API; }
 
+function guideFailure(e) {
+    if (e.name === 'TimeoutError' || e.name === 'AbortError') return UI_EN() ? 'The server took too long to respond.' : '応答がタイムアウトしました。';
+    if (e.status) return (UI_EN() ? 'Server response ' : 'サーバーの応答 ') + 'HTTP ' + e.status;
+    if (e.message === 'guide-format') return UI_EN() ? 'Unexpected response format.' : '応答の形式を確認できませんでした。';
+    return UI_EN() ? 'Check your network connection and try again.' : '通信状況を確認してから、もう一度お試しください。';
+}
+async function guideGet(path) {
+    for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+            var data = await apiCall('GET', path);
+            var route = path.split('?')[0];
+            var valid = /\/comments$/.test(route) ? data && Array.isArray(data.comments) :
+                /\/guides\/\d+$/.test(route) ? data && data.guide && typeof data.guide === 'object' :
+                data && Array.isArray(data.items);
+            if (!valid) throw new Error('guide-format');
+            return data;
+        } catch (e) {
+            if (attempt || (e.status && ![408, 500, 502, 503, 504].includes(e.status)) ||
+                e.name === 'TimeoutError' || e.name === 'AbortError' || e.message === 'guide-format') throw e;
+            await new Promise(function(resolve) { setTimeout(resolve, 500); });
+        }
+    }
+}
 async function apiCall(method, path, body) {
     var headers = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (loginUser && loginUser.token) headers['Authorization'] = 'Bearer ' + loginUser.token;
     var r = await fetch(apiBase(path) + path, {
-        signal: method === 'GET' && /^\/api\/chat\/(guides|tutorials)/.test(path) && window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined,   // 解説は、返事がないまま待ち続けない
+        signal: method === 'GET' && /^\/api\/(chat\/(guides|tutorials)|genres\?)/.test(path) && window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined,
         method: method,
         headers: headers,
         body: body === undefined ? undefined : JSON.stringify(body)
@@ -6337,6 +6469,7 @@ function updateLoginUI() {
     if (typeof currentMode !== 'undefined' && currentMode === 'chat') { chatSig = ''; renderChatInput(); loadChat(true); }
     var svTab = document.getElementById('mode-saved-btn');
     if (svTab) svTab.style.display = apiEnabled() ? '' : 'none';
+    document.getElementById('drawer-saved').style.display = apiEnabled() ? '' : 'none';
 
     if (loginUser) {
         btn.classList.add('logged-in');
@@ -6779,11 +6912,11 @@ async function enterSaved() {
     savedLoadMore();
 }
 
-function savedLoadMore() {
+function savedLoadMore(limit) {
     if (!db) return;
     var grid = document.getElementById('sv-results');
     if (savedOrder.length === 0) { updateSavedStatus(); return; }
-    var ids = savedOrder.slice(savedShown, savedShown + SAVED_PAGE);
+    var ids = savedOrder.slice(savedShown, savedShown + (typeof limit === 'number' ? limit : SAVED_PAGE));
     if (ids.length) {
         var ph = ids.map(function() { return '?'; }).join(',');
         var byId = {};
@@ -6910,9 +7043,15 @@ async function applyDefaultView() {
         document.getElementById('b-sort-select').value = 'skill';
         document.getElementById('b-refresh-btn').style.display = 'none';
     }
-    // URLにジャンルがあれば、先にその一覧を取っておく
-    if (st && st.m !== 'u' && st.m !== 'p' && st.g) { try { await loadGenreIds(st.g); } catch (e) { st.g = ''; } }
-    if (st && (st.m === 's' || st.m === 'b')) applyUrlState(st, rankingOk);
+    if (st && (st.m === 's' || st.m === 'b')) {
+        applyUrlState(st, rankingOk);
+        // Preload a shared filter before retRestore reapplies the previous scroll position.
+        if (st.g && performance.getEntriesByType && performance.getEntriesByType('navigation').some(function(n) { return n.type === 'back_forward'; })) {
+            try { genreIdCache[st.g] = await fetchGenreIds(st.g); } catch (_) {
+                // The active view retries once and keeps the requested filter on failure.
+            }
+        }
+    }
     if (st && st.m === 'h') { if (st.id) shortStartAt(st.id); else setMode('short'); return; }
     if (st && st.m === 'u') { openProfile(st.u); return; }
     if (st && st.m === 'p') { prevMode = 'browse'; openProjectPage(st.id); return; }
@@ -6943,8 +7082,9 @@ function skillFilterSql(mode) {
 
 (function() { ['s-show-low', 'b-show-low'].forEach(function(id) { var el = document.getElementById(id); if (el) el.checked = showLow; }); })();
 
+var preferredLow = showLow;
 function onShowLowChange(cb) {
-    showLow = !!cb.checked;
+    preferredLow = showLow = !!cb.checked;
     try { localStorage.setItem('twc_show_low', showLow ? '1' : '0'); } catch (e) {}
     ['s-show-low', 'b-show-low'].forEach(function(id) { var el = document.getElementById(id); if (el) el.checked = showLow; });
     if (currentMode === 'search') { sPage = 1; triggerSearch(); } else browseReset();
@@ -7011,6 +7151,7 @@ function shareParams() {
     } else {
         return null;   // ホーム・保存タブは、URLに条件を付けない
     }
+    if (currentMode === 'search' || currentMode === 'browse') p.set('low', showLow ? '1' : '0');
     return p;
 }
 
@@ -7018,17 +7159,16 @@ function shareUrl() {
     var base = location.href.split(/[?#]/)[0].replace(/(?:p|u)\/[^\/]+\.html$/, '');
     var p = shareParams();
     // 作品ページのアドレスは /p/ID.html にする（貼るとDiscord/LINEでサムネが出る）
-    if (p && p.get('m') === 'p' && /^\d{1,12}$/.test(p.get('id') || '')) return base + 'p/' + p.get('id') + '.html';
-    if (p && p.get('m') === 'u' && /^[A-Za-z0-9_-]{1,30}$/.test(p.get('u') || '')) return base + 'u/' + p.get('u') + '.html';
-    if (p && p.get('m') === 'h' && /^\d{1,12}$/.test(p.get('id') || '')) return base + 'p/' + p.get('id') + '.html?m=h';
-    if (p && urlLang) p.set('lang', urlLang);
-    return p ? base + '?' + p.toString() : base;
+    if (p && p.get('m') === 'p' && /^\d{1,12}$/.test(p.get('id') || '')) return withLang(base + 'p/' + p.get('id') + '.html');
+    if (p && p.get('m') === 'u' && /^[A-Za-z0-9_-]{1,30}$/.test(p.get('u') || '')) return withLang(base + 'u/' + p.get('u') + '.html');
+    if (p && p.get('m') === 'h' && /^\d{1,12}$/.test(p.get('id') || '')) return withLang(base + 'p/' + p.get('id') + '.html?m=h');
+    return withLang(p ? base + '?' + p.toString() : base);
 }
 
 var historyReady = false, popping = false;
 // push=true のときは「戻る」で戻れる履歴として積む。条件の変更などは上書きだけ
 function updateUrl(push) {
-    if (EMBED) return;
+    if (EMBED || popping) return;
     try {
         var u = shareUrl();
         if (gd && gd.view === 'read' && /^#gs-/.test(location.hash)) u += location.hash;   // 記事の見出しへのリンクは、消さない
@@ -7044,6 +7184,8 @@ window.addEventListener('popstate', function() {
     var st = readUrlState();
     popping = true;
     try {
+        var lang = new URLSearchParams(location.search).get('lang');
+        if ((lang === 'ja' || lang === 'en') && lang !== currentLang) loadLangPref();
         if (st && st.m === 'p') openProjectPage(st.id);
         else if (st && st.m === 'h') { if (st.id && shortIds[shortCur] !== st.id) shortStartAt(st.id); else setMode('short'); }
         else if (st && st.m === 'u') openProfile(st.u);
@@ -7052,8 +7194,11 @@ window.addEventListener('popstate', function() {
         else if (st && st.m === 'x') setMode('boost');
         else if (st && st.m === 'l' && apiEnabled()) { slPending = st; setMode('link'); }
         else if (st && st.m === 'c' && apiEnabled()) setMode('chat');
-        else if (st && st.m === 's') setMode('search');
-        else if (st && st.m === 'b') setMode('browse');
+        else if (st && (st.m === 's' || st.m === 'b')) {
+            applyUrlState(st, !!skillRank);
+            if (st.m === 's') { setMode('search'); triggerSearch(); }
+            else { browseInitialized = true; setMode('browse'); browseReset(); }
+        }
         else setMode('home');
     } finally { popping = false; }
 });
@@ -7097,6 +7242,7 @@ function readUrlState() {
     var num = function(k) { var v = p.get(k); return (v !== null && /^\d{1,9}$/.test(v)) ? v : ''; };
     return {
         m: m,
+        low: p.get('low'),
         q: (p.get('q') || '').slice(0, 200),
         t: ['all', 'title', 'author'].indexOf(p.get('t')) >= 0 ? p.get('t') : 'title',   // 古いリンク（tなし）は作品名
         g: GENRES.indexOf(p.get('g')) >= 0 ? p.get('g') : '',
@@ -7109,15 +7255,17 @@ function readUrlState() {
 
 // 読んだ条件を、画面の部品と内部の状態に入れる
 function applyUrlState(st, rankingOk) {
+    // A shared filter applies to this view without saving a new preference.
+    showLow = st.low === '1' || (st.low !== '0' && preferredLow);
+    ['s', 'b'].forEach(function(p) { document.getElementById(p + '-show-low').checked = showLow; });
+    clearTimeout(sTimer); clearTimeout(bFilterTimer);
+    sPage = 1;
     var sort = st.sort, skill = st.skill;
     if (!rankingOk) {                       // 順位表が使えないときは、技術力の条件を外す
         if (sort === 'skill' || sort === 'fewest') sort = st.m === 's' ? 'relevance' : 'random';
         skill = 'all';
     }
     var setVal = function(id, v) { document.getElementById(id).value = v; };
-    var openFilter = function(prefix) {
-        setFilterOpen(prefix, true);
-    };
     var anyFilter = st.lmin || st.lmax || st.author || skill !== 'all' || st.g;
 
     if (st.m === 's') {
@@ -7133,14 +7281,14 @@ function applyUrlState(st, rankingOk) {
         setVal('s-loves-min', st.lmin); setVal('s-loves-max', st.lmax); setVal('s-author-exact', st.author);
         sSkillFilter = skill; setVal('s-skill-filter', skill);
         sGenre = st.g; setVal('s-genre-filter', st.g);
-        if (anyFilter) openFilter('s');
+        setFilterOpen('s', !!anyFilter);
     } else {
         if (sort) { bSort = sort; setVal('b-sort-select', sort); }
         document.getElementById('b-refresh-btn').style.display = bSort === 'random' ? '' : 'none';
         setVal('b-loves-min', st.lmin); setVal('b-loves-max', st.lmax); setVal('b-author-exact', st.author);
         bSkillFilter = skill; setVal('b-skill-filter', skill);
         bGenre = st.g; setVal('b-genre-filter', st.g);
-        if (anyFilter) openFilter('b');
+        setFilterOpen('b', !!anyFilter);
     }
 }
 
@@ -7749,8 +7897,8 @@ var LINK_SVG = '<svg width="16" height="16" viewBox="0 0 18 18" fill="none"><pat
 // ===== リンク（作品カード・ユーザー・通知） =====
 function siteBase() { return location.href.split(/[?#]/)[0].replace(/(?:p|u)\/[^\/]+\.html$/, ''); }
 // 作品・ユーザーのリンクは、貼るとサムネ/アイコンが出る静的ページのURLにする
-function projectUrl(id) { return siteBase() + 'p/' + Number(id) + '.html'; }
-function userUrl(name) { return /^[A-Za-z0-9_-]{1,30}$/.test(name) ? siteBase() + 'u/' + name + '.html' : siteBase() + '?m=u&u=' + encodeURIComponent(name) + langQ(); }
+function projectUrl(id) { return withLang(siteBase() + 'p/' + Number(id) + '.html'); }
+function userUrl(name) { return /^[A-Za-z0-9_-]{1,30}$/.test(name) ? withLang(siteBase() + 'u/' + name + '.html') : siteBase() + '?m=u&u=' + encodeURIComponent(name) + langQ(); }
 // Cmd/Ctrl/Shiftクリックは、ふつうのリンクとして別タブで開く。ふつうのクリックは、その場で切り替える
 function isNewTabClick(ev) { return ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey; }
 function cardLink(ev) {
@@ -7771,7 +7919,12 @@ function notifClick(ev, el) {
 }
 
 // ===== リンク（言語・ショート・チャットの1件ごと） =====
-function langQ() { return urlLang ? '&lang=' + urlLang : ''; }
+function langQ() { return '&lang=' + currentLang; }
+function withLang(path) {
+    var url = new URL(path, location.href);
+    url.searchParams.set('lang', currentLang);
+    return url.href;
+}
 function copyLinkText(url) {
     var done = function() { showToast(t('shareCopied')); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function() { showToast(url); });
@@ -7798,7 +7951,7 @@ function shortStartAt(id) {
     var rows = queryAll('SELECT id, title, author_id, author_username, loves FROM projects WHERE id = ' + Number(id));
     var feed = document.getElementById('short-feed');
     if (rows.length && feed) {
-        feed.innerHTML = ''; shortIds = []; shortMakeObs();
+        feed.innerHTML = ''; shortIds = []; shortSeen.clear(); shortMakeObs();
         shortAddRows(rows); shortAppend(40);
         shortCur = 0;
     }
@@ -8780,30 +8933,44 @@ async function coLoad() {
     } catch (e) { coList = coList || null; if (coList === null) coList = 'err'; }
     coPaintRooms();
 }
+function coText(ja, en) { return UI_EN() ? en : ja; }
 function coPaint() {
     var v = document.getElementById('co-view');
     if (!v || chatRoom !== 'collab') return;
     var nm = coName();
     if (!loginUser) {
-        v.innerHTML = '<div class="co-hero"><h3>みんなでブロックを組む</h3><p>共同開発は、ログインした人だけが使えます。ログインすると、部屋を作ったり、参加したりできます。</p><div class="co-actions"><button class="co-btn" onclick="openLogin()">ログインする</button></div></div>';
+        v.innerHTML = '<div class="co-hero"><h3>' + coText('みんなでブロックを組む', 'Build together') + '</h3><p>' + coText('共同開発は、ログインした人だけが使えます。ログインすると、部屋を作ったり、参加したりできます。', 'Log in to create or join a room and work on a Scratch project together.') + '</p><div class="co-actions"><button class="co-btn" onclick="openLogin()">' + coText('ログインする', 'Log in') + '</button></div></div>';
         return;
     }
-    if (!document.getElementById('co-name-in')) {
+    var previous = document.getElementById('co-name-in');
+    if (!previous || v.dataset.language !== currentLang) {
+        var draft = previous && Array.from(v.querySelectorAll('input, textarea, .co-box')).map(function(el) {
+            if (el.classList.contains('co-box')) return { hidden: el.hidden };
+            if (el.type === 'radio' || el.type === 'checkbox') return { checked: el.checked };
+            return { value: el.value };
+        });
+        v.dataset.language = currentLang;
         var op = function(v, t, d, c) { return '<label><input type="radio" name="co-new-a" value="' + v + '"' + (c ? ' checked' : '') + ' onchange="coNewSync()"><span><b>' + t + '</b><small>' + d + '</small></span></label>'; };
         v.innerHTML = '<div class="co-lobby">' +
-            '<div class="co-top"><button type="button" class="co-btn" onclick="coBox(\'co-new\')">新しい部屋を作る</button><button type="button" class="co-btn line" onclick="coBox(\'co-link\')">リンクで入る</button></div>' +
-            '<div id="co-new" class="co-box" hidden><label class="co-f"><b>部屋の名前</b><input id="co-new-t" maxlength="40" placeholder="' + esc(coUser()) + 'の部屋"></label>' +
-            '<div class="co-f"><b>入れる人</b><div class="co-acc">' + op('open', 'だれでも編集できる', '一覧に出ます', 1) + op('view', 'だれでも見られる', '編集は指定した人だけ') + op('private', '指定した人だけ', '一覧に出ません') + '</div></div>' +
-            '<label class="co-f" id="co-new-lw" style="display:none"><b>編集できる人</b><textarea id="co-new-l" rows="3" placeholder="ログイン名を、1行に1人"></textarea><small>あなたは、いつでも編集できます</small></label>' +
-            '<label class="co-f" id="co-new-vw" style="display:none"><b>見るだけの人</b><textarea id="co-new-v" rows="3" placeholder="ログイン名を、1行に1人"></textarea></label>' +
-            '<label class="co-ai"><input type="checkbox" id="co-new-ai"><span><b>AIとの共同開発を使う</b><small>合言葉は、部屋の設定に出ます</small></span></label>' +
-            '<div class="co-two"><button type="button" class="co-btn" onclick="coCreate(\'blank\')">空の作品で作る</button><button type="button" class="co-btn line" onclick="coCreate(\'pick\')">作品を選んで作る</button></div></div>' +
-            '<form id="co-link" class="co-box" hidden onsubmit="coByLink(event)"><label class="co-f"><b>部屋のリンク</b><input id="co-link-t" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…"></label><button class="co-btn">入る</button></form>' +
-            '<div class="co-rooms-h"><span>部屋</span><a href="boostfrog/ai.html" target="_blank" rel="noopener">AIとつなぐ</a></div>' +
-            '<div class="co-find"><input id="co-q" type="search" maxlength="40" placeholder="部屋を検索" aria-label="部屋を検索" autocomplete="off" value="' + esc(coQ) + '" oninput="coQ=this.value;coPaintRooms()">' +
-            '<div class="co-sort" role="group" aria-label="並び順">' + [['updated', '更新順'], ['created', '新しい順']].map(function(x) { return '<button type="button" data-sort="' + x[0] + '" aria-pressed="' + (coSort() === x[0]) + '" onclick="coSortSet(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div></div>' +
+            '<div class="co-top"><button type="button" class="co-btn" onclick="coBox(\'co-new\')">' + coText('新しい部屋を作る', 'Create a room') + '</button><button type="button" class="co-btn line" onclick="coBox(\'co-link\')">' + coText('リンクで入る', 'Join with a link') + '</button></div>' +
+            '<div id="co-new" class="co-box" hidden><label class="co-f"><b>' + coText('部屋の名前', 'Room name') + '</b><input id="co-new-t" maxlength="40" placeholder="' + esc(coUser()) + coText('の部屋', '’s room') + '"></label>' +
+            '<div class="co-f"><b>' + coText('入れる人', 'Room access') + '</b><div class="co-acc">' + op('open', coText('だれでも編集できる', 'Anyone can edit'), coText('一覧に出ます', 'Listed publicly'), 1) + op('view', coText('だれでも見られる', 'Anyone can view'), coText('編集は指定した人だけ', 'Only invited editors can make changes')) + op('private', coText('指定した人だけ', 'Invite only'), coText('一覧に出ません', 'Hidden from the list')) + '</div></div>' +
+            '<label class="co-f" id="co-new-lw" style="display:none"><b>' + coText('編集できる人', 'Editors') + '</b><textarea id="co-new-l" rows="3" placeholder="' + coText('ログイン名を、1行に1人', 'One username per line') + '"></textarea><small>' + coText('あなたは、いつでも編集できます', 'You can always edit') + '</small></label>' +
+            '<label class="co-f" id="co-new-vw" style="display:none"><b>' + coText('見るだけの人', 'Viewers') + '</b><textarea id="co-new-v" rows="3" placeholder="' + coText('ログイン名を、1行に1人', 'One username per line') + '"></textarea></label>' +
+            '<label class="co-ai"><input type="checkbox" id="co-new-ai"><span><b>' + coText('AIとの共同開発を使う', 'Enable AI collaboration') + '</b><small>' + coText('合言葉は、部屋の設定に出ます', 'The passphrase appears in room settings') + '</small></span></label>' +
+            '<div class="co-two"><button type="button" class="co-btn" onclick="coCreate(\'blank\')">' + coText('空の作品で作る', 'Start from scratch') + '</button><button type="button" class="co-btn line" onclick="coCreate(\'pick\')">' + coText('作品を選んで作る', 'Choose a project') + '</button></div></div>' +
+            '<form id="co-link" class="co-box" hidden onsubmit="coByLink(event)"><label class="co-f"><b>' + coText('部屋のリンク', 'Room link') + '</b><input id="co-link-t" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…"></label><button class="co-btn">' + coText('入る', 'Join') + '</button></form>' +
+            '<div class="co-rooms-h"><span>' + coText('部屋', 'Rooms') + '</span><a href="boostfrog/ai.html" target="_blank" rel="noopener">' + coText('AIとつなぐ', 'Connect to AI') + '</a></div>' +
+            '<div class="co-find"><input id="co-q" type="search" maxlength="40" placeholder="' + coText('部屋を検索', 'Search rooms') + '" aria-label="' + coText('部屋を検索', 'Search rooms') + '" autocomplete="off" value="' + esc(coQ) + '" oninput="coQ=this.value;coPaintRooms()">' +
+            '<div class="co-sort" role="group" aria-label="' + coText('並び順', 'Sort order') + '">' + [['updated', coText('更新順', 'Recently updated')], ['created', coText('新しい順', 'Newest first')]].map(function(x) { return '<button type="button" data-sort="' + x[0] + '" aria-pressed="' + (coSort() === x[0]) + '" onclick="coSortSet(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div></div>' +
             '<div id="co-rooms" style="min-height:60vh"></div>' +
-            '<label class="co-f co-me"><b>画面に出る名前</b><input id="co-name-in" maxlength="20" placeholder="' + esc(coUser()) + '" value="' + esc(nm) + '" oninput="coNameSet(this.value)"><small id="co-name-n"></small></label></div>';
+            '<label class="co-f co-me"><b>' + coText('画面に出る名前', 'Display name') + '</b><input id="co-name-in" maxlength="20" placeholder="' + esc(coUser()) + '" value="' + esc(nm) + '" oninput="coNameSet(this.value)"><small id="co-name-n"></small></label></div>';
+        if (draft) {
+            v.querySelectorAll('input, textarea, .co-box').forEach(function(el, i) {
+                if (draft[i]) Object.assign(el, draft[i]);
+            });
+            coNewSync();
+        }
     }
     coNameSync(); coPaintRooms();
 }
@@ -8824,7 +8991,7 @@ function coNameSet(v) { try { localStorage.setItem('twc_co_disp', v.trim()); } c
 function coNameSync() {
     var i = document.getElementById('co-name-in'), n = document.getElementById('co-name-n'); if (!i) return;
     i.readOnly = !coUserOk; if (document.activeElement !== i) i.value = coName();
-    n.textContent = coUserOk ? '画面に出る名前です。編集できるかどうかは、ログイン名（' + coUser() + '）で決まります' : '名前を変えるには、サーバーの更新が必要です';
+    n.textContent = coUserOk ? (UI_EN() ? 'Your display name. Editing access is based on your username (' + coUser() + ').' : '画面に出る名前です。編集できるかどうかは、ログイン名（' + coUser() + '）で決まります') : coText('名前を変えるには、サーバーの更新が必要です', 'The server needs an update to support name changes.');
 }
 // 「新しい部屋を作る」「リンクで入る」の枠は、どちらか片方だけ開く（もう一度押すと閉じる）
 function coBox(id) {
@@ -8836,7 +9003,7 @@ function coBox(id) {
 function coByLink(e) {
     e.preventDefault();
     var t = document.getElementById('co-link-t').value.trim(), m = /[?&]join=([a-z0-9]{6,16})(?:&|#|$)/.exec(t) || /^([a-z0-9]{6,16})$/.exec(t);
-    if (m) coOpen(m[1], 'blank'); else showToast('部屋のリンクを貼ってください');
+    if (m) coOpen(m[1], 'blank'); else showToast(coText('部屋のリンクを貼ってください', 'Paste a room link.'));
 }
 function coNewSync() {
     var a = (document.querySelector('input[name="co-new-a"]:checked') || {}).value || 'open';
@@ -8845,28 +9012,28 @@ function coNewSync() {
 function coPaintRooms() {
     var el = document.getElementById('co-rooms');
     if (!el) return;
-    if (!TWC_CHAT_API) { el.innerHTML = '<div class="co-empty">この機能は、いまのサーバーでは使えません。</div>'; return; }
-    if (coList === 'err') { el.innerHTML = '<div class="co-empty">サーバーにつなげません（サーバーが古いままか、止まっています）。</div>'; return; }
-    if (!coList) { el.innerHTML = '<div class="co-empty">読み込み中…</div>'; return; }
-    if (!coList.length) { el.innerHTML = '<div class="co-empty">まだ部屋がありません。上のボタンで作ってみましょう。</div>'; return; }
+    if (!TWC_CHAT_API) { el.innerHTML = '<div class="co-empty">' + coText('この機能は、いまのサーバーでは使えません。', 'This server does not support this feature.') + '</div>'; return; }
+    if (coList === 'err') { el.innerHTML = '<div class="co-empty">' + coText('サーバーにつなげません（サーバーが古いままか、止まっています）。', 'Could not connect to the room server.') + '</div>'; return; }
+    if (!coList) { el.innerHTML = '<div class="co-empty">' + coText('読み込み中…', 'Loading…') + '</div>'; return; }
+    if (!coList.length) { el.innerHTML = '<div class="co-empty">' + coText('まだ部屋がありません。上のボタンで作ってみましょう。', 'No rooms yet. Create one above.') + '</div>'; return; }
     var shown = coPick(coList);
-    if (!shown.length) { el.innerHTML = '<div class="co-empty">見つかりません。</div>'; return; }
+    if (!shown.length) { el.innerHTML = '<div class="co-empty">' + coText('見つかりません。', 'No matching rooms.') + '</div>'; return; }
     el.innerHTML = shown.map(function(r) {
-        var tag = [r.access === 'private' ? '指定した人だけ' : '', r.role === 'view' ? '見るだけ' : ''].filter(Boolean).join('・');
-        return '<div class="co-room-card"><div class="co-room-main"><div class="co-room-title"><b class="co-room-un" data-co="' + esc(r.id) + '" title="読んでいないチャット" style="display:none"></b>' + esc(r.title) + '</div>' +
-            '<div class="co-room-names">' + (r.names && r.names.length ? Number(r.count) + '人: ' + esc(r.names.join('、')) : 'だれもいません') + (tag ? ' / ' + tag : '') + '</div></div>' +
-            '<button type="button" class="co-btn" onclick="coOpen(\'' + esc(r.id) + '\',\'blank\')">入る</button></div>';
+        var tag = [r.access === 'private' ? coText('指定した人だけ', 'Invite only') : '', r.role === 'view' ? coText('見るだけ', 'View only') : ''].filter(Boolean).join('・');
+        return '<div class="co-room-card"><div class="co-room-main"><div class="co-room-title"><b class="co-room-un" data-co="' + esc(r.id) + '" title="' + coText('読んでいないチャット', 'Unread messages') + '" style="display:none"></b>' + esc(r.title) + '</div>' +
+            '<div class="co-room-names">' + (r.names && r.names.length ? Number(r.count) + (UI_EN() ? ' · ' : '人: ') + esc(r.names.join(UI_EN() ? ', ' : '、')) : coText('だれもいません', 'No one here')) + (tag ? ' / ' + tag : '') + '</div></div>' +
+            '<button type="button" class="co-btn" onclick="coOpen(\'' + esc(r.id) + '\',\'blank\')">' + coText('入る', 'Join') + '</button></div>';
     }).join('');
     coPaintUnread();
 }
 async function coCreate(mode) {
     if (coBusy) return;
-    if (!loginUser) { showToast('共同開発は、ログインが必要です'); openLogin(); return; }
+    if (!loginUser) { showToast(coText('共同開発は、ログインが必要です', 'Log in to collaborate.')); openLogin(); return; }
     var name = coName();
-    if (!name) { showToast('先に、名前を入れてください'); var i = document.getElementById('co-name-in'); if (i) i.focus(); return; }
+    if (!name) { showToast(coText('先に、名前を入れてください', 'Enter your display name first.')); var i = document.getElementById('co-name-in'); if (i) i.focus(); return; }
     var gv = function(id) { var e = document.getElementById(id); return e ? e.value : ''; }, sp = function(t) { return t.split(/[,\n、]/).map(function(x) { return x.trim(); }).filter(Boolean); };
     var acc = (document.querySelector('input[name="co-new-a"]:checked') || {}).value || 'open', allow = acc === 'open' ? [] : sp(gv('co-new-l')), viewers = acc === 'private' ? sp(gv('co-new-v')) : [];
-    var ai = !!(document.getElementById('co-new-ai') || {}).checked, title = gv('co-new-t').trim() || coUser() + 'の部屋';
+    var ai = !!(document.getElementById('co-new-ai') || {}).checked, title = gv('co-new-t').trim() || coUser() + coText('の部屋', '’s room');
     var post = function(p, b) { return fetch(TWC_CHAT_API + '/api/collab/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); };
     coBusy = true;
     try {
@@ -8878,20 +9045,20 @@ async function coCreate(mode) {
             if (!sr || !sr.ok) { try { await post('delete', { room: d.id, key: d.key }); } catch (e) {} throw new Error('settings'); }
         }
         TwcCoKey.save(d.id, d.key, coUser());
-        if (ai) { var ar = null; try { ar = await post('ai', { room: d.id, key: d.key, on: true }); } catch (e) {} showToast(ar && ar.ok ? 'AIの合言葉は、部屋の設定に出ています' : 'AIとの共同開発は、オンにできませんでした（サーバーの更新が必要です）'); }
+        if (ai) { var ar = null; try { ar = await post('ai', { room: d.id, key: d.key, on: true }); } catch (e) {} showToast(ar && ar.ok ? coText('AIの合言葉は、部屋の設定に出ています', 'Find the AI passphrase in room settings.') : coText('AIとの共同開発は、オンにできませんでした（サーバーの更新が必要です）', 'AI collaboration requires a server update.')); }
         document.getElementById('co-new').hidden = true; document.getElementById('co-new-t').value = '';
         coOpen(d.id, mode);
-    } catch (e) { showToast('部屋を作れませんでした'); }
+    } catch (e) { showToast(coText('部屋を作れませんでした', 'Could not create the room.')); }
     coBusy = false;
 }
 async function coOpen(id, mode) {
     if (!/^[a-z0-9]{6,16}$/.test(id)) return;
     var name = coName();
-    if (!loginUser) { coPending = id; showToast('共同開発は、ログインが必要です'); coPaint(); return; }
-    if (!name) { coPending = id; showToast('先に、名前を入れてください'); coPaint(); var i = document.getElementById('co-name-in'); if (i) i.focus(); return; }
+    if (!loginUser) { coPending = id; showToast(coText('共同開発は、ログインが必要です', 'Log in to collaborate.')); coPaint(); return; }
+    if (!name) { coPending = id; showToast(coText('先に、名前を入れてください', 'Enter your display name first.')); coPaint(); var i = document.getElementById('co-name-in'); if (i) i.focus(); return; }
     var key = await TwcCoKey.resolve(id, coUser(), TWC_CHAT_API), info = null;
     try { var ir = await fetch(TWC_CHAT_API + '/api/collab/room-info?room=' + id + '&name=' + encodeURIComponent(coUser()) + '&user=' + encodeURIComponent(coUser()) + (key ? '&ok=' + key : ''), { cache: 'no-store' }); if (ir.ok) info = await ir.json(); else if (ir.status === 404) { showToast('この部屋は、もうありません'); coVisit(id, { on: false }); return; } } catch (e) {}
-    if (info && !info.allowed) { coVisit(id, { on: false }); showToast('この部屋は、入れる人が決まっています。部屋を作った人に、「' + coUser() + '」を追加してもらってください'); return; }
+    if (info && !info.allowed) { coVisit(id, { on: false }); showToast((UI_EN() ? 'Ask the room owner to add ' + coUser() + ' to the access list.' : 'この部屋は、入れる人が決まっています。部屋を作った人に、「' + coUser() + '」を追加してもらってください')); return; }
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
@@ -8991,18 +9158,18 @@ function coChatPaintCall() {
     var mine = !!call && !call.closed && /^co/.test(call.room || '');
     var users = callRoster[coChat.room] || [];
     var h = '';
-    if (!loginUser) h = '通話するには、ログインしてください';
+    if (!loginUser) h = coText('通話するには、ログインしてください', 'Log in to join the call.');
     else if (mine) {
         var n = 1 + Object.keys(call.peers).length;
-        h = '<button class="' + (call.muted ? 'on' : '') + '" onclick="callToggleMute();coChatPaintCall()">' + (call.muted ? 'ミュート中' : 'マイクON') + '</button><button class="off" onclick="callLeave();coChatPaintCall()">退出</button><span>通話中 ' + n + '人</span>';
-    } else if (call && !call.closed) h = '別の通話に参加中です';
-    else h = '<button class="go" onclick="coCallJoin()"' + (callBusy ? ' disabled' : '') + '>通話に参加</button><span>' + (users.length ? '通話中 ' + users.length + '人' : '通話はまだ誰もいません') + (callErrMsg ? ' / ' + esc(callErrMsg) : '') + '</span>';
-    if (loginUser) { var mu = roomMuted(chatRoom); h += '<button class="co-dk-bell" onclick="toggleRoomMute().then(coChatPaintCall)" title="' + (mu ? 'この部屋の通知はオフです。押すとオンにします' : 'この部屋の通知はオンです。押すとオフにします') + '" aria-pressed="' + mu + '">' + (mu ? BELL_OFF_SVG : BELL_SVG) + '</button>'; }
+        h = '<button class="' + (call.muted ? 'on' : '') + '" onclick="callToggleMute();coChatPaintCall()">' + (call.muted ? coText('ミュート中', 'Muted') : coText('マイクON', 'Mic on')) + '</button><button class="off" onclick="callLeave();coChatPaintCall()">' + coText('退出', 'Leave') + '</button><span>' + (UI_EN() ? 'In call · ' + n : '通話中 ' + n + '人') + '</span>';
+    } else if (call && !call.closed) h = coText('別の通話に参加中です', 'You are already in another call.');
+    else h = '<button class="go" onclick="coCallJoin()"' + (callBusy ? ' disabled' : '') + '>' + coText('通話に参加', 'Join call') + '</button><span>' + (users.length ? (UI_EN() ? 'In call · ' + users.length : '通話中 ' + users.length + '人') : coText('通話はまだ誰もいません', 'No one is in the call yet.')) + (callErrMsg ? ' / ' + esc(callErrMsg) : '') + '</span>';
+    if (loginUser) { var mu = roomMuted(chatRoom); h += '<button class="co-dk-bell" onclick="toggleRoomMute().then(coChatPaintCall)" title="' + (mu ? coText('この部屋の通知はオフです。押すとオンにします', 'Enable notifications for this room') : coText('この部屋の通知はオンです。押すとオフにします', 'Mute notifications for this room')) + '" aria-pressed="' + mu + '">' + (mu ? BELL_OFF_SVG : BELL_SVG) + '</button>'; }
     el.innerHTML = h;
 }
 async function coCallJoin() { await callJoin(); coChatPaintCall(); }
 setInterval(function() { if (coJoin && document.body.classList.contains('co-open')) { try { coChatPaintCall(); } catch (e) {} } }, 2000);
-function coLinkUrl() { return location.href.split(/[?#]/)[0] + '?m=c&room=collab&join=' + coJoin; }
+function coLinkUrl() { return location.href.split(/[?#]/)[0] + '?m=c&room=collab&join=' + coJoin + langQ(); }
 function coLinkCopy() {
     if (!coJoin) return;
     var url = coLinkUrl();
@@ -10567,17 +10734,55 @@ function nt(k, a, b, c) { var v = (NT[currentLang] || NT.ja)[k]; if (v === undef
 
 var GENRES = ['3d', 'physics', 'engine', 'render', 'algorithm', 'math', 'tool', 'media', 'audio', 'ai', 'other'];
 var sGenre = '', bGenre = '';
-var genreIdCache = {};
-async function loadGenreIds(g) {
-    if (!g || genreIdCache[g]) return;
-    var r = await apiCall('GET', '/api/genres?genre=' + encodeURIComponent(g));
-    genreIdCache[g] = (r.ids || []).filter(function(n) { return Number.isInteger(n); });
-}
-// ジャンルが選ばれていれば作品IDのリスト（空なら "NULL" で0件）
+// Only a completed response can represent an empty genre. A vote invalidates
+// that genre's pending request too, even if its old response arrives last.
+var genreIdCache = Object.create(null), genreRequests = Object.create(null);
 function genreFilterSql(g) {
     if (!g) return '';
-    var ids = genreIdCache[g] || [];
+    var ids = genreIdCache[g];
     return ids.length ? ids.join(',') : 'NULL';
+}
+function refreshGenre(prefix) {
+    if (prefix === 's') triggerSearch(); else browseReset();
+}
+async function fetchGenreIds(g) {
+    var r = await apiCall('GET', '/api/genres?genre=' + encodeURIComponent(g));
+    if (!r || !Array.isArray(r.ids)) throw new Error('genre response');
+    return r.ids.filter(Number.isInteger);
+}
+function genreReady(prefix) {
+    var g = prefix === 's' ? sGenre : bGenre;
+    if (!g || genreIdCache[g]) return true;
+    var status = document.getElementById(prefix + '-status');
+    status.textContent = t('loadingMore');
+    document.getElementById(prefix + '-results').textContent = '';
+    if (prefix === 's') {
+        document.getElementById('s-pagination').style.display = 'none';
+        document.getElementById('s-alts').textContent = '';
+    }
+    if (!genreRequests[g]) {
+        var request = fetchGenreIds(g);
+        genreRequests[g] = request;
+        request.then(function(ids) {
+            if (genreRequests[g] === request) genreIdCache[g] = ids;
+        }).catch(function() {
+            // The active view displays a retry button below.
+        }).finally(function() {
+            if (genreRequests[g] !== request) return;
+            delete genreRequests[g];
+            ['s', 'b'].forEach(function(p) {
+                if ((p === 's' ? sGenre : bGenre) !== g) return;
+                if (genreIdCache[g]) { refreshGenre(p); return; }
+                var el = document.getElementById(p + '-status');
+                el.textContent = currentLang === 'en' ? 'Could not load this genre. ' : 'ジャンルを読み込めませんでした。';
+                var retry = document.createElement('button');
+                retry.type = 'button'; retry.className = 'filter-chip'; retry.textContent = gt('reload');
+                retry.onclick = function() { refreshGenre(p); };
+                el.appendChild(retry);
+            });
+        });
+    }
+    return false;
 }
 function fillGenreSelects() {
     ['s', 'b'].forEach(function(p) {
@@ -10591,13 +10796,9 @@ function fillGenreSelects() {
 }
 function onGenreFilterChange(prefix) {
     var sel = document.getElementById(prefix + '-genre-filter');
-    var val = sel.value;
-    var apply = function() {
-        if (prefix === 's') { sGenre = val; sPage = 1; triggerSearch(); }
-        else { bGenre = val; browseReset(); }
-    };
-    if (!val) { apply(); return; }
-    loadGenreIds(val).then(apply).catch(function() { sel.value = prefix === 's' ? sGenre : bGenre; showToast(t('skillErr')); });
+    if (prefix === 's') { sGenre = sel.value; sPage = 1; }
+    else bGenre = sel.value;
+    refreshGenre(prefix);
 }
 
 // --- 評価ウィンドウでのジャンル投票 ---
@@ -10624,9 +10825,12 @@ async function toggleGenreVote(g) {
     if (!loginUser || currentRateId === null) return;
     var on = rateGenre.mine.indexOf(g) < 0, id = currentRateId;
     try {
-        rateGenre = await apiCall(on ? 'PUT' : 'DELETE', '/api/genres/project/' + id + '/' + g);
-        genreIdCache = {};
-        if (id === currentRateId) renderRateGenres();
+        var nextRate = await apiCall(on ? 'PUT' : 'DELETE', '/api/genres/project/' + id + '/' + g);
+        delete genreIdCache[g];
+        delete genreRequests[g];
+        if (sGenre === g) refreshGenre('s');
+        if (bGenre === g) refreshGenre('b');
+        if (id === currentRateId) { rateGenre = nextRate; renderRateGenres(); }
     } catch (e) { showToast(e.message === 'too_many_votes' ? nt('genreMax') : nt('genreErr')); }
 }
 (function() {
@@ -10648,7 +10852,10 @@ function setRankPeriod(p) { rankPeriod = p; enterRank(); updateUrl(); }
 function rankCard(p, i, stat) {
     return '<div class="rank-wrap' + (stat ? ' week' : '') + '"><span class="rank-num' + (i < 3 ? ' r' + (i + 1) : '') + '">' + (i + 1) + '</span>' + cardHTML(p) + (stat ? '<div class="rank-stat">' + esc(stat) + '</div>' : '') + '</div>';
 }
+var rankRender = null, rankRequest = 0;
 async function enterRank() {
+    var request = ++rankRequest;
+    rankRender = null;
     document.getElementById('rank-week-btn').innerText = nt('rankWeek');
     document.getElementById('rank-all-btn').innerText = nt('rankAll');
     document.getElementById('rank-week-btn').classList.toggle('active', rankPeriod === 'week');
@@ -10660,9 +10867,10 @@ async function enterRank() {
         if (rankPeriod === 'week') {
             var r = (await loadSnapshot()) ? { items: snapData.weekly } : await apiCall('GET', '/api/ranking/weekly');
             items = r.items || [];
-            items.forEach(function(it) { stats[it.id] = nt('rankStat', it.avg, it.count, it.saves); });
+            if (request !== rankRequest) return;
         } else {
             await loadSkillRanking();
+            if (request !== rankRequest) return;
             items = (skillRank ? skillRank.ids : []).slice(0, 60).map(function(k) { return { id: Number(k) }; });
         }
         var ids = items.map(function(i) { return Number(i.id); }).filter(Number.isInteger);
@@ -10670,11 +10878,15 @@ async function enterRank() {
         var byId = {}; projs.forEach(function(p) { byId[p.id] = p; });
         var ordered = ids.map(function(i) { return byId[i]; }).filter(Boolean);
         if (rankPeriod === 'all') ordered = ordered.slice(0, 50);
-        list.innerHTML = ordered.length
-            ? (rankPeriod === 'week' ? '<div class="status-text">' + esc(nt('rankNote')) + '</div>' : '') + '<div class="project-grid">' + ordered.map(function(p, i) { return rankCard(p, i, stats[p.id]); }).join('') + '</div>'
-            : '<div class="status-text">' + esc(nt('rankEmpty')) + '</div>';
-        loadRatings(list);
-    } catch (e) { list.innerHTML = '<div class="status-text">' + esc(t('skillErr')) + '</div>'; }
+        rankRender = function() {
+            if (rankPeriod === 'week') items.forEach(function(it) { stats[it.id] = nt('rankStat', it.avg, it.count, it.saves); });
+            list.innerHTML = ordered.length
+                ? (rankPeriod === 'week' ? '<div class="status-text">' + esc(nt('rankNote')) + '</div>' : '') + '<div class="project-grid">' + ordered.map(function(p, i) { return rankCard(p, i, stats[p.id]); }).join('') + '</div>'
+                : '<div class="status-text">' + esc(nt('rankEmpty')) + '</div>';
+            loadRatings(list);
+        };
+        rankRender();
+    } catch (e) { if (request !== rankRequest) return; list.innerHTML = '<div class="status-text">' + esc(t('skillErr')) + '</div>'; }
 }
 
 // --- プロフィール ---
@@ -10968,6 +11180,20 @@ function initUnread() {
     };
 })();
 fillGenreSelects();
+(function() {
+    var tabs = document.getElementById('header-mode-tabs-explore');
+    function edges() {
+        tabs.classList.toggle('more-left', tabs.scrollLeft > 1);
+        tabs.classList.toggle('more-right', tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 1);
+    }
+    tabs.addEventListener('scroll', edges, { passive: true });
+    if (window.ResizeObserver) {
+        var observer = new ResizeObserver(edges);
+        observer.observe(tabs);
+        Array.from(tabs.children).forEach(function(tab) { observer.observe(tab); });
+    }
+    edges();
+})();
 if (apiEnabled()) initUnread();
 
 loadLogin();

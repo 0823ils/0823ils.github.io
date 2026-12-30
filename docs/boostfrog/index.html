@@ -16819,6 +16819,7 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
     try{return localStorage.getItem('lang_pref')==='en'?'en':'ja'}catch(e){return 'ja'}
   }
   var cur=qlang();
+  document.documentElement.lang=cur;
   function tr(s){
     if(cur!=='en'||typeof s!=='string'||!JP.test(s))return s;
     var t=s.trim();
@@ -16937,6 +16938,7 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
     if(l!=='ja'&&l!=='en')return;
     if(l===cur)return;
     cur=l;
+    document.documentElement.lang=l;
     try{if(l==='en')walk(document.documentElement);else restore()}catch(e){}
     try{window.__twSwitchLang&&window.__twSwitchLang()}catch(e){}
     try{var em=window.__scaf.vm.extensionManager;em.refreshBlocks()}catch(e){}
@@ -45824,11 +45826,25 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
 
       // This is TurboWarp Packager's own Scaffolding runner. It wires together
       // scratch-vm (including its compiler), renderer, audio, storage and input.
-      scaffolding = new window.Scaffolding.Scaffolding(); window.__scaf = scaffolding; window.__scaf = scaffolding;
+      // Scaffolding binds document listeners in the constructor, before setup()
+      // can fail. A failed player must not handle gestures on the recovery UI.
+      class StageRunner extends window.Scaffolding.Scaffolding {
+        _onmousemove(event) { if (this.layersRect) super._onmousemove(event); }
+        _onmouseup(event) { if (this.layersRect) super._onmouseup(event); }
+        _onresize() { if (this.renderer) super._onresize(); }
+      }
+      scaffolding = new StageRunner();
+      window.__scaf = scaffolding;
       scaffolding.width = 480;
       scaffolding.height = 360; scaffolding.editableLists = true;
       scaffolding.resizeMode = 'preserve-ratio';
-      scaffolding.setup();
+      try {
+        scaffolding.setup();
+      } catch (error) {
+        // Keep the failed instance out of subsequent load attempts.
+        scaffolding = window.__scaf = null;
+        throw error;
+      }
       // 「三角形を塗りつぶす」は、ペンが登録される前に足す(あとから足すと、一覧に出たり出なかったりする)
       const penManager = scaffolding.vm.extensionManager;
       const registerInternal = penManager._registerInternalExtension;
@@ -46195,7 +46211,10 @@ Blockly.Blocks.sound_setvolumeto={init:function(){this.jsonInit({message0:Blockl
         }
         if (!v) return;
         ui.input.value = v;
-        setTimeout(() => loadFromUrlOrId(), 0);
+        // info.js follows this script. Even cached responses need the metadata UI.
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', loadFromUrlOrId, { once: true });
+        } else setTimeout(loadFromUrlOrId, 0);
       } catch (_) {}
     })();
 
@@ -55267,7 +55286,7 @@ html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!impor
 <script src="obj.js?v=15"></script>
 <script src="direct.js?v=2"></script>
 <script src="wasm.js?v=9"></script>
-<script src="info.js?v=2"></script>
+<script src="info.js?v=3"></script>
 <script src="cokey.js?v=2"></script>
 <script src="aiops.js?v=5"></script>
 <script src="collab.js?v=122"></script>

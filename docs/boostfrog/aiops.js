@@ -67,8 +67,14 @@
     async function files(b, k, name) {
       if (k !== 'zip') return [new File([b], name)]; var z = await vm.exports.JSZip.loadAsync(b), o = []; for (var n of Object.keys(z.files)) if (!z.files[n].dir && !/(^|\/)(__MACOSX|\.)/.test(n)) o.push(new File([await z.files[n].async('blob')], n.split('/').pop())); return o;
     }
+    /* 形のまま入れる。拡張機能「3D」で動かす */
+    async function model3(b, k, nm, undo) {
+      if (!rt.__twc3d) await vm.extensionManager.loadExtensionURL('https://0823ils.github.io/boostfrog/ext/model3d.js'); var had = X.sprites(), q;
+      if (k === 'glb') q = await rt.__twc3d.put(nm, b); else q = (await rt.__twc3d.take([new File([b], nm + '.' + k)], true))[0]; await X.idle(); if (q.added) undo.push({ o: 'sdel', n: q.sprite });
+      return '3Dモデルを、形のままスプライト「' + q.sprite + '」のコスチューム「' + q.name + '」に入れました。' + (q.added ? '旗で表示して回るスクリプトも付けました。' : '') + '動かすブロックは list_extension_blocks の twc3d';
+    }
     async function model(b, k, p, undo) {
-      var nm = String(p.name || 'モデル').replace(/\.(obj|glb|gltf|zip)$/i, '').slice(0, 50), full = nm + '.obj', v = p.props || {}, was = listVar(full), info; undo.push(was ? { o: 'lset', id: was.id, key: await keep(JSON.stringify(was.value)) } : { o: 'ldel', n: full });
+      var nm = String(p.name || 'モデル').replace(/\.(obj|glb|gltf|zip)$/i, '').slice(0, 50), full = nm + '.obj', v = p.props || {}, was = listVar(full), info; if (v['3d']) return model3(b, k, nm, undo); undo.push(was ? { o: 'lset', id: was.id, key: await keep(JSON.stringify(was.value)) } : { o: 'ldel', n: full });
       var fs = k === 'glb' ? [] : await files(b, k, full), g = k === 'glb' ? b : null; if (k === 'zip') { var gf = fs.filter(function (f) { return /\.glb$/i.test(f.name); })[0]; if (gf && !fs.some(function (f) { return /\.obj$/i.test(f.name); })) g = new Uint8Array(await gf.arrayBuffer()); }
       if (g) { var c = await X.mdOpen(nm); await c.load(g, nm); info = await c.put(nm, v.image !== false); await X.mdKeep(); return '3Dモデルをリスト「' + full + '」に入れました。三角形 ' + info.tris + '、画像 ' + info.images + '枚' + (info.items > 200000 ? '。項目が ' + info.items + ' 個あり、Scratchの上限20万個を超えています' : ''); }
       var T = function (x) { return new Response(x).text(); }, ob = fs.filter(function (f) { return /\.obj$/i.test(f.name); })[0], mt = ''; if (!ob) throw new Error('ZIPの中に、OBJかGLBがありません');

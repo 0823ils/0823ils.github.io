@@ -308,7 +308,7 @@
   function connect() {
     if (closedByUs) return;
     if (!checked) { checked = true; precheck().then(function (ok) { if (ok) connect(); }); return; }   // 先に、部屋があるか・入れるかを調べる
-    var q = 'room=' + ROOM + '&cid=' + CID + '&name=' + encodeURIComponent(NAME) + '&user=' + encodeURIComponent(USER) + (ready ? '&since=' + appliedSeq : '') + (OKEY ? '&ok=' + encodeURIComponent(OKEY) : '');
+    var q = 'room=' + ROOM + '&cid=' + CID + '&name=' + encodeURIComponent(NAME) + '&user=' + encodeURIComponent(USER) + (ready ? '&since=' + appliedSeq : '') + (OKEY ? '&ok=' + encodeURIComponent(OKEY) : '') + (window.__twRoomPack ? '&pk=1' : '');
     es = new EventSource(url('stream', q));
     es.addEventListener('open', function () { failures = 0; });
     if (hbT) clearInterval(hbT); hbT = setInterval(function () { if (!closedByUs) jpost('ping', { room: ROOM, cid: CID }).catch(function () {}); }, 15000);
@@ -367,8 +367,10 @@
       e.preventDefault(); e.stopPropagation();
     }, true);
   });
+  var PACKOK = false;   // サーバーが、詰めた作品を扱えるか
   function onHello(d) {
     if (d.ai) onAi(d.ai);
+    PACKOK = !!d.pk && !!window.__twRoomPack;
     if (d.role) setRole(d.role);
     if (d.access) ACCESS = d.access;
     peers = (d.peers || []).slice();
@@ -429,7 +431,7 @@
       var buf = null, want = Number(d.bytes) || 0;
       for (var tr = 0; ; tr++) {   // 中身が空・途中までしか届かないことがある。サーバーが持っている間（30秒）は、もらい直す
         var why = null; try {
-          var r = await fetch(url('snapshot', 'req=' + d.req), { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status);
+          var r = await fetch(url('snapshot', 'req=' + d.req + (window.__twRoomPack ? '&pk=1' : '')), { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status);
           buf = await r.arrayBuffer(); if (!buf.byteLength || want && buf.byteLength !== want) throw new Error('作品が途中までしか届きませんでした（' + buf.byteLength + ' / ' + (want || '?') + ' バイト）');
         } catch (e) { why = e; }
         if (!why) break; if (tr >= 4 || closedByUs) throw why;
@@ -437,7 +439,10 @@
       }
       donor = d.donor; donorOwn = Number(d.own) || 0;
       appliedSeq = Number(d.seq) || 0;
-      if (await window.__twLoadProject(buf, '共同編集') === false) throw new Error(window.__twLastLoadError || '');   // 読み込めていないのに参加すると、空の画面が、みんなの作品として保存されてしまう
+      var open1 = async function (b) { if (await window.__twLoadProject(b, '共同編集') === false) throw new Error(window.__twLastLoadError || ''); }, lp = null;
+      if (window.__twRoomPack && window.__twSb3Pack.packed(buf)) { try { lp = await window.__twRoomPack.open(buf); } catch (e) { console.warn('[collab] 全部戻してから開きます', e); } }
+      if (lp) { await open1(lp.buf); try { await lp.fill(vmRef()); } catch (e) { console.warn('[collab] 全部戻してから開きます', e); await open1(buf); } }
+      else await open1(buf);   // 読み込めていないのに参加すると、空の画面が、みんなの作品として保存されてしまう
     } catch (e) { loading = false; status(/WebGL context/i.test(e && e.message) ? '画面(WebGL)を始められず、部屋に入れませんでした' : 'プロジェクトを読み込めませんでした: ' + (e && e.message || e)); return; }
     loading = false; becomeReady();
   }
@@ -1214,12 +1219,15 @@
   var ownPending = [], lastRealOp = 0;
   var applyQ = [], draining = false, maxAckedLn = 0, echoedLn = 0, lastAct = Date.now();
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  /* 同じ変数・リストを、何人かが同時に変えた時は、サーバーに最後に届いた物にそろえる。自分の分の方があとなら、先に届いていた相手の値では上書きしない */
+  var valOwn = {};   // 変数・リストのID → 自分が最後に送った番号と、サーバーでの順番
+  function valMine(id, seq) { var o = valOwn[id]; return !!o && (o.seq ? o.seq > seq : o.ln > echoedLn); }
   function applyRecord(rec) {
     if (rec.seq <= appliedSeq) return;
     appliedSeq = rec.seq;
     if (!(rec.e && rec.e.type === 'vm' && (rec.e.k === 'chk' || rec.e.k === 'fix'))) lastRealOp = rec.seq;
     if (rec.t) { var lk = rec.t.s ? '*' : ':' + rec.t.n; (lastTOp[lk] = lastTOp[lk] || {})[rec.cid] = rec.seq; }
-    if (rec.cid === CID) { if (rec.ln > echoedLn) echoedLn = rec.ln; ownPending = ownPending.filter(function (o) { return o.ln > echoedLn; }); return; }   // 自分の操作は、すでに画面に出ている
+    if (rec.cid === CID) { for (var vi in valOwn) if (valOwn[vi].ln === rec.ln) valOwn[vi].seq = rec.seq; if (rec.ln > echoedLn) echoedLn = rec.ln; ownPending = ownPending.filter(function (o) { return o.ln > echoedLn; }); return; }   // 自分の操作は、すでに画面に出ている
     if (rec.cid === donor && rec.ln <= donorOwn) return;           // もらったプロジェクトに、すでに入っている
     if (!(rec.e && rec.e.type === 'vm' && rec.e.k === 'chk')) opsDone++;
     applyQ.push(rec);
@@ -1258,6 +1266,8 @@
           if (rec.e.k === 'chk') { try { onChk(rec); } catch (e) { console.warn(e); } continue; }
           lastAct = Date.now();
           if (rec.e.k === 'fix') { try { await applyFix(rec); } catch (e) { console.warn('[collab] 中身をそろえられませんでした', e); } await scanExt(); continue; }
+          if (rec.e.k === 'list_gz' && valMine(rec.e.id, rec.seq)) continue;
+          if (rec.e.k === 'var_val' && (rec.e.items || []).some(function (x) { return valMine(x.id, rec.seq); })) rec.e = Object.assign({}, rec.e, { items: rec.e.items.filter(function (x) { return !valMine(x.id, rec.seq); }) });
           try { await applyVm(rec.e); varBase = varNow(); if (rec.e.k !== 'ext_add') await scanExt(rec.e); } catch (e) { console.warn('[collab] 操作を再生できませんでした', e, rec); }
           continue;
         }
@@ -1454,30 +1464,36 @@
   }
 
   var hugeAt = 0;
-  function hugeNote() {
+  function hugeNote(ok) {
     if (hugeAt && Date.now() - hugeAt < 600000) return; hugeAt = Date.now();
     var en = window.__twcLang && window.__twcLang() !== 'ja', o = document.getElementById('bfToast'); if (o) o.remove();
     var n = document.createElement('div'); n.id = 'bfToast'; n.style.width = 'max-content'; n.style.maxWidth = '90vw';
-    n.textContent = en ? 'The lists are too large to save to the room. Changes will be kept only on this screen until the lists get smaller.' : 'リストが大きすぎるため、部屋に自動保存できません。リストを小さくするまで、変更はこの画面にしか残りません。';
+    if (ok) { var N = window.__twObjNames || [], w = ok.filter(function (x) { return N.indexOf(x) < 0; }).map(function (x) { return '「' + x + '」'; }).join(''); n.textContent = en ? 'This project is very large, so lists that the program makes again (lists made by the OBJ block' + (w ? ', ' + w : '') + ') are saved empty in the room. Press the flag after reopening to make them again.' : '作品がとても大きいので、旗を押すと作り直されるリスト（OBJのブロックが作るリスト' + (w ? 'と' + w : '') + '）は、部屋には空で保存しました。開き直した時は、旗を押してください。'; }
+    else n.textContent = en ? 'The lists are too large to save to the room. Changes will be kept only on this screen until the lists get smaller.' : 'リストが大きすぎるため、部屋に自動保存できません。リストを小さくするまで、変更はこの画面にしか残りません。';
     document.body.appendChild(n); setTimeout(function () { n.remove(); }, 15000);
   }
   // ---------- 新しい人に、いまのプロジェクトを渡す ----------
   async function donate(d) {
     if (!ready) return;
     var vm = vmRef(); if (!vm) return;
-    if (window.__twIsHuge && window.__twIsHuge()) { hugeNote(); return; }   // 作ろうとするだけで、タブが落ちる
+    var huge = !!(window.__twIsHuge && window.__twIsHuge()), PK = PACKOK && window.__twRoomPack.use(vm, huge) ? window.__twRoomPack : null;
+    if (huge && !PK) { hugeNote(); return; }   // 作ろうとするだけで、タブが落ちる
     for (var w = 0; w < 60 && (queue.some(function (q) { return q.pending; }) || applyQ.length || draining); w++) await sleep(100);   // 追加中のスプライトなどが終わるまで待つ
     try { originals().forEach(tidy); } catch (_) {}
-    var seq = appliedSeq, own = ln, zip, origToJSON = vm.toJSON;
-    // ブロックのIDを、そのまま残して保存する（ふつうの保存は、IDを短く付け替えてしまい、相手の操作が合わなくなる）
-    vm.toJSON = function (t, A) { return origToJSON.call(this, t, Object.assign({}, A, { allowOptimization: false })); };
-    vm.__twNoConvert = true;   // Scratch用の変換をせず、元の拡張機能ブロックのまま相手に渡す
-    window.__twKeepPrims = true;   // 変数・リストの丸いブロックや入力欄も、省略形にせず、IDを残す。省略すると人ごとに別のIDになり、その後の操作が届かなくなる
-    try { zip = vm._saveProjectZip(); } catch (e) { console.warn(e); return; } finally { vm.toJSON = origToJSON; vm.__twNoConvert = false; window.__twKeepPrims = false; }
-    try {
-      var data = await zip.generateAsync({ type: 'arraybuffer', mimeType: 'application/x.scratch.sb3' });
-      await fetch(url('snapshot', 'room=' + ROOM + '&cid=' + CID + '&req=' + d.req + '&seq=' + seq + '&own=' + own), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: data });
-    } catch (e) { console.warn('[collab] プロジェクトを渡せませんでした', e); }
+    var seq = appliedSeq, own = ln, origToJSON = vm.toJSON;
+    var build = function () {
+      // ブロックのIDを、そのまま残して保存する（ふつうの保存は、IDを短く付け替えてしまい、相手の操作が合わなくなる）
+      vm.toJSON = function (t, A) { return origToJSON.call(this, t, Object.assign({}, A, { allowOptimization: false })); };
+      vm.__twNoConvert = true;   // Scratch用の変換をせず、元の拡張機能ブロックのまま相手に渡す
+      window.__twKeepPrims = true;   // 変数・リストの丸いブロックや入力欄も、省略形にせず、IDを残す。省略すると人ごとに別のIDになり、その後の操作が届かなくなる
+      try { return vm._saveProjectZip(); } finally { vm.toJSON = origToJSON; vm.__twNoConvert = false; window.__twKeepPrims = false; }
+    }, bin = function (z) { return z.generateAsync({ type: 'arraybuffer', mimeType: 'application/x.scratch.sb3' }); };
+    var post = function (data) { return fetch(url('snapshot', 'room=' + ROOM + '&cid=' + CID + '&req=' + d.req + '&seq=' + seq + '&own=' + own), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: data }); };
+    if (PK) {   // 大きいリストだけを、中身を変えずに小さく詰めて渡す。うまくいかなければ、下の今まで通りの形で渡す
+      try { var small = await PK.make(build, bin, huge); if (small.length > 6e7) throw new Error('詰めても大きすぎます'); var pr = await post(small); if (pr.ok || pr.status === 410) { if (huge && pr.ok && PK.left.length) hugeNote(PK.left.slice()); return; } if (pr.status === 422) PACKOK = false; throw new Error('HTTP ' + pr.status); }
+      catch (e) { console.warn('[collab] 今まで通りの形で渡します:', e && e.message || e); if (huge) { hugeNote(); return; } seq = appliedSeq; own = ln; }
+    }
+    try { await post(await bin(build())); } catch (e) { console.warn('[collab] プロジェクトを渡せませんでした', e); }
   }
 
   // ===================== スプライト・コスチューム・音の同期 =====================
@@ -1813,14 +1829,38 @@
   }
   function sendVarVals(items) {
     if (!items.length) return;
-    reserve(function () { return { type: 'vm', k: 'var_val', items: items }; });
+    reserve(function () { return { type: 'vm', k: 'var_val', items: items }; }); items.forEach(function (x) { valOwn[x.id] = { ln: ln, seq: 0 }; });
   }
   /* OBJファイルのような大きいリストの中身は、素材と同じ道で、圧縮して送る */
+  /* 巨大なリストは、1本の文字列にすると作れなかったりタブが落ちたりするので、少しずつ文字にする。区切りの改行は JSON では空白なので、前の版でもそのまま読める */
+  function listGz(v) {
+    var P = window.__twPack, S = 40000, pk = v.__pk ? { __pk: v.__pk } : null, a = pk ? null : v.value, n = pk ? pk.__pk.parts.length : Math.ceil(a.length / S), i = 0, E = new TextEncoder(), done = [];
+    var at = function (i) {
+      var h = i ? '\n,' : '['; if (pk) { var t = new TextDecoder().decode(pk.__pk.parts[i]); if (!/[^\n -~]|["\\]/.test(t)) return E.encode(h + '"' + t.replace(/\n/g, '","') + '"'); }   // ふつうの英数字だけなら、行に分けずに作れる
+      return E.encode(h + JSON.stringify(pk ? P.part(pk, i) : a.slice(i * S, i * S + S)).slice(1, -1));
+    };
+    if (!pk) for (var k = 0; k < n; k++) done.push(at(k));   // ふつうのリストは、送る前に書きかわることがあるので、先に写しを取る
+    var st = new ReadableStream({ pull: async function (c) { await sleep(0); if (i < n) { c.enqueue(pk ? at(i) : done[i]); if (!pk) done[i] = null; i++; } else { c.enqueue(E.encode((n ? '' : '[') + ']')); c.close(); } } });
+    return new Response(st.pipeThrough(new CompressionStream('gzip'))).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+  async function unGz(u8) {
+    var P = window.__twPack; if (u8.length < 1e6 || !P) return JSON.parse(await unzip1(u8));
+    var rd = new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(), dec = new TextDecoder(), mk = P.maker(), hold = [], cut = false;
+    var row = function (t, end) { t = t.slice(1); if (end) t = t.slice(0, t.lastIndexOf(']')); if (t) JSON.parse('[' + t + ']').forEach(mk.push); };
+    for (;;) {
+      var r = await rd.read(), t = r.done ? dec.decode() : dec.decode(r.value, { stream: true }), e;
+      while ((e = t.indexOf('\n')) >= 0) { hold.push(t.slice(0, e)); row(hold.join(''), false); hold = []; cut = true; await sleep(0); t = t.slice(e + 1); }
+      hold.push(t); if (r.done) break;
+    }
+    if (!cut) return JSON.parse(hold.join('')); row(hold.join(''), true); return mk.end();
+  }
+  window.__twListGz = [listGz, unGz];   // 試験用
   window.__twSendList = function (tg, v) {
     if (!ready || ROLE === 'view' || !tg || !v) return;
     pollDirect();
-    var str = JSON.stringify(v.value), tk = targetKey(tg);
-    reserve(async function () { var k = 'list-' + rand() + '.gz'; await putAsset(k, await zip1(str)); return { type: 'vm', k: 'list_gz', t: tk, id: v.id, n: v.name, key: k }; });
+    var big = v.__pk || v.value.length > 100000, gz = big && window.__twPack ? listGz(v) : null, str = gz ? null : JSON.stringify(v.value), tk = targetKey(tg); if (gz) gz.catch(function () {});
+    var mine = valOwn[v.id] = { ln: 0, seq: 0 };
+    reserve(async function () { try { var k = 'list-' + rand() + '.gz'; await putAsset(k, gz ? await gz : await zip1(str)); return { type: 'vm', k: 'list_gz', t: tk, id: v.id, n: v.name, key: k }; } catch (e) { if (valOwn[v.id] === mine) delete valOwn[v.id]; throw e; } }); mine.ln = ln;
   };
   function hookRuntimeValues() {
     var vm = vmRef(); if (!vm || !vm.runtime || vm.runtime.__twcVals) return;
@@ -1858,7 +1898,7 @@
         var v = tg.variables[it.id];
         if (!v) { [tg, st].forEach(function (t) { if (v || !t) return; for (var k in t.variables) { var x = t.variables[k]; if (x.name === it.n && (x.type || '') === (it.ty || '')) { v = x; break; } } }); }
         if (!v) return;
-        v.value = Array.isArray(it.v) ? it.v.slice() : it.v;
+        if (it.v && it.v.parts && window.__twPack) window.__twPack.put(v, it.v); else v.value = Array.isArray(it.v) ? it.v.length > 100000 ? it.v : it.v.slice() : it.v;
         if (it.ty === 'list') { try { rt.requestUpdateMonitor && rt.emit('MONITORS_UPDATE', rt._monitorState); } catch (_) {} }
       } catch (_) {}
     });
@@ -2136,7 +2176,7 @@
     var vm = vmRef(), rt = vm.runtime, prev = vm.editingTarget, tg;
     if (e.k === 'ext_add') return applyExt(e, vm);
     if (e.k === 'var_val') return applyVarVals(e, vm);
-    if (e.k === 'list_gz') { try { applyVarVals({ items: [{ t: e.t, id: e.id, n: e.n, ty: 'list', v: JSON.parse(await unzip1(await getAsset(e.key))) }] }, vm); delete assetCache[e.key]; vm.extensionManager.refreshBlocks(); } catch (er) { console.warn('[collab] リストの中身を受け取れませんでした', er); } return; }
+    if (e.k === 'list_gz') { try { applyVarVals({ items: [{ t: e.t, id: e.id, n: e.n, ty: 'list', v: await unGz(await getAsset(e.key)) }] }, vm); delete assetCache[e.key]; vm.extensionManager.refreshBlocks(); } catch (er) { console.warn('[collab] リストの中身を受け取れませんでした', er); } return; }
     if (e.k === 'cfg') { aiOps(); window.__twCfgApply(e); return; }   // 作品の設定
     if (e.k === 'mon') { applyMon(e); monBase = null; return; }
     if (e.k === 'props') { tg = findTarget(e.t); if (tg) { depth++; try { applyProps(tg, e.p || {}); } finally { depth--; } if (vm.editingTarget === tg) paintInfo(tg); } return; }

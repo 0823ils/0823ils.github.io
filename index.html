@@ -2727,7 +2727,7 @@ var bfInSkip = false;
 function bfInside(what) {
     if (document.getElementById('bf-inside')) return;
     var q = /^\d+$/.test(what) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    var url = '/boostfrog/?v=282&' + q + '&inside&lang=' + currentLang;
+    var url = '/boostfrog/?v=283&' + q + '&inside&lang=' + currentLang;
     if (window.parent !== window) { window.open(url.replace('&inside', ''), '_blank', 'noopener'); return; }
     var d = document.createElement('div'); d.id = 'bf-inside';
     d.innerHTML = '<iframe title="BoostFrog" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera" allowfullscreen></iframe><button type="button" aria-label="' + esc(ct('sb3Close')) + '"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
@@ -5287,7 +5287,7 @@ async function gdAddFile(f) {
             var im = await gdUploadImage(f);
             e.files[im.id] = { kind: 'image', url: im.url }; gdInsertToken('![](img:' + im.id + ')');
         } else {
-            var up = await gdUploadBlob(f, isSb3 ? 'application/x.scratch.sb3' : (isMov ? 'video/quicktime' : f.type), isSb3 ? f.name : undefined);
+            var up = await gdUploadBlob(isSb3 ? await sb3Small(f) : f, isSb3 ? 'application/x.scratch.sb3' : (isMov ? 'video/quicktime' : f.type), isSb3 ? f.name : undefined);
             var nm = isSb3 ? f.name.replace(/[\[\]\n]/g, '') : '';
             e.files[up.id] = { kind: isSb3 ? 'sb3' : 'video', url: up.url, thumbnail_url: up.thumbnail_url || '', name: nm, size: up.size || f.size };
             gdInsertToken('![' + nm + '](' + (isSb3 ? 'sb3' : 'vid') + ':' + up.id + ')');
@@ -8457,13 +8457,40 @@ function chatFileHTML(f) {
         '<span class="cf-icon">📎</span><span class="cf-body"><b>' + esc(f.name) + '</b><small>' + mb + ' ・ ' + esc(ct('fileDownload')) + '</small></span></a>';
 }
 
+// 送る .sb3 の大きいリストだけを、中身を変えずに小さく詰める(boostfrog/sb3pack.js)。小さくならない時や、うまくいかない時は、元のまま送る
+var sb3PackP = null;
+function sb3PackLoad() {
+    return sb3PackP || (sb3PackP = new Promise(function(ok, no) { var x = document.createElement('script'); x.src = '/boostfrog/sb3pack.js?v=1'; x.onload = function() { window.__twSb3Pack ? ok(window.__twSb3Pack) : no(new Error('sb3pack')); }; x.onerror = no; document.head.appendChild(x); }).catch(function(e) { sb3PackP = null; throw e; }));
+}
+async function sb3Small(f) {
+    if (f.size < 200000 || typeof CompressionStream !== 'function') return f;
+    try { var P = await sb3PackLoad(), r = await P.pack(await f.arrayBuffer()); return r ? new Blob([r], { type: f.type || 'application/x.scratch.sb3' }) : f; } catch (e) { console.warn('[sb3]', e); return f; }
+}
+// 「保存」: 詰めてある .sb3 は、普通の .sb3 に戻して渡す(ほかのアプリでも開けるように)。詰めていない物は、今まで通りのダウンロード
+document.addEventListener('click', async function(e) {
+    var a = e.target.closest && e.target.closest('.sb3-card a[download]'); if (!a || a.sb3Go || e.button || typeof DecompressionStream !== 'function') return;
+    e.preventDefault(); if (a.sb3Busy) return; a.sb3Busy = true;
+    var plain = function() { a.sb3Go = true; try { a.click(); } finally { a.sb3Go = false; } }, ac = new AbortController();
+    try {
+        var r = await fetch(a.href, { signal: ac.signal }); if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
+        var rd = r.body.getReader(), l = [], n = 0, x, sure = false;
+        while (!(x = await rd.read()).done) { l.push(x.value); n += x.value.length; if (!sure && n >= 46) { var h = new Uint8Array(await new Blob(l).slice(0, 46).arrayBuffer()); if (new TextDecoder('latin1').decode(h.subarray(30)) !== 'twpack/info.json') { ac.abort(); l = null; break; } sure = true; } }
+        if (!l || !sure) plain();
+        else {
+            var u = URL.createObjectURL(new Blob([await (await sb3PackLoad()).unpack(await new Blob(l).arrayBuffer())], { type: 'application/x.scratch.sb3' })), b = document.createElement('a');
+            b.href = u; b.download = a.getAttribute('download') || 'project.sb3'; document.body.appendChild(b); b.click(); b.remove(); setTimeout(function() { URL.revokeObjectURL(u); }, 60000);
+        }
+    } catch (err) { console.warn('[sb3]', err); plain(); }
+    a.sb3Busy = false;
+});
+
 // 添付した .sb3 をチャット内で実行できるカードにする。実行するまではiframeを読み込まない。
 function chatSb3CardHTML(f, mb) {
     return '<div class="sb3-card" data-src="' + esc(f.url) + '"><div class="sc-stage"></div><div class="sc-foot">' +
         '<div class="sc-head"><span class="sc-ico">sb3</span><span class="sc-body"><b>' + esc(f.name) + '</b><small>' + mb + '</small></span></div>' +
         '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">' + scRunHTML() + '</button>' +
         '<a class="sc-sub" href="' + esc(f.url) + '" download="' + esc(f.name) + '" target="_blank" rel="noopener">' + scIco('save') + esc(ct('sb3Save')) + '</a>' +
-        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=282&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '" title="' + esc(ct('sb3Open')) + '" aria-label="' + esc(ct('sb3Open')) + '">' + scIco('out') + 'BoostFrog</a></div></div></div>';
+        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=283&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '" title="' + esc(ct('sb3Open')) + '" aria-label="' + esc(ct('sb3Open')) + '">' + scIco('out') + 'BoostFrog</a></div></div></div>';
 }
 
 function scIco(k) {
@@ -8700,7 +8727,7 @@ async function chatAttUpload(mine) {
         } else if (mine.isImage) {
             blob = await chatCompressImage(f); stop();
             mine.preview = URL.createObjectURL(blob); mine.size = blob.size;
-        }
+        } else if (mine.sb3) { blob = await sb3Small(f); stop(); mine.size = blob.size; }
         renderAttachBar();
         var st = await apiCall('POST', '/api/chat/videos/start', { size: blob.size, type: mine.isImage ? 'image/jpeg' : vtype, name: (mine.sb3 || mine.other) ? f.name : undefined });
         mine.id = st.id; stop();
@@ -9152,7 +9179,7 @@ async function coOpen(id, mode, auto) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=282&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=283&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
     document.getElementById('co-overlay').classList.add('opening'); coBeat();
     document.body.classList.add('co-open');
@@ -9591,6 +9618,7 @@ async function pgPick(inp) {
             if (blob.size > CHAT_VIDEO_MAX) throw new Error('video_too_big');
             item.size = blob.size; item.compressing = false; item.progress = 0; pgFormPaint();
         }
+        if (isSb3) { blob = await sb3Small(f); item.size = blob.size; }
         var st = await apiCall('POST', '/api/chat/videos/start', { size: blob.size, type: type, name: (isSb3 || isVideo) ? upName : undefined });
         item.id = st.id;
         await chatPutFile(st.upload_url, st.headers, blob, function(p) { item.progress = p; var b = document.querySelector('.pg-prog i[data-i="' + form.files.indexOf(item) + '"]'); if (b) b.style.width = Math.round(p * 100) + '%'; });
@@ -11471,7 +11499,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=282&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=283&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

@@ -22,6 +22,7 @@
   }
   /* scaf.js が、リストを書き出す時に呼ぶ */
   root.__twListOut = function (v) {
+    if (root.__twPackOut) { var po = root.__twPackOut(v); if (po) return po; }   // 部屋に渡す時(roompack.js)
     if (v.__pk && !on) return root.__twPack.rows(v);   // 詰めたままにして、写しだけを渡す
     if (!on || !v.__pk && (!Array.isArray(v.value) || v.value.length <= EACH)) return v.value;
     var k = on.at.get(v); if (k === undefined) { k = on.lists.length; on.lists.push({ name: v.name, data: bytes(v) }); on.at.set(v, k); }

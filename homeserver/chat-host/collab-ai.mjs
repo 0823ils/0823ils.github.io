@@ -1503,10 +1503,10 @@ export async function runTool(host, name, a) {
     if (a.action === 'backup') { const x = await host.bk.make(a.name || ''); fin('バックアップを作りました'); return `バックアップ [${x.n}]${x.name ? '「' + x.name + '」' : ''} を作りました（${(x.bytes / 1048576).toFixed(1)}MB。コード・絵・音の全部）`; }
     if (a.action === 'diff') {
       const l = host.bk.list(), f = a.from ?? a.number ?? (l.length ? l[l.length - 1].n : null); if (f == null) throw new CodeError('くらべるバックアップがありません。先に action: "backup" で作ってください');
-      const A = host.bk.json(f), B = a.to != null ? host.bk.json(a.to) : null, d = projectDiff(A.json, B ? B.json : json, host.ext(), a.sprite ? (/^(stage|ステージ)$/i.test(a.sprite) ? 'Stage' : String(a.sprite)) : ''); return page(`[${A.x.n}] ${when(A.x.at)}${A.x.name ? '「' + A.x.name + '」' : ''} → ${B ? `[${B.x.n}] ${when(B.x.at)}` : '今'}（- 前 / + 後）\n` + (d.n ? d.text : '違いはありません'));
+      const A = await host.bk.json(f), B = a.to != null ? await host.bk.json(a.to) : null, d = projectDiff(A.json, B ? B.json : json, host.ext(), a.sprite ? (/^(stage|ステージ)$/i.test(a.sprite) ? 'Stage' : String(a.sprite)) : ''); return page(`[${A.x.n}] ${when(A.x.at)}${A.x.name ? '「' + A.x.name + '」' : ''} → ${B ? `[${B.x.n}] ${when(B.x.at)}` : '今'}（- 前 / + 後）\n` + (d.n ? d.text : '違いはありません'));
     }
     if (a.action === 'restore') {
-      if (a.number == null) throw new CodeError('number（戻すバックアップの番号）が必要です'); const A = host.bk.json(a.number);
+      if (a.number == null) throw new CodeError('number（戻すバックアップの番号）が必要です'); const A = await host.bk.json(a.number);
       if (!a.sprite && !(a.scripts && a.scripts.length)) {
         if (a.dry_run) { const d = projectDiff(json, A.json, host.ext(), ''); return page('まだ戻していません。戻すと変わる所（- 今 / + 戻したあと）:\n' + (d.n ? d.text : '違いはありません')); }
         const r = await host.bk.restore(a.number); host.seen.clear(); host.journal({ ai: 1, who: 'AI', sprite: '', text: `バックアップ [${r.x.n}] に、作品を丸ごと戻した` }); fin('バックアップに戻しました'); return `作品を丸ごと、バックアップ [${r.x.n}]（${when(r.x.at)}${r.x.name ? '「' + r.x.name + '」' : ''}）に戻しました。\n戻す前の状態は [${r.pre.n}] に残してあります。${r.people ? `部屋にいる${r.people}人の画面は、自動で読み込み直します` : ''}`;

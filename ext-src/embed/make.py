@@ -17,7 +17,7 @@ cut(r'<!-- 使う時に読む物.*?-->', '')
 cut(r'<script src="media\.js\?v=\d+"></script>', '<script>window.__TW_SCRATCH_MEDIA__={};</script>')
 cut(r'(?m)^  var ICONS=\{"twcobj"[^\n]*$', '  var ICONS={};')
 cut(r'<meta name="color-scheme" content="light dark">', '<meta name="color-scheme" content="light">')
-for f in ('info', 'cokey', 'aiops', 'collab', 'backpack', 'tools', 'restore', 'debug', 'app'):
+for f in ('info', 'cokey', 'aiops', 'collab', 'roompack', 'backpack', 'tools', 'restore', 'debug', 'app'):
     cut(r'<script src="%s\.js\?v=\d+"></script>' % f, '')
 # 絵(SVG)の大きさを測る場所: 隔離した画面の中では iframe の中身に触れないので、シャドウDOMの箱にする
 m = rd(os.path.join(D, 'scaf.js')); page, s = s, m   # 本体(scaf.js)は、ここだけ変えた物を w/ に作る
@@ -32,3 +32,5 @@ s = s[:i] + '\n<meta name="robots" content="noindex">\n<style>' + rd(os.path.joi
 j = s.rindex('</body>'); s = s[:j] + '<style id="bfe-css">' + rd(os.path.join(H, 'embed.css')) + '</style>\n' + s[j:]
 open(os.path.join(D, 'w', 'embed.html'), 'w', encoding='utf-8', newline='').write(s)
 import gzip; print('embed.html', len(s), 'gz', len(gzip.compress(s.encode())))
+# サーバーも、SB3を詰める部品は同じ物を使う
+open(os.path.join(H, '..', '..', 'homeserver', 'chat-host', 'sb3pack.mjs'), 'w', encoding='utf-8', newline='').write('// docs/boostfrog/sb3pack.js から make.py が作った物。直す時は、元の方を直す\nimport * as zlib from "node:zlib";\nglobalThis.__twZlib = zlib;\n' + rd(os.path.join(D, 'sb3pack.js')) + 'export default globalThis.__twSb3Pack;\n')

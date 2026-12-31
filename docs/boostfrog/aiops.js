@@ -79,7 +79,7 @@
     var listVar = function (n) { var s = rt.getTargetForStage().variables; for (var i in s) if (s[i].type === 'list' && s[i].name === n) return s[i]; return null; };
     async function keep(str) { var k = 'aiundo-' + rand() + '.txt'; await X.putAsset(k, new TextEncoder().encode(str)); return k; }
     async function sb3(b, k, p, undo) {
-      var Z = vm.exports.JSZip, z = await Z.loadAsync(b), only = (p.props && p.props.sprites || p.sprites || []).map(String), done = [], st = rt.getTargetForStage(), before = X.sprites();
+      if (window.__twSb3Pack && window.__twSb3Pack.packed(b)) b = await window.__twSb3Pack.unpack(b); var Z = vm.exports.JSZip, z = await Z.loadAsync(b), only = (p.props && p.props.sprites || p.sprites || []).map(String), done = [], st = rt.getTargetForStage(), before = X.sprites();
       if (k === 'sprite3') { await vm.addSprite(b.slice().buffer); await X.idle(); }
       else {
         var f = z.file('project.json'); if (!f) throw new Error('SB3の中身が見つかりません'); var pj = JSON.parse(await f.async('string')), l = (pj.targets || []).filter(function (t) { return !t.isStage && (!only.length || only.indexOf(t.name) >= 0); }), S = pj.targets.filter(function (t) { return t.isStage; })[0] || {};

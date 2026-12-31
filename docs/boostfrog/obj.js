@@ -198,20 +198,36 @@
   /* ---------- 巨大なOBJのリストを、詰めて持つ ----------
      何十万行もの文字を1行ずつ別々に持つと、それだけで1GB近くになる。OBJを読むブロックは詰めたまま読み、ほかの処理が中身(value)に触った時は、ふつうのリストに戻す */
   var PACK = 1000000, STEP = 40000;
+  var ENC = new TextEncoder();
+  /* c(写し)を書きかえて、1かたまりにする。詰められない中身なら null */
+  function chunk(c) {
+    for (var j = 0; j < c.length; j++) if (typeof c[j] === 'string') { if (c[j].charCodeAt(0) === 1) return null; } else { if (typeof c[j] !== 'number') return null; c[j] = '\u0001' + (Object.is(c[j], -0) ? '-0' : c[j]); }
+    var t = c.join('\n'); if (t.split('\n').length !== c.length || t.isWellFormed && !t.isWellFormed()) return null; return ENC.encode(t);
+  }
   function packList(v) {
     var a = v.__pk ? null : v.value; if (!a || !Array.isArray(a) || a.length < PACK) return false;
-    var E = new TextEncoder(), parts = [];
-    for (var i = 0; i < a.length; i += STEP) {
-      var m = Math.min(a.length, i + STEP), c = a.slice(i, m); for (var j = 0; j < c.length; j++) if (typeof c[j] === 'string') { if (c[j].charCodeAt(0) === 1) return false; } else { if (typeof c[j] !== 'number') return false; c[j] = '\u0001' + (Object.is(c[j], -0) ? '-0' : c[j]); }
-      var t = c.join('\n'); if (t.split('\n').length !== c.length || t.isWellFormed && !t.isWellFormed()) return false; parts.push(E.encode(t));
-    }
-    v.__pk = { n: a.length, parts: parts };
-    Object.defineProperty(v, 'value', { configurable: true, enumerable: true, get: function () { var x = rows(v); plain(v, x); return x; }, set: function (x) { plain(v, x); } }); return true;
+    var parts = []; for (var i = 0; i < a.length; i += STEP) { var b = chunk(a.slice(i, Math.min(a.length, i + STEP))); if (!b) return false; parts.push(b); }
+    attach(v, { n: a.length, parts: parts }); return true;
+  }
+  /* 詰めた中身を、リストに持たせる */
+  function attach(v, k) {
+    v.__pk = k;
+    Object.defineProperty(v, 'value', { configurable: true, enumerable: true, get: function () { var x = rows(v); plain(v, x); return x; }, set: function (x) { plain(v, x); } });
   }
   function plain(v, x) { v.__pk = null; Object.defineProperty(v, 'value', { configurable: true, enumerable: true, writable: true, value: x }); }
   function part(v, i) { var c = new TextDecoder().decode(v.__pk.parts[i]).split('\n'); for (var j = 0; j < c.length; j++) if (c[j].charCodeAt(0) === 1) c[j] = Number(c[j].slice(1)); return c; }
   function rows(v) { if (!v.__pk) return v.value; var o = []; for (var i = 0; i < v.__pk.parts.length; i++) { var c = part(v, i); for (var j = 0; j < c.length; j++) o.push(c[j]); } return o; }
-  root.__twPack = { pack: packList, rows: rows, part: part, len: function (v) { return v.__pk ? v.__pk.n : v.value.length; },
+  /* 行を足していくと、STEP行ずつ詰める。最後が短すぎる時や、詰められない行がある時は、ふつうの配列を返す */
+  function maker() {
+    var parts = [], buf = [], n = 0, bad = null;
+    function cut(c, ok) { if (bad) { for (var i = 0; i < c.length; i++) bad.push(c[i]); return; } var b = ok ? ENC.encode(c.join('\n')) : chunk(c.slice()); if (b) { parts.push(b); n += c.length; return; } bad = rows({ __pk: { parts: parts } }); parts = []; cut(c); }
+    var dirty = false;
+    return { push: function (x) { buf.push(x); dirty = true; if (buf.length === STEP) { cut(buf); buf = []; dirty = false; } },
+      clean: function (x) { buf.push(x); if (buf.length === STEP) { cut(buf, !dirty); buf = []; dirty = false; } },   // 改行のない、ふつうの英数字の行だと分かっている時
+      end: function () { if (buf.length) cut(buf); buf = []; return bad || (n < PACK ? rows({ __pk: { parts: parts } }) : { n: n, parts: parts }); } };
+  }
+  function put(v, x) { if (Array.isArray(x)) v.value = x; else attach(v, x); }
+  root.__twPack = { min: PACK, step: STEP, maker: maker, put: put, pack: packList, rows: rows, part: part, len: function (v) { return v.__pk ? v.__pk.n : v.value.length; },
     /* 前から順に読む。詰めてある時は、読んでいる所だけを文字に戻す */
     reader: function (v) { if (!v.__pk) { var a = v.value; return { n: a.length, at: function (i) { return a[i]; } }; } var k = -1, c = null, lo = 0, hi = 0; return { n: v.__pk.n, at: function (i) { if (i < lo || i >= hi) { k = Math.floor(i / STEP); c = part(v, k); lo = k * STEP; hi = lo + c.length; } return c[i - lo]; } }; } };
 
@@ -253,20 +269,45 @@
   async function pack(obj, mtl, imgs) {
     var use = [], base = function (x) { return x.name.split('/').pop().toLowerCase().replace(/ /g, '_'); }, no = function (g) { var i = use.indexOf(g); if (i < 0) i = use.push(g) - 1; return i + 1; };
     var l = slim(obj, mtl, function (x) { x = x.toLowerCase().replace(/\\+/g, '/').replace(/ /g, '_'); var g = imgs.filter(function (g) { var b = base(g); return x.slice(-b.length) === b && /[\/_]/.test(x[x.length - b.length - 1]); })[0]; return g ? no(g) : 0; });
+    var named = use.length > 0;
     if (!use.length && imgs.length) {   // 材質に画像が書かれていない時は、1枚なら全部に、何枚かなら名前が合う材質に貼る
       var names = {}, stem = function (g) { return base(g).replace(/\.[^.]+$/, ''); }; l.forEach(function (x) { var m = /^(?:usemtl|newmtl) (.*)/i.exec(x); if (m) names[m[1].toLowerCase()] = 1; });
       var of = function (n) { if (imgs.length === 1) return no(imgs[0]); var g = imgs.filter(function (g) { return stem(g).indexOf(n) >= 0 || n.indexOf(stem(g)) >= 0; })[0]; return g ? no(g) : 0; }, seen = {}, o = []; if (imgs.length === 1) o.push('map_Kd ' + no(imgs[0]));
       l.forEach(function (x) { o.push(x); var m = /^newmtl (.*)/i.exec(x); if (m) { var n = m[1].toLowerCase(), k = of(n); seen[n] = 1; if (k) o.push('map_Kd ' + k); } });
       var add = []; Object.keys(names).forEach(function (n) { if (seen[n]) return; var k = of(n); if (k) add.push('newmtl ' + n, 'map_Kd ' + k); }); var at = imgs.length === 1 ? 1 : 0; o.splice.apply(o, [at, 0].concat(add)); l = o;
     }
-    var max = use.length > 16 ? 32 : use.length > 4 ? 64 : 128; for (var i = 0; i < use.length; i++) { var p = await pixels(use[i], max); for (var j = 0; j < p.length; j++) l.push(p[j]); } return { lines: l, images: use.length };
+    var max = use.length > 16 ? 32 : use.length > 4 ? 64 : 128; for (var i = 0; i < use.length; i++) { var p = await pixels(use[i], max); for (var j = 0; j < p.length; j++) l.push(p[j]); } return { lines: l, images: use.length, named: named };
   }
-  root.__twObjSlim = slim; root.__twObjPack = pack;
-  root.__twObjAdd = function (name, lines, moves) {
+  /* 大きいOBJは、全文を一度に文字にすると、それだけで何GBも使う。少し読んでは、使う行だけにして詰め、読んだ分は捨てる。できる中身は pack と同じ */
+  var BIG = 2e7;
+  async function packBig(file, mtl, imgs, tell) {
+    var mk = root.__twPack.maker(), v = 0, t = 0, images = 0, uv = false, rest = '', dec = new TextDecoder(), rd = file.stream().getReader(), got = 0, last = 0;
+    var line = function (x) { if (typeof x === 'string') { var c = x.charCodeAt(0) | 32; if (c === 118 && x.charCodeAt(1) === 32) v++; else if (c === 102 && x.charCodeAt(1) === 32) { for (var i = 1, k = -2; i > 0; i = x.indexOf(' ', i + 1)) k++; t += k; } } mk.push(x); };
+    /* 空白などがもうそろっている所は、そろえ直さずに読む */
+    var ODD = /[^\n -~]|\\|  |\n |^ | \n| $/, quick = function (tx) {
+      var l = tx.split('\n'), push = mk.clean; for (var i = 0; i < l.length; i++) {
+        var x = l[i], c = x.charCodeAt(0), d = x.charCodeAt(1);
+        if (d === 32 && (c === 102 || c === 118)) { if (c === 118) v++; else { var p = x.indexOf(' ', 2), k = -1; for (; p > 0; p = x.indexOf(' ', p + 1)) k++; t += k; } push(x); }
+        else if (x) { var w = slim(x, '', null); if (w.length) line(w[0]); }
+      }
+    };
+    var head = await pack('', mtl, imgs), at = head.lines.findIndex(function (x) { return /^_tex /.test(x); }), tail = at < 0 ? [] : head.lines.splice(at); head.lines.forEach(line); images = head.images;
+    for (;;) {
+      var r = await rd.read(); rest += r.done ? dec.decode() : dec.decode(r.value, { stream: true }); if (r.value) got += r.value.length;
+      if (!r.done && rest.length < 1 << 22) continue;
+      /* 行の切れ目で分ける。「\\」で次の行へ続いている所では切らない */
+      var e = r.done ? rest.length : rest.length - 2; if (!r.done) for (; e >= 0; e--) { var c = rest.charCodeAt(e); if (c === 10) { var q = e - 1; if (rest.charCodeAt(q) === 13) q--; if (q >= 0 && rest.charCodeAt(q) !== 92) { e++; break; } } else if (c === 13 && rest.charCodeAt(e + 1) !== 10) { e++; break; } }
+      if (e > 0) { var tx = rest.slice(0, e); rest = rest.slice(e); if (ODD.test(tx)) { var l = slim(tx, '', null); for (var i = 0; i < l.length; i++) line(l[i]); } else quick(tx); }
+      if (r.done) break; if (tell && got - last > 3e7) { last = got; tell(Math.floor(got / file.size * 100)); }
+    }
+    uv = tail.length > 0; tail.forEach(function (x) { mk.push(x); }); return { lines: mk.end(), images: images, v: v, t: t, tex: uv };
+  }
+  root.__twObjSlim = slim; root.__twObjPack = pack; root.__twObjPackBig = packBig;
+  root.__twObjAdd = function (name, lines, moves, tex) {   // lines は、行の配列か、詰めた中身
     var vm = VM(), st = vm.runtime.getTargetForStage(), W = root.__inspWS; name = String(name).slice(0, 60);
     function list(n) { for (var i in st.variables) if (st.variables[i].type === 'list' && st.variables[i].name === n) return st.variables[i]; var id = null; try { if (W) id = W.createVariable(n, 'list', null, false).getId(); } catch (_) {} id = id || 'twcobj_' + n; if (!st.variables[id]) st.createVariable(id, n, 'list'); return st.variables[id]; }
     var mn = name.replace(/\.obj$/i, '') + '.動き', ml = null; if (moves && moves.length) { ml = list(mn); ml.value = moves; ml._monitorUpToDate = false; } else for (var i0 in st.variables) if (st.variables[i0].name === mn && st.variables[i0].type === 'list') { ml = st.variables[i0]; ml.value = []; ml._monitorUpToDate = false; }
-    var l = list(name); l.value = lines; l._monitorUpToDate = false; GEO.forEach(list); if (lines.some(function (x) { return /^_tex /.test(x); })) UVS.concat(TEX).forEach(list); try { vm.emitWorkspaceUpdate && !W && vm.emitWorkspaceUpdate(); vm.extensionManager.refreshBlocks && vm.extensionManager.refreshBlocks(); if (W && W.refreshToolboxSelection_) W.refreshToolboxSelection_(); } catch (_) {} if (root.__twxRefreshToolbox) root.__twxRefreshToolbox(ID); if (root.__twSendList) { root.__twSendList(st, l); if (ml) root.__twSendList(st, ml); } return l;
+    var l = list(name); root.__twPack.put(l, lines); l._monitorUpToDate = false; GEO.forEach(list); if (tex || Array.isArray(lines) && lines.some(function (x) { return /^_tex /.test(x); })) UVS.concat(TEX).forEach(list); try { vm.emitWorkspaceUpdate && !W && vm.emitWorkspaceUpdate(); vm.extensionManager.refreshBlocks && vm.extensionManager.refreshBlocks(); if (W && W.refreshToolboxSelection_) W.refreshToolboxSelection_(); } catch (_) {} if (root.__twxRefreshToolbox) root.__twxRefreshToolbox(ID); if (root.__twSendList) { root.__twSendList(st, l); if (ml) root.__twSendList(st, ml); } return l;
   };
   /* AIモデリングの画面から、作った物を直接入れる */
   root.__twObjPut = async function (name, lines, moves) { await ensure(VM()); root.__twObjAdd(String(name || 'モデル').replace(/(\.obj)?$/i, '.obj'), lines, moves); say('「' + name + '」を作品に入れました'); };
@@ -286,7 +327,15 @@
       var T = function (x) { return new Response(x).text(); }, m = fs.filter(function (x) { return /\.mtl$/i.test(x.name); }), o = fs.filter(function (x) { return !/\.mtl$/i.test(x.name); }); if (!o.length) return say('OBJファイルを選んでください');
       var mt = ''; for (var i = 0; i < m.length; i++) mt += await T(m[i]) + '\n';
       for (i = 0; i < o.length; i++) {
-        var pk; try { pk = await pack(await T(o[i]), mt, imgs); } catch (e) { console.warn('[obj]', e); say('画像を読み込めませんでした'); continue; } var l = pk.lines, v = 0, t = 0; l.forEach(function (x) { if (/^v /i.test(x)) v++; else if (/^f /i.test(x)) t += x.split(' ').length - 3; }); if (!t) { say('「' + o[i].name + '」に、形のデータがありません'); continue; }
+        var pk; try {
+          /* 画像があって材質に書かれていない時だけは、全部の材質の名前を見てから決めるので、今まで通り一度に読む */
+          if (o[i].size > BIG && (!imgs.length || (await pack('', mt, imgs)).named)) {
+            say('「' + o[i].name + '」を読み込んでいます…'); pk = await packBig(o[i], mt, imgs, function (p) { say('「' + o[i].name + '」を読み込んでいます… ' + p + '%'); });
+            if (!pk.t) { say('「' + o[i].name + '」に、形のデータがありません'); continue; }
+            root.__twObjAdd(o[i].name.replace(/(\.obj)?$/i, '.obj'), pk.lines, null, pk.tex); say('「' + o[i].name + '」を入れました。点 ' + pk.v + '、三角形 ' + pk.t + (pk.images ? '、画像 ' + pk.images + '枚' : '')); continue;
+          }
+          pk = await pack(await T(o[i]), mt, imgs);
+        } catch (e) { console.warn('[obj]', e); say('画像を読み込めませんでした'); continue; } var l = pk.lines, v = 0, t = 0; l.forEach(function (x) { if (/^v /i.test(x)) v++; else if (/^f /i.test(x)) t += x.split(' ').length - 3; }); if (!t) { say('「' + o[i].name + '」に、形のデータがありません'); continue; }
         root.__twObjAdd(o[i].name.replace(/(\.obj)?$/i, '.obj'), l); say('「' + o[i].name + '」を入れました。点 ' + v + '、三角形 ' + t + (pk.images ? '、画像 ' + pk.images + '枚' : ''));
       }
     }; f.click();

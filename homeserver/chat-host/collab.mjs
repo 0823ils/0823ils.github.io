@@ -248,6 +248,12 @@ export function createCollabHub(deps = {}) {
     }
   }
   loadAll();
+  // 置いてあるSB3が、詰めるとどれだけ小さくなるかを、1回だけ調べる(読むだけ)。結果は GET version に出る
+  const SCAN = 1, scanFile = path.join(dir, 'pack-scan.json'), scanRead = () => { try { return JSON.parse(fs.readFileSync(scanFile, 'utf8')); } catch { return null; } };
+  if (PK && env.COLLAB_SCAN !== '0') setTimeout(() => {
+    const old = scanRead(); if (old && old.v === SCAN) return;   // 途中で止まった時も、くり返さない
+    try { const c = spawn(process.execPath, ['--max-old-space-size=350', path.join(path.dirname(fileURLToPath(import.meta.url)), 'sb3scan.mjs'), dir, scanFile, String(SCAN)], { stdio: 'ignore' }), t = setTimeout(() => c.kill('SIGKILL'), 45 * 60000); t.unref(); c.on('error', () => {}); c.on('exit', () => clearTimeout(t)); process.once('exit', () => { try { c.kill('SIGKILL'); } catch {} }); c.unref(); } catch (e) { console.warn('[collab] SB3を調べられません:', e.message); }
+  }, Number(env.COLLAB_SCAN_MS) || 60000).unref();
 
   const hub = {
     max: maxPeers,
@@ -336,7 +342,7 @@ export function createCollabHub(deps = {}) {
         if (sub === 'version' && req.method === 'GET') {
           const here = path.dirname(fileURLToPath(import.meta.url)), sum = (f) => { try { return createHash('sha256').update(fs.readFileSync(path.join(here, f))).digest('hex').slice(0, 12); } catch { return ''; } };
           let last = null; try { last = JSON.parse(fs.readFileSync(path.join(here, 'deploy-status.json'), 'utf8')); } catch {}
-          return json(200, { collab: sum('collab.mjs'), ai: sum('collab-ai.mjs'), up: Math.round(process.uptime()), last });
+          return json(200, { collab: sum('collab.mjs'), ai: sum('collab-ai.mjs'), up: Math.round(process.uptime()), last, scan: scanRead() });
         }
         if (sub === 'rooms' && req.method === 'GET') {
           const keys = {};

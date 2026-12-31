@@ -10,17 +10,21 @@
   var T = root.__twBigMin || 0, EACH = T ? T - 1 : 1000, TOTAL = T ? 0 : 50000,   // __twBigMin は試験用: この個数以上のリストを全部対象にする
      FILES = ['project.json', 'tw_local_original.json'], NEED = ['Fast', 'Safe', 'Obj'], on = null, job = null, line = Promise.resolve();
   function VM() { return root.__scaf && root.__scaf.vm; }
-  function big(vm) { var n = 0; vm.runtime.targets.forEach(function (t) { if (t.isOriginal) for (var i in t.variables) { var v = t.variables[i]; if (v.type === 'list' && v.value.length > EACH) n += v.value.length; } }); return n > TOTAL; }
+  function len(v) { return v.__pk ? v.__pk.n : v.value.length; }
+  function big(vm) { var n = 0; vm.runtime.targets.forEach(function (t) { if (t.isOriginal) for (var i in t.variables) { var v = t.variables[i]; if (v.type === 'list' && len(v) > EACH) n += len(v); } }); return n > TOTAL; }
   /* 中身を、JSON の文字(UTF-8)にしておく。少しずつ作るので、巨大な1本の文字列はできない */
-  function bytes(a) {
+  function bytes(v) {
     var E = new TextEncoder(), parts = [], n = 0, STEP = 20000;
+    if (v.__pk) { for (var p = 0; p < v.__pk.parts.length; p++) { var d = JSON.stringify(root.__twPack.part(v, p)), w = E.encode((p ? ',' : '[') + d.slice(1, -1)); parts.push(w); n += w.length; } parts.push(E.encode(']')); return { parts: parts, size: n + 1 }; }
+    var a = v.value;
     for (var i = 0; i < a.length; i += STEP) { var s = JSON.stringify(a.slice(i, i + STEP)), b = E.encode((i ? ',' : '[') + s.slice(1, -1)); parts.push(b); n += b.length; }
     parts.push(E.encode(']')); return { parts: parts, size: n + 1 };
   }
   /* scaf.js が、リストを書き出す時に呼ぶ */
   root.__twListOut = function (v) {
-    if (!on || !Array.isArray(v.value) || v.value.length <= EACH) return v.value;
-    var k = on.at.get(v); if (k === undefined) { k = on.lists.length; on.lists.push({ name: v.name, data: bytes(v.value) }); on.at.set(v, k); }
+    if (v.__pk && !on) return root.__twPack.rows(v);   // 詰めたままにして、写しだけを渡す
+    if (!on || !v.__pk && (!Array.isArray(v.value) || v.value.length <= EACH)) return v.value;
+    var k = on.at.get(v); if (k === undefined) { k = on.lists.length; on.lists.push({ name: v.name, data: bytes(v) }); on.at.set(v, k); }
     return [on.key + k + '_'];
   };
   function fill(text, J, first) {
@@ -45,7 +49,7 @@
     } catch (e) { job = null; console.warn('[biglist] これまでのやり方で保存し直します:', e && e.message || e); return prev(type); }
   }
   /* 自動の保存(部屋・復元ポイント)では作れないほど大きいか。1本の文字列にできる長さと、1つのタブで使えるメモリを超えて、タブごと落ちるため */
-  root.__twIsHuge = function () { try { var vm = VM(), n = 0; vm.runtime.targets.forEach(function (t) { if (t.isOriginal) for (var i in t.variables) { var v = t.variables[i]; if (v.type === 'list') n += v.value.length; } }); return n > 12e6; } catch (_) { return false; } };
+  root.__twIsHuge = function () { try { var vm = VM(), n = 0; vm.runtime.targets.forEach(function (t) { if (t.isOriginal) for (var i in t.variables) { var v = t.variables[i]; if (v.type === 'list') n += len(v); } }); return n > 12e6; } catch (_) { return false; } };
   root.__twIsBig = function () { try { var vm = VM(); return !!vm && big(vm); } catch (_) { return false; } };   // restore.js が、復元ポイントの間隔を決めるのに使う
   function wrap() {
     var vm = VM(); if (!vm || !NEED.every(function (k) { return vm['__tw' + k + 'Wrapped']; })) return false; if (vm.__twBigWrapped) return true; vm.__twBigWrapped = true;

@@ -1710,7 +1710,7 @@
   function dumpTarget(t) {
     return JSON.stringify({ b: t.blocks._blocks, s: t.blocks._scripts,
       c: Object.keys(t.comments).map(function (id) { var c = t.comments[id]; return [id, c.blockId || null, c.text, c.x, c.y, c.width, c.height, !!c.minimized]; }),
-      v: Object.keys(t.variables).map(function (id) { var v = t.variables[id]; return [id, v.name, v.type || '', !!v.isCloud, v.type === 'broadcast_msg' || JSON.stringify(v.value || '').length > 20000 ? null : v.value]; }) });
+      v: Object.keys(t.variables).map(function (id) { var v = t.variables[id]; return [id, v.name, v.type || '', !!v.isCloud, v.type === 'broadcast_msg' || v.__pk || Array.isArray(v.value) && v.value.length > 20000 || JSON.stringify(v.value || '').length > 20000 ? null : v.value]; }) });
   }
   // 全員の中身が同じだと確かめられた時に、その状態を保存しておく。同時に編集した記録を、あとから再生し直すと、わずかに違う結果になることがあるため
   var agreeSeq = 0, agreeAt = 0;
@@ -1789,7 +1789,7 @@
     var m = {};
     vm.runtime.targets.forEach(function (t) {
       for (var id in t.variables) {
-        var v = t.variables[id], val = v.value, key = t.id + '|' + id;
+        var v = t.variables[id]; if (v.__pk) continue; var val = v.value, key = t.id + '|' + id;
         if (Array.isArray(val)) { if (val.length > 2000) continue; try { m[key] = JSON.stringify(val); } catch (_) {} }
         else if (val === null || typeof val !== 'object') m[key] = val;
       }
@@ -1800,7 +1800,7 @@
     var items = [], bytes = 0;
     vm.runtime.targets.forEach(function (t) {
       for (var id in t.variables) {
-        var v = t.variables[id], val = v.value, key = t.id + '|' + id, now;
+        var v = t.variables[id]; if (v.__pk) continue; var val = v.value, key = t.id + '|' + id, now;
         if (Array.isArray(val)) { if (val.length > 2000) continue; try { now = JSON.stringify(val); } catch (_) { continue; } }
         else if (val === null || typeof val !== 'object') now = val; else continue;
         if (!(key in before) || before[key] === now) continue;

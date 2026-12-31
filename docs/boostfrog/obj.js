@@ -38,22 +38,34 @@
         O.forEach(function (l) { l._monitorUpToDate = false; });
       }
       load(a, u) {
-        var t = u && u.target, src = lists(t)[lname(a.LIST)], uv = a.WHAT === 'uv', tx = a.WHAT === 'tex', O = out(tx ? TEX : uv ? UVS : GEO, t); if (a.MODE !== 'add') O.forEach(function (l) { l.value = []; }); O.forEach(function (l) { l._monitorUpToDate = false; }); if (!src) return;
+        var t = u && u.target, src = lists(t)[lname(a.LIST)], uv = a.WHAT === 'uv', tx = a.WHAT === 'tex', O = out(tx ? TEX : uv ? UVS : GEO, t); if (a.MODE !== 'add') O.forEach(function (l) { l.value = []; }); O.forEach(function (l) { l._monitorUpToDate = false; }); if (!src) return; var PK = typeof window !== 'undefined' && window.__twPack; if (PK) PK.pack(src); var rd = PK ? PK.reader(src) : { n: src.value.length, at: function (i) { return src.value[i]; } }, at0 = rd.at, N = rd.n;
         var v = O.map(function (l) { return l.value; }), base = v[0].length, mat = Object.create(null), cur = null, col = GRAY, num = function (x) { return Number(x) || 0; }, h = function (x) { return Math.round(num(x) * 255); };
+        /* 「v x y z」「f a b c」(間は空白1つ、3つだけ)の行は、切り分けずに読む。形が違えば 0 を返し、下のふつうの読み方に任せる */
+        var A1 = '', A2 = '', A3 = '', quick = function (s) {
+          if (typeof s !== 'string' || s.charCodeAt(1) !== 32) return 0; var h0 = s.charCodeAt(0); if (h0 !== 118 && h0 !== 102) return 0;
+          var p = s.indexOf(' ', 2), q = p > 2 ? s.indexOf(' ', p + 1) : -1; if (q <= p + 1 || q === s.length - 1 || s.indexOf(' ', q + 1) >= 0) return 0;
+          if (tx) return h0; A1 = s.slice(2, p); A2 = s.slice(p + 1, q); A3 = s.slice(q + 1); return h0; };
         if (tx) {
           var at = 0, nt = v[1].length, any = false;
-          for (var y = 0; y < src.value.length; y++) {
-            var z = String(src.value[y]).split(' ').filter(Boolean), o = String(z[0] || '').toLowerCase();
+          for (var y = 0; y < N; y++) {
+            var ln = at0(y), h1 = quick(ln); if (h1 === 102) { v[4].push(at); continue; } if (h1 === 118) continue;
+            var z = String(ln).split(' ').filter(Boolean), o = String(z[0] || '').toLowerCase();
             if (o === 'f') { for (var e = 3; e < z.length; e++) v[4].push(at); }
             else if (o === 'usemtl') at = mat[String(z[1]).toLowerCase()] || 0;
             else if (o === 'newmtl') { any = true; cur = String(z[1]).toLowerCase(); if (mat[cur] === undefined) mat[cur] = 0; else cur += ' '; }
             else if (o === 'map_kd') { var q0 = num(z[1]); if (q0) q0 += nt; if (any) mat[cur] = q0; else at = q0; }
-            else if (o === '_tex') { var c0 = num(z[1]) * num(z[2]); v[1].push(num(z[1])); v[2].push(num(z[2])); v[3].push(v[0].length + 1); while (c0-- > 0) v[0].push(src.value[++y]); }
+            else if (o === '_tex') { var c0 = num(z[1]) * num(z[2]); v[1].push(num(z[1])); v[2].push(num(z[2])); v[3].push(v[0].length + 1); while (c0-- > 0) v[0].push(at0(++y)); }
           }
           return;
         }
-        for (var i = 0; i < src.value.length; i++) {
-          var w = String(src.value[i]).split(' ').filter(Boolean), k = String(w[0] || '').toLowerCase();
+        for (var i = 0; i < N; i++) {
+          var ln = at0(i), h1 = quick(ln);
+          if (h1 === 118) { if (!uv) { v[0].push(num(A1)); v[1].push(num(A2)); v[2].push(num(A3)); } continue; }
+          if (h1 === 102 && A1.indexOf('/') < 0 && A2.indexOf('/') < 0 && A3.indexOf('/') < 0) {
+            if (uv) { v[2].push(0); v[3].push(0); v[4].push(0); continue; }
+            var g1 = num(A1), g2 = num(A2), g3 = num(A3); if (g1 > 0 && g2 > 0 && g3 > 0) { v[3].push(g1 + base); v[4].push(g2 + base); v[5].push(g3 + base); v[6].push(col); continue; }
+          }
+          var w = String(ln).split(' ').filter(Boolean), k = String(w[0] || '').toLowerCase();
           if (k === '_tex') i += num(w[1]) * num(w[2]);
           else if (k === (uv ? 'vt' : 'v')) { v[0].push(num(w[1])); v[1].push(num(w[2])); if (!uv) v[2].push(num(w[3])); }
           else if (k === 'f') {
@@ -182,6 +194,26 @@
   }
   root.__twObjTranspile = transpile; root.__twObjRestore = restore;
   if (typeof document === 'undefined') return;
+
+  /* ---------- 巨大なOBJのリストを、詰めて持つ ----------
+     何十万行もの文字を1行ずつ別々に持つと、それだけで1GB近くになる。OBJを読むブロックは詰めたまま読み、ほかの処理が中身(value)に触った時は、ふつうのリストに戻す */
+  var PACK = 1000000, STEP = 40000;
+  function packList(v) {
+    var a = v.__pk ? null : v.value; if (!a || !Array.isArray(a) || a.length < PACK) return false;
+    var E = new TextEncoder(), parts = [];
+    for (var i = 0; i < a.length; i += STEP) {
+      var m = Math.min(a.length, i + STEP), c = a.slice(i, m); for (var j = 0; j < c.length; j++) if (typeof c[j] === 'string') { if (c[j].charCodeAt(0) === 1) return false; } else { if (typeof c[j] !== 'number') return false; c[j] = '\u0001' + (Object.is(c[j], -0) ? '-0' : c[j]); }
+      var t = c.join('\n'); if (t.split('\n').length !== c.length || t.isWellFormed && !t.isWellFormed()) return false; parts.push(E.encode(t));
+    }
+    v.__pk = { n: a.length, parts: parts };
+    Object.defineProperty(v, 'value', { configurable: true, enumerable: true, get: function () { var x = rows(v); plain(v, x); return x; }, set: function (x) { plain(v, x); } }); return true;
+  }
+  function plain(v, x) { v.__pk = null; Object.defineProperty(v, 'value', { configurable: true, enumerable: true, writable: true, value: x }); }
+  function part(v, i) { var c = new TextDecoder().decode(v.__pk.parts[i]).split('\n'); for (var j = 0; j < c.length; j++) if (c[j].charCodeAt(0) === 1) c[j] = Number(c[j].slice(1)); return c; }
+  function rows(v) { if (!v.__pk) return v.value; var o = []; for (var i = 0; i < v.__pk.parts.length; i++) { var c = part(v, i); for (var j = 0; j < c.length; j++) o.push(c[j]); } return o; }
+  root.__twPack = { pack: packList, rows: rows, part: part, len: function (v) { return v.__pk ? v.__pk.n : v.value.length; },
+    /* 前から順に読む。詰めてある時は、読んでいる所だけを文字に戻す */
+    reader: function (v) { if (!v.__pk) { var a = v.value; return { n: a.length, at: function (i) { return a[i]; } }; } var k = -1, c = null, lo = 0, hi = 0; return { n: v.__pk.n, at: function (i) { if (i < lo || i >= hi) { k = Math.floor(i / STEP); c = part(v, k); lo = k * STEP; hi = lo + c.length; } return c[i - lo]; } }; } };
 
   /* ---------- 読み込み・保存につなぐ ---------- */
   function VM() { return root.__scaf && root.__scaf.vm; }

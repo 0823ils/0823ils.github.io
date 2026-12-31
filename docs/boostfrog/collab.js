@@ -1367,11 +1367,11 @@
   function fixVars(tg, ws, j) {
     try {
       if (j.type === 'change' && j.vn && j.newValue) return Object.assign({}, j, { newValue: resolveVar(tg, ws, j.newValue, j.vn, j.vt) });
-      if (j.type === 'create' && typeof j.xml === 'string' && /<field name="(VARIABLE|LIST)"/.test(j.xml)) {
+      if (j.type === 'create' && typeof j.xml === 'string' && /<field name="(VARIABLE|LIST2?)"/.test(j.xml)) {
         var d = new DOMParser().parseFromString('<x>' + j.xml + '</x>', 'text/xml'), ch = false;
         Array.prototype.forEach.call(d.getElementsByTagName('field'), function (f) {
-          var n = f.getAttribute('name'); if (n !== 'VARIABLE' && n !== 'LIST') return;
-          var id = f.getAttribute('id'), nid = resolveVar(tg, ws, id, f.textContent, f.getAttribute('variabletype') || (n === 'LIST' ? 'list' : ''));
+          var n = f.getAttribute('name'); if (n !== 'VARIABLE' && n !== 'LIST' && n !== 'LIST2') return;
+          var id = f.getAttribute('id'), nid = resolveVar(tg, ws, id, f.textContent, f.getAttribute('variabletype') || (/^LIST/.test(n) ? 'list' : ''));
           if (nid !== id) { f.setAttribute('id', nid); ch = true; }
         });
         if (ch) { var o = ''; Array.prototype.forEach.call(d.documentElement.childNodes, function (c) { o += new XMLSerializer().serializeToString(c); }); return Object.assign({}, j, { xml: o.replace(/ xmlns="[^"]*"/g, '') }); }
@@ -1591,7 +1591,7 @@
   }
   function targetHash(t) {             // [中身の指紋, 位置だけの指紋, ブロックとコメントの数]
     var bl = t.blocks._blocks, st = vmRef().runtime.getTargetForStage(), L = [], P = [], n = 0, vis = {};
-    var vn = function (f, k) { if (f && f.id && (k === 'VARIABLE' || k === 'LIST' || k === 'VAR' || k === 'BROADCAST_OPTION')) { var v = t.variables[f.id] || st.variables[f.id]; return v ? v.name : '?' + f.value; } return f ? String(f.value) : ''; };
+    var vn = function (f, k) { if (f && f.id && (k === 'VARIABLE' || k === 'LIST' || k === 'LIST2' || k === 'VAR' || k === 'BROADCAST_OPTION')) { var v = t.variables[f.id] || st.variables[f.id]; return v ? v.name : '?' + f.value; } return f ? String(f.value) : ''; };
     var node = function (id, d) {
       var b = bl[id]; if (!b) return '!'; if (vis[id]) return '@'; vis[id] = 1; if (!b.shadow) n++;
       var o = b.opcode + (b.shadow ? '~' : '');
@@ -2092,7 +2092,7 @@
     if (!/^data:application\/javascript;base64,/.test(url || '')) return '';
     if (window.__twIsBuiltinExtUrl && window.__twIsBuiltinExtUrl(url)) return (window.__twExtIds || []).filter(function (id) { return window.__twExtUrlOf(id) === url; })[0] || '';
     try {
-      var m = /\bid:\s*['"](localVars|localLists|extraMath|compress|twcobj)['"]/.exec(decodeURIComponent(escape(atob(url.slice(url.indexOf(',') + 1)))));
+      var m = /\bid:\s*['"](localVars|localLists|extraMath|compress|twcobj|twcfn)['"]/.exec(decodeURIComponent(escape(atob(url.slice(url.indexOf(',') + 1)))));
       return m ? m[1] : '';
     } catch (_) { return ''; }
   }

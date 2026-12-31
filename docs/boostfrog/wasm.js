@@ -66,7 +66,7 @@
   };
   /* WebAssemblyが書いたリストは、JSが中身を見たときに初めて写す(見張り)。何度も見られるリストは見張りをやめて、毎回、変わった所(256個ずつ)を写す */
   List.prototype.watch = function () {
-    var L = this; if (L.mode) return; if (!L.ok) L.arr = L.o.value; L.mode = 1; Object.defineProperty(L.o, 'value', { enumerable: true, configurable: true, get: function () { if (L.stale) { L.pull(); if (++L.seen > 2) L.unwatch(); } return L.arr; }, set: function (x) { L.unwatch(); L.stale = false; L.ok = false; L.o.value = x; } });
+    var L = this; if (L.mode) return; if (L.arr !== L.o.value) { L.ok = false; L.arr = L.o.value; } /* 前に写したあとで、JSが配列を入れかえていることがある */ L.mode = 1; Object.defineProperty(L.o, 'value', { enumerable: true, configurable: true, get: function () { if (L.stale) { L.pull(); if (++L.seen > 2) L.unwatch(); } return L.arr; }, set: function (x) { L.unwatch(); L.stale = false; L.ok = false; L.o.value = x; } });
   };
   List.prototype.unwatch = function () { if (this.mode !== 1) return; this.mode = 2; Object.defineProperty(this.o, 'value', { value: this.arr, writable: true, enumerable: true, configurable: true }); };
   List.prototype.wrote = function () {

@@ -1,4 +1,5 @@
 # ===== 動き: 体や生き物に骨を入れ、数字で決めた動きを GLB に書きこむ =====
+import re
 _FAM = []
 _MV, _RIG = {}, {}   # 動き: {持ち主: {名前: (秒, fps, 関数)}}、生き物の骨
 
@@ -130,7 +131,7 @@ def _eu(v):   # 度 (x, y, z) → 行列。Blender の向き
 _GB = np.array([[1., 0, 0], [0, 0, 1], [0, -1, 0]])   # Blender → GLB の向き
 
 
-def _frames(T, fps, loop): n = max(2, int(round(T * fps))) + 1; return np.linspace(0, T, min(n, 97))
+def _frames(T, fps, loop): n = max(2, int(round(T * fps))) + 1; return np.linspace(0, T, min(n, max(97, int(T * 24) + 1)))
 
 
 def _toward(u, v):   # u を v へ回す、いちばん短い回し方
@@ -310,18 +311,20 @@ def _rig_pre():   # 書き出す前: 点に骨の重みを付ける
         if k[0] == 'b' and k[1] in _BD: R.append(_body_anim(_BD[k[1]]))
         elif k[0] == 'c' and k[1] in _RIG and k[1] in bpy.data.objects: R.append(_creature_anim(k[1]))
         elif k[0] == 'g' and k[1] in _GR: R.append(_generic_anim(k[1]))
+        elif k[0] == 's' and k[1] in bpy.data.objects: R.append(_sim_anim(k[1]))
     for g in R:
         for n, W in g['w'].items():
             if n in bpy.data.objects: _wattr(bpy.data.objects[n], W)
     _SCUL['rig'] = R; mv = {}
     for k, d in _MV.items():
         for n, (T, fps, f, loop) in d.items(): mv[n] = [n, round(max(T, mv.get(n, [0, 0])[1]), 3), bool(loop)]
+    for q in SCENE.get('phys', []): mv[q['name']] = [q['name'], round(max(q['secs'] + q['wait'], mv.get(q['name'], [0, 0])[1]), 3), False]
     SCENE['moves'] = list(mv.values()); return bool(_MV)
 
 
 def _rig_post(path='/out/model.glb'):   # 書き出した GLB に、骨と動きを足す
     R = _SCUL.pop('rig', [])
-    if not _MV: return
+    if not _MV and not _MO: return
     b = open(path, 'rb').read(); n = int.from_bytes(b[12:16], 'little'); j = json.loads(b[20:20 + n]); B = bytearray(b[28 + n:]); nodes, acc, bv = j['nodes'], j['accessors'], j['bufferViews']; by = {}; [by.setdefault(x.get('name'), []).append(i) for i, x in enumerate(nodes)]; mg = lambda a: {5126: np.float32, 5123: np.uint16, 5121: np.uint8, 5125: np.uint32}[a['componentType']]
     def put(a, typ, ct, mm=False, tgt=None):
         a = np.ascontiguousarray(a); B.extend(b'\0' * (-len(B) % 4)); bv.append({'buffer': 0, 'byteOffset': len(B), 'byteLength': a.nbytes, **({'target': tgt} if tgt else {})}); B.extend(a.tobytes()); acc.append({'bufferView': len(bv) - 1, 'componentType': ct, 'count': len(a), 'type': typ, **({'min': np.atleast_1d(a.min(0)).astype(float).tolist(), 'max': np.atleast_1d(a.max(0)).astype(float).tolist()} if mm else {})}); return len(acc) - 1
@@ -349,18 +352,29 @@ def _rig_post(path='/out/model.glb'):   # 書き出した GLB に、骨と動き
                 if p >= 0 and np.abs(L - np.eye(3)).max() < 1e-5: continue
                 q = np.array([_q(m) for m in L]); s = np.sign((q[1:] * q[:-1]).sum(1)); s[s == 0] = 1; q[1:] *= np.cumprod(s)[:, None]; chan(A, base + i, 'rotation', tm, q)
             chan(A, base + pr.index(-1), 'translation', tm, MS @ _GB.T)
+            if name in g.get('tr', {}): [chan(A, base + i, 'translation', tm, g['tr'][name][:, i - 1] @ _GB.T) for i in order[1:]]
+            if name in g.get('sc', {}): [chan(A, base + i, 'scale', tm, g['sc'][name][:, i - 1]) for i in order[1:]]
     for (k, n_), d in _MV.items():   # ふつうの物
         if k != 'o': continue
         ids = by.get(n_, [])
         for name, (T, fps, f, loop) in d.items():
-            _rest(f, {'move': 0., 'turn': 0., 'size': 1.}); A = anim(name); ts = _frames(T, fps, loop); K = [f(float(t)) for t in ts]
+            mo_ = _MO.get(n_.split('.')[0] if n_ not in _MO else n_, []); _rest(f, {'move': 0., 'turn': 0., 'size': 1., **{q: 0. for q in mo_}}); A = anim(name); ts = _frames(T, fps, loop); K = [f(float(t)) for t in ts]
             if K and 'turn' in K[0] and np.ptp([np.ravel(x.get('turn', 0))[-3:] for x in K], 0).max() > 300: ts = _frames(T, max(fps, 24 * abs(np.ptp([np.ravel(x['turn'])[-3:] for x in K], 0).max()) / 360 / T * .5), loop); K = [f(float(t)) for t in ts]
             tm = put(ts.astype(np.float32), 'SCALAR', 5126, True)
             for i in ids:
                 x = nodes[i]; t0 = np.array(x.get('translation', (0, 0, 0)), float); q0 = np.array(x.get('rotation', (0, 0, 0, 1)), float); a, b_, c, w = q0; R0 = np.array([[1 - 2 * (b_ * b_ + c * c), 2 * (a * b_ - c * w), 2 * (a * c + b_ * w)], [2 * (a * b_ + c * w), 1 - 2 * (a * a + c * c), 2 * (b_ * c - a * w)], [2 * (a * c - b_ * w), 2 * (b_ * c + a * w), 1 - 2 * (a * a + b_ * b_)]])
                 if any('turn' in q for q in K): q = np.array([_q(R0 @ _GB @ _eu(np.broadcast_to(np.ravel(v.get('turn', 0.)), 3) if np.size(v.get('turn', 0.)) != 1 else (0, 0, float(np.ravel(v['turn'])[0]))) @ _GB.T) for v in K]); s = np.sign((q[1:] * q[:-1]).sum(1)); s[s == 0] = 1; q[1:] *= np.cumprod(s)[:, None]; chan(A, i, 'rotation', tm, q); x.setdefault('rotation', [0, 0, 0, 1])
                 if any('move' in q for q in K): chan(A, i, 'translation', tm, np.array([t0 + _GB @ np.asarray(q.get('move', (0, 0, 0)), float) for q in K])); x.setdefault('translation', [0, 0, 0])
+                if mo_ and any(z in q for q in K for z in mo_): A['samplers'].append({'input': tm, 'output': put(np.array([[float(np.ravel(q.get(z, 0.))[0]) for z in mo_] for q in K], np.float32).ravel(), 'SCALAR', 5126), 'interpolation': 'LINEAR'}); A['channels'].append({'sampler': len(A['samplers']) - 1, 'target': {'node': i, 'path': 'weights'}})
                 if any('size' in q for q in K): s0 = np.array(x.get('scale', (1, 1, 1)), float); chan(A, i, 'scale', tm, np.array([s0 * np.broadcast_to(np.asarray(q.get('size', 1.), float), 3) for q in K])); x.setdefault('scale', [1, 1, 1])
+    MN = {x['mesh']: _MO[x['name']] for x in nodes if x.get('name') in _MO and 'mesh' in x}
+    for mi, m in enumerate(j['meshes']):
+        for p in m['primitives']:
+            q = sorted((k for k in p['attributes'] if re.fullmatch('_M\\d+', k)), key=lambda k: int(k[2:])); tg = [p['attributes'].pop(k) for k in q]
+            if tg and mi in MN:
+                for t_ in tg:
+                    if t_ not in done: done[t_] = put((read(t_) @ _GB.T).astype(np.float32), 'VEC3', 5126, True)
+                p['targets'] = [{'POSITION': done[t_]} for t_ in tg]; m['weights'] = [0.] * len(tg); m['extras'] = {**m.get('extras', {}), 'targetNames': MN[mi][:len(tg)]}
     for m in j['meshes']:
         for p in m['primitives']:
             a = p['attributes']; J_, W_ = a.pop('_J', None), a.pop('_W', None)

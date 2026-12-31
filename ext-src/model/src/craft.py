@@ -525,10 +525,10 @@ def handle(req):
     t = time.perf_counter(); rep = {'ok': True}; buf = io.StringIO(); WARN.clear(); code = req['job'].get('code', '')
     try:
         with contextlib.redirect_stdout(buf): rep['reuse'] = _run_code(code)
-        t1 = time.perf_counter(); _pre(); _finish(); _edits(); rep.update(_report()); mv_ = _rig_pre(); rep.update(SCENE); rep['links'] = {k: v for k, v in _LK.items()}; rep['check'] = _check(); t2 = time.perf_counter()
+        t1 = time.perf_counter(); _pre(); _finish(); _idpre(req); _edits(); rep.update(_report()); rep.update(_idpost()); mv_ = _rig_pre(); rep.update(SCENE); rep['links'] = {k: v for k, v in _LK.items()}; rep['check'] = _check(); t2 = time.perf_counter()
         os.makedirs('/out', exist_ok=True)
         if rep['tris']:
-            bpy.ops.export_scene.gltf(filepath='/out/model.glb', export_format='GLB', export_image_format='AUTO', export_jpeg_quality=88, export_apply=False, export_vertex_color='ACTIVE', export_animations=False, export_attributes=mv_, export_cameras=False, export_lights=True, export_import_convert_lighting_mode='COMPAT', export_yup=True, use_visible=False)
+            bpy.ops.export_scene.gltf(filepath='/out/model.glb', export_format='GLB', export_image_format='AUTO', export_jpeg_quality=88, export_apply=False, export_vertex_color='ACTIVE', export_animations=False, export_attributes=mv_ or bool(_MO), export_cameras=False, export_lights=True, export_import_convert_lighting_mode='COMPAT', export_yup=True, use_visible=False)
         if rep['tris']: _rig_post(); _matpost()
         if req['job'].get('blend'): bpy.ops.wm.save_as_mainfile(filepath='/out/model.blend', copy=True, compress=True)
         rep['ms'] = [round((b - a) * 1000) for a, b in ((t, t1), (t1, t2), (t2, time.perf_counter()))]

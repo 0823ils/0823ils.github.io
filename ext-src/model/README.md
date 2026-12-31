@@ -3,7 +3,7 @@
 `docs/boostfrog/w/model.html` のソース。Blender の WebAssembly 版（[@knervous/blender-web](https://github.com/knervous/blender-wasm) 0.0.5）を、画面なしで動かす。
 Blender の本体は jsDelivr の npm 配布から読み込み、このリポジトリには入れていない。
 
-作り直し方: このフォルダで `npm i three@0.180.0 three-gpu-pathtracer@0.0.24 three-mesh-bvh@0.9.2 meshoptimizer@1.3.0 esbuild @knervous/blender-web@0.0.5 --legacy-peer-deps` のあと `node build.mjs`
+作り直し方: このフォルダで `npm i three@0.180.0 three-gpu-pathtracer@0.0.24 three-mesh-bvh@0.9.2 meshoptimizer@1.3.0 esbuild mp4-muxer@5.2.2 @knervous/blender-web@0.0.5 --legacy-peer-deps` のあと `node build.mjs`
 
 ライセンス: このフォルダと `model.html` は GPL-3.0-or-later（Blender と blender-web に合わせる）。three.js は MIT。作ったモデルは対象外。
 

@@ -302,6 +302,12 @@ export function createCollabHub(deps = {}) {
           return json(200, { on: !!room.aiKey, roomKey: room.aiKey ? room.id + '-' + room.aiKey : '' });
         }
 
+        // いま動いているプログラムの番号と、最後の入れ替えの結果(vps/twc-pull.sh が書く)
+        if (sub === 'version' && req.method === 'GET') {
+          const here = path.dirname(fileURLToPath(import.meta.url)), sum = (f) => { try { return createHash('sha256').update(fs.readFileSync(path.join(here, f))).digest('hex').slice(0, 12); } catch { return ''; } };
+          let last = null; try { last = JSON.parse(fs.readFileSync(path.join(here, 'deploy-status.json'), 'utf8')); } catch {}
+          return json(200, { collab: sum('collab.mjs'), ai: sum('collab-ai.mjs'), up: Math.round(process.uptime()), last });
+        }
         if (sub === 'rooms' && req.method === 'GET') {
           const keys = {};
           for (const kv of String(url.searchParams.get('ok') || '').split(',').slice(0, 200)) { const m = /^([a-z0-9]{6,16}):([a-f0-9]{6,64})$/.exec(kv); if (m) keys[m[1]] = m[2]; }

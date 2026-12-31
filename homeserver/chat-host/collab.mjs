@@ -103,7 +103,10 @@ export function createCollabHub(deps = {}) {
   }
 
   // 新しく入った人のために、すでにいる人に、いまの状態を頼む。答えがなければ、次の人に頼む
+  // 保存してある作品が今と同じなら、だれにも頼まずに渡す。少し進んでいる時は、2.5秒だけ頼んでみて、返事がなければ「保存＋そのあとの操作」を渡す
+  const whole = (room) => room.hasSnap && (room.snapSeq === room.seq || (room.log.length > 0 && room.log[0].seq <= room.snapSeq + 1 && room.log[room.log.length - 1].seq === room.seq));
   function askDonor(room, joiner) {
+    if (whole(room) && (room.snapSeq === room.seq || joiner.tried?.size) && giveStored(room, joiner)) return;
     const tried = joiner.tried || (joiner.tried = new Set());
     const donors = live(room).filter(p => p.cid !== joiner.cid && !p.needsSnap && !tried.has(p.cid))
       .sort((a, b) => (a.role === 'view') - (b.role === 'view') || a.joined - b.joined);
@@ -117,7 +120,7 @@ export function createCollabHub(deps = {}) {
     const req = randomBytes(8).toString('hex');
     joiner.req = req;
     send(donor, 'snap_req', { req, for: joiner.cid });
-    joiner.wait = setTimeout(() => { if (joiner.needsSnap && joiner.req === req) askDonor(room, joiner); }, donorWaitMs);
+    joiner.wait = setTimeout(() => { if (joiner.needsSnap && joiner.req === req) askDonor(room, joiner); }, whole(room) ? Math.min(2500, donorWaitMs) : donorWaitMs);
     if (joiner.wait.unref) joiner.wait.unref();
   }
 

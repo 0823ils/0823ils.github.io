@@ -483,9 +483,9 @@ def _report():
 SCENE = {}
 
 
-def light(at, color='#ffd2a0', power=40, radius=.08, size=None, to=None):
-    """部屋の明かり。power はワットのような目安（ペンダント20、部屋60）。何個でもよい。size=(幅,高さ)m で、面で光る大きな明かりになる(影がやわらかい。to=(x,y,z) を向く)"""
-    if size is not None: s = tuple(np.broadcast_to(np.asarray(size, float), 2)); SCENE.setdefault('areas', []).append([[float(x) for x in at], [float(x) for x in (to if to is not None else (at[0], at[1], 0))], _lin(_hex(color)).tolist(), float(power), float(s[0]), float(s[1])]); return None
+def light(at, color='#ffd2a0', power=40, radius=.08, size=None, to=None, show=False):
+    """部屋の明かり。power はワットのような目安（ペンダント20、部屋60）。何個でもよい。size=(幅,高さ)m で、面で光る大きな明かりになる(影がやわらかい。to=(x,y,z) を向く)。光る面そのものは写らない。写す時は show=True"""
+    if size is not None: s = tuple(np.broadcast_to(np.asarray(size, float), 2)); SCENE.setdefault('areas', []).append([[float(x) for x in at], [float(x) for x in (to if to is not None else (at[0], at[1], 0))], _lin(_hex(color)).tolist(), float(power), float(s[0]), float(s[1]), bool(show)]); return None
     l = bpy.data.lights.new('明かり', 'POINT'); l.color = _lin(_hex(color)); l.energy = power; l.shadow_soft_size = radius; o = bpy.data.objects.new('明かり', l); bpy.context.scene.collection.objects.link(o); o.location = at; return o
 
 
@@ -541,7 +541,10 @@ def handle(req):
 
 
 def code_mv(code):   # 動きの文だけを取り出す。変わらなければ、体の動きの計算を使い回す
-    try: return '\n'.join(ast.get_source_segment(code, n) or '' for n in ast.parse(code).body if any(isinstance(m, ast.Name) and m.id in ('motion', 'gait') for m in ast.walk(n)))
+    try:
+        T = ast.parse(code).body; has = lambda n: any(isinstance(m, ast.Name) and m.id in ('motion', 'gait', 'spin') for m in ast.walk(n))
+        if any(isinstance(n, (ast.FunctionDef, ast.ClassDef)) and has(n) for n in T): return code   # 自作の関数の中で動かしている時は、呼び方が変わることもある
+        return '\n'.join(ast.get_source_segment(code, n) or '' for n in T if has(n))
     except SyntaxError: return ''
 
 

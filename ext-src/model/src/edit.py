@@ -42,6 +42,7 @@ _PURE = {'mat', 'toon', 'sin', 'cos', 'noise', 'fbm', 'soft', 'Vector', 'Matrix'
 _BODY = {'body_lines', 'face_lines', 'hair', 'hairdo', 'garment', 'skin', 'shoe', 'marks', 'sculpt', 'detail', 'ear', 'nails', 'fabric', 'paint', 'attach', 'wrap', 'around', 'band', 'button', 'sheet', 'loft', 'scalp', 'braid', 'iris', 'lash', 'brow', 'pose', 'express', 'art'}
 _LATE = {'pose', 'express'}
 _INC = {'ok': False}
+_NN = [0]
 
 
 class _Redo(Exception): pass
@@ -112,14 +113,16 @@ def _plan(code):
     for i, s in enumerate(S):
         if s.plain or s.always: s.comp = None; continue
         s.comp = root(i); C.setdefault(s.comp, []).append(i)
-    mv = {x for s in S if s.calls & {'motion', 'gait'} for x in s.reads | s.strs}; g = '|'.join(s.src for s in S if 'look' in s.calls); keys = {}
+    lk = '|'.join(s.src + s.deps for s in S if 'link' in s.calls); mv = {x for s in S if s.calls & {'motion', 'gait'} for x in s.reads | s.strs}; g = '|'.join(s.src for s in S if 'look' in s.calls); keys = {}
     for c, l in C.items():
         late = []
         for i in reversed(l):
             if S[i].calls & _LATE and not (S[i].calls - _LATE - _PURE) and not S[i].writes: late.insert(0, i)
             else: break
         for i in l: S[i].late = i in late
-        hv = any(x in mv for i in l for x in S[i].writes | S[i].firsts); keys[c] = (_hash([g, hv] + [S[i].src + '\0' + S[i].deps for i in l if i not in late]), _hash([S[i].src + '\0' + S[i].deps for i in late]))
+        hv = any(x in mv for i in l for x in S[i].writes | S[i].firsts); mx = lk if any(S[i].calls & {'motion', 'spin'} for i in l) else ''
+        if any(S[i].calls & {'link', 'edit', 'photo'} for i in l): _NN[0] += 1; mx = ('毎回', _NN[0])   # 形を作る文の中で、親子や手直しもしている。使い回すと抜けるので、毎回作る
+        keys[c] = (_hash([g, hv, mx] + [S[i].src + '\0' + S[i].deps for i in l if i not in late]), _hash([S[i].src + '\0' + S[i].deps for i in late]))
     return S, C, keys, wild
 
 
@@ -186,14 +189,14 @@ def _run_plan(S, C, keys, full):
             if o.name not in keepn and o.name not in made: bpy.data.objects.remove(o)
         for d in _DICTS():
             for k in [k for k in d if k not in own and k not in keepn and k not in made]: del d[k]
-    SCENE.clear(); _MV.clear(); _LK.clear(); _ED.clear(); _PH.clear()
+    SCENE.clear(); _MV.clear(); _REC.clear(); _LK.clear(); _ED.clear(); _PH.clear()
     if not full: _sweep()
     _rnd.seed(1); np.random.seed(1); G = dict(API); G.update(random=_rnd, __name__='model')
     if not full:
         for c, v in use.items(): G.update({k: oG[k] for k in v['vars'] if k in oG})
     comps = {}; _INC['comps'] = comps; _INC['ok'] = True; have = _names(); dk = [set(d) for d in _DICTS()]; last = {}
     for c, l in C.items(): last[l[-1]] = c
-    cur = {c: dict(key=keys[c], objs=set(), dk=set(), vars=set(), bodies=[], rng={}, sc=[], pose0={}, warn=[]) for c in C if c not in use}
+    cur = {c: dict(key=keys[c], objs=set(), dk=set(), vars=set(), bodies=[], rng={}, sc=[], mv=[], pose0={}, warn=[]) for c in C if c not in use}
     for c, v in use.items(): v['key'] = keys[c]
     for i, s in enumerate(S):
         c = s.comp; k0 = (_g.k, _rnd.getstate())
@@ -203,13 +206,14 @@ def _run_plan(S, C, keys, full):
                 if r[0] != k0: raise _Redo
                 _g.k = r[1][0]; _rnd.setstate(r[1][1])
             for k, x in v['sc']: _sc_add(k, x) if k[0] == C[c].index(i) else None
+            [_reg(*x) for q, x in v['mv'] if q == C[c].index(i)]
             [WARN.append(w) for q, w in v['warn'] if q == C[c].index(i)]
             if i in last: comps[c] = v
             continue
         v = cur.get(c) or use.get(c)
         if c is not None and s.late:
             for n in v['bodies']: v['pose0'].setdefault(n, {k: _cp.copy(_BD[n].__dict__[k]) if k in _BD[n].__dict__ else _St for k in _POSE_A})
-        s0 = {k: (len(x) if isinstance(x, list) else x) for k, x in SCENE.items()}; nw = len(WARN)
+        s0 = {k: (len(x) if isinstance(x, list) else x) for k, x in SCENE.items()}; nw = len(WARN); nm = len(_REC)
         exec(compile(ast.Module([s.node], []), 'model.py', 'exec'), G)
         now = _names()
         if c is None:
@@ -219,7 +223,7 @@ def _run_plan(S, C, keys, full):
         if gone and any(gone & w['objs'] for q, w in list(cur.items()) + list(use.items()) if q != c): _INC['ok'] = False
         v['objs'] = (v['objs'] - gone) | (now - have); v['vars'] |= s.writes; k1 = (_g.k, _rnd.getstate())
         if k1 != k0: v['rng'][j] = (k0, k1)
-        n2 = [set(d) for d in _DICTS()]; [v['dk'].update(a - b_) for a, b_ in zip(n2, dk)]; dk = n2; v['bodies'] = [n for n in _BD if n in v['dk']]; v['warn'] += [(j, w) for w in WARN[nw:]]
+        n2 = [set(d) for d in _DICTS()]; [v['dk'].update(a - b_) for a, b_ in zip(n2, dk)]; dk = n2; v['bodies'] = [n for n in _BD if n in v['dk']]; v['warn'] += [(j, w) for w in WARN[nw:]]; v['mv'] = [q for q in v['mv'] if q[0] != j] + [(j, x) for x in _REC[nm:]]
         for k, x in SCENE.items():
             if isinstance(x, list):
                 for q in x[s0.get(k, 0) if isinstance(s0.get(k, 0), int) else 0:]: v['sc'].append(((j, k, 'l'), q))

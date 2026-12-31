@@ -789,7 +789,7 @@ const queueRestorePoint = () => {
             createRestorePointIfDue();
         }, MAX_RUNNING_DELAY);
         createRestorePointIfDue();
-    }, state.interval);
+    }, window.__twIsBig && window.__twIsBig() ? Math.max(state.interval, 1000 * 60 * 15) : state.interval);   // 巨大なリストのある作品は、保存が重いので15分以上あける
 };
 
 const createRestorePointIfDue = () => {

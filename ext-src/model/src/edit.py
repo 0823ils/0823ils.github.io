@@ -45,49 +45,141 @@ _INC = {'ok': False}
 _NN = [0]
 
 
-class _Redo(Exception): pass
+_MUTM = set('append extend insert pop remove clear sort reverse update setdefault popitem add discard appendleft extendleft popleft rotate difference_update intersection_update symmetric_difference_update fill put resize itemset partition setflags byteswap'.split())
+_KEEPM = {m for t in (list, dict, set, str, float, int, tuple, np.ndarray) for m in dir(t)} - _MUTM   # 中身を変えない命令
+_IMMF = {'mat', 'toon', 'sin', 'cos', 'noise', 'fbm', 'soft', 'range', 'len', 'tuple', 'min', 'max', 'abs', 'round', 'sum', 'int', 'float', 'str', 'any', 'all', 'pow', 'divmod', 'bool'}
+_MOVES = {'motion', 'gait', 'spin'}
+
+
+class _Redo(BaseException): pass
+
+
+def _rootn(q):   # a.b[0].c() の a
+    while True:
+        if isinstance(q, (ast.Subscript, ast.Attribute, ast.Starred)): q = q.value
+        elif isinstance(q, ast.Call) and isinstance(q.func, ast.Attribute): q = q.func.value
+        else: return q.id if isinstance(q, ast.Name) else None
+
+
+def _scopes(src, node):
+    """外の名前として、読むもの・書くもの・関数の中から書くもの"""
+    import symtable
+    try: T = symtable.symtable(src, 'm', 'exec')
+    except SyntaxError: T = symtable.symtable(ast.unparse(node), 'm', 'exec')
+    R, W, F = set(), set(), set()
+    for q in T.get_symbols():
+        if q.is_referenced(): R.add(q.get_name())
+        if q.is_assigned() or q.is_imported() or q.is_namespace(): W.add(q.get_name())
+    def go(t):
+        for q in t.get_symbols():
+            if q.is_global():
+                if q.is_referenced(): R.add(q.get_name())
+                if q.is_assigned(): F.add(q.get_name())
+        for c in t.get_children(): go(c)
+    for c in T.get_children(): go(c)
+    return R, W, F
+
+
+def _fresh(node):   # この文の中で、使う前に必ず入れ直す名前(くり返しの数や、一時的な入れ物)
+    st, ld = {}, {}
+    def tg(t, e):
+        if isinstance(t, ast.Name): st.setdefault(t.id, e)
+        elif isinstance(t, (ast.Tuple, ast.List)): [tg(x, e) for x in t.elts]
+        elif isinstance(t, ast.Starred): tg(t.value, e)
+    end = lambda n: (n.end_lineno, n.end_col_offset)
+    def go(l):
+        for n in l:
+            if isinstance(n, ast.For): tg(n.target, end(n.iter)); go(n.body)
+            elif isinstance(n, ast.Assign): [tg(t, end(n)) for t in n.targets]
+            elif isinstance(n, ast.With): [i.optional_vars is not None and tg(i.optional_vars, end(i.context_expr)) for i in n.items]; go(n.body)
+    if not isinstance(node, ast.For): return set()
+    go([node])
+    for n in ast.walk(node):
+        q = n.target if isinstance(n, ast.AugAssign) else n
+        if isinstance(q, ast.Name) and (isinstance(q.ctx, ast.Load) or q is not n): p = (q.lineno, q.col_offset); ld[q.id] = min(ld.get(q.id, p), p)
+    return {x for x, e in st.items() if x not in ld or ld[x] >= e}
 
 
 class _St:   # 1つの文が、何を読んで何を作るか
-    def __init__(s, node, src, API_):
-        s.node, s.src = node, src; s.reads, s.writes, s.calls, s.strs, s.mut, s.firsts = set(), set(), set(), set(), set(), set(); s.wild = False; loc = set()
+    def __init__(s, node, src):
+        s.node, s.src = node, src; s.isdef = isinstance(node, (ast.FunctionDef, ast.ClassDef, ast.Import, ast.ImportFrom)); s.R, s.W, s.F = _scopes(src, node); s.R -= _fresh(node)
+        s.c0, s.str0, s.f0, s.cont, s.objm, s.aug, s.args, s.alias = set(), set(), set(), set(), set(), set(), [], []; s.disp = False
         for n in ast.walk(node):
-            if isinstance(n, (ast.For, ast.comprehension)): loc |= {m.id for m in ast.walk(n.target) if isinstance(m, ast.Name)}
-            elif isinstance(n, ast.Lambda) or isinstance(n, ast.FunctionDef): loc |= {a.arg for a in n.args.args + n.args.kwonlyargs}
-        for n in ast.walk(node):
-            if isinstance(n, ast.Name): (s.writes if isinstance(n.ctx, (ast.Store, ast.Del)) else s.reads).add(n.id)
-            elif isinstance(n, (ast.FunctionDef, ast.ClassDef)): s.writes.add(n.name)
-            elif isinstance(n, (ast.Import, ast.ImportFrom)): s.writes |= {(a.asname or a.name).split('.')[0] for a in n.names}
-            elif isinstance(n, ast.Constant) and isinstance(n.value, str): s.strs.add(n.value)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str): s.str0.add(n.value)
             elif isinstance(n, ast.Call):
                 f = n.func
                 if isinstance(f, ast.Name):
-                    s.calls.add(f.id)
-                    if n.args and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str) and f.id not in ('look', 'sky', 'mat', 'toon', 'view'): s.firsts.add(n.args[0].value)
-                    if f.id in ('get', 'motion', 'spin', 'pivot', 'cut', 'move', 'join', 'attach', 'edit', 'link') and any(isinstance(a, (ast.JoinedStr, ast.BinOp)) for a in n.args[:1]): s.wild = s.wild or f.id == 'get'
-                elif isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name): s.mut.add(f.value.id)
-            elif isinstance(n, (ast.Subscript, ast.Attribute)) and isinstance(n.ctx, ast.Store):
-                q = n.value
-                while isinstance(q, (ast.Subscript, ast.Attribute)): q = q.value
-                if isinstance(q, ast.Name): s.mut.add(q.id)
-            elif isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Name): s.mut.add(n.target.id); s.reads.add(n.target.id)
-        s.reads -= {x for x in loc if x not in API_}; s.isdef = isinstance(node, (ast.FunctionDef, ast.ClassDef, ast.Import, ast.ImportFrom)); s.deps = ''
+                    s.c0.add(f.id); s.args.append((f.id, [_rootn(a) for a in n.args], {k.arg: _rootn(k.value) for k in n.keywords}))
+                    if n.args and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str) and f.id not in ('look', 'sky', 'mat', 'toon', 'view'): s.f0.add(n.args[0].value)
+                elif isinstance(f, ast.Attribute) and f.attr not in _KEEPM: (s.cont if f.attr in _MUTM else s.objm).add(_rootn(f.value))
+            elif isinstance(n, ast.Subscript) and not isinstance(n.ctx, ast.Load): s.cont.add(_rootn(n))
+            elif isinstance(n, ast.Attribute) and not isinstance(n.ctx, ast.Load): s.objm.add(_rootn(n))
+            elif isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Name): s.aug.add(n.target.id); s.cont.add(n.target.id)
+            elif isinstance(n, (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp, ast.GeneratorExp, ast.Lambda)) and not (isinstance(n, ast.List) and isinstance(n.ctx, ast.Store)): s.disp = True
+            if isinstance(n, (ast.For, ast.comprehension)): s.alias.append(({m.id for m in ast.walk(n.target) if isinstance(m, ast.Name)}, {m.id for m in ast.walk(n.iter) if isinstance(m, ast.Name)}))
+            elif isinstance(n, ast.Assign) and not isinstance(node, ast.Assign) and _rootn(n.value): s.alias.append(({m.id for t in n.targets for m in ast.walk(t) if isinstance(m, ast.Name) and isinstance(m.ctx, ast.Store)}, {_rootn(n.value)}))
+        a = node.args if isinstance(node, ast.FunctionDef) else None; s.par = [x.arg for x in a.posonlyargs + a.args] if a else []; s.kwp = s.par + [x.arg for x in a.kwonlyargs] if a else []; s.spread()
+
+    def spread(s):   # w が parts の中身なら、w を変えることは parts を変えること
+        for _ in range(4):
+            n = len(s.cont) + len(s.objm)
+            for t, v in s.alias:
+                if t & s.cont: s.cont |= v
+                if t & s.objm: s.objm |= v
+            if len(s.cont) + len(s.objm) == n: break
 
 
 def _plan(code):
     """文どうしのつながりを調べて、いっしょに作り直す組に分ける"""
-    tree = ast.parse(code, 'model.py'); S = [_St(n, ast.get_source_segment(code, n) or '', API) for n in tree.body]
-    if S and isinstance(S[0].node, ast.Expr) and isinstance(S[0].node.value, ast.Constant): S[0].strs = set()
-    user = set().union(*[s.writes for s in S]) if S else set(); wild = any(s.wild or s.reads & {'bpy', 'globals', 'exec', 'eval', 'clear', 'locals', 'open'} or 'bpy' in s.writes for s in S)
-    mut = set().union(*[s.mut for s in S if not s.isdef]) if S else set(); D = {}   # D: 値だけの変数や関数 → その元の文
-    for s in S:   # 関数の中で呼ぶ物は、呼んだ文が使うことにする
-        for f in [x for x in s.reads if x in D and D[x].isdef]: q = D[f]; s.calls |= q.calls; s.strs |= q.strs; s.firsts |= q.firsts; s.reads |= q.reads - {f}; s.wild |= q.wild
-        rd = {x for x in s.reads if x in user}; s.plain = s.isdef or (isinstance(s.node, (ast.Assign, ast.AnnAssign)) and not (s.calls - _PURE - {x for x in user if x in D}) and all(x in D for x in rd) and not (s.writes & mut) and not any(D[x].calls - _PURE and D[x].isdef for x in rd if x in D))
-        s.deps = ''.join(sorted({D[x].src + D[x].deps for x in rd if x in D and D[x] is not s}))
-        for w in s.writes:
-            if s.plain: D[w] = s
-            else: D.pop(w, None)
-        s.always = not s.plain and bool(s.calls) and not (s.calls - _ALWAYS - _PURE - {x for x in user if x in D}) and not (s.writes and s.calls & {'motion', 'gait', 'spin'} and False)
+    tree = ast.parse(code, 'model.py'); S = []
+    for n in tree.body:
+        src = ast.get_source_segment(code, n) or ''
+        for d in reversed(getattr(n, 'decorator_list', [])): src = '@' + (ast.get_source_segment(code, d) or '') + '\n' + src
+        S.append(_St(n, src))
+    if S and isinstance(S[0].node, ast.Expr) and isinstance(S[0].node.value, ast.Constant): S[0].str0 = set()
+    user = set().union(*[s.W | s.F for s in S]) if S else set(); defs = {}
+    for s in S:
+        if isinstance(s.node, ast.FunctionDef): defs.setdefault(s.node.name, []).append(s)
+    for _ in range(6):   # 渡した物の中身を変える関数。呼んだ側が変えたことにする
+        n = sum(len(s.cont) + len(s.objm) for s in S)
+        for s in S:
+            for f, ar, kw in s.args:
+                for d in defs.get(f, ()):
+                    for k in ('cont', 'objm'): m = getattr(d, k); getattr(s, k).update({a for p, a in zip(d.par, ar) if p in m and a} | {a for p, a in kw.items() if p in m and a})
+            s.spread()
+        if n == sum(len(s.cont) + len(s.objm) for s in S): break
+    for s in S: s.cont &= s.R | s.W | s.F; s.objm &= s.R | s.W | s.F
+    hard, demote = set(), set()   # hard: 中身が後で変わる入れ物。demote: 毎回やり直すと、結果が変わってしまう文
+    for _ in range(40):
+        D = {}; n0 = len(hard) + len(demote)
+        for i, s in enumerate(S):
+            s.reads, s.calls, s.strs, s.firsts, s.tm, s.to, s.tw = set(s.R), set(s.c0), set(s.str0), set(s.f0), set(s.cont), set(s.objm), set(s.W); s.vis = {}; wd = {}; q_ = list(s.R)
+            while q_ and not s.isdef:
+                x = q_.pop(); q = D.get(x)
+                if q is None or id(q) in s.vis: continue
+                s.vis[id(q)] = q
+                if q.isdef: s.calls |= q.c0; s.strs |= q.str0; s.firsts |= q.f0; s.reads |= q.R; s.tm |= q.cont; s.to |= q.objm; s.tw |= q.F; q_ += q.R
+                else: s.vis.update(q.vis)
+            s.deps = ''.join(sorted(q.src for q in s.vis.values())); s.known = {w for q in s.vis.values() for w in q.W}; free = s.calls - _PURE - {x for x in s.calls if x in D}
+            s.imm = not s.isdef and isinstance(s.node, (ast.Assign, ast.AnnAssign)) and not s.disp and not (s.c0 - _IMMF) and all(D[x].imm for x in s.R if x in D and not D[x].isdef)
+            s.plain = s.isdef or (isinstance(s.node, (ast.Assign, ast.AnnAssign)) and not free and all(x in D for x in s.reads if x in user) and not ((s.tm | s.to) & user) and s.tw == s.W and not any(w in hard for w in s.W))
+            s.always = not s.plain and i not in demote and bool(s.calls) and not (free - _ALWAYS) and not (s.to & user) and s.tw == s.W
+            for w in s.tw:
+                if s.plain: D[w] = s
+                else: D.pop(w, None)
+        N = [s for s in S if not s.plain and not s.always]; rd = set().union(*[s.reads | s.tm | s.known for s in N]) if N else set(); wr = set().union(*[s.tw for s in N]) if N else set(); aug = set().union(*[s.aug for s in S]) if S else set()
+        P_ = [s for s in S if s.plain and not s.isdef]; can = {w for s in P_ for w in s.W if not s.imm or w in aug}
+        for s in N: hard |= (s.tm | s.to | (s.tw & s.reads) | (s.tw - s.W)) & can
+        for i, s in enumerate(S):
+            if not s.always: continue
+            m = s.tm & user
+            if (m & (wr - s.W)) or (m & rd) or (s.W & rd): demote.add(i); hard |= m & can
+        for s in P_:
+            if s.W & hard and not s.imm: hard |= {x for x in s.R if x in can}
+        for s in P_:   # 別の名前で同じ入れ物を指している
+            if s.R & hard and not s.imm and _rootn(s.node.value): hard |= s.W
+        if len(hard) + len(demote) == n0: break
+    wild = any(s.reads & {'bpy', 'globals', 'exec', 'eval', 'clear', 'locals', 'open'} or 'bpy' in s.W for s in S)
     P = list(range(len(S)))
     def root(i):
         while P[i] != i: P[i] = P[P[i]]; i = P[i]
@@ -95,12 +187,12 @@ def _plan(code):
     own, nm, last = {}, {}, None; body = set()
     for i, s in enumerate(S):
         if s.plain or s.always: continue
-        for x in s.reads | s.mut:
+        for x in s.reads | s.tm | s.to:
             if x in own: P[root(i)] = root(own[x])
         if 'body' in s.calls: last = i
         elif s.calls & _BODY and last is not None and not any(x in own and root(own[x]) in {root(b) for b in body} for x in s.reads): P[root(i)] = root(last)
         if 'body' in s.calls: body.add(i)
-        for x in s.writes: own[x] = i
+        for x in s.tw: own[x] = i
         for x in s.firsts:
             if x in nm: P[root(i)] = root(nm[x])
             nm.setdefault(x, i)
@@ -108,22 +200,97 @@ def _plan(code):
         if s.plain or s.always: continue
         for x in s.strs:
             if x in nm: P[root(i)] = root(nm[x])
-        s.root = None
     C = {}
     for i, s in enumerate(S):
         if s.plain or s.always: s.comp = None; continue
         s.comp = root(i); C.setdefault(s.comp, []).append(i)
-    lk = '|'.join(s.src + s.deps for s in S if 'link' in s.calls); mv = {x for s in S if s.calls & {'motion', 'gait'} for x in s.reads | s.strs}; g = '|'.join(s.src for s in S if 'look' in s.calls); keys = {}
+    lk = '|'.join(s.src + s.deps for s in S if 'link' in s.calls); mv = {x for s in S if s.calls & {'motion', 'gait'} for x in s.reads | s.strs}; g = '|'.join(s.src + s.deps for s in S if 'look' in s.calls); keys = {}
     for c, l in C.items():
         late = []
         for i in reversed(l):
-            if S[i].calls & _LATE and not (S[i].calls - _LATE - _PURE) and not S[i].writes: late.insert(0, i)
+            if S[i].calls & _LATE and not (S[i].calls - _LATE - _PURE) and not S[i].tw and not S[i].tm: late.insert(0, i)
             else: break
         for i in l: S[i].late = i in late
-        hv = any(x in mv for i in l for x in S[i].writes | S[i].firsts); mx = lk if any(S[i].calls & {'motion', 'spin'} for i in l) else ''
+        hv = any(x in mv for i in l for x in S[i].tw | S[i].firsts); mx = lk if any(S[i].calls & {'motion', 'spin'} for i in l) else ''
         if any(S[i].calls & {'link', 'edit', 'photo'} for i in l): _NN[0] += 1; mx = ('毎回', _NN[0])   # 形を作る文の中で、親子や手直しもしている。使い回すと抜けるので、毎回作る
         keys[c] = (_hash([g, hv, mx] + [S[i].src + '\0' + S[i].deps for i in l if i not in late]), _hash([S[i].src + '\0' + S[i].deps for i in late]))
+    al = [s for s in S if s.always]; _INC['mvsrc'] = _hash([s.src + s.deps for s in al] + sorted({str(keys[own[x]] if own[x] in keys else keys[root(own[x])]) for s in al for x in s.reads if x in own}))
     return S, C, keys, wild
+
+
+# ---- 入れ物(リストや辞書)の中身の控え。使い回した所でも、その時の中身に戻す ----
+from collections import deque as _deque
+from types import FunctionType as _FT, MethodType as _MT, CellType as _CT
+import operator as _op
+_PRIM = {int, float, str, bool, type(None), bytes, complex, range}
+
+
+def _snap(x):
+    t = type(x)
+    return x.copy() if t in (list, dict, set, _deque, np.ndarray, Vector, Matrix) else (x.cell_contents,)
+
+
+def _same(x, s):
+    t = type(x)
+    if t in (list, _deque): return len(x) == len(s) and all(map(_op.is_, x, s))
+    if t is dict: return len(x) == len(s) and all(map(_op.is_, x, s)) and all(map(_op.is_, x.values(), s.values()))
+    if t is np.ndarray: return x.shape == s.shape and x.tobytes() == s.tobytes()
+    if t is _CT: return x.cell_contents is s[0]
+    return x == s
+
+
+def _back(x, s):
+    t = type(x)
+    if t is list: x[:] = s
+    elif t is np.ndarray: x[...] = s
+    elif t in (Vector, Matrix): x[:] = s
+    elif t is _CT: x.cell_contents = s[0]
+    else: x.clear(); (x.extend if t is _deque else x.update)(s)
+
+
+def _walkc(roots):   # 名前からたどれる入れ物を、全部さがす
+    out, seen, st = {}, set(), list(roots)
+    while st:
+        x = st.pop(); t = type(x)
+        if t in _PRIM or id(x) in seen: continue
+        seen.add(id(x))
+        if t in (list, tuple, set, frozenset, _deque): kid = x if set(map(type, x)) - _PRIM else ()
+        elif t is dict: kid = list(x.values()) + [k for k in x if type(k) not in _PRIM]
+        elif t is np.ndarray: kid = x.ravel().tolist() if x.dtype == object else ()
+        elif t is _FT: kid = [*(x.__defaults__ or ()), *(x.__kwdefaults__ or {}).values(), *(x.__closure__ or ())] if x.__module__ == 'model' else ()
+        elif t is _MT: kid = (x.__self__,)
+        elif t is _CT:
+            try: kid = (x.cell_contents,)
+            except ValueError: continue
+        elif t is type: kid = [v for k, v in vars(x).items() if k[:2] != '__' or k == '__init__'] if x.__module__ == 'model' else ()
+        elif t.__module__ == 'model': kid = (vars(x), t) if hasattr(x, '__dict__') else (t,)
+        elif t in (Vector, Matrix): kid = ()
+        else: continue
+        st.extend(kid)
+        if t in (list, dict, set, _deque, np.ndarray, _CT, Vector, Matrix): out[id(x)] = (x, _snap(x))
+    return out
+
+
+_PV = []   # 動きのために移した中心
+_TOUCH = [None]   # 部品を名前や変数でさわった時に、だれの部品かを調べる
+_get0, _bd0 = get, _bd
+def get(o):
+    r = _get0(o)
+    if _TOUCH[0] and hasattr(r, 'name'): _TOUCH[0](r.name)
+    return r
+
+
+def _bd(b):
+    r = _bd0(b)
+    if _TOUCH[0]: _TOUCH[0](('b', r.name))
+    return r
+
+
+_pivot0 = pivot
+def pivot(o, at): r = _pivot0(o, at); _PV.append((r.name, tuple(round(float(x), 3) + 0. for x in at))); return r
+
+
+API.update(get=get, pivot=pivot)
 
 
 def _names(): return {o.name for o in bpy.data.objects}
@@ -159,23 +326,38 @@ def _sweep():   # どこからも使われていない形・絵・材質を捨�
 def _run_code(code):
     """コードを動かす。戻り値は、使い回した組と、全部の組の数"""
     global G
+    import sys
     S, C, keys, wild = _plan(code)
+    def wipe():   # とちゅうまでの print と注意を消す
+        WARN.clear()
+        try: sys.stdout.seek(0); sys.stdout.truncate(0)
+        except Exception: pass
+    old = _INC.get('comps'); ban = set()
     try:
         if not _INC['ok'] or wild: raise _Redo
-        return _run_plan(S, C, keys, False)
+        while True:
+            try: return _run_plan(S, C, keys, False, old, ban)
+            except _Redo as e:   # 使い回せない組が分かった時は、そこだけ作り直す
+                if not e.args or len(ban) > 24: raise
+                ban |= e.args[0]; _TOUCH[0] = None; wipe()
     except _Redo:
-        clear(); G = {}; _INC.clear(); _INC['ok'] = False; WARN.clear(); r = _run_plan(S, C, keys, True); _INC['ok'] = _INC['ok'] and not wild; return r
+        _TOUCH[0] = None; wipe()
+        q = _INC.get('mvsrc', ''); clear(); G = {}; _INC.clear(); _INC.update(ok=False, mvsrc=q); r = _run_plan(S, C, keys, True); _INC['ok'] = _INC['ok'] and not wild; return r
+    finally: _TOUCH[0] = None
 
 
-def _run_plan(S, C, keys, full):
+def _run_plan(S, C, keys, full, old=None, ban=()):
     global G
-    old = {} if full else _INC['comps']; byk = {}; [byk.setdefault(v['key'][0], []).append(v) for v in old.values()]; use, poseonly = {}, set()
+    byk = {}; [byk.setdefault(v['key'][0], []).append(v) for v in ({} if full else old).values() if id(v) not in ban]; use, poseonly = {}, set()
     for c in C:
         l = byk.get(keys[c][0])
         if not l: continue
         v = next((q for q in l if q['key'][1] == keys[c][1]), l[0]); l.remove(v); use[c] = v; v['key'][1] != keys[c][1] and poseonly.add(c)
+    while True:   # おたがいの部品をさわっている組は、両方そのままの時だけ使い回す
+        on = {id(v) for v in use.values()}; ng = [c for c, v in use.items() if any(id(t) not in on for t in v['tie'])]
+        if not ng: break
+        for c in ng: del use[c]; poseonly.discard(c)
     if not full and not use: raise _Redo
-    oG = G
     if not full:
         _unedit(); keepn = set().union(*[v['objs'] for v in use.values()]); own = {n for v in use.values() for n in v['dk']}
         for v in use.values():
@@ -192,44 +374,77 @@ def _run_plan(S, C, keys, full):
     SCENE.clear(); _MV.clear(); _REC.clear(); _LK.clear(); _ED.clear(); _PH.clear()
     if not full: _sweep()
     _rnd.seed(1); np.random.seed(1); G = dict(API); G.update(random=_rnd, __name__='model')
-    if not full:
-        for c, v in use.items(): G.update({k: oG[k] for k in v['vars'] if k in oG})
     comps = {}; _INC['comps'] = comps; _INC['ok'] = True; have = _names(); dk = [set(d) for d in _DICTS()]; last = {}
     for c, l in C.items(): last[l[-1]] = c
-    cur = {c: dict(key=keys[c], objs=set(), dk=set(), vars=set(), bodies=[], rng={}, sc=[], mv=[], pose0={}, warn=[]) for c in C if c not in use}
-    for c, v in use.items(): v['key'] = keys[c]
+    cur = {c: dict(key=keys[c], objs=set(), dk=set(), vals={}, jr={}, tie=[], piv=set(), bodies=[], rng={}, sc=[], mv=[], pose0={}, warn=[]) for c in C if c not in use}
+    box_, soft, st = {}, set(), dict(v=None, bad=False, redo=False); whose = {n: v for v in use.values() for n in v['objs'] | {('b', q) for q in v['bodies']}}
+    for c, v in use.items(): v['key'] = keys[c]; c in poseonly and ban.add(id(v))   # ポーズを付け直した物は、やり直す時は使い回さない
+    reused = {id(v) for v in use.values()}; piv = {}
+    def tie(v, w):
+        if not any(t is w for t in v['tie']): v['tie'].append(w); w['tie'].append(v)
+    def touch(n):
+        v = st['v']; w = whose.get(n)
+        if v is None or w is None or w is v: return
+        if id(w) in reused and id(v) not in reused: st['redo'] = {id(w)}; raise _Redo(st['redo'])   # 使い回した部品を、新しい文がさわる。元の形から作り直す
+        tie(v, w)
     for i, s in enumerate(S):
         c = s.comp; k0 = (_g.k, _rnd.getstate())
         if c is not None and c in use and not (c in poseonly and s.late):
-            v = use[c]; r = v['rng'].get(C[c].index(i))
+            v = use[c]; j = C[c].index(i); r = v['rng'].get(j)
             if r:
                 if r[0] != k0: raise _Redo
                 _g.k = r[1][0]; _rnd.setstate(r[1][1])
-            for k, x in v['sc']: _sc_add(k, x) if k[0] == C[c].index(i) else None
-            [_reg(*x) for q, x in v['mv'] if q == C[c].index(i)]
-            [WARN.append(w) for q, w in v['warn'] if q == C[c].index(i)]
+            for x, q in v['jr'].get(j, ()): _back(x, q); box_.setdefault(id(x), (x, v))
+            G.update(v['vals'].get(j, {}))
+            for k, x in v['sc']: _sc_add(k, x) if k[0] == j else None
+            [_reg(*x) for q, x in v['mv'] if q == j]
+            [WARN.append(w) for q, w in v['warn'] if q == j]
             if i in last: comps[c] = v
             continue
+        ex = compile(ast.Module([s.node], []), 'model.py', 'exec')
+        if s.plain: exec(ex, G); continue
         v = cur.get(c) or use.get(c)
         if c is not None and s.late:
             for n in v['bodies']: v['pose0'].setdefault(n, {k: _cp.copy(_BD[n].__dict__[k]) if k in _BD[n].__dict__ else _St for k in _POSE_A})
         s0 = {k: (len(x) if isinstance(x, list) else x) for k, x in SCENE.items()}; nw = len(WARN); nm = len(_REC)
-        exec(compile(ast.Module([s.node], []), 'model.py', 'exec'), G)
+        nam = [n for n in s.reads | s.tm | s.to | s.tw | s.known if n not in API]; bf = _walkc([G[n] for n in nam if n in G]); st['v'] = v; _TOUCH[0] = touch; _PV.clear()
+        for q, (x, _) in bf.items(): box_.setdefault(q, (x, None))
+        if v is not None and soft & bf.keys(): st['bad'] = True
+        try: exec(ex, G)
+        except BaseException: [comps.setdefault(q, w) for q, w in use.items()]; raise
+        finally:
+            _TOUCH[0] = None; jr = []
+            for q, (x, z) in bf.items():   # 中身が変わった入れ物
+                if _same(x, z): continue
+                w = box_[q][1]
+                if v is None: st['bad'] = st['bad'] or w is not None; soft.add(q)
+                elif w is None: st['bad'] = True   # 毎回作る入れ物を、使い回す文が変えている。次は全部作り直す
+                else: w is not v and tie(v, w); jr.append((x, _snap(x)))
+            for q, (x, z) in _walkc([G[n] for n in nam if n in G]).items():
+                if q not in box_: box_[q] = (x, v); v is not None and jr.append((x, z))
+            if st['bad']: _INC['ok'] = False
+        if st['redo']: raise _Redo(st['redo'])
         now = _names()
         if c is None:
+            for n, a in _PV:
+                if n in whose: piv.setdefault(id(whose[n]), set()).add((n, a))
             if now != have and not (s.calls & {'light'}): _INC['ok'] = False   # 思わぬ所で物が増減した。次は全部作り直す
             have = now; dk = [set(d) for d in _DICTS()]; continue
-        j = C[c].index(i); gone = have - now
+        j = C[c].index(i); gone = have - now; v['jr'][j] = jr; v['vals'][j] = {n: G[n] for n in s.tw if n in G}
         if gone and any(gone & w['objs'] for q, w in list(cur.items()) + list(use.items()) if q != c): _INC['ok'] = False
-        v['objs'] = (v['objs'] - gone) | (now - have); v['vars'] |= s.writes; k1 = (_g.k, _rnd.getstate())
+        v['objs'] = (v['objs'] - gone) | (now - have); k1 = (_g.k, _rnd.getstate())
         if k1 != k0: v['rng'][j] = (k0, k1)
         n2 = [set(d) for d in _DICTS()]; [v['dk'].update(a - b_) for a, b_ in zip(n2, dk)]; dk = n2; v['bodies'] = [n for n in _BD if n in v['dk']]; v['warn'] += [(j, w) for w in WARN[nw:]]; v['mv'] = [q for q in v['mv'] if q[0] != j] + [(j, x) for x in _REC[nm:]]
+        for n in (now - have) | {('b', q) for q in v['bodies']}: whose[n] = v
         for k, x in SCENE.items():
             if isinstance(x, list):
                 for q in x[s0.get(k, 0) if isinstance(s0.get(k, 0), int) else 0:]: v['sc'].append(((j, k, 'l'), q))
             elif s0.get(k) != x: v['sc'].append(((j, k, 'v'), x))
         have = now
         if i in last: comps[c] = v
+    ng = {id(v) for v in use.values() if v['piv'] != piv.get(id(v), set())}   # 動きを外した・中心を変えた物は、元の形から作り直す
+    if ng: raise _Redo(ng)
+    for v in comps.values(): v['piv'] = piv.get(id(v), set())
     return len(use), len(C)
 
 

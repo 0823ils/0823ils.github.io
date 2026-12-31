@@ -525,7 +525,7 @@ def handle(req):
     t = time.perf_counter(); rep = {'ok': True}; buf = io.StringIO(); WARN.clear(); code = req['job'].get('code', '')
     try:
         with contextlib.redirect_stdout(buf): rep['reuse'] = _run_code(code)
-        t1 = time.perf_counter(); _pre(); _finish(); _edits(); rep.update(_report()); _INC['mvsrc'] = code_mv(code); mv_ = _rig_pre(); rep.update(SCENE); rep['links'] = {k: v for k, v in _LK.items()}; rep['check'] = _check(); t2 = time.perf_counter()
+        t1 = time.perf_counter(); _pre(); _finish(); _edits(); rep.update(_report()); mv_ = _rig_pre(); rep.update(SCENE); rep['links'] = {k: v for k, v in _LK.items()}; rep['check'] = _check(); t2 = time.perf_counter()
         os.makedirs('/out', exist_ok=True)
         if rep['tris']:
             bpy.ops.export_scene.gltf(filepath='/out/model.glb', export_format='GLB', export_image_format='AUTO', export_jpeg_quality=88, export_apply=False, export_vertex_color='ACTIVE', export_animations=False, export_attributes=mv_, export_cameras=False, export_lights=True, export_import_convert_lighting_mode='COMPAT', export_yup=True, use_visible=False)
@@ -538,14 +538,6 @@ def handle(req):
         if not tb and not isinstance(e, SyntaxError): rep['trace'] = traceback.format_exc()[-900:]
     rep['out'] = buf.getvalue()[-2500:]; rep['warn'] = list(WARN)[:12]; os.makedirs('/out', exist_ok=True)
     with open('/out/report.json', 'w') as f: json.dump(rep, f, ensure_ascii=False)
-
-
-def code_mv(code):   # 動きの文だけを取り出す。変わらなければ、体の動きの計算を使い回す
-    try:
-        T = ast.parse(code).body; has = lambda n: any(isinstance(m, ast.Name) and m.id in ('motion', 'gait', 'spin') for m in ast.walk(n))
-        if any(isinstance(n, (ast.FunctionDef, ast.ClassDef)) and has(n) for n in T): return code   # 自作の関数の中で動かしている時は、呼び方が変わることもある
-        return '\n'.join(ast.get_source_segment(code, n) or '' for n in T if has(n))
-    except SyntaxError: return ''
 
 
 def poll():

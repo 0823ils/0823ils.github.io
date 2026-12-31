@@ -38,44 +38,67 @@
         O.forEach(function (l) { l._monitorUpToDate = false; });
       }
       load(a, u) {
-        var t = u && u.target, src = lists(t)[lname(a.LIST)], uv = a.WHAT === 'uv', tx = a.WHAT === 'tex', O = out(tx ? TEX : uv ? UVS : GEO, t); if (a.MODE !== 'add') O.forEach(function (l) { l.value = []; }); O.forEach(function (l) { l._monitorUpToDate = false; }); if (!src) return; var PK = typeof window !== 'undefined' && window.__twPack; if (PK) PK.pack(src); var rd = PK ? PK.reader(src) : { n: src.value.length, at: function (i) { return src.value[i]; } }, at0 = rd.at, N = rd.n;
-        var v = O.map(function (l) { return l.value; }), base = v[0].length, mat = Object.create(null), cur = null, col = GRAY, num = function (x) { return Number(x) || 0; }, h = function (x) { return Math.round(num(x) * 255); };
+        /* 整数だけのリストは、作り始めから整数用にする。[] と書くと、前に小数を入れた場所では、はじめから小数用(1個8バイト)になる */
+        var t = u && u.target, src = lists(t)[lname(a.LIST)], uv = a.WHAT === 'uv', tx = a.WHAT === 'tex', O = out(tx ? TEX : uv ? UVS : GEO, t), fresh = function () { return JSON.parse('[]'); }; if (a.MODE !== 'add') O.forEach(function (l) { l.value = fresh(); }); O.forEach(function (l) { l._monitorUpToDate = false; }); if (!src) return;
+        var PK = typeof window !== 'undefined' && window.__twPack, FR = PK && PK.frames(src), rd = FR ? null : PK ? (PK.pack(src), PK.reader(src)) : { n: src.value.length, at: function (i) { return src.value[i]; } };
+        var v = O.map(function (l) { return l.value; }), base = v[0].length, mat = Object.create(null), cur = null, col = GRAY, num = function (x) { return Number(x) || 0; }, h = function (x) { return Math.round(num(x) * 255); }, skip = 0, keep = false, at = 0, nt = tx ? v[1].length : 0, any = false;
+        var v0 = v[0], v1 = v[1], v2 = v[2], v3 = v[3], v4 = v[4], v5 = v[5], v6 = v[6], add = function (v, x) { if (x === (x | 0)) v.push(x | 0); else v.push(x); };
+        var tri = function (p, q, r) { add(v3, p); add(v4, q); add(v5, r); add(v6, col); }, zero = function () { v2.push(0); v3.push(0); v4.push(0); }, tex = function () { add(v4, at); };
         /* 「v x y z」「f a b c」(間は空白1つ、3つだけ)の行は、切り分けずに読む。形が違えば 0 を返し、下のふつうの読み方に任せる */
         var A1 = '', A2 = '', A3 = '', quick = function (s) {
           if (typeof s !== 'string' || s.charCodeAt(1) !== 32) return 0; var h0 = s.charCodeAt(0); if (h0 !== 118 && h0 !== 102) return 0;
           var p = s.indexOf(' ', 2), q = p > 2 ? s.indexOf(' ', p + 1) : -1; if (q <= p + 1 || q === s.length - 1 || s.indexOf(' ', q + 1) >= 0) return 0;
           if (tx) return h0; A1 = s.slice(2, p); A2 = s.slice(p + 1, q); A3 = s.slice(q + 1); return h0; };
-        if (tx) {
-          var at = 0, nt = v[1].length, any = false;
-          for (var y = 0; y < N; y++) {
-            var ln = at0(y), h1 = quick(ln); if (h1 === 102) { v[4].push(at); continue; } if (h1 === 118) continue;
+        /* 1行を読む。skip は、このあと画像の色として飛ばす(keep なら入れる)行の数 */
+        var line = function (ln) {
+          if (skip > 0) { skip--; if (keep) v0.push(ln); return; } var h1 = quick(ln);
+          if (tx) {
+            if (h1 === 102) { tex(); return; } if (h1 === 118) return;
             var z = String(ln).split(' ').filter(Boolean), o = String(z[0] || '').toLowerCase();
-            if (o === 'f') { for (var e = 3; e < z.length; e++) v[4].push(at); }
+            if (o === 'f') { for (var e = 3; e < z.length; e++) tex(); }
             else if (o === 'usemtl') at = mat[String(z[1]).toLowerCase()] || 0;
             else if (o === 'newmtl') { any = true; cur = String(z[1]).toLowerCase(); if (mat[cur] === undefined) mat[cur] = 0; else cur += ' '; }
             else if (o === 'map_kd') { var q0 = num(z[1]); if (q0) q0 += nt; if (any) mat[cur] = q0; else at = q0; }
-            else if (o === '_tex') { var c0 = num(z[1]) * num(z[2]); v[1].push(num(z[1])); v[2].push(num(z[2])); v[3].push(v[0].length + 1); while (c0-- > 0) v[0].push(at0(++y)); }
+            else if (o === '_tex') { skip = num(z[1]) * num(z[2]); keep = true; v1.push(num(z[1])); v2.push(num(z[2])); v3.push(v0.length + 1); }
+            return;
           }
-          return;
-        }
-        for (var i = 0; i < N; i++) {
-          var ln = at0(i), h1 = quick(ln);
-          if (h1 === 118) { if (!uv) { v[0].push(num(A1)); v[1].push(num(A2)); v[2].push(num(A3)); } continue; }
+          if (h1 === 118) { if (!uv) { v0.push(num(A1)); v1.push(num(A2)); v2.push(num(A3)); } return; }
           if (h1 === 102 && A1.indexOf('/') < 0 && A2.indexOf('/') < 0 && A3.indexOf('/') < 0) {
-            if (uv) { v[2].push(0); v[3].push(0); v[4].push(0); continue; }
-            var g1 = num(A1), g2 = num(A2), g3 = num(A3); if (g1 > 0 && g2 > 0 && g3 > 0) { v[3].push(g1 + base); v[4].push(g2 + base); v[5].push(g3 + base); v[6].push(col); continue; }
+            if (uv) { zero(); return; }
+            var g1 = num(A1), g2 = num(A2), g3 = num(A3); if (g1 > 0 && g2 > 0 && g3 > 0) { tri(g1 + base, g2 + base, g3 + base); return; }
           }
           var w = String(ln).split(' ').filter(Boolean), k = String(w[0] || '').toLowerCase();
-          if (k === '_tex') i += num(w[1]) * num(w[2]);
-          else if (k === (uv ? 'vt' : 'v')) { v[0].push(num(w[1])); v[1].push(num(w[2])); if (!uv) v[2].push(num(w[3])); }
+          if (k === '_tex') skip = num(w[1]) * num(w[2]);
+          else if (k === (uv ? 'vt' : 'v')) { v0.push(num(w[1])); v1.push(num(w[2])); if (!uv) v2.push(num(w[3])); }
           else if (k === 'f') {
-            var n = v[0].length - base, c = function (s) { var x = num(String(s || '').split('/')[uv ? 1 : 0]); return x < 0 ? x + n + 1 + base : x ? x + base : 0; }, p = c(w[1]), q = c(w[2]);
-            for (var j = 3; j < w.length; j++) { var r = c(w[j]); if (uv) { v[2].push(p); v[3].push(q); v[4].push(r); } else { v[3].push(p); v[4].push(q); v[5].push(r); v[6].push(col); } q = r; }
-          } else if (uv) continue;
+            var n = v0.length - base, c = function (s) { var x = num(String(s || '').split('/')[uv ? 1 : 0]); return x < 0 ? x + n + 1 + base : x ? x + base : 0; }, p = c(w[1]), q = c(w[2]);
+            for (var j = 3; j < w.length; j++) { var r = c(w[j]); if (uv) { add(v2, p); add(v3, q); add(v4, r); } else tri(p, q, r); q = r; }
+          } else if (uv) return;
           else if (k === 'usemtl') { var m = mat[String(w[1]).toLowerCase()]; col = m === undefined ? GRAY : m; }
           else if (k === 'newmtl') { cur = String(w[1]).toLowerCase(); if (mat[cur] === undefined) mat[cur] = GRAY; else cur = cur + ' '; }
           else if (k === 'kd' && cur !== null) mat[cur] = h(w[1]) * 65536 + h(w[2]) * 256 + h(w[3]);
+        };
+        if (FR) {
+          /* 詰めたOBJ: 文字に戻さずに、数字を直接取り出す。「1.25」は 125÷100 で、文字から読んだ時と同じ値になる */
+          var P10 = [1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15], F, KD = [], PX = [], PY = [], PZ = [];
+          var kind = function (t) { var y = F.info(t), s = y.s, d = y.d; if (d.length !== 3 || s[1] !== ' ' || s[2] !== ' ' || s[3] !== '') return 3; if (s[0] === 'v ') { PX[t] = P10[d[0]]; PY[t] = P10[d[1]]; PZ[t] = P10[d[2]]; return 1; } return s[0] === 'f ' && !d[0] && !d[1] && !d[2] ? 2 : 3; };
+          while ((F = FR.frame())) {
+            var CS = [], N = F.n; for (var i = 0; i < N; i++) {
+              var t2 = F.type(i), kd = t2 < 3 ? 3 : KD[t2] || (KD[t2] = kind(t2)); if (kd === 3 || skip > 0) { line(F.row(i)); continue; }
+              var cs = CS[t2] || (CS[t2] = F.cols(t2)), c0 = cs[0], c1 = cs[1], c2 = cs[2], d0 = c0.a[c0.i++], d1 = c1.a[c1.i++], d2 = c2.a[c2.i++];
+              if (kd === 1) { if (!tx && !uv) { v0.push(d0 / PX[t2]); v1.push(d1 / PY[t2]); v2.push(d2 / PZ[t2]); } }
+              else if (tx) tex(); else if (d0 > 0 && d1 > 0 && d2 > 0) { if (uv) zero(); else tri(d0 + base, d1 + base, d2 + base); }
+              else line('f ' + d0 + ' ' + d1 + ' ' + d2);
+            }
+            F.end();
+          }
+        } else for (var i1 = 0, N1 = rd.n, get = rd.at, geo = !tx && !uv; i1 < N1; i1++) {
+          var l1 = get(i1), q1 = geo && skip <= 0 ? quick(l1) : 0;   // 形の読み込みで、いちばん多い2つの形は、ここですませる
+          if (q1 === 118) { v0.push(num(A1)); v1.push(num(A2)); v2.push(num(A3)); continue; }
+          if (q1 === 102) { var e1 = +A1, e2 = +A2, e3 = +A3; if (e1 > 0 && e2 > 0 && e3 > 0) { tri(e1 + base, e2 + base, e3 + base); continue; } }
+          line(l1);
         }
+        O.forEach(function (l) { if (l.value.length > 200000) l.value = l.value.slice(); });   // 足していく間にできた余りを返す
       }
     }
     Scratch.extensions.register(new Obj());
@@ -215,8 +238,10 @@
     Object.defineProperty(v, 'value', { configurable: true, enumerable: true, get: function () { var x = rows(v); plain(v, x); return x; }, set: function (x) { plain(v, x); } });
   }
   function plain(v, x) { v.__pk = null; Object.defineProperty(v, 'value', { configurable: true, enumerable: true, writable: true, value: x }); }
-  function part(v, i) { var c = new TextDecoder().decode(v.__pk.parts[i]).split('\n'); for (var j = 0; j < c.length; j++) if (c[j].charCodeAt(0) === 1) c[j] = Number(c[j].slice(1)); return c; }
-  function rows(v) { if (!v.__pk) return v.value; var o = []; for (var i = 0; i < v.__pk.parts.length; i++) { var c = part(v, i); for (var j = 0; j < c.length; j++) o.push(c[j]); } return o; }
+  /* 詰めた形は2つある。enc: sb3pack.js の形(OBJなら文字の数十分の1) / parts: 文字のまま。chunks は、前から順に行の配列を返す(終わったら null) */
+  function chunks(k) { if (k.enc) { var D = root.__twSb3Pack.decoder(k.enc); return function () { return D.nextSync(); }; } var P = k.parts, i = 0; return function () { return i < P.length ? part(P[i++]) : null; }; }
+  function part(b) { var c = new TextDecoder().decode(b).split('\n'); for (var j = 0; j < c.length; j++) if (c[j].charCodeAt(0) === 1) c[j] = Number(c[j].slice(1)); return c; }
+  function rows(v) { if (!v.__pk) return v.value; var o = [], g = chunks(v.__pk), c; while ((c = g())) for (var j = 0; j < c.length; j++) o.push(c[j]); return o; }
   /* 行を足していくと、STEP行ずつ詰める。最後が短すぎる時や、詰められない行がある時は、ふつうの配列を返す */
   function maker() {
     var parts = [], buf = [], n = 0, bad = null;
@@ -227,9 +252,15 @@
       end: function () { if (buf.length) cut(buf); buf = []; return bad || (n < PACK ? rows({ __pk: { parts: parts } }) : { n: n, parts: parts }); } };
   }
   function put(v, x) { if (Array.isArray(x)) v.value = x; else attach(v, x); }
-  root.__twPack = { min: PACK, step: STEP, maker: maker, put: put, pack: packList, rows: rows, part: part, len: function (v) { return v.__pk ? v.__pk.n : v.value.length; },
+  /* ファイルから読む時に使う。20万行ごとに、文字を捨てて縮めた形にする。turn をときどき待つ */
+  function squeezer() {
+    var en = root.__twSb3Pack.encoder(), out = [], n = 0, wait = [], one = async function () { out = out.concat(await wait.shift()); }, go = async function () { n += en.size(); wait.push(en.flush()); if (wait.length > 3) await one(); };   // 縮めている間に、次の分を読む
+    return { push: function (x) { en.add([x]); }, line: en.line, turn: async function () { if (en.size() >= 200000) await go(); }, end: async function () { if (en.size()) await go(); while (wait.length) await one(); var k = { n: n, enc: root.__twSb3Pack.join(out) }; return n < PACK ? rows({ __pk: k }) : k; } };
+  }
+  root.__twPack = { min: PACK, step: STEP, maker: maker, squeezer: squeezer, put: put, pack: packList, rows: rows, chunks: chunks, len: function (v) { return v.__pk ? v.__pk.n : v.value.length; },
+    frames: function (v) { return v.__pk && v.__pk.enc ? root.__twSb3Pack.decoder(v.__pk.enc) : null; },
     /* 前から順に読む。詰めてある時は、読んでいる所だけを文字に戻す */
-    reader: function (v) { if (!v.__pk) { var a = v.value; return { n: a.length, at: function (i) { return a[i]; } }; } var k = -1, c = null, lo = 0, hi = 0; return { n: v.__pk.n, at: function (i) { if (i < lo || i >= hi) { k = Math.floor(i / STEP); c = part(v, k); lo = k * STEP; hi = lo + c.length; } return c[i - lo]; } }; } };
+    reader: function (v) { if (!v.__pk) { var a = v.value; return { n: a.length, at: function (i) { return a[i]; } }; } var g = chunks(v.__pk), c = null, lo = 0, hi = 0; return { n: v.__pk.n, at: function (i) { while (i >= hi) { c = g(); lo = hi; hi += c.length; } return c[i - lo]; } }; } };
 
   /* ---------- 読み込み・保存につなぐ ---------- */
   function VM() { return root.__scaf && root.__scaf.vm; }
@@ -281,14 +312,14 @@
   /* 大きいOBJは、全文を一度に文字にすると、それだけで何GBも使う。少し読んでは、使う行だけにして詰め、読んだ分は捨てる。できる中身は pack と同じ */
   var BIG = 2e7;
   async function packBig(file, mtl, imgs, tell) {
-    var mk = root.__twPack.maker(), v = 0, t = 0, images = 0, uv = false, rest = '', dec = new TextDecoder(), rd = file.stream().getReader(), got = 0, last = 0;
+    var mk = root.__twSb3Pack && root.__twSb3Pack.ok ? root.__twPack.squeezer() : root.__twPack.maker(), v = 0, t = 0, images = 0, uv = false, rest = '', dec = new TextDecoder(), rd = file.stream().getReader(), got = 0, last = 0;
     var line = function (x) { if (typeof x === 'string') { var c = x.charCodeAt(0) | 32; if (c === 118 && x.charCodeAt(1) === 32) v++; else if (c === 102 && x.charCodeAt(1) === 32) { for (var i = 1, k = -2; i > 0; i = x.indexOf(' ', i + 1)) k++; t += k; } } mk.push(x); };
     /* 空白などがもうそろっている所は、そろえ直さずに読む */
     var ODD = /[^\n -~]|\\|  |\n |^ | \n| $/, quick = function (tx) {
-      var l = tx.split('\n'), push = mk.clean; for (var i = 0; i < l.length; i++) {
-        var x = l[i], c = x.charCodeAt(0), d = x.charCodeAt(1);
-        if (d === 32 && (c === 102 || c === 118)) { if (c === 118) v++; else { var p = x.indexOf(' ', 2), k = -1; for (; p > 0; p = x.indexOf(' ', p + 1)) k++; t += k; } push(x); }
-        else if (x) { var w = slim(x, '', null); if (w.length) line(w[0]); }
+      for (var a = 0, L = tx.length, z; a < L; a = z + 1) {
+        z = tx.indexOf('\n', a); if (z < 0) z = L; if (z === a) continue; var c = tx.charCodeAt(a), d = z - a > 1 ? tx.charCodeAt(a + 1) : 0;
+        if (d === 32 && (c === 102 || c === 118)) { if (c === 118) v++; else { var k = -1; for (var p = a + 2; p < z; p++) if (tx.charCodeAt(p) === 32) k++; t += k; } if (mk.line) mk.line(tx, a, z); else mk.clean(tx.slice(a, z)); }
+        else { var w = slim(tx.slice(a, z), '', null); if (w.length) line(w[0]); }
       }
     };
     var head = await pack('', mtl, imgs), at = head.lines.findIndex(function (x) { return /^_tex /.test(x); }), tail = at < 0 ? [] : head.lines.splice(at); head.lines.forEach(line); images = head.images;
@@ -297,10 +328,10 @@
       if (!r.done && rest.length < 1 << 22) continue;
       /* 行の切れ目で分ける。「\\」で次の行へ続いている所では切らない */
       var e = r.done ? rest.length : rest.length - 2; if (!r.done) for (; e >= 0; e--) { var c = rest.charCodeAt(e); if (c === 10) { var q = e - 1; if (rest.charCodeAt(q) === 13) q--; if (q >= 0 && rest.charCodeAt(q) !== 92) { e++; break; } } else if (c === 13 && rest.charCodeAt(e + 1) !== 10) { e++; break; } }
-      if (e > 0) { var tx = rest.slice(0, e); rest = rest.slice(e); if (ODD.test(tx)) { var l = slim(tx, '', null); for (var i = 0; i < l.length; i++) line(l[i]); } else quick(tx); }
+      if (e > 0) { var tx = rest.slice(0, e); rest = rest.slice(e); if (ODD.test(tx)) { var l = slim(tx, '', null); for (var i = 0; i < l.length; i++) line(l[i]); } else quick(tx); if (mk.turn) await mk.turn(); }
       if (r.done) break; if (tell && got - last > 3e7) { last = got; tell(Math.floor(got / file.size * 100)); }
     }
-    uv = tail.length > 0; tail.forEach(function (x) { mk.push(x); }); return { lines: mk.end(), images: images, v: v, t: t, tex: uv };
+    uv = tail.length > 0; tail.forEach(function (x) { mk.push(x); }); return { lines: await mk.end(), images: images, v: v, t: t, tex: uv };
   }
   root.__twObjSlim = slim; root.__twObjPack = pack; root.__twObjPackBig = packBig;
   root.__twObjAdd = function (name, lines, moves, tex) {   // lines は、行の配列か、詰めた中身

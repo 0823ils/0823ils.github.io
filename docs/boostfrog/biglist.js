@@ -15,7 +15,7 @@
   /* 中身を、JSON の文字(UTF-8)にしておく。少しずつ作るので、巨大な1本の文字列はできない */
   function bytes(v) {
     var E = new TextEncoder(), parts = [], n = 0, STEP = 20000;
-    if (v.__pk) { for (var p = 0; p < v.__pk.parts.length; p++) { var d = JSON.stringify(root.__twPack.part(v, p)), w = E.encode((p ? ',' : '[') + d.slice(1, -1)); parts.push(w); n += w.length; } parts.push(E.encode(']')); return { parts: parts, size: n + 1 }; }
+    if (v.__pk) { for (var p = 0, g = root.__twPack.chunks(v.__pk), c; (c = g()); p++) { var d = JSON.stringify(c), w = E.encode((p ? ',' : '[') + d.slice(1, -1)); parts.push(w); n += w.length; } parts.push(E.encode(']')); return { parts: parts, size: n + 1 }; }
     var a = v.value;
     for (var i = 0; i < a.length; i += STEP) { var s = JSON.stringify(a.slice(i, i + STEP)), b = E.encode((i ? ',' : '[') + s.slice(1, -1)); parts.push(b); n += b.length; }
     parts.push(E.encode(']')); return { parts: parts, size: n + 1 };

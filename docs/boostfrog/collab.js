@@ -1834,13 +1834,9 @@
   /* OBJファイルのような大きいリストの中身は、素材と同じ道で、圧縮して送る */
   /* 巨大なリストは、1本の文字列にすると作れなかったりタブが落ちたりするので、少しずつ文字にする。区切りの改行は JSON では空白なので、前の版でもそのまま読める */
   function listGz(v) {
-    var P = window.__twPack, S = 40000, pk = v.__pk ? { __pk: v.__pk } : null, a = pk ? null : v.value, n = pk ? pk.__pk.parts.length : Math.ceil(a.length / S), i = 0, E = new TextEncoder(), done = [];
-    var at = function (i) {
-      var h = i ? '\n,' : '['; if (pk) { var t = new TextDecoder().decode(pk.__pk.parts[i]); if (!/[^\n -~]|["\\]/.test(t)) return E.encode(h + '"' + t.replace(/\n/g, '","') + '"'); }   // ふつうの英数字だけなら、行に分けずに作れる
-      return E.encode(h + JSON.stringify(pk ? P.part(pk, i) : a.slice(i * S, i * S + S)).slice(1, -1));
-    };
-    if (!pk) for (var k = 0; k < n; k++) done.push(at(k));   // ふつうのリストは、送る前に書きかわることがあるので、先に写しを取る
-    var st = new ReadableStream({ pull: async function (c) { await sleep(0); if (i < n) { c.enqueue(pk ? at(i) : done[i]); if (!pk) done[i] = null; i++; } else { c.enqueue(E.encode((n ? '' : '[') + ']')); c.close(); } } });
+    var S = 40000, a = v.value, n = Math.ceil(a.length / S), i = 0, E = new TextEncoder(), done = [];
+    for (var k = 0; k < n; k++) done.push(E.encode((k ? '\n,' : '[') + JSON.stringify(a.slice(k * S, k * S + S)).slice(1, -1)));   // 送る前に書きかわることがあるので、先に写しを取る
+    var st = new ReadableStream({ pull: async function (c) { await sleep(0); if (i < n) { c.enqueue(done[i]); done[i] = null; i++; } else { c.enqueue(E.encode((n ? '' : '[') + ']')); c.close(); } } });
     return new Response(st.pipeThrough(new CompressionStream('gzip'))).arrayBuffer().then(function (b) { return new Uint8Array(b); });
   }
   async function unGz(u8) {
@@ -1858,9 +1854,15 @@
   window.__twSendList = function (tg, v) {
     if (!ready || ROLE === 'view' || !tg || !v) return;
     pollDirect();
-    var big = v.__pk || v.value.length > 100000, gz = big && window.__twPack ? listGz(v) : null, str = gz ? null : JSON.stringify(v.value), tk = targetKey(tg); if (gz) gz.catch(function () {});
+    var pk = v.__pk, gz = !pk && v.value.length > 100000 ? listGz(v) : null, str = pk || gz ? null : JSON.stringify(v.value), tk = targetKey(tg); if (gz) gz.catch(function () {});
     var mine = valOwn[v.id] = { ln: 0, seq: 0 };
-    reserve(async function () { try { var k = 'list-' + rand() + '.gz'; await putAsset(k, gz ? await gz : await zip1(str)); return { type: 'vm', k: 'list_gz', t: tk, id: v.id, n: v.name, key: k }; } catch (e) { if (valOwn[v.id] === mine) delete valOwn[v.id]; throw e; } }); mine.ln = ln;
+    reserve(async function () { try {
+      if (pk) {   // 詰めて持っている巨大なリストは、詰めた形のまま送る
+        if (!pk.enc) { var g = window.__twPack.chunks(pk), u = await window.__twSb3Pack.encode(async function () { await sleep(0); return g(); }); pk.enc = u; pk.parts = null; }
+        var kp = 'list-' + rand() + '.pk'; await putAsset(kp, pk.enc); return { type: 'vm', k: 'list_gz', z: 'pk', len: pk.n, t: tk, id: v.id, n: v.name, key: kp };
+      }
+      var k = 'list-' + rand() + '.gz'; await putAsset(k, gz ? await gz : await zip1(str)); return { type: 'vm', k: 'list_gz', t: tk, id: v.id, n: v.name, key: k };
+    } catch (e) { if (valOwn[v.id] === mine) delete valOwn[v.id]; throw e; } }); mine.ln = ln;
   };
   function hookRuntimeValues() {
     var vm = vmRef(); if (!vm || !vm.runtime || vm.runtime.__twcVals) return;
@@ -1898,7 +1900,7 @@
         var v = tg.variables[it.id];
         if (!v) { [tg, st].forEach(function (t) { if (v || !t) return; for (var k in t.variables) { var x = t.variables[k]; if (x.name === it.n && (x.type || '') === (it.ty || '')) { v = x; break; } } }); }
         if (!v) return;
-        if (it.v && it.v.parts && window.__twPack) window.__twPack.put(v, it.v); else v.value = Array.isArray(it.v) ? it.v.length > 100000 ? it.v : it.v.slice() : it.v;
+        if (it.v && it.v.n >= 0 && (it.v.parts || it.v.enc) && window.__twPack) window.__twPack.put(v, it.v); else v.value = Array.isArray(it.v) ? it.v.length > 100000 ? it.v : it.v.slice() : it.v;
         if (it.ty === 'list') { try { rt.requestUpdateMonitor && rt.emit('MONITORS_UPDATE', rt._monitorState); } catch (_) {} }
       } catch (_) {}
     });
@@ -2176,7 +2178,7 @@
     var vm = vmRef(), rt = vm.runtime, prev = vm.editingTarget, tg;
     if (e.k === 'ext_add') return applyExt(e, vm);
     if (e.k === 'var_val') return applyVarVals(e, vm);
-    if (e.k === 'list_gz') { try { applyVarVals({ items: [{ t: e.t, id: e.id, n: e.n, ty: 'list', v: await unGz(await getAsset(e.key)) }] }, vm); delete assetCache[e.key]; vm.extensionManager.refreshBlocks(); } catch (er) { console.warn('[collab] リストの中身を受け取れませんでした', er); } return; }
+    if (e.k === 'list_gz') { try { applyVarVals({ items: [{ t: e.t, id: e.id, n: e.n, ty: 'list', v: e.z === 'pk' ? { n: e.len, enc: (await getAsset(e.key)).slice() } : await unGz(await getAsset(e.key)) }] }, vm); delete assetCache[e.key]; vm.extensionManager.refreshBlocks(); } catch (er) { console.warn('[collab] リストの中身を受け取れませんでした', er); } return; }
     if (e.k === 'cfg') { aiOps(); window.__twCfgApply(e); return; }   // 作品の設定
     if (e.k === 'mon') { applyMon(e); monBase = null; return; }
     if (e.k === 'props') { tg = findTarget(e.t); if (tg) { depth++; try { applyProps(tg, e.p || {}); } finally { depth--; } if (vm.editingTarget === tg) paintInfo(tg); } return; }

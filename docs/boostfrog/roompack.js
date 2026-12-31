@@ -14,10 +14,10 @@
   }
   function use(vm, huge) { var n = 0, big = 0, skip = huge ? made(vm) : new Set(); each(vm, function (v) { var l = len(v); if (l < EACH || skip.has(v)) return; n += l; if (!v.__pk) big += l; }); return n > TOTAL && big <= 12e6; }
   function same(a, b) { if (a.length !== b.length) return false; for (var i = 0; i < a.length; i++) if (a[i] !== b[i] && !(a[i] !== a[i] && b[i] !== b[i])) return false; return true; }
-  function reader(x) { return x.pk ? function (i) { return i < x.pk.parts.length ? root.__twPack.part({ __pk: x.pk }, i) : null; } : function (i) { var c = x.a.slice(i * STEP, i * STEP + STEP); return c.length ? c : null; }; }
+  function reader(x) { if (x.pk) { var g = root.__twPack.chunks(x.pk); return function () { return g(); }; } return function (i) { var c = x.a.slice(i * STEP, i * STEP + STEP); return c.length ? c : null; }; }
   /* 縮めてから、元に戻して1つずつ比べる */
   async function enc(x) {
-    var get = reader(x), u = await P.encode(async function (i) { await rest(); return get(i); }), D = P.decoder(u), r, i = 0, c = null, at = 0, n = 0;
+    var get = reader(x), u = await P.encode(async function (i) { await rest(); return get(i); }), D = P.decoder(u), r, i = 0, c = null, at = 0, n = 0; get = reader(x);
     while ((r = await D.next())) { for (var k = 0; k < r.length; k++) { if (!c || at === c.length) { c = get(i++); at = 0; if (!c) throw Error('リストの長さが違う'); } var a = c[at++]; if (!Object.is(a, r[k]) && JSON.stringify(a) !== JSON.stringify(r[k])) throw Error('リストの中身が違う'); } n += r.length; await rest(); }
     if (n !== x.n) throw Error('リストの長さが違う'); return u;
   }
@@ -31,7 +31,7 @@
     if (!L.length) throw Error('対象がない');
     var l = P.list(await bin(z)), t = new TextDecoder().decode(await P.read(P.find(l, 'project.json'))); z = null; if (t.split(key).length - 1 !== L.length || L.some(function (x) { return t.indexOf(P.mark(key, x.i)) < 0; })) throw Error('目印が合わない');
     for (var q = 0; q < l.length; q++) if (l[q].name === 'project.json' && l[q].m === 0) l[q] = await P.make('project.json', l[q].data);
-    for (var i = 0; i < L.length; i++) { var x = L[i]; if (!x.u) { x.u = await enc(x); if (x.pk) x.pk.enc = x.u; else if (sum <= KEEP) old.set(x.v, { a: x.a, u: x.u }); } l.push(await P.make('twpack/' + i, x.u, true)); }
+    for (var i = 0; i < L.length; i++) { var x = L[i]; if (!x.u) { x.u = await enc(x); if (x.pk) { x.pk.enc = x.u; x.pk.parts = null; } else if (sum <= KEEP) old.set(x.v, { a: x.a, u: x.u }); } l.push(await P.make('twpack/' + i, x.u, true)); }
     l.push(await P.make(P.INFO, new TextEncoder().encode(JSON.stringify({ v: 1, key: key, n: L.map(function (x) { return x.n; }) })))); return P.zip(l);
   }
   /* 開く時: 先に軽い作品を開き、そのあとリストに中身を入れる。文字に戻す量が少ないので、巨大なリストでもタブが落ちにくい */
@@ -41,9 +41,10 @@
     return { buf: light.buffer, fill: async function (vm) {
       var put = []; each(vm, function (v) { var a = v.value; if (!v.__pk && a.length === 1 && typeof a[0] === 'string' && a[0].indexOf(info.key) === 0) put.push([v, parseInt(a[0].slice(info.key.length), 10)]); });
       for (var j = 0; j < put.length; j++) {
-        var v = put[j][0], i = put[j][1], u = await P.read(P.find(l, 'twpack/' + i)), D = P.decoder(u), r, mk = root.__twPack && info.n[i] >= root.__twPack.min ? root.__twPack.maker() : null, a = [], n = 0;
-        while ((r = await D.next())) { n += r.length; for (var k = 0; k < r.length; k++) if (mk) mk.push(r[k]); else a.push(r[k]); await rest(); } if (n !== info.n[i]) throw Error('リストの長さが違う');
-        if (mk) root.__twPack.put(v, mk.end()); else { v.value = a; if (n <= KEEP) old.set(v, { a: a.slice(), u: u }); } if (v.__pk) v.__pk.enc = u; v._monitorUpToDate = false; got[i] = 1;
+        var v = put[j][0], i = put[j][1], u = await P.read(P.find(l, 'twpack/' + i)); if (root.__twPack && info.n[i] >= root.__twPack.min && root.__twPack.frames) { root.__twPack.put(v, { n: info.n[i], enc: u.slice() }); v._monitorUpToDate = false; got[i] = 1; continue; }   // 大きいリストは、詰めたまま持つ
+        var D = P.decoder(u), r, a = [], n = 0;
+        while ((r = await D.next())) { n += r.length; for (var k = 0; k < r.length; k++) a.push(r[k]); await rest(); } if (n !== info.n[i]) throw Error('リストの長さが違う');
+        v.value = a; if (n <= KEEP) old.set(v, { a: a.slice(), u: u }); v._monitorUpToDate = false; got[i] = 1;
       }
       if (Object.keys(got).length !== info.n.length) throw Error('リストが足りない');
     } };

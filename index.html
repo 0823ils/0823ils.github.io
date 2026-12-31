@@ -645,10 +645,11 @@
         #co-frame { display: block; width: 100%; height: calc(100% - env(safe-area-inset-bottom, 0px)); max-height: 100svh; border: 0; background: var(--page); }
         body.co-open { overflow: hidden; }
         /* 編集画面の中の退出ボタンは、読み込みが終わるまで出ない。それまでは、外側のこのボタンで出られる */
-        #co-out { display: none; position: absolute; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); right: 14px; z-index: 4; min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font-weight: 800; font-size: 14px; cursor: pointer; }
-        #co-overlay.opening #co-out { display: block; }
+        #co-out { display: none; position: absolute; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); right: 14px; z-index: 4; min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font-weight: 800; font-size: 14px; cursor: pointer; }
+        /* 中の画面が固まって、中の「退出」が押せない時だけ出す */
+        #co-overlay.opening.stuck #co-out { display: block; }
         #co-overlay.opening.chat-on #co-out { right: 344px; }
-        @media (max-width: 700px) { #co-overlay.opening.chat-on #co-out { right: 14px; bottom: calc(49% + 12px); } }
+        @media (max-width: 700px) { #co-overlay.opening.chat-on #co-out { right: 14px; bottom: calc(49% + 80px); } }
         #co-overlay.chat-on #co-frame { width: calc(100% - 330px); }
         #co-dock { position: absolute; top: 0; right: 0; bottom: 0; width: 330px; display: none; flex-direction: column; background: var(--tint); border-left: 1px solid var(--line); z-index: 3; }
         #co-overlay.chat-on #co-dock { display: flex; }
@@ -2633,7 +2634,7 @@ async function initDB() {
 // 知らない人の作品も動かすので、サイトのログインやデータに触れないように隔離する（sandbox に allow-same-origin は付けない）
 function bfEmbedSrc(what, opt) {
     var q = /^\d{1,12}$/.test(String(what)) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    return '/boostfrog/w/embed.html?v=264&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '') + (opt && opt.card ? '&card' : '') + '&player=' + bfPlayer();
+    return '/boostfrog/w/embed.html?v=265&' + q + '&lang=' + currentLang + (document.documentElement.getAttribute('data-theme') === 'dark' ? '&theme=dark' : '') + (opt && opt.autoplay ? '&autoplay' : '') + (opt && opt.quiet ? '&quiet' : '') + (opt && opt.card ? '&card' : '') + '&player=' + bfPlayer();
 }
 // 作品の「ユーザー名」ブロックが返す名前。BoostFrogで自分で決めた名前 → ログイン中の名前 → この端末の仮の名前。'*' は「仮の名前を使う」
 function bfPlayer() {
@@ -2726,7 +2727,7 @@ var bfInSkip = false;
 function bfInside(what) {
     if (document.getElementById('bf-inside')) return;
     var q = /^\d+$/.test(what) ? 'id=' + what : 'project_url=' + encodeURIComponent(new URL(what, location.href).href);
-    var url = '/boostfrog/?v=268&' + q + '&inside&lang=' + currentLang;
+    var url = '/boostfrog/?v=269&' + q + '&inside&lang=' + currentLang;
     if (window.parent !== window) { window.open(url.replace('&inside', ''), '_blank', 'noopener'); return; }
     var d = document.createElement('div'); d.id = 'bf-inside';
     d.innerHTML = '<iframe title="BoostFrog" allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera" allowfullscreen></iframe><button type="button" aria-label="' + esc(ct('sb3Close')) + '"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
@@ -8462,7 +8463,7 @@ function chatSb3CardHTML(f, mb) {
         '<div class="sc-head"><span class="sc-ico">sb3</span><span class="sc-body"><b>' + esc(f.name) + '</b><small>' + mb + '</small></span></div>' +
         '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">' + scRunHTML() + '</button>' +
         '<a class="sc-sub" href="' + esc(f.url) + '" download="' + esc(f.name) + '" target="_blank" rel="noopener">' + scIco('save') + esc(ct('sb3Save')) + '</a>' +
-        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=268&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '" title="' + esc(ct('sb3Open')) + '" aria-label="' + esc(ct('sb3Open')) + '">' + scIco('out') + 'BoostFrog</a></div></div></div>';
+        '<a class="sc-sub" target="_blank" rel="noopener" href="/boostfrog/?v=269&project_url=' + encodeURIComponent(new URL(f.url, location.href).href) + '" title="' + esc(ct('sb3Open')) + '" aria-label="' + esc(ct('sb3Open')) + '">' + scIco('out') + 'BoostFrog</a></div></div></div>';
 }
 
 function scIco(k) {
@@ -9133,6 +9134,9 @@ function coCrashed(id) { try { return localStorage.getItem(CO_LIVE) === id; } ca
 window.addEventListener('pagehide', function() { if (coJoin) coLive(false); });
 window.addEventListener('pageshow', function(e) { if (e.persisted && coJoin) coLive(true); });
 document.addEventListener('visibilitychange', function() { if (coJoin) coLive(!document.hidden); });
+/* 部屋に入る途中、中の画面から5秒なにも来なければ、固まっているとみて、外側の退出ボタンを出す */
+var coBeatT = 0;
+function coBeat() { var o = document.getElementById('co-overlay'); o.classList.remove('stuck'); clearTimeout(coBeatT); coBeatT = setTimeout(function() { o.classList.add('stuck'); }, 5000); }
 async function coOpen(id, mode, auto) {
     if (!/^[a-z0-9]{6,16}$/.test(id)) return;
     if (auto && coCrashed(id)) {   // 固まった部屋に、開き直すたびに勝手に入って、また固まるのを防ぐ
@@ -9148,9 +9152,9 @@ async function coOpen(id, mode, auto) {
     coInfo = info;
     coJoin = id;
     var f = document.getElementById('co-frame');
-    f.src = 'boostfrog/?v=268&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
+    f.src = 'boostfrog/?v=269&lang=' + currentLang + '&collab=' + id + (key ? '&ok=' + key : '') + '&api=' + encodeURIComponent(TWC_CHAT_API) + '&name=' + encodeURIComponent(name) + '&user=' + encodeURIComponent(coUser()) + '&new=' + (mode === 'pick' ? 'pick' : 'blank');
     document.getElementById('co-overlay').style.display = 'block';
-    document.getElementById('co-overlay').classList.add('opening');
+    document.getElementById('co-overlay').classList.add('opening'); coBeat();
     document.body.classList.add('co-open');
     coLive(true);
     coVisit(id, { title: (info && info.title) || '' });
@@ -9161,7 +9165,7 @@ function coClose() {
     var f = document.getElementById('co-frame');
     f.src = 'about:blank';
     document.getElementById('co-overlay').style.display = 'none';
-    document.getElementById('co-overlay').classList.remove('opening');
+    document.getElementById('co-overlay').classList.remove('opening', 'stuck'); clearTimeout(coBeatT);
     document.body.classList.remove('co-open');
     coLive(false);
     coChatStop();
@@ -9287,7 +9291,8 @@ window.addEventListener('message', function(e) {
     var d = e.data;
     if (!d || !document.getElementById('co-frame') || e.source !== document.getElementById('co-frame').contentWindow) return;
     if (d.twc === 'collab-exit') coClose();
-    else if (d.twc === 'co-ready') document.getElementById('co-overlay').classList.remove('opening');
+    else if (d.twc === 'co-alive') coBeat();
+    else if (d.twc === 'co-ready') { clearTimeout(coBeatT); document.getElementById('co-overlay').classList.remove('opening', 'stuck'); }
     else if (d.twc === 'collab-link') coLinkCopy();
     else if (d.twc === 'co-chat-toggle') coChatToggle(!coChat.on);
     else if (d.twc === 'co-chat-ask') { coChatTell(); if (coGoTo && coGoTo.room === coJoin) { coGoSend(coGoTo); coGoTo = null; } }
@@ -11466,7 +11471,7 @@ async function enterLink() {
 window.addEventListener('message', function(e) { if (!e.data || currentMode !== 'boost') return; if (e.data.twc === 'menu') toggleNavigationMenu(); else if (e.data.twc === 'home') { closeHeaderMenus(); setHeaderCategory('explore'); setMode('home', true); } });
 function enterBoost() {
     var f = document.getElementById('boost-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=268&lang=' + currentLang);
+    if (f && !f.getAttribute('src')) f.setAttribute('src', 'boostfrog/?v=269&lang=' + currentLang);
 }
 function leaveLink() { clearInterval(window.slTimer); }
 function slClose() { setHeaderCategory('explore'); setMode('home', true); }

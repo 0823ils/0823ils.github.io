@@ -71,10 +71,19 @@
     /* 画面のキーボードやゲームパッドが出ているときは、キーに重ならない所へよける */
     'body.tw-kbmode:not(.bfh-open):not(#_) #twc-co-bar{left:calc(var(--tw-aw,100vw) / 2)!important;transform:translateX(-50%);bottom:calc(var(--tw-pb,0px) + 6px)!important;max-width:calc(var(--tw-aw,100vw) - 12px)!important}body.tw-kbmode:not(.bfh-open):not(#_) #twc-co-pn{bottom:calc(var(--tw-pb,0px) + 60px);max-height:calc(100dvh - var(--tw-pb,0px) - 72px)}' +
     '#twc-co-model.work::after{content:"";position:absolute;inset:1px;border-radius:50%;border:2.5px solid rgba(255,255,255,.18);border-top-color:#38d26b;animation:twcMd 1s linear infinite}@keyframes twcMd{to{transform:rotate(360deg)}}#twc-co-model.new::before{content:"";position:absolute;right:3px;top:3px;width:9px;height:9px;border-radius:50%;background:#38d26b;box-shadow:0 0 0 2px #16302a}' +
+    '#twc-co-bar.wait{height:auto;min-height:46px;border-radius:23px;gap:10px}#twc-co-bar.wait .dot{margin-right:0}#twc-co-bar.wait .sep,#twc-co-bar.wait button:not(#twc-co-exit){display:none!important}#twc-co-bar.wait #twc-co-text{margin:0;padding:8px 0;flex:1}#twc-co-bar.wait #twc-co-text>span{white-space:normal!important;font-size:13px;line-height:1.4}' +
+    '#twc-co-bar.wait #twc-co-exit{display:flex!important;width:auto;gap:6px;padding:0 14px 0 10px;border-radius:999px;background:rgba(255,255,255,.14);font:700 13px/1 system-ui,sans-serif}#twc-co-bar.wait #twc-co-exit::after{content:"退出"}html.twc-wait #projectName,html.twc-wait #status{visibility:hidden}' +
     '#twc-co-bar button.gear{font-size:16px}' + (P.get('nochat') ? '#twc-co-chat{display:none!important}' : '');   // アプリ版には、チャットがない
   document.head.appendChild(barCss);
   function mountBar() { if (document.body && !bar.isConnected) document.body.appendChild(bar); if (document.body) document.body.classList.toggle('twc-inroom', bar.isConnected); }
   if (document.body) mountBar(); else document.addEventListener('DOMContentLoaded', mountBar);
+  /* 部屋に入る途中: バーは、知らせと「退出」だけにする。外側のページには、固まっていないことを知らせ続ける(途切れたら、外側が退出ボタンを出す) */
+  var waitT = 0;
+  function waiting(on) {
+    bar.classList.toggle('wait', on); document.documentElement.classList.toggle('twc-wait', on); clearInterval(waitT); waitT = 0;
+    if (on) { var beat = function () { try { parent.postMessage({ twc: 'co-alive' }, '*'); } catch (_) {} }; beat(); waitT = setInterval(beat, 1000); }
+  }
+  waiting(true);
   var statusMsg = '';
   // Scratch のアイコン: 名前から Scratch のユーザーIDを調べて表示する（いない名前や、つながらないときは、頭文字のまま）
   var avaCache = {}; try { avaCache = JSON.parse(sessionStorage.getItem('twc_co_ava') || '{}') || {}; } catch (_) {}
@@ -374,7 +383,7 @@
     }
     if (loading) return;
     if (d.first) { appliedSeq = d.seq || 0; startFirst(); }
-    else status('他の人から、いまのプロジェクトを受け取っています…');
+    else status('作品を受け取っています…');
   }
 
   // ---------- プロジェクトを用意する ----------
@@ -388,7 +397,7 @@
       try { if (await window.__twLoadProject(blankBytes(), '共同編集') === false) throw new Error(window.__twLastLoadError || ''); } catch (e) { status('プロジェクトを用意できませんでした: ' + (e && e.message || e)); loading = false; return; }
       loading = false; becomeReady(); firstSave();
     } else {
-      status('「SB3を開く」か、URLの読み込みで、プロジェクトを開いてください。開くと、共同編集が始まります');
+      waiting(false); status('「SB3を開く」か、URLの読み込みで、プロジェクトを開いてください。開くと、共同編集が始まります');
       var t = setInterval(function () {
         var b = document.getElementById('inspectButton');
         if (b && !b.disabled) { clearInterval(t); becomeReady(); firstSave(); }
@@ -415,7 +424,7 @@
   async function receiveSnapshot(d) {
     if (ready) { ackSnapshot(d); return; }
     if (loading) { lateSnap = d; return; }
-    loading = true; status('プロジェクトを読み込んでいます…');
+    loading = true; status('作品を読み込んでいます…');
     try {
       var buf = null, want = Number(d.bytes) || 0;
       for (var tr = 0; ; tr++) {   // 中身が空・途中までしか届かないことがある。サーバーが持っている間（30秒）は、もらい直す
@@ -1070,7 +1079,7 @@
   }
 
   function becomeReady() {
-    ready = true; replaying = true; status('');
+    ready = true; replaying = true; waiting(false); status('');
     try { window.__twOpenInspector(); } catch (e) { console.warn(e); }
     try { parent.postMessage({ twc: 'co-ready' }, '*'); } catch (_) {}   // ここからは、中の退出ボタンが使える
     startWatch();

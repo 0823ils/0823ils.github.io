@@ -1453,10 +1453,19 @@
     if (partial && touches) uiRefresh();          // 画面に出ているブロックも関わっていたら、作り直す
   }
 
+  var hugeAt = 0;
+  function hugeNote() {
+    if (hugeAt && Date.now() - hugeAt < 600000) return; hugeAt = Date.now();
+    var en = window.__twcLang && window.__twcLang() !== 'ja', o = document.getElementById('bfToast'); if (o) o.remove();
+    var n = document.createElement('div'); n.id = 'bfToast'; n.style.width = 'max-content'; n.style.maxWidth = '90vw';
+    n.textContent = en ? 'The lists are too large to save to the room. Changes will be kept only on this screen until the lists get smaller.' : 'リストが大きすぎるため、部屋に自動保存できません。リストを小さくするまで、変更はこの画面にしか残りません。';
+    document.body.appendChild(n); setTimeout(function () { n.remove(); }, 15000);
+  }
   // ---------- 新しい人に、いまのプロジェクトを渡す ----------
   async function donate(d) {
     if (!ready) return;
     var vm = vmRef(); if (!vm) return;
+    if (window.__twIsHuge && window.__twIsHuge()) { hugeNote(); return; }   // 作ろうとするだけで、タブが落ちる
     for (var w = 0; w < 60 && (queue.some(function (q) { return q.pending; }) || applyQ.length || draining); w++) await sleep(100);   // 追加中のスプライトなどが終わるまで待つ
     try { originals().forEach(tidy); } catch (_) {}
     var seq = appliedSeq, own = ln, zip, origToJSON = vm.toJSON;

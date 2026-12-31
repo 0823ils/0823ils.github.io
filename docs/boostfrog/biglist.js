@@ -44,6 +44,8 @@
       root.__twBigDone = r; return r;
     } catch (e) { job = null; console.warn('[biglist] これまでのやり方で保存し直します:', e && e.message || e); return prev(type); }
   }
+  /* 自動の保存(部屋・復元ポイント)では作れないほど大きいか。1本の文字列にできる長さと、1つのタブで使えるメモリを超えて、タブごと落ちるため */
+  root.__twIsHuge = function () { try { var vm = VM(), n = 0; vm.runtime.targets.forEach(function (t) { if (t.isOriginal) for (var i in t.variables) { var v = t.variables[i]; if (v.type === 'list') n += v.value.length; } }); return n > 12e6; } catch (_) { return false; } };
   root.__twIsBig = function () { try { var vm = VM(); return !!vm && big(vm); } catch (_) { return false; } };   // restore.js が、復元ポイントの間隔を決めるのに使う
   function wrap() {
     var vm = VM(); if (!vm || !NEED.every(function (k) { return vm['__tw' + k + 'Wrapped']; })) return false; if (vm.__twBigWrapped) return true; vm.__twBigWrapped = true;

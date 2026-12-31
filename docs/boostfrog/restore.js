@@ -793,6 +793,7 @@ const queueRestorePoint = () => {
 };
 
 const createRestorePointIfDue = () => {
+    if (window.__twIsHuge && window.__twIsHuge()) return;   // 大きすぎて、作ろうとするとタブが落ちる
     if (!restorePointDue || loadingProject || creating || (isRunning() && !runningDelayExpired)) {
         return;
     }

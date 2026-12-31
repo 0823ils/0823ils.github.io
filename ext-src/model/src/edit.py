@@ -38,7 +38,7 @@ def _mk_person(b):   # 体の線と顔の線が同じなら、前の計算を使
 
 # ---- 変えていない所は、前に作った物をそのまま使う ----
 _ALWAYS = {'look', 'sky', 'view', 'light', 'photo', 'motion', 'gait', 'spin', 'edit', 'link', 'print'}   # 毎回やり直しても、すぐ終わるもの
-_PURE = {'mat', 'toon', 'sin', 'cos', 'noise', 'fbm', 'soft', 'Vector', 'Matrix', 'grid', 'range', 'len', 'list', 'tuple', 'dict', 'set', 'zip', 'enumerate', 'min', 'max', 'abs', 'round', 'sum', 'int', 'float', 'str', 'sorted', 'reversed', 'map', 'filter', 'any', 'all', 'print', 'pow', 'divmod', 'bool'}
+_PURE = {'clear_glass', 'mat', 'toon', 'sin', 'cos', 'noise', 'fbm', 'soft', 'Vector', 'Matrix', 'grid', 'range', 'len', 'list', 'tuple', 'dict', 'set', 'zip', 'enumerate', 'min', 'max', 'abs', 'round', 'sum', 'int', 'float', 'str', 'sorted', 'reversed', 'map', 'filter', 'any', 'all', 'print', 'pow', 'divmod', 'bool'}
 _BODY = {'body_lines', 'face_lines', 'hair', 'hairdo', 'garment', 'skin', 'shoe', 'marks', 'sculpt', 'detail', 'ear', 'nails', 'fabric', 'paint', 'attach', 'wrap', 'around', 'band', 'button', 'sheet', 'loft', 'scalp', 'braid', 'iris', 'lash', 'brow', 'pose', 'express', 'art'}
 _LATE = {'pose', 'express'}
 _INC = {'ok': False}
@@ -47,7 +47,7 @@ _NN = [0]
 
 _MUTM = set('append extend insert pop remove clear sort reverse update setdefault popitem add discard appendleft extendleft popleft rotate difference_update intersection_update symmetric_difference_update fill put resize itemset partition setflags byteswap'.split())
 _KEEPM = {m for t in (list, dict, set, str, float, int, tuple, np.ndarray) for m in dir(t)} - _MUTM   # 中身を変えない命令
-_IMMF = {'mat', 'toon', 'sin', 'cos', 'noise', 'fbm', 'soft', 'range', 'len', 'tuple', 'min', 'max', 'abs', 'round', 'sum', 'int', 'float', 'str', 'any', 'all', 'pow', 'divmod', 'bool'}
+_IMMF = {'clear_glass', 'mat', 'toon', 'sin', 'cos', 'noise', 'fbm', 'soft', 'range', 'len', 'tuple', 'min', 'max', 'abs', 'round', 'sum', 'int', 'float', 'str', 'any', 'all', 'pow', 'divmod', 'bool'}
 _MOVES = {'motion', 'gait', 'spin'}
 
 
@@ -440,11 +440,13 @@ def _run_plan(S, C, keys, full, old=None, ban=()):
             if isinstance(x, list):
                 for q in x[s0.get(k, 0) if isinstance(s0.get(k, 0), int) else 0:]: v['sc'].append(((j, k, 'l'), q))
             elif s0.get(k) != x: v['sc'].append(((j, k, 'v'), x))
-        have = now
+        have0, have = have, now
         if i in last: comps[c] = v
+        v.setdefault('nl', {}).update({n: j for n in now - have0})
     ng = {id(v) for v in use.values() if v['piv'] != piv.get(id(v), set())}   # 動きを外した・中心を変えた物は、元の形から作り直す
     if ng: raise _Redo(ng)
     for v in comps.values(): v['piv'] = piv.get(id(v), set())
+    _INC['line'] = {n: S[C[c][j]].node.lineno for c, v in comps.items() for n, j in v.get('nl', {}).items()}
     return len(use), len(C)
 
 
@@ -728,6 +730,7 @@ def _generic_anim(n):
                 elif k in ix: z[ix[k]] += np.broadcast_to(v, 3)
                 elif k.endswith('_to') and k[:-3] in ch: ik[k[:-3]] = v
                 else: raise ValueError(f'動き「{name}」: 骨「{k}」はない。使えるのは ' + ' '.join(nm + list(ch)) + ' と、先を届かせる ' + ' '.join(k + '_to' for k in ch) + ' move turn')
+            for k, l in g.get('lim', {}).items(): z[ix[k]] = np.clip(z[ix[k]], l[:, 0], l[:, 1])
             Q, P = [None] * len(nm), [None] * len(nm); own = {}
             for k in ik:
                 for q, i in enumerate(ch[k][0]): own[i] = (k, q)

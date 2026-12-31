@@ -12,7 +12,8 @@
 
  早く直す: 書きかえていない物は作り直されず、前の計算がそのまま使われる。1つだけ直すなら、その物の行だけを edits で変える。できあがった形を、作り直さずに手直しするのは edit。コードのいちばん下に書く
   edit('右翼',move=(x,y,z),turn=(x,y,z度),size=倍率,color='#…',mat=質感,at=回す中心,hide=True) 書いた物だけでよい。回す中心は、書かなければ付け根。一部の点だけなら where=lambda x,y,z: x<-2.6(作品の中の場所),soft=境目のなめらかさm。行の終わりに「# 手直し」とあるのは、人が画面で直した分なので、消さずに残す
-  link('右翼','羽1','羽2') 親子にする。親を edit や motion で動かすと、子も一緒に動く
+  edit の名前には、番号('#p12')も書ける。番号は、部品の名前を変えても変わらない。作るたびに、前とのちがい(増えた・なくなった・名前が変わった・変わった部品)が返るので、直したかった物だけが変わったかを必ず見る
+ link('右翼','羽1','羽2') 親子にする。親を edit や motion で動かすと、子も一緒に動く
 
 形（どれも最初が名前、戻り値は物）
 box(名前,(幅x,奥行y,高さz),at,mat,rot,bevel=.01)  cyl(名前,r,h,at,mat,r2=上の半径,rot,sides=28)  ball(名前,r または (x,y,z),at,mat)
@@ -25,6 +26,7 @@ sweep(名前,[(x,y),...断面],[点,...],mat,scale=(1,.5),twist=度,close=False,
 直す・並べる
 union(物,物,...) つなぎ目なく合体  warp(物,lambda x,y,z:(x,y,z)) 点を式で動かす(ねじる、すぼめる)  displace(物,lambda x,y,z: 高さ,times=2) 表面にでこぼこ(fbm が使える)
 cut(物,型,...) くり抜く（窓や穴。型は壁より厚く）  smooth(物,2,sharp=None) 面を細かく割って丸く(sharp=40 で急な角は残る)  detail(物か体,'all' か (場所,半径)) 一部だけ細かく  extrude(物,lambda x,y,z,nx,ny,nz:条件,by=.05,scale=.5) 面を押し出す  inset(物,条件,幅,depth=-.01) 面の内側にへこみやふち  bevel(物,r) 角を丸く  rough(物,でこぼこの深さ,粗さの大きさ,細かさ2)  bend(物,角度)
+loopcut(物,'z',[位置,…]) 平らな板で切って点を増やす  remesh(物,.03) 面の並びをそろえて作り直す(つなげた形を彫る前に)  lowpoly(物,三角形の数,bake=256) 面を減らし、細かいでこぼこは絵に焼き付けて残す  unwrap(物,角度) 絵を貼る面を開く  repair(物) 点をまとめ、穴をふさぎ、面の向きをそろえる  check(物,…) 穴・裏返し・重なりを数えて print  single(物) copies で並べた中の1個だけ独立させる  shatter(物,個数) かけらに割る(戻り値は並び)
 mirror(物,'x') 反対側に写す  copies(物,[位置,...],[回転,...]) 並べる  group(名前,[物,...],[位置,...]) まとめて並べる(車輪のように何個も置く物は、原点(0,0,0)のまわりで作ってから位置を渡す)  join(名前,[物,...])
 grid(横の数,縦の数,横の間,縦の間,z=0,plane='xy'|'xz'|'yz',at) 格子の位置。壁の窓は 'xz'
 
@@ -37,6 +39,7 @@ grid(横の数,縦の数,横の間,縦の間,z=0,plane='xy'|'xz'|'yz',at) 格子
 質感 mat(種類,色='#rrggbb',wear=汚れ0〜1,rough,metal,glow=光る強さ,seed,coat=透明な膜のつや0〜1,brushed=みがいた金属の伸びる光0〜1,brush_turn=その向き度,fine=細かなざらつき0〜1)
  場所を選んで汚す stain(物,色か None,where='edge'角|'hollow'すき間|'low'下|'top'上向き|'under'下向き|lambda x,y,z,nx,ny,nz: 0〜1,amount=.7,size=むらの大きさm) mat=質感 を書くと、そこだけ別の質感になる。塗装の角がはげた金属 stain(箱,where='edge',mat=mat('metal'),amount=1,size=.05)
 種類: brick concrete plaster stone wood planks tile asphalt metal painted rust corrugated fabric leather roof grass dirt bark rubber marble terrazzo parquet travertine plain glass water
+向こうが透ける本物のガラスや水は clear_glass('#色',rough=すりガラス0〜1,ior=1.45(水1.33 ダイヤ2.4),thick=厚みm) を mat の所に渡す
 同じ mat は変数に入れて使い回す。bpy bmesh math np random Vector sin cos（度）も使える。
 
 本物らしくするコツ: 実物の寸法を守る。大きな形、中くらいの形（枠、段、ひさし、柱）、小さな形（ボルト、管、取っ手、配線）の3段階を必ず入れる。質感は3種類以上、色はくすませ、wear を .2〜.6 入れる。同じ物を並べる時は copies か group を使う。物どうしは少しめり込ませ、宙に浮かせない。
@@ -130,13 +133,26 @@ pose(b,'wave',look=(-4,2)); express(b,'smile')
  seat(名前,w,d,h=座る高さ,back=(高さ,倒す度)かNone,arm=(高さ,幅),thick=座面の厚み,puff=ふくらみ,cushions=横の数,base=座面の下の箱の高さ(ソファ・ベッド),slats=背の縦棒,rails=背の横板,tuft=(横,縦)くぼみ,legs,leg,splay,wheels=柱の下の車輪,soft=False で板の座面,color=布,frame=骨組み,at,rot) いす・ベンチ・ソファ・ベッド
   ソファの例 seat('ソファ',w=1.7,d=.62,h=.42,back=(.42,12),arm=(.2,.16),thick=.16,cushions=3,base=.14,puff=.45,leg=.02,color='#5d7480')  cushion(名前,(幅,奥行,高さ),at,色,puff,piping,tuft) 枕・マット
  cabinet(名前,w,d,h,rows=[(高さの割合,横に割る数,前板),…]下から,board=板の厚み,legs=脚の高さ,front=1で前板を外に,knob=(色,半径か(幅,太さ)),glass,color,front_color,at,rot) 箱の家具と機械。前板は 0で開いた棚、1で引き出し(.5で半分出す)、2でとびら(2.6で開く)、横ごとに変えるなら並び。本棚、たんす、冷蔵庫、ロッカー、キッチン
+@@ 物理・粒・映像
+物理(どれも、できた動きは「動き」として再生でき、GLBにも作品にも入る。作った後、コードの下の方に書く)
+ drop([物,…],'名前',secs=3,fix=[動かない物],push=[同じ名前の motion で動いて、ほかを押す物],speed=(x,y,z)m/秒,spin=(x,y,z)度/秒,bounce=はずみ0〜1,grip=すべりにくさ,wait=始まるまでの秒,floor=床の高さか None) 落ちる・くずれる・ころがる・ドミノ。speed と spin は、物と同じ数の並びでもよい。物どうしは、めり込ませずに置く(すき間 .002 くらい)
+  join=[(物1,物2か None,(つなぐ点),軸'x'など)] 軸があればちょうつがい、なければ玉のつなぎ目。くさり、ぶらんこ、ふりこ
+  割れる例 k=shatter(壁,14); drop([玉]+k,'割れる',speed=[(0,8,1)]+[(0,0,0)]*len(k))
+ cloth(布,'なびく',pin=lambda x,y,z: とめる所の条件,wind=(x,y,z)m/秒,secs=4,loop=True,hit=[ぶつかる物],stiff=かたさ0〜1,gust=風のむら0〜1) 旗、のれん、カーテン、マント、テーブルクロス。面を細かく分けた物に使う: N,K=16,12; f=mesh('旗',[(x*1.2/N,0,1.5+z*.8/K) for z in range(K+1) for x in range(N+1)],[(z*(N+1)+x,z*(N+1)+x+1,(z+1)*(N+1)+x+1,(z+1)*(N+1)+x) for z in range(K) for x in range(N)],(0,0,0),'#c03030')
+ particles('名前',数(240まで),(出る場所),size=.03,color=色か質感,speed=(x,y,z),spread=ばらつき,area=(出る場所の広がり),life=消えるまでの秒,secs=全体の秒,gravity=9.8,drag=空気のじゃま,wind=,swirl=うず,floor=床か None,bounce=,grow=(生まれ,途中,消える時の大きさ),shape='ball'|'puff'(煙)|'flake'(花びら、雪)|'streak'(雨、火花)か物,spin=度/秒,move='動きの名前',loop=True。1回だけなら loop=False,start=秒)
+  火花 speed=(0,0,3),spread=.9,shape='streak',color=mat('plain','#ffb040',glow=6)  煙 gravity=-.4,drag=.5,swirl=.6,grow=(.3,1,1.6),shape='puff',floor=None  雪 area=(6,6,0),speed=(0,0,-1),gravity=0,swirl=.5
+ morph(物,'名前',lambda x,y,z:(x,y,z)) 形の変わる先を覚えさせる → motion(物,'動き',[(0,dict(名前=0)),(1,dict(名前=1))])。ふくらむ、つぶれる、口があく
+映像
+ camera('名前',[(秒,dict(at=(目の場所),to=(見る場所),fov=画角,focus=(ピントの場所),blur=ぼけ0〜1)),…],secs=,loop=False,move='一緒に再生する動き'か並び,follow='追いかける物'(to は、その物の真ん中からのずれ),shutter=動きのぶれ0〜1)
+ film('名前',[dict(cam='カメラか view の名前',secs=秒,move='動き'か並び,start=動きの始まる秒,speed=倍率,text='字幕',fade=前のカットと重なる秒),…]) カットをつなぐ。画面の「保存」から、1920×1080 の動画(MP4)で書き出せる。途中で止めても、続きから書き出せる
+ 絵で確かめる: view_costume の name: "動き 映像の名前"。同じ秒に別々の動きを始めたい時は、同じ名前にするか move を並びで書く
 @@ 動き
 動き（作った後に書く。モデルを再生でき、GLBにも、作品にも入る。1つのモデルに何個でも）
  gait(b か生き物,'歩く',speed=m/秒,stride=歩幅,lift=足を上げる高さ,bounce=上下,swing=腕の振り,lean=前かがみ,sway=腰のゆれ,wag=しっぽを振る度) 速さから、歩き→走り(生き物は 歩き→速足→かけ足)を計算する。人は 1.3 で歩き、4 で走る。スカートのすそ、コート、長い髪は自動でゆれて、脚が突き抜けない。例 gait(b,'歩く',speed=1.3); gait(b,'走る',speed=4)
  motion(b か生き物か物,'名前',[(秒,dict(…)),…],secs=全体の秒,loop=True,at=回る中心) その時の形を何個か書くと、間はなめらかにつながる。書かない所は元のポーズ。体は pose と同じ書き方(hand_R=(x,y,z) foot_L= look=(左右,上下) 骨の名前=(x,y,z度)) と move=(x,y,z)腰の移動 turn=体の向き度。1回だけの動き(ジャンプ、たおれる、おじぎ)は loop=False
   手をふる motion(b,'手をふる',[(0,dict(hand_R=(-.42,-.12,1.42))),(.35,dict(hand_R=(-.24,-.16,1.48)))],secs=.7)  ジャンプ motion(b,'ジャンプ',[(0,{}),(.25,dict(move=(0,0,-.18),hand_L=(.25,.25,.8),hand_R=(-.25,.25,.8))),(.55,dict(move=(0,0,.45),foot_L=(.1,.05,.42),foot_R=(-.1,.1,.40),hand_L=(.35,-.1,1.6),hand_R=(-.35,-.1,1.6))),(.85,dict(move=(0,0,-.12))),(1.1,{})],loop=False)
   生き物の骨: body neck head tail1〜tail4 ear_L ear_R leg_FL leg_FR leg_BL leg_BR knee_ foot_(FL など)=(x前後,yひねり,z左右 の度)。物: move=(x,y,z) turn=(x,y,z度) size=倍率。ドア motion(ドア,'開く',[(0,dict(turn=(0,0,0))),(1,dict(turn=(0,0,95)))],loop=False,at=ちょうつがいの場所)
- 自由な骨 rig('竜',{'首':[(付け根),…,(先)],'右翼':[…],'尾':[…]},rigid={'頭':'首3'}) 体でも生き物でもない物(竜、鳥、魚、触手、ロボットの腕、木の枝)に骨を入れる。点と点の間が1本で、名前は 首1 首2 …。ほかの骨の先につなぐ時は '手':('腕3',[…])。parts=[物,…] で動く物をしぼる。rigid は曲がらずに付いて動く物。このあと motion('竜',…) で、骨1本は 首2=(x,y,z度)、まとめて曲げるなら 首=(x,y,z度)、先を場所へ届かせるなら 首_to=(x,y,z)、全体は move turn
+ 自由な骨 rig('竜',{'首':[(付け根),…,(先)],'右翼':[…],'尾':[…]},rigid={'頭':'首3'}) 体でも生き物でもない物(竜、鳥、魚、触手、ロボットの腕、木の枝)に骨を入れる。点と点の間が1本で、名前は 首1 首2 …。ほかの骨の先につなぐ時は '手':('腕3',[…])。parts=[物,…] で動く物をしぼる。rigid は曲がらずに付いて動く物。limits={'首':40,'ひじ1':((0,140),(0,0),(0,0))} で、骨1本の曲がる範囲(度)を決める。このあと motion('竜',…) で、骨1本は 首2=(x,y,z度)、まとめて曲げるなら 首=(x,y,z度)、先を場所へ届かせるなら 首_to=(x,y,z)、全体は move turn
   羽ばたき motion('竜','飛行',[(0,dict(右翼=(0,45,0),左翼=(0,-45,0),move=(0,0,-.1))),(.5,dict(右翼=(0,-35,0),左翼=(0,35,0),move=(0,0,.25)))],secs=1)  かみつく motion('竜','かみつく',[(0,{}),(.4,dict(首_to=(.8,-3,2))),(.9,{})],loop=False)
  生き物の足先を届かせる foot_FL_to=(x,y,z)(FR BL BR も)
  spin(物か並び,軸'x'|'y'|'z',何回転,秒,'名前') 回し続ける。車輪、歯車(かみ合う相手は逆向きに歯の数の比で)、風車

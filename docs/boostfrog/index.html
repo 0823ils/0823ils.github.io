@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja">
-<head><script>window.__bfVer=272</script>
+<head><script>window.__bfVer=273</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -4104,7 +4104,8 @@ html body #twxMini .inspector-target-icon img{width:100%;height:100%;object-fit:
       type.textContent = target.isStage ? 'ステージ' : 'スプライト';
       const detail = document.createElement('span');
       detail.className = 'inspector-meta-detail';
-      detail.textContent = `変数・リスト ${variables.length}　·　コスチューム ${costumes.length}　·　サウンド ${sounds.length}`;
+      detail.textContent = `変数・リスト ${variables.length} · コスチューム ${costumes.length} · サウンド ${sounds.length}`;
+      ui.inspectorTargetMeta.title = title.textContent + '\n' + detail.textContent;
       ui.inspectorTargetMeta.append(title, type, detail);
       if (!target.isStage) {
         const info = document.createElement('div');
@@ -10454,6 +10455,8 @@ html body .inspector-tab{height:40px!important;padding:0 14px!important;font-siz
 html body .inspector-tab:hover{color:var(--ed-text)!important}
 html body .inspector-tab.is-active{color:var(--ed-blue-d)!important;border-bottom-color:var(--ed-blue)!important}
 html body .inspector-target-meta{padding:0 14px!important;min-height:40px!important;background:var(--surface)!important;border-bottom:1px solid var(--ed-line)!important;gap:4px 10px!important}
+/* いつも1行。入りきらない時は、数、種類の順に消す(数は、名前に乗せると出る) */
+#inspectorTargetMeta{container-type:inline-size;min-width:0;flex-wrap:nowrap}#inspectorTargetMeta>*{white-space:nowrap;flex:none}#inspectorTargetMeta>:first-child{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}@container (max-width:375px){#inspectorTargetMeta>.inspector-meta-detail{display:none}}@container (max-width:135px){#inspectorTargetMeta>.inspector-meta-chip{display:none}}
 html body .inspector-target-name{font-size:13px!important;font-weight:800!important}
 html body .inspector-meta-chip{padding:2px 9px;border-radius:999px;background:var(--ed-soft)!important;color:var(--ed-mute)!important;font-size:11px;font-weight:700}
 html body .inspector-meta-detail{font-size:11px!important;color:var(--ed-mute)!important}

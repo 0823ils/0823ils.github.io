@@ -11,8 +11,11 @@ def _own(o):
     return ('c', n) if n in _RIG else ('o', n)
 
 
+_REC = []   # 付けた動きの控え。形を使い回す時に、同じ動きを付け直す
+
+
 def _reg(k, name, T, fps, f, loop):   # 同じ名前なら重ねる(歩きながら手をふる、など)
-    d = _MV.setdefault(k, {}); name = str(name); o = d.get(name)
+    _REC.append((k, name, T, fps, f, loop)); d = _MV.setdefault(k, {}); name = str(name); o = d.get(name)
     if o:
         T0, p0, g, l0 = o; A, B = (T0, T) if T0 >= T else (T, T0); n = max(1, round(A / B)) if l0 and loop else 1; r0, r1 = (1. if T0 >= T else T0 * n / A), (1. if T > T0 else T * n / A); L0, L1 = l0, loop
         def h(t):
@@ -45,7 +48,8 @@ def _keys(keys, secs, loop):   # [(秒, {名前: 値})] を、なめらかに読
         C[k] = (T, V)
     def at(t):
         r = {}
-        if not C: build(getattr(at, 'base', {}))
+        b_ = getattr(at, 'base', {})
+        if not C or at.__dict__.get('of') is not b_: C.clear(); build(b_); at.of = b_
         for k, (T, V) in C.items():
             n = len(T)
             if n == 1: r[k] = V[0]; continue
@@ -287,9 +291,9 @@ def _creature_anim(n):
     return dict(names=nm, par=par, pos=(P0 @ Rz.T) * sc + T0, anim=out, w={n: g['w']})
 
 
-def _wattr(o, W):   # 強い順に4本の骨だけ
-    n = len(o.data.vertices); W = np.asarray(W, float); i = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, i, 1); w = w / np.maximum(w.sum(1, keepdims=True), 1e-9)
-    if len(W) != n: raise ValueError('重みの数が合わない ' + o.name)
+def _wattr(o, W):   # 強い順に4本の骨だけ。骨が4本より少ない時は、重み0で4本にそろえる
+    n = len(o.data.vertices); W = np.asarray(W, float); W = np.pad(W, ((0, 0), (0, max(0, 4 - W.shape[1])))); i = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, i, 1); w = w / np.maximum(w.sum(1, keepdims=True), 1e-9)
+    if len(W) != n: raise ValueError(f'「{o.name}」の点の数({n})と、骨の重みの数({len(W)})が合わない')
     for k, v in (('_J', i), ('_W', w)):
         a = o.data.attributes.get(k)
         if a: o.data.attributes.remove(a)
@@ -297,7 +301,11 @@ def _wattr(o, W):   # 強い順に4本の骨だけ
 
 
 def _rig_pre():   # 書き出す前: 点に骨の重みを付ける
-    R = []
+    R = []; _SCUL.pop('rig', None)
+    for m in bpy.data.meshes:   # 前に作った時(途中で止まった時も)の重みが、使い回した形に残っていたら消す
+        for k in ('_J', '_W'):
+            a = m.attributes.get(k)
+            if a: m.attributes.remove(a)
     for k in _MV:
         if k[0] == 'b' and k[1] in _BD: R.append(_body_anim(_BD[k[1]]))
         elif k[0] == 'c' and k[1] in _RIG and k[1] in bpy.data.objects: R.append(_creature_anim(k[1]))
@@ -356,7 +364,7 @@ def _rig_post(path='/out/model.glb'):   # 書き出した GLB に、骨と動き
     for m in j['meshes']:
         for p in m['primitives']:
             a = p['attributes']; J_, W_ = a.pop('_J', None), a.pop('_W', None)
-            if J_ is None: continue
+            if J_ is None or W_ is None: continue
             if J_ not in done: q = read(J_); done[J_] = (put(np.rint(_unq(q)).astype(np.uint8), 'VEC4', 5121, tgt=34962), put(_unq(read(W_)).astype(np.float32), 'VEC4', 5126, tgt=34962))
             a['JOINTS_0'], a['WEIGHTS_0'] = done[J_]
     if not j['skins']: del j['skins']

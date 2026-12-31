@@ -1031,7 +1031,7 @@ const GPU_FIX = [[/未対応(の文)?: (looks_|sound_|event_|control_(wait|creat
 const gpuFix = (why) => { const f = GPU_FIX.find(([re]) => re.test(why)); return '\n    直し方: ' + (f ? f[1] : '使えるブロックは guide の topic: "gpu" で見られます'); };
 // たまにしか使わない細かい決まりは、毎回送る道具の説明には入れず、guide で読む
 const DOC_RUN = `# run のくわしい使い方（道具の欄にないものは more: {...} の中に書く）
-seconds: 最大で何秒動かすか（初め3、最大30）。先に終われば、すぐ返る。速さ（fps）も自動で測り、同じ動かし方の前回と比べて返す。速くする作業では、直す前と後に、同じ秒数（5以上がよい）で動かす
+seconds: 最大で何秒動かすか（初め3、最大30）。先に終われば、すぐ返る。速さも自動で測り、同じ動かし方の前回と比べて返す。「処理」は計算が進んだ回数、「絵の描き直し」は絵が新しくなった回数。何コマもかけて1枚を描く作品では、作品の中のFPSは「絵の描き直し」に近い。速くする作業では、直す前と後に、同じ秒数（5以上がよい）で動かす
 script: このIDのスクリプトだけを動かす。省略すると旗を押す
 broadcast: 旗の代わりに、このメッセージを送る
 read: 終わったときに値を読む変数・リスト
@@ -1154,7 +1154,7 @@ const keyOf = (t) => t.isStage ? { s: 1, n: '' } : { s: 0, n: t.name };
 const todoAct = (a) => String(a && a.action || 'list');
 export const kindOf = (name, a) => name === 'run' || name === 'gpu_check' ? 'run' : a && a.dry_run || name === 'todo' && todoAct(a) === 'list' || name === 'edit_assets' && /^(models|get_model|save_sb3|list_extensions)$/.test(a && a.action) || name === 'project' && (a.action !== 'restore' && a.action !== 'settings' || a.action === 'settings' && !(a.props && Object.keys(a.props).length)) || /^(overview|guide|read_code|search|get_data|view_costume|history|list_extension_blocks)$/.test(name) ? 'read' : 'edit';
 export const undoDiff = (u) => (u.xs || []).slice(0, 40).map(x => ({ root: x.root, kind: x.after == null ? '削除' : x.before == null ? '追加' : '変更', name: String(x.after || x.before || '').split('\n')[0].replace(/ \{.*$/, '').slice(0, 60), text: (x.before == null || x.after == null ? String(x.after ?? x.before ?? '').split('\n').slice(0, 200).map(l => (x.before == null ? '+ ' : '- ') + l).join('\n') : diffText(x.before, x.after, 200)).slice(0, 20000) }));
-const VERSION = 'v7.24';
+const VERSION = 'v7.25';
 // 部屋の人のバーに出す言葉
 const ASSET_JA = { add_sprite: 'スプライトを追加', rename_sprite: 'スプライトの名前を変更', delete_sprite: 'スプライトを削除', set_sprite: 'スプライトの位置や大きさを変更', add_costume: 'コスチュームを追加', rename_costume: 'コスチュームの名前を変更', delete_costume: 'コスチュームを削除', add_sound: '音を作成', rename_sound: '音の名前を変更', delete_sound: '音を削除', add_extension: '拡張機能を追加', import: 'ファイルを読み込み', duplicate_sprite: 'スプライトを複製', reorder_sprites: 'スプライトの並び順を変更', set_monitor: '画面の変数の位置を変更', save_sb3: 'SB3に保存', undo: '素材の変更を取り消し', model: '3Dモデルを作成', get_model: '3Dモデルを受け取り', delete_model: '3Dモデルを削除' };
 const DOING = { guide: '書き方を確かめています', view_costume: 'コスチュームを見ています', overview: '作品を見ています', read_code: 'コードを読んでいます', search: 'コードを探しています', edit_code: 'コードを直しています', write_code: 'コードを書いています', delete_scripts: 'スクリプトを消しています', create_data: '変数を作っています', delete_data: '変数を消しています', get_data: '値を読んでいます', set_data: '値を入れています', run: '作品を動かしています', gpu_check: 'GPUを確認しています', edit_assets: '素材を変えています', history: '履歴を見ています', undo: '編集を戻しています', bulk_edit: 'まとめて直しています', project: '作品全体を見ています', todo: 'ToDoを見ています', list_extension_blocks: '拡張機能を調べています' };

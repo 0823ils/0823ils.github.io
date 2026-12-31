@@ -840,19 +840,22 @@ export function createCollabHub(deps = {}) {
   const speeds = (room) => room.aiSpeed || (room.aiSpeed = readJson(aiFile(room, 'ai-speed.json'), []));
   function speedAdd(room, s, how) {
     if (!s || !Number.isFinite(s.fps)) return null; const n = (v) => Math.max(0, Math.min(1e5, Number(v) || 0));
-    const l = speeds(room), key = JSON.stringify(how).slice(0, 2000), no = Math.max(0, ...(room.aiUndo || []).map(x => x.n || 0)), x = { at: now(), key, fps: n(s.fps), p95: n(s.p95), calc: n(s.calc), cap: n(s.cap), dev: clean(s.dev, 20), who: clean(s.who, 20), no, seq: room.seq };
+    const l = speeds(room), key = JSON.stringify(how).slice(0, 2000), no = Math.max(0, ...(room.aiUndo || []).map(x => x.n || 0)), x = { at: now(), key, fps: n(s.fps), p95: n(s.p95), calc: n(s.calc), cap: n(s.cap), ...(Number.isFinite(s.draw) ? { draw: n(s.draw) } : {}), ...(Number.isFinite(s.pen) ? { pen: n(s.pen) } : {}), dev: clean(s.dev, 20), who: clean(s.who, 20), no, seq: room.seq };
     const same = l.filter(q => q.key === key), q = same.filter(y => y.dev === x.dev).pop(); l.push(x); if (l.length > 100) l.splice(0, l.length - 100);
     try { writeAtomic(aiFile(room, 'ai-speed.json'), JSON.stringify(l)); } catch {}
     const f = (v) => String(Math.round(v * 10) / 10), i = (v) => String(Math.round(v)), full = (y) => y.cap && y.fps > y.cap * 0.95;
-    let t = `速さ: ${f(x.fps)}fps（重いコマ ${f(x.p95)}ms、1コマの計算 ${f(x.calc)}ms${full(x) ? `。上限の${x.cap}fpsまで出ています` : ''}）`, short = '';
+    const pic = (y) => y.pen > 0 ? Math.min(y.pen, y.draw ?? y.pen) : y.draw, slow = pic(x) != null && pic(x) < x.fps * 0.85;
+    let t = `速さ: 処理 ${f(x.fps)}回/秒（重いコマ ${f(x.p95)}ms、1コマの計算 ${f(x.calc)}ms${full(x) ? `。上限の${x.cap}回まで出ています` : ''}）`, short = '';
+    if (pic(x) != null) t += `\n絵の描き直し: ${f(pic(x))}回/秒${slow ? `。1枚の絵に約${f(x.fps / Math.max(0.1, pic(x)))}コマかかっています。作品の中のFPSと比べる時や、なめらかさを見る時は、こちらの数` : ''}${x.pen > 0 && x.draw > x.pen * 1.3 ? `（ペンを全部消した回数。描いている途中も入れると、画面は${f(x.draw)}回/秒変わっています）` : ''}`;
     if (q) {
       const m = Math.max(1, Math.round((x.at - q.at) / 60000)), when = `${m >= 60 ? Math.round(m / 60) + '時間' : m + '分'}前${q.seq === x.seq ? '、そのあと変更なし' : q.no !== x.no ? `、編集${q.no ? '[' + q.no + ']' : 'の番号なし'}の時点` : ''}`, r = x.fps / Math.max(0.1, q.fps), c = x.calc / Math.max(0.1, q.calc);
       const w = r > 1.07 ? `${f(r)}倍に速くなりました` : r < 0.93 ? `遅くなりました（${i(r * 100)}%）` : full(x) && full(q) && (c < 0.85 || c > 1.18) && Math.abs(x.calc - q.calc) > 0.5 ? `fpsは同じ。1コマの計算は ${f(q.calc)}ms→${f(x.calc)}ms で${c < 1 ? '軽くなりました' : '重くなりました'}` : 'ほぼ同じです';
+      if (slow && pic(q) != null) t += `\n前回の絵の描き直しは ${f(pic(q))}回/秒`;
       t += `\n前回（${when}）は ${f(q.fps)}fps、計算 ${f(q.calc)}ms → ${w}`; short = q.seq === x.seq ? `${i(x.fps)}fps` : `${i(q.fps)}→${i(x.fps)}fps`;
     } else { short = `${i(x.fps)}fps`; if (same.length) t += '\n前に測ったときとは別の機械なので、比べていません'; }
     return { text: t, short };
   }
-  const speedText = (room) => { const l = speeds(room).slice(-15).reverse(); return l.length ? '速さの記録（新しい順）:\n' + l.map(x => `${new Date(x.at + 9 * 3600000).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ')} ${x.fps}fps 計算${x.calc}ms ${x.no ? '編集[' + x.no + ']の時点 ' : ''}${x.who}の画面、動かし方 ${x.key.slice(0, 80)}`).join('\n') + '\n\n' : ''; };
+  const speedText = (room) => { const l = speeds(room).slice(-15).reverse(); return l.length ? '速さの記録（新しい順）:\n' + l.map(x => `${new Date(x.at + 9 * 3600000).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ')} ${x.fps}fps${x.pen > 0 || x.draw != null ? ' 絵' + (x.pen > 0 ? Math.min(x.pen, x.draw ?? x.pen) : x.draw) + '回/秒' : ''} 計算${x.calc}ms ${x.no ? '編集[' + x.no + ']の時点 ' : ''}${x.who}の画面、動かし方 ${x.key.slice(0, 80)}`).join('\n') + '\n\n' : ''; };
   // だれが・いつ・どこを変えたか。人の分は、同じ人・同じスプライトを5分ごとにまとめる
   function journal(room, x) {
     if (!room.aiLog) room.aiLog = readJson(aiFile(room, 'ai-log.json'), []);

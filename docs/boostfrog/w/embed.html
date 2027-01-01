@@ -202,7 +202,7 @@ html.bf-running #bfeBar .b-run{background:color-mix(in srgb,var(--bb) 20%,transp
     }, 120);
   });
 })();
-</script><script>window.__bfVer=285</script>
+</script><script>window.__bfVer=286</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -11744,7 +11744,7 @@ function indexLists(k,ent,PU,o,n){var U=GPUBufferUsage,SI=S.I||(S.I={buf:null,ca
 var KP=null;
 function packGroups(k,ent,PU,o){var U=GPUBufferUsage,NK=k.pk.length,SK=S.K||(S.K={buf:null,cap:0,top:0,m:new Map()}),L=k.pk.map(function(g){var es=g.map(function(i){return ent[i];}),n=1;es.forEach(function(e){n=Math.max(n,e.len);});return {es:es,n:n,st:g.length+3>>2,key:g.map(function(i){return ent[i].uid;}).join()};});
   L.forEach(function(q){var c=SK.m.get(q.key);if(!c||c.cap<q.n+1){c={off:SK.top,cap:c?Math.max(q.n+1,c.cap*2):Math.max(q.n+1,16),sig:'',b:c&&c.b,q:null};SK.top+=c.cap*q.st;SK.m.set(q.key,c);}q.c=c;});
-  if(SK.top>SK.cap||!SK.buf){flush();if(SK.top*16>dev.limits.maxStorageBufferBindingSize||R.tight&&!R.big&&SK.top*16>134217728){if(R.big)throw Error('GPUに置くリストの合計が大きすぎます');R.big=true;S.K=null;return false;}   // 組にするとGPUに入らない時は、とても長いリストは組にしないで作り直す
+  if(SK.top>SK.cap||!SK.buf){flush();if(SK.top*16>dev.limits.maxStorageBufferBindingSize||R.tight&&!R.big&&SK.top*16>134217728){if(R.big)throw Error('GPUに置くリストの合計が大きすぎます');R.big=true;if(SK.buf)SK.buf.destroy();S.K=null;return false;}   // 組にするとGPUに入らない時は、とても長いリストは組にしないで作り直す
     SK.cap=Math.max(SK.top,R.tight&&SK.top>4e6?0:SK.cap*2,16384);while(SK.cap*16>dev.limits.maxStorageBufferBindingSize)SK.cap=SK.top;if(SK.buf)SK.buf.destroy();SK.buf=dev.createBuffer({size:SK.cap*16,usage:U.STORAGE});SK.m.forEach(function(c){c.sig='';});}
   L.forEach(function(q,gi){var c=q.c,sig=q.es.map(function(e){return e.off+':'+e.len+':'+(e.ver||0);}).join();PU[o+gi]=c.off;PU[o+NK+gi]=q.n;if(c.sig===sig){c.rn=0;return;}c.sig=sig;var vs=q.es.map(function(e){return e.ver||0;});c.rn=c.vs?(c.rn||0)+1:0;if(c.rn>=20){c.rn=0;k.pk[gi].forEach(function(li,x){if(vs[x]!==c.vs[x])R.rpk.add(k.lists[li].id||k.lists[li].value);});k.re=true;}c.vs=vs;
     if(!KP)KP=dev.createComputePipeline({layout:'auto',compute:{entryPoint:'k',module:dev.createShaderModule({code:'@group(0)@binding(0) var<storage,read> G:array<f32>;@group(0)@binding(1) var<uniform> P:array<vec4u,5>;@group(0)@binding(2) var<storage,read_write> K:array<vec4f>;\nfn r(i:u32,q:u32)->f32{let n=P[3u+(q>>2u)][q&3u];if(i>=n){return 0.0;}return G[P[1u+(q>>2u)][q&3u]+i];}\n@compute @workgroup_size(64) fn k(@builtin(global_invocation_id) g:vec3u){let i=g.x+g.y*4194240u;if(i>=P[0].x){return;}for(var v=0u;v<P[0].y;v++){let q=v*4u;K[P[0].z+i*P[0].y+v]=vec4f(r(i,q),r(i,q+1u),r(i,q+2u),r(i,q+3u));}}'})}});
@@ -14188,7 +14188,7 @@ html body #inspectorBackdrop .tw-fly-ctl b{box-sizing:border-box;height:24px;ali
 html body #inspectorBackdrop .tw-fly-ctl b:focus-within{border-color:var(--brand2);box-shadow:0 0 0 1px var(--brand2)}
 html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!important;width:30px!important;min-width:0!important;height:22px!important;line-height:22px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;color:inherit!important;text-align:right!important}
 </style>
-<script src="../obj.js?v=25"></script>
+<script src="../obj.js?v=26"></script>
 <script src="../fn.js?v=1"></script>
 <script src="../biglist.js?v=5"></script>
 <script src="../sb3pack.js?v=2"></script>

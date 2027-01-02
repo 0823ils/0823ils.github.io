@@ -115,6 +115,7 @@
         name.appendChild(link);
         head.appendChild(name);
         tech(facts, title);
+        if (local) { var sim = el('div', 'facts'), sa = el('a', '', T('似た作品を見る ›', 'See similar projects ›')); sa.href = '/?m=sim&id=' + id + langQuery(); sa.target = '_top'; sim.appendChild(sa); facts.append(sim); }
       }
       if (author) {
         var line = el('div', '', T('作者: ', 'By '));

@@ -1,0 +1,79 @@
+/* docs/assets/discover.js が出す部品。色は index.html の変数を使う（明るい・暗いの両方に合う） */
+.dc-btn { min-height: 40px; padding: 8px 16px; border: 1px solid var(--brand); border-radius: 20px; background: var(--brand); color: #fff; font: 700 13.5px system-ui, sans-serif; cursor: pointer; }
+.dc-btn.line { background: none; color: var(--brand-ink); border-color: var(--line2); }
+.dc-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.dc-lead { margin: 6px 0 14px; color: var(--ink2); font-size: 14px; line-height: 1.7; }
+.dc-note { margin-top: 12px; color: var(--mute); font-size: 12px; line-height: 1.6; }
+.dc-h { margin: 14px 0 4px; font-size: 19px; overflow-wrap: anywhere; }
+#list-section h2 { margin: 6px 0 2px; font-size: 20px; overflow-wrap: anywhere; }
+#list-section .dc-lead a { color: var(--brand-ink); }
+
+/* ホーム */
+#lang-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; padding: 10px 14px; border-radius: 12px; background: var(--tint); color: var(--ink2); font-size: 14px; }
+#home-genres { display: flex; gap: 8px; margin: 12px 0 0; padding-bottom: 4px; overflow-x: auto; scrollbar-width: none; }
+#home-genres .filter-chip { flex: none; }
+@media (min-width: 900px) { #home-genres { flex-wrap: wrap; justify-content: center; } #home-genres .filter-chip:nth-child(-n+3) { display: none; } }   /* PCでは、最初の3つは上の大きいボタンにある */
+.dc-today { display: flex; gap: 16px; margin-top: 18px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface2); }
+.dc-today-pic { flex: 0 0 min(42%, 260px); }
+.dc-today-pic img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: var(--fill); }
+.dc-today-txt { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.dc-today-txt small { color: var(--brand-ink); font-weight: 800; font-size: 12.5px; }
+.dc-today-txt b { font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dc-today-txt span { color: var(--mute); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
+.dc-play-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.dc-play-row button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 62px; padding: 8px 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: 700 12.5px system-ui, sans-serif; cursor: pointer; }
+.dc-play-row span { font-size: 20px; }
+.dc-play-row button:hover { border-color: var(--line2); background: var(--tint); }
+
+/* どっちがすごい？ */
+.dc-tabs { gap: 6px; }
+.dc-tabs button { flex: 0 1 auto; white-space: nowrap; }
+@media (max-width: 640px) { .dc-tabs button { flex: 1 1 auto; padding: 9px 6px; font-size: 13px; } }
+.dc-sel { color: var(--ink2); font-size: 13.5px; }
+.dc-duel { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; }
+.dc-duel > i { color: var(--mute); font: 800 18px system-ui, sans-serif; text-align: center; }
+.dc-duel-card { min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface2); }
+.dc-duel-card > b { font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.dc-duel-card > span { color: var(--mute); font-size: 12.5px; }
+.dc-duel-pic { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 10px; background: var(--fill); }
+.dc-duel-pic img, .dc-duel-pic iframe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.dc-duel-pic.run .dc-run { display: none; }
+.dc-run { position: absolute; left: 8px; bottom: 8px; min-height: 40px; padding: 6px 14px; border: 0; border-radius: 20px; background: rgba(16, 32, 25, .82); color: #fff; font: 700 13px system-ui, sans-serif; cursor: pointer; }
+@media (max-width: 640px) { .dc-duel { grid-template-columns: 1fr; gap: 6px; } .dc-duel-pic { aspect-ratio: 16 / 10; } }
+
+/* お題ガチャ */
+.dc-idea { display: flex; align-items: stretch; gap: 10px; }
+.dc-idea > button { flex: 1 1 0; min-width: 0; min-height: 104px; padding: 14px 8px; border: 2px solid var(--tint2); border-radius: 16px; background: var(--tint); color: var(--ink); cursor: pointer; font-family: inherit; }
+.dc-idea small { display: block; margin-bottom: 8px; color: var(--brand-ink); font-weight: 700; font-size: 12px; }
+.dc-idea b { font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
+.dc-idea > i { align-self: center; color: var(--mute); font-style: normal; font-size: 18px; }
+@media (max-width: 640px) { .dc-idea { flex-direction: column; } .dc-idea > button { min-height: 78px; } .dc-idea > i { line-height: 1; } }
+
+/* 技術マップ */
+.dc-map { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+.dc-path { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface2); }
+.dc-path h3 { margin-bottom: 10px; font-size: 16px; }
+.dc-path ol { list-style: none; margin: 0; padding: 0; }
+.dc-path li { position: relative; padding: 0 0 18px 20px; border-left: 2px solid var(--line2); }
+.dc-path li:last-child { padding-bottom: 0; border-left-color: transparent; }
+.dc-path li::before { content: ""; position: absolute; left: -7px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 2px solid var(--line2); box-sizing: border-box; }
+.dc-path li.done::before { background: var(--brand); border-color: var(--brand); }
+.dc-path label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.dc-path input { width: 18px; height: 18px; margin: 0; padding: 0; flex: none; }
+.dc-path p { margin: 4px 0 0; color: var(--ink2); font-size: 13px; line-height: 1.6; }
+
+/* プロフィール・保存 */
+#dc-follow { margin-left: 6px; padding: 5px 12px; min-height: 32px; font-size: 12.5px; }
+#sv-hint { margin-bottom: 14px; }
+.dc-hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--tint); color: var(--ink2); font-size: 13.5px; line-height: 1.6; }
+.dc-hint > span { flex: 1 1 240px; }
+
+/* チャット */
+.chat-day { display: flex; align-items: center; gap: 10px; margin: 14px 6px 6px; color: var(--mute); font-size: 12px; }
+.chat-day::before, .chat-day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.chat-msg.dc-blocked { color: var(--mute); font-size: 12.5px; }
+.dc-blocked button, .dc-public button { padding: 4px 10px; border: 1px solid var(--line2); border-radius: 14px; background: none; color: var(--brand-ink); font: 700 12px system-ui, sans-serif; cursor: pointer; }
+.dc-public { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding: 8px 12px; border-radius: 10px; background: var(--tint); color: var(--ink2); font-size: 12.5px; line-height: 1.6; }
+.dc-public span { flex: 1; } .dc-public a { color: var(--brand-ink); } .dc-public button { flex: none; min-height: 32px; }
+.dc-auto { color: var(--mute); font-size: 12px; line-height: 1.5; }
+.dc-steps { margin: 10px 0 0; padding-left: 1.3em; color: var(--ink2); font-size: 14px; line-height: 1.9; }

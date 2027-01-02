@@ -1,0 +1,30 @@
+name: Check
+
+# 変更を取り込む前に、収集ツール・データベース・サーバーが壊れていないかを確かめる（データは書き換えない）
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Collector builds
+        run: cargo check --locked
+      - name: Database enrichment
+        run: python3 tests/enrich_test.py
+      - name: API
+        run: node --no-warnings tests/worker_test.mjs
+      - name: index.html copies match
+        run: cmp index.html docs/index.html

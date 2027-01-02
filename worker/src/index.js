@@ -1,6 +1,7 @@
 // scratch-TWC API (Cloudflare Workers + D1)
 //   POST   /api/auth/start      { username, verifier }  -> { code }   verifier = SHA-256(本人の画面だけが知る秘密)（base64url）
 //   POST   /api/auth/verify     { code, secret }        -> { token, username, id, expires_at }   secret = 元の秘密。ハッシュが一致しないと完了できない
+//   POST   /api/auth/refresh    (要ログイン) -> { token, username, id, expires_at }   期限を延ばす（最初のログインから180日まで）
 //   GET    /api/ratings?ids=1,2,3              -> { ratings: { "1": { avg(RMS), count, mine } } }
 //   GET    /api/ratings/ranking                -> { items: [{ id, score, avg(RMS), count }] } 技術力の高い順
 //   PUT    /api/ratings/:projectId { score }   -> { avg(RMS), count, mine } (要ログイン。自分の作品・存在しない作品は不可)
@@ -19,7 +20,11 @@ const CODE_TTL = 10 * 60 * 1000;            // コードの有効期限
 const SESSION_TTL = 30 * 24 * 3600 * 1000;  // ログインの有効期間
 const CLOCK_SKEW = 2 * 60 * 1000;           // 時計ずれの許容
 const MAX_COMMENT_PAGES = 10;               // コメントを遡る最大ページ数(40件/ページ)
-const MAX_PENDING_PER_USER = 5;             // 同一ユーザー名の同時発行数の上限
+const SESSION_MAX = 180 * 24 * 3600 * 1000; // 自動延長できるのは、最初のログインからここまで
+// 同一ユーザー名の同時発行数の上限。小さくすると、他人がコードを発行し続けるだけで本人がログインできなくなるので、
+// ふだんの制限は発行する側（MAX_CODES_PER_IP）にかけ、こちらはDBを守るための大きめの値にする
+const MAX_PENDING_PER_USER = 60;
+const MAX_CODES_PER_IP = 10;                // 1つの接続元が10分間に発行できる数
 const MAX_IDS = 100;
 const MAX_SAVES = 1000;
 const MAX_RANKING = 5000;                   // 順位表に載せる作品数の上限
@@ -87,13 +92,14 @@ async function route(request, env) {
 
   if (path === '/api/auth/start' && method === 'POST') return authStart(request, env);
   if (path === '/api/auth/verify' && method === 'POST') return authVerify(request, env);
+  if (path === '/api/auth/refresh' && method === 'POST') return authRefresh(request, env);
   if (path === '/api/ratings' && method === 'GET') return getRatings(request, env, url);
   if (path === '/api/ratings/ranking' && method === 'GET') return getRanking(env);
   if (path === '/api/ratings/mine' && method === 'GET') return myRatings(request, env);
   if (path === '/api/ratings/detail' && method === 'GET') return ratingDetail(request, env, url);
   if (path === '/api/scratch/project' && method === 'GET') return scratchProjectInfo(url);
   if (path === '/api/ratings/export' && method === 'GET') return exportRatings(request, env);
-  if (path === '/api/ratings.csv' && method === 'GET') return exportRatingsCsv(env);
+  if (path === '/api/ratings.csv' && method === 'GET') return exportRatingsCsv(request, env);
 
   if (path === '/api/saves' && method === 'GET') return listSaves(request, env);
 
@@ -222,6 +228,17 @@ function timingSafeEqualStr(a, b) {
   return d === 0;
 }
 
+// 接続元ごとの発行数。Workerのメモリの中だけで数える（IPアドレスは保存しない）
+const CODE_BY_IP = new Map();
+function countCodeFromIp(ip, now) {
+  if (!ip) return;
+  if (CODE_BY_IP.size > 5000) for (const [k, v] of CODE_BY_IP) if (now - v.at > CODE_TTL) CODE_BY_IP.delete(k);
+  const e = CODE_BY_IP.get(ip);
+  if (!e || now - e.at > CODE_TTL) { CODE_BY_IP.set(ip, { at: now, n: 1 }); return; }
+  if (e.n >= MAX_CODES_PER_IP) throw new HttpError(429, 'too_many_requests');
+  e.n++;
+}
+
 async function authStart(request, env) {
   const body = await readJson(request);
   const username = String(body.username || '');
@@ -230,6 +247,7 @@ async function authStart(request, env) {
   const verifier = String(body.verifier || '');
   if (!/^[A-Za-z0-9_-]{43}$/.test(verifier)) throw new HttpError(400, 'bad_verifier');
   const now = Date.now();
+  countCodeFromIp(request.headers.get('CF-Connecting-IP'), now);
 
   await env.DB.prepare('DELETE FROM auth_challenges WHERE created_at < ?').bind(now - CODE_TTL).run();
   const pending = await env.DB.prepare('SELECT COUNT(*) AS c FROM auth_challenges WHERE username = ?').bind(lower).first();
@@ -301,8 +319,19 @@ async function authVerify(request, env) {
   await env.DB.prepare('DELETE FROM auth_challenges WHERE code = ?').bind(code).run();
 
   const expiresAt = Date.now() + SESSION_TTL;
-  const token = await signToken({ uid: found.author.id, u: found.author.username, exp: expiresAt }, env.SESSION_SECRET);
+  const token = await signToken({ uid: found.author.id, u: found.author.username, exp: expiresAt, first: Date.now() }, env.SESSION_SECRET);
   return json({ token, username: found.author.username, id: found.author.id, expires_at: expiresAt });
+}
+
+// 使っている人のログインを延ばす。盗まれたトークンがずっと使えないよう、最初のログインから SESSION_MAX で打ち切る
+async function authRefresh(request, env) {
+  const user = await requireUser(request, env);
+  const now = Date.now();
+  const first = Number(user.first) || user.exp - SESSION_TTL;   // 前の版のトークンには first がない
+  const expiresAt = Math.min(now + SESSION_TTL, first + SESSION_MAX);
+  if (expiresAt <= user.exp) throw new HttpError(403, 'relogin_required');
+  const token = await signToken({ uid: user.uid, u: user.u, exp: expiresAt, first, ...(Array.isArray(user.g) ? { g: user.g } : {}) }, env.SESSION_SECRET);
+  return json({ token, username: user.u, id: user.uid, expires_at: expiresAt });
 }
 
 // ---------- トークン (HMAC-SHA256) ----------
@@ -442,25 +471,26 @@ async function myRatings(request, env) {
 // 全評価の書き出し（GitHub Actions が、スコアを計算して docs/ratings.json にするために使う）。
 // EXPORT_TOKEN が合わなければ見せない。誰がどれをつけたかを含むので、公開はしない
 
-// 公開評価データのCSVダウンロード（Excel向けUTF-8 BOM付き）
-async function exportRatingsCsv(env) {
+// 評価データのCSVダウンロード（Excel向けUTF-8 BOM付き）。誰がどれをつけたかを含むので、管理者だけ
+async function exportRatingsCsv(request, env) {
+  await requireAdmin(request, env);
   const rows = await env.DB.prepare(
     'SELECT project_id, user_id, username, score, updated_at FROM ratings ORDER BY project_id, user_id'
   ).all();
   const quote = (value) => {
     let s = String(value ?? '');
     // CSVを開いた際の数式実行を防ぐ
-    if (/^[=+@\\-\\t\\r]/.test(s)) s = "'" + s;
+    if (/^[=+@\-\t\r]/.test(s)) s = "'" + s;
     return '"' + s.replace(/"/g, '""') + '"';
   };
   const lines = [
     ['project_id', 'user_id', 'username', 'score', 'updated_at'].join(','),
     ...(rows.results || []).map(r => [r.project_id, r.user_id, r.username, r.score, r.updated_at].map(quote).join(','))
   ];
-  return new Response('\\uFEFF' + lines.join('\\r\\n') + '\\r\\n', {
+  return new Response('\uFEFF' + lines.join('\r\n') + '\r\n', {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': 'attachment; filename="projects.db.csv"',
+      'Content-Disposition': 'attachment; filename="ratings.csv"',
       'Cache-Control': 'no-store'
     }
   });
@@ -517,6 +547,17 @@ async function ensureRatingCreatedCol(env) {
   } catch (e) { /* 失敗しても、評価は今までどおり動く（今週ランキングは更新日時で代用） */ }
 }
 
+// 本垢・サブ垢としてつながっているアカウントのID。切り替えで入ったトークンの g と、sub_accounts テーブル（ある場合だけ）から調べる
+async function linkedUids(env, user) {
+  const ids = new Set([user.uid, ...(Array.isArray(user.g) ? user.g : [])]);
+  try {
+    const me = await env.DB.prepare('SELECT owner FROM sub_accounts WHERE sub = ?').bind(user.u.toLowerCase()).first();
+    const rows = await env.DB.prepare('SELECT sub_uid, owner_uid FROM sub_accounts WHERE owner = ?').bind(me ? me.owner : user.u.toLowerCase()).all();
+    for (const r of rows.results) { ids.add(r.sub_uid); ids.add(r.owner_uid); }
+  } catch (e) { /* このDBに sub_accounts がない */ }
+  return ids;
+}
+
 async function putRating(request, env, projectId) {
   const user = await requireUser(request, env);
   const body = await readJson(request);
@@ -524,7 +565,7 @@ async function putRating(request, env, projectId) {
   if (!Number.isInteger(score) || score < 1 || score > 5) throw new HttpError(400, 'bad_score');
   // 自分の作品には付けられない（存在しない作品への書き込みも、ここで止まる）
   const authorId = await getProjectAuthorId(env, projectId);
-  if (authorId === user.uid) throw new HttpError(403, 'own_project');
+  if ((await linkedUids(env, user)).has(authorId)) throw new HttpError(403, 'own_project');   // つないだサブ垢・本垢の作品も、自分の作品
   await ensureRatingCreatedCol(env);
   const now = Date.now();
   await env.DB.prepare(
@@ -3445,8 +3486,9 @@ async function scSwitch(request, env) {
     if (o && target === o.owner) t = { uid: o.owner_uid, u: o.owner_name };
   }
   if (!t) throw new HttpError(404, 'not_found');
-  const expiresAt = Date.now() + SESSION_TTL;
-  const token = await signToken({ uid: t.uid, u: t.u, exp: expiresAt }, env.SESSION_SECRET);
+  const first = Number(user.first) || user.exp - SESSION_TTL;
+  const expiresAt = Math.min(Date.now() + SESSION_TTL, first + SESSION_MAX);
+  const token = await signToken({ uid: t.uid, u: t.u, exp: expiresAt, first, g: [...await linkedUids(env, user)] }, env.SESSION_SECRET);
   return json({ token, username: t.u, id: t.uid, expires_at: expiresAt });
 }
 

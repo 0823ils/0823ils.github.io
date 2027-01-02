@@ -78,6 +78,14 @@
 @media (max-width: 480px) { .dc-result a { flex-direction: column; align-items: flex-start; gap: 5px; } .dc-result img { width: 100%; } }
 .dc-rank-play { margin: 0 0 16px; }
 
+.dc-nextup { margin-bottom: 14px; padding: 16px; border-radius: 14px; background: var(--tint); color: var(--ink2); }
+.dc-nextup small { display: block; color: var(--brand-ink); font-weight: 800; font-size: 12.5px; }
+.dc-nextup b { display: block; margin: 2px 0; color: var(--ink); font-size: 19px; }
+.dc-nextup span { font-size: 14px; line-height: 1.6; }
+.dc-btns + .dc-hint { margin-top: 12px; }
+#dc-next { margin-bottom: 22px; }
+.dc-ex { margin-top: 18px; }
+
 /* お題ガチャ */
 .dc-idea { display: flex; align-items: stretch; gap: 10px; }
 .dc-idea > button { flex: 1 1 0; min-width: 0; min-height: 104px; padding: 14px 8px; border: 2px solid var(--tint2); border-radius: 16px; background: var(--tint); color: var(--ink); cursor: pointer; font-family: inherit; }

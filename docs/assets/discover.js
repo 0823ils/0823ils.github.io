@@ -126,15 +126,16 @@ var DC_STOP = ' the and for with from ver version scratch test new old fixed dem
 function dcTokens(title) {
     return (dcNorm(title).match(/[a-z][a-z0-9]{2,}|[\u3041-\u3096]{3,}|[\u30a1-\u30fa\u30fc]{3,}|[\u3400-\u9fff]{2,}/g) || []).filter(function(w, i, a) { return DC_STOP.indexOf(' ' + w + ' ') < 0 && a.indexOf(w) === i; });
 }
-function dcSimilar(id, n) {
+function dcSimilar(id, n, pool) {   // pool: 何作品分も続けて調べるとき、読み込みを1回で済ませる
     var p = queryOne('SELECT * FROM projects WHERE id = ' + Number(id));
     if (!p) return null;
     var terms = window.TWC_TERMS ? TWC_TERMS.inTitle(p.title).map(function(g) { return dcMatcher(g); }) : [];
     var genres = dcGenresOf(p), inGenre = {}, words = dcTokens(p.title);
     if (!dcHas('genres')) genres.forEach(function(g) { inGenre[g] = new Set(dcGenreMap()[g]); });
     var kws = String(p.kw || '').split('|').filter(Boolean), perAuthor = {};
-    return { base: p, rows: queryAll('SELECT * FROM projects WHERE ' + dcGoodCond() + ' AND id <> ' + Number(id)).map(function(r) {
-        var t = dcNorm(r.title), s = 0;
+    return { base: p, rows: (pool || queryAll('SELECT * FROM projects WHERE ' + dcGoodCond() + ' AND id <> ' + Number(id))).map(function(r) {
+        if (r.id === Number(id)) return null;
+        var t = r.dcT || (r.dcT = dcNorm(r.title)), s = 0;
         terms.forEach(function(re) { if (re.test(t)) s += 4; });
         if (kws.length && r.kw) s += Math.min(6, kws.filter(function(k) { return r.kw.indexOf('|' + k + '|') >= 0; }).length * 1.5);
         genres.forEach(function(g) { if (dcHas('genres') ? String(r.genres).indexOf(',' + g + ',') >= 0 : inGenre[g].has(r.id)) s += 1.5; });
@@ -170,7 +171,7 @@ function dcEnterList() {
         head = '<h2>' + esc(dt('似た作品', 'Similar projects')) + '</h2><p class="dc-lead">' + (s ? dt('「', '“') + '<a href="' + esc(projectUrl(s.base.id)) + '" onclick="return cardLink(event)||(goProject(' + Number(s.base.id) + '),false)">' + esc(s.base.title) + '</a>' + dt('」と、技術や題名が近い作品です。', '” shares techniques or title words with these.') : esc(nt('ppNotFound'))) + '</p>';
     } else {
         rows = homeByIds(dcList.ids);
-        head = '<h2>' + esc(dcList.title || dt('作品リスト', 'Project list')) + '</h2><p class="dc-lead">' + esc(dt('だれかがまとめた作品リストです（' + rows.length + '作品）', 'A shared list of ' + rows.length + ' projects')) + '</p>';
+        head = '<h2>' + esc(dcList.title || dt('作品リスト', 'Project list')) + '</h2><p class="dc-lead">' + esc(dt('作品リストです（' + rows.length + '作品）', 'A list of ' + rows.length + ' projects')) + '</p>';
     }
     box.innerHTML = '<button class="back-btn" onclick="dcListBack()">' + esc(nt('back')) + '</button>' + head + (rows.length ? '<div class="project-grid">' + rows.map(cardHTML).join('') + '</div>' : '<div class="status-text">' + esc(t('noResults')) + '</div>');
     loadRatings(box);
@@ -222,7 +223,52 @@ function dcPaintFollow() {
     b.textContent = on ? dt('✓ フォロー中', '✓ Following') : dt('＋ フォロー', '+ Follow');
     b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on);
 }
-function dcClearSeen() { dcPut(DC_SEEN, []); dcRenderMine(); }
+function dcClearSeen() { dcPut(DC_SEEN, []); dcPut(DC_PICKS, []); dcRenderMine(); }
+
+// --- あなたへのおすすめ ---
+// 保存・★4以上・「どっちがすごい？」で選んだほう・最近見た作品をもとに、似た作品を出す。計算はこの端末の中だけでする
+var DC_PICKS = 'twc_picks', dcYouCache = { key: '', rows: [], from: [] };
+function dcPicked(id) { dcPut(DC_PICKS, [id].concat(dcIds(DC_PICKS).filter(function(x) { return x !== id; })).slice(0, 40)); }
+function dcYouSeeds() {
+    var w = {}, add = function(ids, n) { ids.forEach(function(id) { w[id] = (w[id] || 0) + n; }); };
+    add(savedOrder.slice(0, 40), 3);
+    if (loginUser && myRatings) add(Object.keys(myRatings).filter(function(id) { return myRatings[id] >= 4; }).map(Number), 3);
+    add(dcIds(DC_PICKS), 2);
+    add(dcIds(DC_SEEN).slice(0, 20), 1);
+    if (loginUser && myRatings) Object.keys(myRatings).forEach(function(id) { if (myRatings[id] <= 2) delete w[id]; });
+    return w;
+}
+async function dcForYou() {
+    var w = dcYouSeeds(), ids = Object.keys(w).map(Number), day = dcDayNo();
+    if (ids.length < 3) return null;
+    // 強い手がかりを先に。同じ強さのものは日付で並びを変えて、毎日ちがうおすすめにする
+    ids.sort(function(a, b) { return w[b] - w[a] || dcHash(day + ':' + a) - dcHash(day + ':' + b); });
+    var seeds = homeByIds(ids.slice(0, 5)), key = day + '|' + seeds.map(function(p) { return p.id; }).join();
+    if (dcYouCache.key === key) return dcYouCache;
+    var used = {}, by = {}, rows = [], from = [];
+    ids.concat(dcIds(DC_SEEN), loginUser && myRatings ? Object.keys(myRatings).map(Number) : [], savedOrder).forEach(function(id) { used[id] = 1; });
+    var lists = [], rest = function() { return new Promise(function(ok) { setTimeout(ok, 0); }); };
+    var pool = queryAll('SELECT * FROM projects WHERE ' + dcGoodCond());
+    for (var i = 0; i < seeds.length; i++) { await rest(); lists.push(dcSimilar(seeds[i].id, 24, pool).rows); }   // 1作品ごとに手を止めて、画面を固めない
+    for (var k = 0; k < 24 && rows.length < HOME_N; k++) lists.forEach(function(l, i) {   // 手がかりごとに、順番に1つずつ取る
+        var r = l[k], me = loginUser && r && r.author_username.toLowerCase() === loginUser.username.toLowerCase();
+        if (!r || me || used[r.id] || (by[r.author_id] || 0) >= 2 || rows.length >= HOME_N) return;
+        used[r.id] = 1; by[r.author_id] = (by[r.author_id] || 0) + 1; rows.push(r);
+        if (from.indexOf(seeds[i]) < 0) from.push(seeds[i]);
+    });
+    return dcYouCache = { key: key, rows: rows, from: from };
+}
+async function dcYouPaint() {
+    try { await loadMyRatings(); } catch (e) {}
+    await new Promise(function(ok) { setTimeout(ok, 60); });   // 先にホームを見せてから計算する
+    var box = document.getElementById('home-you'); if (!box || !db || currentMode !== 'home') return;
+    var y = await dcForYou();
+    if (!box.isConnected) return;   // 待っている間に、ホームが描き直された
+    if (!y || y.rows.length < 4) { box.innerHTML = ''; return; }
+    var names = y.from.slice(0, 2).map(function(p) { return dt('「', '“') + (p.title.length > 26 ? p.title.slice(0, 25) + '…' : p.title) + dt('」', '”'); }).join(dt('', ', '));
+    box.innerHTML = homeSec('home-you-sec', dt('あなたへのおすすめ', 'For you'), y.rows, '').replace('<div class="project-grid">', function() { return '<p class="dc-lead">' + esc(dt(names + 'など、保存・評価・閲覧した作品に近いものです。', 'Close to ' + names + ' and other projects you saved, rated or viewed.')) + '</p><div class="project-grid">'; });
+    loadRatings(box);
+}
 function dcRenderMine() {
     var box = document.getElementById('home-mine'); if (!box || !db) return;
     var html = '', fol = dcGet(DC_FOLLOW).filter(function(x) { return typeof x === 'string' && /^[A-Za-z0-9_-]{1,30}$/.test(x); }).slice(0, 200);
@@ -232,8 +278,9 @@ function dcRenderMine() {
         var rows = queryAll('SELECT * FROM projects WHERE author_username COLLATE NOCASE IN (' + fol.map(function() { return '?'; }).join(',') + ') ' + orderByClause('newest') + ' LIMIT ' + HOME_N, fol);
         if (rows.length) html += homeSec('home-follow', dt('フォロー中の人の新しい作品', 'New from people you follow'), rows, '');
     }
-    box.innerHTML = html;
+    box.innerHTML = '<div id="home-you"></div>' + html;
     if (html) loadRatings(box);
+    dcYouPaint();
 }
 
 // ===== ホーム =====
@@ -243,7 +290,7 @@ function dcRenderHome() {
     var box = document.getElementById('home-today'), p = dcToday();
     if (box) box.innerHTML = (p ? '<div class="dc-today"><a class="dc-today-pic" href="' + esc(projectUrl(p.id)) + '" onclick="return cardLink(event)||(goProject(' + Number(p.id) + '),false)"><img alt="' + esc(p.title) + '" src="https://cdn2.scratch.mit.edu/get_image/project/' + Number(p.id) + '_480x360.png"></a>' +
         '<div class="dc-today-txt"><small>' + esc(dt('今日の1作品', 'Project of the day')) + '</small><b>' + esc(p.title) + '</b><span>by ' + esc(p.author_username) + '</span><span>' + statHTML(p.loves) + '</span>' +
-        '<div class="dc-btns"><button type="button" class="dc-btn" onclick="goProject(' + Number(p.id) + ')">' + esc(dt('見てみる', 'Open')) + '</button>' + (apiEnabled() ? '<button type="button" class="dc-btn line" onclick="dcRateToday(event)">' + esc(t('rateCta')) + '</button>' : '') + '</div></div></div>' : '') +
+        '<div class="dc-btns"><button type="button" class="dc-btn" onclick="goProject(' + Number(p.id) + ')">' + esc(dt('見てみる', 'Open')) + '</button>' + (apiEnabled() ? '<button type="button" class="dc-btn line" onclick="dcRateToday(event)">' + esc(t('rateCta')) + '</button>' : '') + '<button type="button" class="dc-btn line" onclick="dcPast()">' + esc(dt('これまでの7日', 'Last 7 days')) + '</button></div></div></div>' : '') +
         '<div class="dc-play-row">' + [['duel', dt('どっちがすごい？', 'Which is better?')], ['idea', dt('お題ガチャ', 'Idea dice')], ['map', dt('技術マップ', 'Skill map')]].map(function(x) { return '<button type="button" onclick="dcPlay(\'' + x[0] + '\')">' + dcIco(x[0], 24) + esc(x[1]) + '</button>'; }).join('') + '</div>';
     dcRenderMine();
     dcLangHint();
@@ -278,6 +325,12 @@ function dcLeavePlay() { dcStopDuel(); }
 
 // --- 今日の1作品: 日本時間の日付で決まるので、みんなに同じ作品が出る ---
 function dcHash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822519); return (h ^ h >>> 13) >>> 0; }
+function dcPast() {
+    var d = Math.floor((Date.now() + 9 * 36e5) / 864e5), ids = [];
+    for (var i = 1; i <= 7; i++) { var p = dcToday(d - i); if (p && ids.indexOf(p.id) < 0) ids.push(p.id); }
+    dcList = { kind: 'pub', title: dt('今日の1作品 これまでの7日', 'Project of the day: last 7 days'), ids: ids };
+    setMode('list', true); window.scrollTo(0, 0);
+}
 function dcToday(day) {
     if (!db) return null;
     day = day || Math.floor((Date.now() + 9 * 36e5) / 864e5);
@@ -373,6 +426,7 @@ async function dcDailyPick(id) {
     d.wait = false;
     if (r) { x.ca = r.a; x.cb = r.b; }
     d.got[d.i++] = x; d.show = true;
+    dcPicked(id);
     dcDailySave();
     if (currentMode === 'play' && dcTab === 'duel' && !dcDuelFree) { dcDuelPaint(); var nx = document.querySelector('.dc-next .dc-btn'); if (nx) nx.focus({ preventScroll: true }); }
 }
@@ -436,6 +490,7 @@ function dcFreePaint(box) {
 function dcDuelWin(id) {
     var d = dcDuel; if (!d || d.done) return;
     dcVote(d.king.id, d.rows[d.i].id, id, 0);   // 返事は待たない
+    dcPicked(id);
     if (d.rows[d.i].id === id) d.king = d.rows[d.i];
     if (++d.i >= d.rows.length) d.done = true;
     dcDuelPaint();
@@ -469,23 +524,38 @@ function dcRankNote() {
 var DC_THEME = [['魚眼カメラ', 'fisheye camera'], ['水の中', 'underwater'], ['宇宙', 'space'], ['夜の街', 'a city at night'], ['時計', 'a clock'], ['雪', 'snow'], ['花火', 'fireworks'], ['電車', 'trains'], ['迷いこんだ森', 'a strange forest'], ['ミニチュア', 'a miniature world'], ['音に合わせて動く', 'reacting to sound'], ['巨大な生きもの', 'a giant creature'], ['古いゲーム機', 'a retro console'], ['虫めがね', 'a magnifying glass'], ['重力が逆', 'reversed gravity'], ['1色だけ', 'a single color']];
 var DC_RULE = [['100ブロック以内', 'within 100 blocks'], ['ペンだけで', 'pen only'], ['スプライト1つで', 'one sprite only'], ['クローンなし', 'no clones'], ['30分で作る', 'in 30 minutes'], ['マウスだけで操作', 'mouse only'], ['ターボモードなしで30fps', '30 fps without turbo mode'], ['リスト1つまで', 'one list at most'], ['だれかと共同編集で', 'together with a friend'], ['しばりなし', 'no limits']];
 var DC_TECHS = ['パーリンノイズ', 'レイキャスト', 'レイマーチング', '三角形塗り', 'テクスチャ', 'シェーダー', '物理演算', '流体', '布', '経路探索', 'ライフゲーム', 'フラクタル', '迷路生成', '逆運動学', 'ベジェ曲線', 'ボクセル', '地形生成', 'ニューラルネットワーク', 'マルチプレイ', 'レイトレーシング'];
-var dcIdea = null;
+var dcIdea = null, dcIdeaFit = false;   // dcIdeaFit: 技術マップの「次の技術」から引く
 function dcRand(a, not) { var i; do { i = Math.floor(Math.random() * a.length); } while (a.length > 1 && i === not); return i; }
 function dcIdeaRoll(k) {
-    var n = dcIdea || { a: -1, b: -1, c: -1 };
-    dcIdea = { a: !k || k === 'a' ? dcRand(DC_TECHS, n.a) : n.a, b: !k || k === 'b' ? dcRand(DC_THEME, n.b) : n.b, c: !k || k === 'c' ? dcRand(DC_RULE, n.c) : n.c };
+    var n = dcIdea || { a: '', b: -1, c: -1 }, techs = dcIdeaFit ? dcMapNext().map(function(x) { return x[0]; }) : DC_TECHS;
+    if (!techs.length) techs = DC_TECHS;
+    dcIdea = { a: !k || k === 'a' ? techs[dcRand(techs, techs.indexOf(n.a))] : n.a, b: !k || k === 'b' ? dcRand(DC_THEME, n.b) : n.b, c: !k || k === 'c' ? dcRand(DC_RULE, n.c) : n.c };
     dcIdeaPaint();
 }
 function dcIdeaParts() {
-    var g = window.TWC_TERMS && TWC_TERMS.group(DC_TECHS[dcIdea.a]), en = currentLang === 'en' ? 1 : 0;
-    return [g ? TWC_TERMS.label(g, !!en) : DC_TECHS[dcIdea.a], DC_THEME[dcIdea.b][en], DC_RULE[dcIdea.c][en]];
+    var g = window.TWC_TERMS && TWC_TERMS.group(dcIdea.a), en = currentLang === 'en' ? 1 : 0;
+    return [g ? TWC_TERMS.label(g, !!en) : dcIdea.a, DC_THEME[dcIdea.b][en], DC_RULE[dcIdea.c][en]];
 }
 function dcIdeaPaint() {
     var box = document.getElementById('dc-body'); if (!box) return;
     if (!dcIdea) { dcIdeaRoll(); return; }
     var x = dcIdeaParts(), lab = [dt('技術', 'Technique'), dt('テーマ', 'Theme'), dt('しばり', 'Rule')];
-    box.innerHTML = '<p class="dc-lead">' + esc(dt('作るものに迷ったら。カードを押すと、そこだけ引き直します。', 'Stuck for ideas? Tap a card to reroll just that one.')) + '</p><div class="dc-idea">' + x.map(function(v, i) { return '<button type="button" onclick="dcIdeaRoll(\'' + 'abc'[i] + '\')"><small>' + esc(lab[i]) + '</small><b>' + esc(v) + '</b></button>'; }).join('<i aria-hidden="true">×</i>') + '</div>' +
-        '<div class="dc-btns"><button type="button" class="dc-btn" onclick="dcIdeaRoll()">' + dcIco('idea') + esc(dt('全部引き直す', 'Roll all')) + '</button><button type="button" class="dc-btn line" onclick="dcIdeaChat()">' + esc(dt('チャットに書く', 'Post to chat')) + '</button><button type="button" class="dc-btn line" data-w="' + esc(x[0]) + '" onclick="searchWord(this.dataset.w)">' + esc(dt('お手本を見る', 'See examples')) + '</button><button type="button" class="dc-btn line" data-w="' + esc(x[0]) + '" onclick="gdFind(this.dataset.w)">' + esc(dt('解説を探す', 'Find guides')) + '</button></div>';
+    box.innerHTML = '<div class="dc-seg" role="group">' + [[false, dt('おまかせ', 'Anything')], [true, dt('次の技術から', 'My next skills')]].map(function(m) { return '<button type="button" aria-pressed="' + (dcIdeaFit === m[0]) + '" onclick="dcIdeaSet(' + m[0] + ')">' + esc(m[1]) + '</button>'; }).join('') + '</div><p class="dc-lead">' + esc(dcIdeaFit ? dt('技術マップでまだチェックしていない、次の技術から引きます。', 'Drawn from the next unchecked steps on your skill map.') : dt('作るものに迷ったら。カードを押すと、そこだけ引き直します。', 'Stuck for ideas? Tap a card to reroll just that one.')) + '</p><div class="dc-idea">' + x.map(function(v, i) { return '<button type="button" onclick="dcIdeaRoll(\'' + 'abc'[i] + '\')"><small>' + esc(lab[i]) + '</small><b>' + esc(v) + '</b></button>'; }).join('<i aria-hidden="true">×</i>') + '</div>' +
+        '<div class="dc-btns">' + (apiEnabled() ? '<button type="button" class="dc-btn" onclick="dcIdeaMake()">' + esc(dt('これを作る', 'Make this')) + '</button>' : '') + '<button type="button" class="dc-btn line" onclick="dcIdeaRoll()">' + dcIco('idea') + esc(dt('全部引き直す', 'Roll all')) + '</button><button type="button" class="dc-btn line" onclick="dcIdeaChat()">' + esc(dt('チャットに書く', 'Post to chat')) + '</button><button type="button" class="dc-btn line" data-w="' + esc(x[0]) + '" onclick="gdFind(this.dataset.w)">' + esc(dt('解説を探す', 'Find guides')) + '</button></div>' +
+        (apiEnabled() ? '<p class="dc-hint">' + esc(dt('「これを作る」を押すと、「私の作品・進捗」の下書きになります。まだ投稿はされません。', '“Make this” fills in a draft in My projects. Nothing is posted yet.')) + '</p>' : '') + dcExamples(x[0]);
+    loadRatings(box);
+}
+function dcIdeaSet(fit) { dcIdeaFit = fit; dcIdeaRoll('a'); }
+// お題を、そのまま「私の作品・進捗」の下書きにする（作るボタンは本人が押す）
+function dcIdeaMake() {
+    if (!loginUser) { openLogin(); return; }
+    var x = dcIdeaParts();
+    setChatRoom('progress'); setMode('chat', true);
+    pgFormOpen('thread');
+    if (!pgForm) return;
+    pgForm.title = dt(x[1] + 'の' + x[0], x[0] + ': ' + x[1]).slice(0, 60);
+    pgForm.desc = dt('お題ガチャで出た「' + x[0] + '」×「' + x[1] + '」×「' + x[2] + '」に挑戦中。', 'Working on an idea dice prompt: ' + x.join(' × '));
+    pgFormPaint();
 }
 // 送信はしない。入力欄に入れるだけ
 function dcIdeaChat() {
@@ -510,6 +580,30 @@ function dcMapCount(w) {
     var c = buildWhere('title', w, '', '', '', null, null, dcSearchWords(w, 'title'));
     return queryOne('SELECT COUNT(*) AS c FROM projects ' + c.where, c.params).c;
 }
+// それぞれの道の、まだチェックしていない最初の技術。進んでいる道を先にする
+function dcMapNext() {
+    var done = dcGet(DC_DONE);
+    return DC_MAP.map(function(path) {
+        var s = path.slice(1).filter(function(x) { return done.indexOf(x[0]) < 0; });
+        return s.length ? { s: s[0], n: path.length - 1 - s.length } : null;
+    }).filter(Boolean).sort(function(a, b) { return b.n - a.n; }).map(function(x) { return x.s; });
+}
+function dcTechName(k) { var g = window.TWC_TERMS && TWC_TERMS.group(k); return g ? TWC_TERMS.label(g, currentLang === 'en') : k; }
+// その技術のお手本（いいねの多い順。1人1作品まで）
+function dcExamples(name) {
+    var c = buildWhere('title', name, '', '', '', null, null, dcSearchWords(name, 'title')), by = {};
+    var rows = queryAll('SELECT * FROM projects ' + c.where + (c.where ? ' AND ' : 'WHERE ') + dcGoodCond() + ' ORDER BY loves DESC LIMIT 40', c.params).filter(function(r) { return !by[r.author_id] && (by[r.author_id] = 1); }).slice(0, 4);
+    return rows.length ? '<div class="home-sec dc-ex"><div class="home-sec-head"><h2>' + esc(dt('お手本: ', 'Examples: ') + name) + '</h2><div class="spacer"></div><button class="home-more" data-w="' + esc(name) + '" onclick="searchWord(this.dataset.w)">' + esc(t('homeMore')) + '</button></div><div class="project-grid">' + rows.map(cardHTML).join('') + '</div></div>' : '';
+}
+function dcMapIdea() { dcIdeaFit = true; dcIdea = null; dcPlay('idea'); }
+function dcMapNextPaint() {
+    var box = document.getElementById('dc-next'); if (!box) return;
+    var s = dcMapNext()[0], any = dcGet(DC_DONE).length;
+    if (!s) { box.innerHTML = '<div class="dc-nextup"><b>' + esc(dt('全部チェックできました！', 'You checked off everything!')) + '</b></div>'; return; }
+    var name = dcTechName(s[0]);
+    box.innerHTML = '<div class="dc-nextup"><small>' + esc(any ? dt('次はこれ', 'Up next') : dt('まずはここから', 'Start here')) + '</small><b>' + esc(name) + '</b><span>' + esc(dt(s[1], s[2])) + '</span><div class="dc-btns"><button type="button" class="dc-btn" data-w="' + esc(name) + '" onclick="gdFind(this.dataset.w)">' + esc(dt('解説を探す', 'Find guides')) + '</button><button type="button" class="dc-btn line" onclick="dcMapIdea()">' + esc(dt('お題を引く', 'Roll an idea')) + '</button></div></div>' + dcExamples(name);
+    loadRatings(box);
+}
 function dcMapPaint() {
     var box = document.getElementById('dc-body'); if (!box) return;
     var done = dcGet(DC_DONE), total = 0;
@@ -519,7 +613,8 @@ function dcMapPaint() {
             return '<li class="' + (on ? 'done' : '') + '"><label><input type="checkbox" data-k="' + esc(s[0]) + '"' + (on ? ' checked' : '') + ' onchange="dcMapDone(this)"><b>' + esc(name) + '</b></label><p>' + esc(dt(s[1], s[2])) + '</p><div class="dc-btns"><button type="button" class="filter-chip" data-w="' + esc(name) + '" onclick="searchWord(this.dataset.w)">' + esc(dt('作品 ', 'Projects ') + dcMapCount(name)) + '</button><button type="button" class="filter-chip" data-w="' + esc(name) + '" onclick="gdFind(this.dataset.w)">' + esc(dt('解説', 'Guides')) + '</button></div></li>';
         }).join('') + '</ol></section>';
     }).join('');
-    box.innerHTML = '<p class="dc-lead">' + esc(dt('上から順に作っていくと、次の技術が分かりやすくなります。作れたらチェック！', 'Each step builds on the one before. Check it off when you have made one!')) + ' <b id="dc-map-n">' + done.length + ' / ' + total + '</b></p><div class="dc-map">' + html + '</div>';
+    box.innerHTML = '<p class="dc-lead">' + esc(dt('上から順に作っていくと、次の技術が分かりやすくなります。作れたらチェック！', 'Each step builds on the one before. Check it off when you have made one!')) + ' <b id="dc-map-n">' + done.length + ' / ' + total + '</b></p><div id="dc-next"></div><div class="dc-map">' + html + '</div>';
+    dcMapNextPaint();
 }
 function dcMapDone(cb) {
     var k = cb.dataset.k, done = dcGet(DC_DONE).filter(function(x) { return x !== k; });
@@ -527,6 +622,9 @@ function dcMapDone(cb) {
     dcPut(DC_DONE, done);
     cb.closest('li').classList.toggle('done', cb.checked);
     var n = document.getElementById('dc-map-n'); if (n) n.textContent = done.length + ' / ' + document.querySelectorAll('.dc-map li').length;
+    var y = cb.getBoundingClientRect().top;   // 上の「次はこれ」の高さが変わっても、押した場所がずれないように
+    dcMapNextPaint();
+    window.scrollBy(0, cb.getBoundingClientRect().top - y);
 }
 
 // ===== チャット =====

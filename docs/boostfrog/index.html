@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja">
-<head><script>window.__bfVer=287</script>
+<head><script>window.__bfVer=288</script>
 <style id="bf-calm-css">.bf-calm{position:fixed;display:flex;align-items:center;justify-content:center;background:var(--page,#edf4f0);cursor:progress}.bf-calm.boot{inset:0;z-index:2147483647;background:#edf4f0}.bf-dark0 .bf-calm.boot{background:#0f1613}.bf-calm i{width:34px;height:34px;box-sizing:border-box;border:4px solid rgba(23,149,90,.22);border-top-color:#17955a;border-radius:50%;animation:bfCalmS .8s linear infinite,bfCalmF .15s .25s both}.bf-calm.boot i{animation-delay:0s,0s}@keyframes bfCalmS{to{transform:rotate(1turn)}}@keyframes bfCalmF{from{opacity:0}}</style>
 <script id="bf-calm">/* 画面を開くとき、部品がそろって位置が決まるまで幕をかけておき、途中のずれや一瞬の表示を見せない */
 (function(){
@@ -10882,7 +10882,7 @@ if(navigator.gpu)acquire().catch(function(e){if(!dev)R.dv=2;if(e&&e.message==='_
    前のGPUで作った物は全部使えないので捨てて、GPUを取り直す。その間、作品は「GPUの準備中」で待つ。何度も止まる時は、くり返さずにやめる */
 R.ep=0;var LT=[];
 function lost(i){console.warn('[raster] GPUが停止しました:',i&&i.reason,i&&i.message);var t=performance.now(),rt=R.hooked;R.lostN=(R.lostN||0)+1;LT=LT.filter(function(x){return t-x<180000;});LT.push(t);
-  R.ep++;dev=null;R.dv=0;R.wt=t;R._d=null;bufs={};PC.clear();AQ=[];R.aqb=false;R.wn=0;R.wm=0;WS=[];cvG=null;ctxG=null;
+  if(R.wn>0&&!R.cut&&!/[?&]nocut/.test(location.search)){R.cut=true;try{localStorage.setItem('tw_gpu_cut','1');}catch(_){}rt&&rt.targets.forEach(function(x){var c=x.blocks&&x.blocks._cache;if(c)c.__raster={};});}R.ep++;dev=null;R.dv=0;R.wt=t;R._d=null;bufs={};PC.clear();AQ=[];R.aqb=false;R.wn=0;R.wm=0;WS=[];cvG=null;ctxG=null;
   Q.enc=null;Q.cp=null;Q.n=0;Q.cb=[];Q.ks=[];Q.rb=[];Q.mt=0;Q.show=null;rbPool=[];R._dq=[];R._dp=0;R.rg=[];R.busyp=false;R.pend=0;R.holdT=0;R.packP=null;R.showP=null;R._sbg=null;R._sbc=null;R.tq=null;
   S.map.clear();S.own.clear();S.K=null;S.N=null;S.I=null;XP=null;ST0=null;Q.ap=[];KP=null;FP={};S.G={buf:null,cap:0,top:0};S.H={buf:null,cap:0,top:0};
   if(rt)rt.targets.forEach(function(x){var c=x.blocks&&x.blocks._cache;if(c){c.__raster={};c.__rasterS=null;}});
@@ -11753,7 +11753,7 @@ function waiting(rt,t){
   if(R.need&&R.dv===0&&t-R.wt<10000)return spin(true,t);
   if(R.need&&R.dv===2)noGpu();
   if(R.dv===1&&!R.off){var g=rt.targets,ch=false,n=0;for(var i=0;i<g.length;i++){if(g[i].isOriginal===false)continue;var sc=g[i].blocks._cache.scripts;if(WS[n]!==sc){WS[n]=sc;ch=true;}n++;}if(WS.length!==n){WS.length=n;ch=true;}if(WP!==!!R.penA){WP=!!R.penA;ch=true;}if(ch)try{R.warm(rt);}catch(e){console.warn('[raster]',e.message);}}
-  if(R.need&&R.wn>0&&rt.threads.length&&t-R.wt<120000)return spin(true,t);
+  if(R.need&&R.wn>0&&rt.threads.length&&t-Math.max(R.wt,R.wl||0)<120000)return spin(true,t);
   return spin(false);}
 var WS=[],WP=false,sp=null,spL=null,spT=0;
 /* GPUが使えないと、GPU用の作品はとても遅い。だまって止まったように見せない */
@@ -11873,7 +11873,7 @@ function run(k,target){syncHook(target.runtime);S.rt=target.runtime;
   if(k.chks.length&&!k.chks.every(function(f){return f(target);}))return false;
   R.calls=(R.calls||0)+1;if(k.pen&&R.busyp){R.skip=(R.skip||0)+1;endFrame(target.runtime);return true;}
   try{target.runtime.requestRedraw();}catch(_){}
-  var n=k.count(target);if(!(n>=0)||!isFinite(n))return false;n=Math.round(n);if(sj){if(n<1)n=0;if(n*k.stp*64>dev.limits.maxStorageBufferBindingSize||n*k.stp>4e6)return false;}var a0=k.ind?(+((target.lookupVariableById(k.ind.f.id)||{}).value)||0):0;
+  var n=k.count(target);if(!(n>=0)||!isFinite(n))return false;n=Math.round(n);if(k.codes&&n*k.slots*4>dev.limits.maxStorageBufferBindingSize){R.cut=false;target.runtime.targets.forEach(function(x){var c=x.blocks&&x.blocks._cache;if(c)c.__raster={};});return true;}/* cutBig: 置き場が大きすぎる時は、分けない */if(sj){if(n<1)n=0;if(n*k.stp*64>dev.limits.maxStorageBufferBindingSize||n*k.stp>4e6)return false;}var a0=k.ind?(+((target.lookupVariableById(k.ind.f.id)||{}).value)||0):0;
   var get=function(f){return f.ev?{get value(){return f.ev(target);}}:target.lookupVariableById(f.id);};
   var kc=k._c;if(!kc||kc.t!==target||kc.lo.indexOf(undefined)>=0||kc.lo.indexOf(null)>=0||kc.vo.indexOf(undefined)>=0||kc.vo.indexOf(null)>=0)kc=k._c={t:target,lo:k.lists.map(function(f){return f.str?f.str(target):get(f);}),vo:k.vars.map(get)};
   var lo=kc.lo,tn=performance.now();if(!R._mt||tn-R._mt>200||R._mr!==target.runtime){R._ms=target.runtime.getMonitorState();R._mt=tn;R._mr=target.runtime;}var ms=R._ms,ent=[],cr=cpuReadSet(target.runtime);
@@ -11905,7 +11905,7 @@ function run(k,target){syncHook(target.runtime);S.rt=target.runtime;
   if(R.ts){try{if(!R.tq){R.tq={qs:dev.createQuerySet({type:'timestamp',count:128}),rb:dev.createBuffer({size:16384,usage:U.QUERY_RESOLVE|U.COPY_SRC}),n:0,m:{}};}if(k.tsi==null){k.tsi=R.tq.n<64?R.tq.n++:-1;}tsI=k.tsi;}catch(_){R.ts=false;}}
   if(tsI>=0){qEnd();cp=Q.cp=enc.beginComputePass({timestampWrites:{querySet:R.tq.qs,beginningOfPassWriteIndex:tsI*2,endOfPassWriteIndex:tsI*2+1}});}else cp=qPass();
   var wg=Math.ceil((LO?LO.n:n)*CH/64),wy=Math.max(1,Math.ceil(wg/65535)),wx=wy>1?65535:wg;
-  var bl0=[k.useG?S.G.buf:null,pb,k.useH?S.H.buf:null,cb,zb,NK?S.K.buf:null,k.useN?S.N.buf:null],xb=null;if(NX)bl0.push(null,S.I.buf);
+  var bl0=[k.useG?S.G.buf:null,pb,k.useH?S.H.buf:null,cb,zb,NK?S.K.buf:null,k.useN?S.N.buf:null],xb=null;if(NX)bl0.push(null,S.I.buf);if(k.codes){while(bl0.length<9)bl0.push(null);bl0[9]=buffer('Sp',Math.max(64,n*k.slots*4),S2);}
   /* 回数をGPUが決める時は、「追加する」「回数を計算する」「その回数だけ動かす」を別々のまとまりに分ける。
      1つのまとまりに入れると、回数が届く前に動き出して、途中までしか動かないことがあるらしい(Mac で大きい三角形が消えたので、念のため) */
   if(k.gcx){xb=buffer('X'+k.uid,16,U.STORAGE|U.INDIRECT);var spl=tsI<0&&!R.onepass;if(spl){qEnd();cp=qPass();}cp.setPipeline(k.prep);var bx=bl0.slice();bx[7]=xb;cp.setBindGroup(0,bind(k.prep,bx));cp.dispatchWorkgroups(1);if(spl){qEnd();cp=qPass();}}
@@ -11949,13 +11949,15 @@ R.check=function(target){var o=[],bs=target.blocks._blocks;for(var id in bs){var
   else try{translate(target,'@'+id);}catch(e){r.ok=false;r.why=String(e&&e.message||e);}
   r.last=(R.stt||{})[lab(target,'@'+id)]||'';var tl=(R.tiles||{})[id]||(R.tiles||{})[lab(target,'@'+id)];if(tl)r.last+='、1コマ 横の順 '+tl[0]+'ms / 8×8 '+tl[1]+'ms';o.push(r);}return {loops:o,gpu:!R.off&&!!navigator.gpu&&!!dev,no:R.off?'URLの ?nogpu で切ってあります':!navigator.gpu?'このブラウザが WebGPU に対応していません':!dev?'GPUを取得できませんでした（準備中か、GPUの設定がオフ）':''};};
 /* 作品を開いたときに、GPU用のプログラムを裏で先に作っておく(旗を押した瞬間に画面が止まらないように) */
-function pipeDesc(k,e){return {layout:'auto',compute:{module:e==='color'&&k.code2?k.src.mod2||(k.src.mod2=dev.createShaderModule({code:k.code2})):k.src.mod,entryPoint:e}};}
+function pipeDesc(k,e){if(k.codes){var ci=k.es.indexOf(e);return {layout:'auto',compute:{module:dev.createShaderModule({code:k.codes[ci]}),entryPoint:'depth'}};}return {layout:'auto',compute:{module:e==='color'&&k.code2?k.src.mod2||(k.src.mod2=dev.createShaderModule({code:k.code2})):k.src.mod,entryPoint:e}};}
 /* 同じ中身のプログラムは作り直さない(設定の変更やブロックの編集で記録が消えても、前に作った物を使う) */
 var PC=new Map();
-function source(code){var x=PC.get(code);if(x)PC.delete(code);else{x={mod:dev.createShaderModule({code:code}),p:{}};if(PC.size>=64)PC.delete(PC.keys().next().value);}PC.set(code,x);return x;}
+function source(code,k){var c0=code;if(k&&k.codes)code+='\n//cut';var x=PC.get(code);if(x)PC.delete(code);else{x={mod:k&&k.codes?null:dev.createShaderModule({code:c0}),p:{}};if(PC.size>=64)PC.delete(PC.keys().next().value);}PC.set(code,x);return x;}
 function ents(k){return k.gcx?k.es.concat('prep'):k.es;}
 function ready(k){ents(k).forEach(function(e){k[e]=k.src.p[e]||(k.src.p[e]=dev.createComputePipeline(pipeDesc(k,e)));});}
 R.wn=0;R.wt=0;
+/* 切り分けた物は、1つずつ作る(いっぺんに作ると、メモリが足りなくなる)。進み具合は、1つずつ数える */
+function oneByOne(k){var ep=R.ep,q=Promise.resolve(),es=ents(k),left=es.length-1;if(es.length>1){if(!R.wn){R.wt=performance.now();R.wm=0;}R.wn+=es.length-1;R.wm=(R.wm||0)+es.length-1;}es.forEach(function(e,i){q=q.then(function(){return ep!==R.ep||k.src.p[e]||make(k,e);}).then(function(){if(i&&ep===R.ep){R.wn--;left--;}R.wl=performance.now();});});q.catch(function(){if(ep===R.ep){R.wn-=left;left=0;}});return q;}
 function hold(p,bad){var ep=R.ep;if(!R.wn){R.wt=performance.now();R.wm=0;}R.wn++;R.wm=(R.wm||0)+1;var f=function(){if(ep===R.ep)R.wn--;};p.then(f,function(){f();if(bad&&ep===R.ep)bad();});}
 function make(k,e){var x=k.src;return x.w&&x.w[e]||((x.w||(x.w={}))[e]=dev.createComputePipelineAsync(pipeDesc(k,e)).then(function(p){if(!x.p[e])x.p[e]=p;}));}
 /* 半透明用のプログラムは、ふつうの分が全部できてから、1つずつ裏で作る(始まるのを遅らせない) */
@@ -11969,10 +11971,85 @@ R.warm=function(rt){if(R.off||!dev||!dev.createComputePipelineAsync||/[?&]nowarm
   /* 半透明のペンや、1より細いペンを使いそうな作品は、そのためのプログラムも先に作る(途中で切りかわったときに止まらないように) */
   if(al)L.forEach(function(x){if(!x.k.pen||x.k.ca)return;var k;R.penA=true;try{k=translate(x[0],x[1]);}catch(_){return;}finally{R.penA=false;}k.src=source(k.code);AQ.push(k);});
   L.forEach(function(x){var c=x[0].blocks._cache,k;try{k=kernel(x[0],x[1],true,true);}catch(_){return;}if(!k||!k.wait||k.src.ok||k.src.hw)return;k.src.hw=true;hold(k.wait,function(){if(c.__raster&&c.__raster[x[1]]===k)delete c.__raster[x[1]];});});if(AQ.length)setTimeout(later,1500);};
+/* 大きすぎるGPU用プログラムを、順番に動く小さいものに切り分ける(スマホや、大きいプログラムを作れないGPU用)。
+   途中の値は、画素ごとの置き場(SP)に書いて、次のプログラムが要る所だけで読む。計算の中身は変えない。分けられない時は null */
+function splitCode(code,N,lim,bn){
+  var i0=code.indexOf('@compute'),h=code.indexOf('var t0:f32',i0);if(i0<0||h<0||code.indexOf('@compute',i0+8)>=0)return null;
+  var z=i0,d=0;for(z=code.indexOf('){',code.indexOf('fn ',i0))+1;z<code.length;z++){if(code[z]==='{')d++;else if(code[z]==='}'&&--d===0)break;}
+  var head=code.slice(i0,h),tail=code.slice(z+1),pre=code.slice(0,i0),body=code.slice(h,z).replace(/\bvar t\d+:f32;/g,'').replace(/\b(pn\d+)=0;/,'$&');
+  if(/\b(rnd|rf)\(/.test(body))return null;
+  var W=(N+95)>>5,p=0,L=body.length;
+  var set=function(a,i){a[i>>5]|=1<<(i&31);},has=function(a,i){return a[i>>5]>>>(i&31)&1;},nw=function(a){return a?a.slice():new Uint32Array(W);},or=function(a,b){for(var i=0;i<W;i++)a[i]|=b[i];return a;};
+  function uses(s,a){var re=/\bt(\d+)\b/g,m;while(m=re.exec(s))set(a,+m[1]);return a;}
+  function paren(){var d=0,q=p;for(;p<L;p++){var c=body[p];if(c==='(')d++;else if(c===')'&&--d===0){p++;break;}}return body.slice(q,p);}
+  function ws(){while(p<L&&/\s/.test(body[p]))p++;}
+  function block(){if(body[p]!=='{')throw 0;p++;var b={k:'b',s:[]};for(;;){ws();if(p>=L)throw 0;if(body[p]==='}'){p++;return b;}b.s.push(stmt());}}
+  function stmt(){if(body[p]==='{')return block();var m=/^(if|for|loop|while)\b/.exec(body.substr(p,6));
+    if(m){p+=m[1].length;ws();var n={k:m[1]};if(m[1]!=='loop'){n.h=paren();ws();}n.b=block();if(m[1]==='if'){var q=p;ws();if(body.substr(p,4)==='else'&&!/\w/.test(body[p+4])){p+=4;ws();n.e=body[p]==='{'?block():{k:'b',s:[stmt()]};}else p=q;}return n;}
+    if(/^(switch|continuing|continue)\b/.test(body.substr(p,11)))throw 0;
+    var e=body.indexOf(';',p);if(e<0)throw 0;var t=body.slice(p,e+1);if(/[{}]/.test(t))throw 0;p=e+1;return mk(t);}
+  function mk(t){var r={k:'s',t:t},a=/^t(\d+)(=(?!=)|[-+*\/%]=)/.exec(t);if(a){r.d=+a[1];r.u=uses(t.slice(a[0].length),nw());if(a[2]!=='=')set(r.u,r.d);}else r.u=uses(t,nw());r.j=/^break\b/.test(t)?'b':/^return\b/.test(t)?'r':0;return r;}
+  var size=function(n){return n.z||(n.z=n.k==='s'?n.t.length:n.k==='b'?n.s.reduce(function(a,x){return a+size(x);},2):(n.h||'').length+size(n.b)+(n.e?size(n.e):0));};
+  var root={k:'b',s:[]};try{for(ws();p<L;ws())root.s.push(stmt());}catch(e){if(e)throw e;return null;}
+  /* 大きい「もし」は、条件を先に1回だけ調べて、同じ条件の「もし」を並べた形にする */
+  var M=N,max=N+60;
+  /* ただのかたまり(定義の呼び出し)は、中の「let」を変数に変えて、外に並べる */
+  function open(l){var o=[];l.forEach(function(n){if(n.k!=='b'||size(n)<lim/4){o.push(n);return;}var dl=n.s.filter(function(x){return x.k==='s'&&/^(let|var) /.test(x.t);});
+      if(dl.some(function(x){return !/^let (p|rc)\d+=/.test(x.t);})||M+dl.length>max){o.push(n);return;}
+      var mp={};dl.forEach(function(x){mp[/^let (\w+)/.exec(x.t)[1]]=M++;});var re=/\b(?:p|rc)\d+\b/g,rn=function(t){return t.replace(re,function(q){return mp[q]===undefined?q:'t'+mp[q];});};
+      var sub=function(x){x.z=0;if(x.k==='s')return mk(rn(x.t.replace(/^let (\w+)=/,function(q,w){return mp[w]===undefined?q:w+'=';})));if(x.k==='b')return {k:'b',s:x.s.map(sub)};var y={k:x.k,b:sub(x.b)};if(x.h)y.h=rn(x.h);if(x.e)y.e=sub(x.e);return y;};
+      o.push.apply(o,open(dl.length?n.s.map(sub):n.s));});return o;}
+  root.s=open(root.s);
+  (function flat(){for(var go=true;go;){go=false;var o=[];root.s.forEach(function(n){
+      if(n.k!=='if'||size(n)<=lim||M>=max||n.b.s.length+(n.e?n.e.s.length:0)<2){o.push(n);return;}go=true;
+      var v=M++;o.push(mk('t'+v+'=select(0.0,1.0,'+n.h+');'));
+      [[n.b,'=='],[n.e,'!=']].forEach(function(q){if(!q[0])return;var cur=[],c=0,end=function(){if(cur.length)o.push({k:'if',h:'(t'+v+q[1]+'1.0)',b:{k:'b',s:cur}});cur=[];c=0;};
+        open(q[0].s).forEach(function(x){var big=size(x)>lim/3;if(big||c+size(x)>lim/2&&c)end();cur.push(x);c+=size(x);if(big)end();
+          if(big&&x.k==='if'){var w=o.pop(),v2;if(size(x)>lim&&M<max){v2=M++;o.push(mk('t'+v2+'=0.0;'));o.push({k:'if',h:w.h,b:{k:'b',s:[mk('t'+v2+'=select(0.0,1.0,'+x.h+');')]}});o.push({k:'if',h:'(t'+v2+'==1.0)',b:x.b});if(x.e)o.push({k:'if',h:'((t'+v+q[1]+'1.0)&&(t'+v2+'!=1.0))',b:x.e});}else o.push(w);}});end();});});root.s=o;}})();
+  function occ(n){if(n.o)return n.o;var o=nw();if(n.k==='s'){or(o,n.u);if(n.d!==undefined)set(o,n.d);}else if(n.k==='b')n.s.forEach(function(x){or(o,occ(x));});else{if(n.h)n.hu=uses(n.h,nw()),or(o,n.hu);or(o,occ(n.b));if(n.e)or(o,occ(n.e));}return n.o=o;}
+  function live(n,out,brk){var i,x;
+    if(n.k==='s'){if(n.j==='r')return nw();if(n.j==='b')return nw(brk);x=nw(out);if(n.d!==undefined)x[n.d>>5]&=~(1<<(n.d&31));return or(x,n.u);}
+    if(n.k==='b'){n.lo=nw(n.lo);or(n.lo,out);x=out;var lb=n.lb||(n.lb=[]);for(i=n.s.length-1;i>=0;i--){x=live(n.s[i],x,brk);lb[i]=nw(lb[i]);or(lb[i],x);}n.li=nw(n.li);or(n.li,x);return x;}
+    if(n.k==='if'){x=nw(live(n.b,out,brk));or(x,n.e?live(n.e,out,brk):out);return or(x,n.hu);}
+    x=n.k==='loop'?nw():nw(out);if(n.hu)or(x,n.hu);for(;;){var y=nw(x);or(y,live(n.b,y,out));if(n.hu)or(y,n.hu);var same=true;for(i=0;i<W;i++)if(y[i]!==x[i])same=false;x=y;if(same)return x;}}
+  occ(root);live(root,nw(),null);
+  var z0=[];for(var v0=0;v0<N;v0++)if(has(root.li,v0))z0.push(mk('t'+v0+'=0.0;'));
+  if(z0.length){root.s=z0.concat(root.s);z0.forEach(function(n){n.o=null;});(function clr(n){n.o=n.li=n.lo=n.lb=null;if(n.k==='b')n.s.forEach(clr);else if(n.k!=='s'){clr(n.b);if(n.e)clr(n.e);}})(root);occ(root);live(root,nw(),null);}
+  function text(n,o){if(n.k==='s')o.push(n.t,'\n');else if(n.k==='b'){o.push('{');n.s.forEach(function(x){text(x,o);});o.push('}\n');}else{o.push(n.k,n.h||'');text(n.b,o);if(n.e){o.push('else');text(n.e,o);}}return o;}
+  var txt=root.s.map(function(n){return text(n,[]).join('');});
+  /* 切ってはいけない所: 外側の let / var や、作業用リストの中身が、切れ目をまたぐ所 */
+  var bad=[],nm={};root.s.forEach(function(n,i){var m=n.k==='s'&&/^(?:let|var) (\w+)/.exec(n.t);if(m)nm[m[1]]=i;});
+  for(var k in nm){var re=new RegExp('\\b'+k+'\\b');for(var j=txt.length-1;j>nm[k];j--)if(re.test(txt[j])){for(var q=nm[k]+1;q<=j;q++)bad[q]=1;break;}}
+  var pls={};txt.forEach(function(t,i){var re=/\bp([a-z])(\d+)(?:\(|=|\+)/g,m,sn={};while(m=re.exec(t)){var id=m[2];if(!/[inptawdfq]/.test(m[1])||!new RegExp('\\bpn'+id+'\\b').test(pre))continue;if(sn[id])continue;sn[id]=1;var clr=m[1]==='n'&&/^pn\d+=0;/.test(t.slice(m.index));if(!clr&&pls[id]!==undefined)for(var q=pls[id]+1;q<=i;q++)bad[q]=1;pls[id]=i;}});
+  /* 切る所: だいたい lim ごと。またぐ値が少ない所を選ぶ */
+  var cnt=function(a){var c=0;for(var i=0;i<W;i++){var x=a[i];while(x){x&=x-1;c++;}}return c;},S=root.s,acc=[0];S.forEach(function(n,i){acc.push(acc[i]+size(n));});
+  var best=[0],from=[-1],C=S.length;for(var e=1;e<=C;e++){best[e]=1e15;if(e<C&&bad[e])continue;for(var b=e-1;b>=0;b--){if(best[b]>=1e15)continue;var sz=acc[e]-acc[b];if(sz>lim&&b<e-1&&!(best[e]>=1e15))break;var over=Math.max(0,sz-lim),c=best[b]+300+over*over/lim+(e<C?cnt(root.lb[e])*3:0);if(c<best[e]){best[e]=c;from[e]=b;}}}
+  if(best[C]>=1e15)return null;var cuts=[];for(e=C;e>0;e=from[e])cuts.unshift([from[e],e]);if(cuts.length<2)return null;
+  var ch=cuts.map(function(c,i){var b={k:'b',s:S.slice(c[0],c[1])};occ(b);b.li=root.lb[c[0]];b.lo=c[1]<C?root.lb[c[1]]:nw();return {b:b,ld:[],st:[]};});
+  /* 置き場の番号。使い終わった場所は、ほかの値に使い回す */
+  var def=function(n,v){return n.k==='s'?n.d===v:n.k==='b'?n.s.some(function(x){return def(x,v);}):def(n.b,v)||!!n.e&&def(n.e,v);};
+  var iv=[];for(var v=0;v<M;v++){var a=-1,z2=-1;ch.forEach(function(c,i){if(i&&has(c.b.li,v)){if(a<0)a=i-1;z2=i;}});if(a>=0)iv.push([a,z2,v]);}
+  iv.sort(function(x,y){return x[0]-y[0];});var ends=[],slot={};iv.forEach(function(x){for(var s=0;s<ends.length;s++)if(ends[s]<x[0])break;ends[s]=x[1];slot[x[2]]=s;});var NS=ends.length;
+  /* 読む所・書く所を、その値を使う「もし」の中まで下げる(使わない画素では読まない) */
+  function place(b,v){if(!has(b.o,v))return;var hit=b.s.filter(function(x){return has(x.o,v);}),n=hit[0];
+    if(hit.length===1&&n.k==='if'&&!has(n.hu,v)){place(n.b,v);if(n.e)place(n.e,v);return;}
+    if(has(b.li,v)){(b.ld||(b.ld=[])).push(v);}
+    if(has(b.lo,v)&&def(b,v))(b.st||(b.st=[])).push(v);}
+  function out(n,o,top){if(n.k==='s')o.push(n.t,'\n');else if(n.k==='b'){if(!top)o.push('{');if(n.ld)n.ld.forEach(function(v){o.push('t'+v+'=SP[sq+'+slot[v]+'u];');});n.s.forEach(function(x){out(x,o);});if(n.st)n.st.forEach(function(v){o.push('SP[sq+'+slot[v]+'u]=t'+v+';');});if(!top)o.push('}\n');}else{o.push(n.k,n.h||'');out(n.b,o);if(n.e){o.push('else');out(n.e,o);}}return o;}
+  var info=[];
+  var R=ch.map(function(c,i){for(var v=0;v<M;v++)if(slot[v]!==undefined&&has(c.b.o,v))place(c.b,v);var o=out(c.b,[],true).join(''),de='';for(v=0;v<M;v++)if(has(c.b.o,v))de+='var t'+v+':f32;';
+    info.push([o.length,(o.match(/=SP\[/g)||[]).length,(o.match(/SP\[sq\+\d+u\]=/g)||[]).length]);
+    return pre+'@group(0)@binding('+bn+') var<storage,read_write> SP:array<f32>;\n'+head.replace('touch();','touch();_=&SP;')+'let sq=u32(it)*'+NS+'u;'+de+'\n'+o+'}\n'+tail;});
+  return {codes:R,slots:NS,info:info};
+}
+/* 切り分けを使うか: スマホ・タブレットと、準備の途中でGPUが止まったことのある端末。?cut で使う、?nocut で使わない */
+R.cut=/[?&]cut/.test(location.search)||!/[?&]nocut/.test(location.search)&&(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||/Mac/.test(navigator.platform||'')&&navigator.maxTouchPoints>1||(function(){try{return localStorage.getItem('tw_gpu_cut')==='1';}catch(_){return false;}})());
+function cutUp(k){if(!R.cut||k.pen||k.stp||k.gcx||k.split||k.ord||k.oz||k.rnd||k.es.length!==1||k.code.length<150000)return k;
+  try{var r=splitCode(k.code,(k.code.match(/var t\d+:f32;/g)||[]).length,40000,9);if(r){k.codes=r.codes;k.slots=r.slots;k.es=r.codes.map(function(_,i){return i?'depth'+i:'depth';});}}catch(e){console.warn('[raster] 切り分けできません:',e.message);}return k;}
 function kernel(target,name,silent,bg){var c=target.blocks._cache;if(c.__rasterS!==c.scripts){c.__rasterS=c.scripts;c.__raster={};R.w={};R.wb={};if(R.d){R.d.remove();R.d=null;}}var m=c.__raster||(c.__raster={}),k0=m[name];if(k0&&k0.gen!==(R.gen||0)){if(k0.apn!==(R.apn||0)||(k0.pen&&R.penA&&!k0.ca)||k0.lists.some(function(l,i){return R.atomL.has(l.id||l.value)!==k0.place[i];}))delete m[name];else k0.gen=R.gen||0;}if(name in m)return m[name];
   var LB=lab(target,name);
-  try{var k=translate(target,name);k.id=LB;dev.pushErrorScope('validation');k.src=source(k.code);
-    k._P=null;k.uid=++ids;if(bg)k.wait=Promise.all(ents(k).map(function(e){return k.src.p[e]||make(k,e);})).then(function(){k.src.ok=true;});else ready(k);
+  try{var k=cutUp(translate(target,name));k.id=LB;dev.pushErrorScope('validation');k.src=source(k.code,k);
+    k._P=null;k.uid=++ids;if(bg)k.wait=(k.codes?oneByOne(k):Promise.all(ents(k).map(function(e){return k.src.p[e]||make(k,e);}))).then(function(){k.src.ok=true;});else ready(k);
     /* auto layout は使わない束縛を省くので、両パスで全束縛を参照させる */
     dev.popErrorScope().then(function(err){if(err){PC.delete(k.code);if(!R.noCas&&/atomicCompareExchangeWeak/.test(k.code)){R.noCas=true;k.bad=true;if(m[name]===k)delete m[name];return;}/* 別の命令で作り直す */k.bad=true;(R.stt||(R.stt={}))[LB]='通常実行(シェーダーエラー)';warn(target,name,'シェーダーエラー: '+((String(err.message).match(/^.*error:.*$/gm)||[String(err.message)]).slice(0,3).join('\n')).slice(0,400));}});m[name]=k;(R.stt||(R.stt={}))[LB]='GPU'+(k.pen?'(ペン描画)':k.pat?'(リスト書き込み・最大値更新)':'(リスト書き込み)');}
   catch(e){warn(target,name,e.message);(R.stt||(R.stt={}))[LB]='通常実行: '+e.message;m[name]=null;}return m[name];}

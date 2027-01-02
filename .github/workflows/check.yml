@@ -32,5 +32,7 @@ jobs:
         run: pip install requests && python3 build_ratings.py --selftest
       - name: Deploy list matches the files it names
         run: cd homeserver/chat-host && tail -n +2 deploy.txt | sha256sum -c -
+      - name: No emoji in site parts
+        run: node tests/no_emoji.mjs
       - name: index.html copies match
         run: cmp index.html docs/index.html

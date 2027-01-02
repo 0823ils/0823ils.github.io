@@ -56,10 +56,13 @@ var TWC_API = 'https://twc-api.xxxx.workers.dev';
 | --- | --- | --- |
 | POST | `/api/auth/start` | `{username}` → 確認コードを発行（10分有効・1回限り） |
 | POST | `/api/auth/verify` | `{code}` → Scratchのコメントを確認して、ログイントークンを返す（30日有効） |
+| POST | `/api/auth/refresh` | ログインの期限を延ばす（要ログイン。最初のログインから180日まで） |
+| GET | `/api/ratings.csv` | 評価の一覧（CSV。誰がつけたかを含むので、管理者のみ） |
 | GET | `/api/ratings?ids=1,2,3` | 作品ごとの二乗平均平方根 (RMS)・件数・自分の評価（最大100件） |
 | GET | `/api/ratings/ranking` | message.txt と同じ評価者補正・相関重み付けによる技術力順位（最大5000件）。`score` が順位用補正スコア、`avg` が表示用RMS |
 | PUT | `/api/ratings/:projectId` | `{score: 1〜5}` で評価（要ログイン。同じ作品は上書き。自分の作品は403、Scratchに存在しない・非公開の作品は404） |
 | DELETE | `/api/ratings/:projectId` | 自分の評価を取り消す（要ログイン） |
+| PUT | `/api/ratings/:projectId/aspects` | `{draw, speed, idea, code}`（各1〜5、null で取り消し）で項目別に評価（要ログイン。先に全体の★が必要。取り消すと項目別も消える） |
 | GET | `/api/saves` | 自分が保存した作品IDの一覧（新しい順・最大1000件。要ログイン） |
 | PUT | `/api/saves/:projectId` | 作品を保存（要ログイン。1ユーザー1000件まで） |
 | DELETE | `/api/saves/:projectId` | 保存を解除（要ログイン） |

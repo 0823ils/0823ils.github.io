@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS ratings (
 CREATE INDEX IF NOT EXISTS idx_ratings_user ON ratings(user_id);
 
 -- 保存した作品（ブックマーク）
+-- 項目別の評価（描画・速さ・発想・読みやすさ）。Workerが最初に使うとき自動で作るので、手で流さなくてもよい
+CREATE TABLE IF NOT EXISTS rating_aspects (project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, draw INTEGER, speed INTEGER, idea INTEGER, code INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (project_id, user_id));
+
 CREATE TABLE IF NOT EXISTS saves (
   user_id INTEGER NOT NULL,
   project_id INTEGER NOT NULL,

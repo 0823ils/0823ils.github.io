@@ -47,6 +47,10 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.2/sql-wasm.js"></script>
     <script src="/assets/chat-kb.js?v=1"></script>
     <script src="/assets/terms.js?v=1"></script>
+    <script src="/assets/genre-rules.js?v=1"></script>
+    <script src="/assets/aspects.js?v=1"></script>
+    <script src="/assets/discover.js?v=1"></script>
+    <link rel="stylesheet" href="/assets/discover.css?v=1">
     <script src="/boostfrog/cokey.js?v=2"></script>
     <style>
         /* ===== 色の一覧 =====
@@ -1916,6 +1920,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
     <button type="button" class="drawer-category-btn" onclick="selectDrawerCategory('guide')" data-i18n="navGuideGroup">作り方・解説</button>
     <button type="button" class="drawer-category-btn" id="drawer-link-btn" onclick="selectDrawerCategory('link')" data-i18n="navLinkGroup">Scratch連携</button>
     <button type="button" class="drawer-category-btn" id="drawer-boost-btn" onclick="selectDrawerCategory('boost')">BoostFrog</button>
+    <button type="button" class="drawer-category-btn" id="drawer-play" onclick="closeHeaderMenus();dcPlay('duel')" data-i18n="playMenu">あそぶ</button>
     <button type="button" class="drawer-category-btn" id="drawer-saved" onclick="closeHeaderMenus();setMode('saved')" data-i18n="savedMenu">保存した作品</button>
     <a class="drawer-app-link" href="/app/"><img src="/app/icon.svg?v=2" width="26" height="26" alt=""><span data-i18n="appDl">BoostFrogをダウンロード</span></a>
 </nav>
@@ -1941,6 +1946,8 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
 
         <!-- ホーム -->
         <div id="home-section" style="display:none">
+            <div id="lang-hint" style="display:none"></div>
+            <div id="home-nudge"></div>
             <div class="home-hero">
                 <div class="home-title" data-i18n="homeTitle">Technical Works Collection</div>
                 <div class="home-sub" data-i18n="homeSub">スクラッチ技術作品集</div>
@@ -1950,7 +1957,10 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                 </form>
             </div>
             <div class="home-tiles" id="home-tiles"></div>
+            <div id="home-genres"></div>
+            <div id="home-today"></div>
             <a class="home-app" href="/app/"><img src="/app/icon.svg?v=2" width="36" height="36" alt=""><span><b data-i18n="appDl">BoostFrogをダウンロード</b><small data-i18n="appDlSub">作品を速く動かせるアプリ。Windows・Mac・Android、無料</small></span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></a>
+            <div id="home-mine"></div>
             <div id="home-rows"></div>
         </div>
 
@@ -1998,6 +2008,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                 <div class="filter-row">
                     <span class="filter-label" data-i18n="genreLabel">ジャンル</span>
                     <select class="sort-select" id="s-genre-filter" onchange="onGenreFilterChange('s')"></select>
+                    <span class="dc-auto" data-i18n="genreAuto">題名や説明から自動で見つけた作品も入ります</span>
                 </div>
                 <div class="filter-row"><label style="font-size:13px;color:var(--mute);cursor:pointer;display:flex;align-items:center;gap:6px"><input type="checkbox" id="s-show-low" onchange="onShowLowChange(this)" style="width:auto;padding:0"><span data-i18n="showLow">★2以下の作品も表示</span></label></div>
                 <div class="filter-row" id="s-skill-row">
@@ -2059,6 +2070,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                 <div class="filter-row">
                     <span class="filter-label" data-i18n="genreLabel">ジャンル</span>
                     <select class="sort-select" id="b-genre-filter" onchange="onGenreFilterChange('b')"></select>
+                    <span class="dc-auto" data-i18n="genreAuto">題名や説明から自動で見つけた作品も入ります</span>
                 </div>
                 <div class="filter-row"><label style="font-size:13px;color:var(--mute);cursor:pointer;display:flex;align-items:center;gap:6px"><input type="checkbox" id="b-show-low" onchange="onShowLowChange(this)" style="width:auto;padding:0"><span data-i18n="showLow">★2以下の作品も表示</span></label></div>
                 <div class="filter-row" id="b-skill-row">
@@ -2111,6 +2123,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                 <button id="rank-all-btn" onclick="setRankPeriod('all')"></button>
                 <button onclick="copyShareLink()" style="margin-left:auto" data-i18n-title="shareTitle" title="この条件のリンクをコピー"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><path d="M7.5 10.5l3-3M6.2 8.3L5 9.5a2.8 2.8 0 004 4l1.2-1.2M11.8 9.7L13 8.5a2.8 2.8 0 00-4-4L7.8 5.7" stroke="#888" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             </div>
+            <div id="rank-aspects" style="display:none"></div>
             <div id="rank-list"></div>
         </div>
 
@@ -2128,6 +2141,10 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                 <button class="load-more-btn" id="profile-more" onclick="profileLoadMore()"></button>
             </div>
         </div>
+
+        <!-- あそぶ（どっちがすごい？・お題ガチャ・技術マップ）と、似た作品・共有された作品リスト。中身は assets/discover.js -->
+        <div id="play-section" style="display:none"></div>
+        <div id="list-section" style="display:none"></div>
 
         <!-- ショート -->
         <div id="short-section" style="display:none">
@@ -2152,6 +2169,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
         </div>
 
         <div id="saved-section" style="display:none">
+            <div id="sv-hint"></div>
             <div class="status-text" id="sv-status"></div>
             <div id="sv-results" class="project-grid"></div>
             <div class="load-more-wrap" id="sv-more-wrap" style="display:none">
@@ -2172,16 +2190,18 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
            ・気になった作品の保存、技術力の評価</p>
         <h3>ユーザー別・作品別ページ</h3>
         <p><a href="authors.html">収録ユーザー一覧</a>から、ユーザーごとのscratch技術作品ページを見られます。</p>
+        <p><a href="/terms.html">利用のルールとプライバシー</a></p>
         </div>
         <h3>About</h3>
-        <p>scratch-TWC (also written scratch TWC; Scratch Technical Works Collection) is a searchable collection of technically impressive Scratch projects. Browse and search Scratch technical works by project name or creator, and open them in Scratch or BoostFrog.</p>
+        <p>scratch-TWC (also written scratch TWC; Scratch Technical Works Collection) is a searchable collection of technically impressive Scratch projects. Browse and search Scratch technical works by project name or creator, and open them in Scratch or BoostFrog. <a href="/terms.html#en">Rules and privacy</a></p>
     </section>
 
 <script>
 // ===== 翻訳 / Translations =====
 const LANG = {
     ja: {
-        savedMenu: '保存した作品',
+        savedMenu: '保存した作品', playMenu: 'あそぶ', genreAuto: '題名や説明から自動で見つけた作品も入ります', savedShare: 'リストにして共有', homeLate: '最近収録された、前からある作品',
+        altAll: function(w) { return '「' + w + '」もまとめて探しています'; }, altOnly: 'この言葉だけで探す',
         roomChat: 'チャット',
         roomSearch: '投稿を検索',
         roomHide: '隠す',
@@ -2228,7 +2248,7 @@ const LANG = {
         altTry: function(w, n) { return w + ' でも探す（' + n.toLocaleString() + '件）'; }, altLead: '似た言葉:',
         emptyFilter: '条件をゆるめると、見つかるかもしれません。', emptyHint: '短い言葉に変えるか、ジャンルから探してみてください。',
         retry: '再読み込み', loadingData: function(mb) { return 'データを読み込み中 ' + mb + 'MB'; }, loadDataErr: '作品のデータを読み込めませんでした。',
-        starAria: function(n) { return '技術力を5段階中' + n + 'で評価'; }, rateAll: '通算', savedDone: '保存しました', savedOpen: '保存一覧を見る', savedLogin: '保存した作品は、ログインするとここで見られます。アカウントに保存するので、ほかの端末でも見られます。',
+        starAria: function(n) { return '技術力を5段階中' + n + 'で評価'; }, rateAll: '通算', savedDone: '保存しました', savedOpen: '保存一覧を見る', savedLogin: 'ログインしていない間の保存は、この端末にだけ残ります。ログインすると、アカウントに移って、ほかの端末でも見られます。',
         techLead: 'この作品の技術', techWorks: function(w) { return w + 'の作品'; }, techGuide: function(w) { return w + 'の解説'; }, techUsed: 'この技術を使った作品', techMore: 'もっと見る ›',
         refreshTitle: '再抽選',
         lovesLabel: 'いいね数',
@@ -2322,7 +2342,8 @@ const LANG = {
         rateSummary: function(avg, n) { return n ? '平均 ' + avg.toFixed(1) + '（' + n + '人）' : 'まだ評価がありません'; },
     },
     en: {
-        savedMenu: 'Saved projects',
+        savedMenu: 'Saved projects', playMenu: 'Play & learn', genreAuto: 'Includes projects matched automatically by title or description', savedShare: 'Share as a list', homeLate: 'Older projects added recently',
+        altAll: function(w) { return 'Also searching “' + w + '”'; }, altOnly: 'Search only this word',
         roomChat: 'Chat',
         roomSearch: 'Search posts',
         roomHide: 'Hide',
@@ -2370,7 +2391,7 @@ const LANG = {
         altTry: function(w, n) { return 'Try "' + w + '" (' + n.toLocaleString() + ')'; }, altLead: 'Related words:',
         emptyFilter: 'Loosening the filters may help.', emptyHint: 'Try a shorter word, or browse by genre.',
         retry: 'Reload', loadingData: function(mb) { return 'Loading data ' + mb + 'MB'; }, loadDataErr: 'Could not load the project data.',
-        starAria: function(n) { return 'Rate skill ' + n + ' out of 5'; }, rateAll: 'All time:', savedDone: 'Saved', savedOpen: 'View saved', savedLogin: 'Log in to see your saved projects here. They are kept in your account, so you can see them on other devices too.',
+        starAria: function(n) { return 'Rate skill ' + n + ' out of 5'; }, rateAll: 'All time:', savedDone: 'Saved', savedOpen: 'View saved', savedLogin: 'These are saved on this device only. Log in to move them to your account and see them on other devices.',
         techLead: 'Techniques in this project', techWorks: function(w) { return w + ' projects'; }, techGuide: function(w) { return w + ' guides'; }, techUsed: 'Projects using this technique', techMore: 'See more ›',
         refreshTitle: 'Reshuffle',
         lovesLabel: 'Loves',
@@ -2484,7 +2505,9 @@ function setLang(lang) {
     try { updateUrl(); } catch (e) {}
 }
 
+var PAGE_TITLE = document.title, PAGE_TITLE_EN = 'scratch-TWC | Technical Works Collection for Scratch';
 function applyLang() {
+    if (document.title === PAGE_TITLE || document.title === PAGE_TITLE_EN) document.title = currentLang === 'en' ? PAGE_TITLE_EN : PAGE_TITLE;
     // innerText
     document.querySelectorAll('[data-i18n]').forEach(function(el) {
         el.innerText = t(el.getAttribute('data-i18n'));
@@ -2543,6 +2566,9 @@ function applyLang() {
     if (currentMode === 'chat' && chatRoom === 'collab') coPaint();
     if (coJoin) coChatPaintCall();
     if (typeof currentMode !== 'undefined' && currentMode === 'home') renderHome();
+    if (typeof currentMode !== 'undefined' && currentMode === 'play') dcEnterPlay();
+    if (typeof currentMode !== 'undefined' && currentMode === 'list') dcEnterList();
+    if (typeof currentMode !== 'undefined' && currentMode === 'user') dcPaintFollow();
 }
 
 function loadLangPref() {
@@ -2873,6 +2899,7 @@ async function ppLoadDetail() {
         ratingCache[id] = { avg: plain, count: d.count, mine: d.mine };
         if (myRatings) { if (d.mine) myRatings[id] = d.mine; else delete myRatings[id]; }
         ppDist = d.dist || [0,0,0,0,0];
+        dcAspData[id] = d.aspects;
         renderPpRate();
     } catch (e) { if (id === ppId) { ppFailed = true; renderPpRate(); } }
 }
@@ -2888,7 +2915,7 @@ function ppRateBox() {
         h += '</div>';
         if (r.mine) h += '<button class="back-btn" onclick="ppRemove()">' + esc(nt('ppRemove')) + '</button>';
     }
-    h += '<div id="pp-msg" class="login-msg"></div>';
+    h += '<div id="pp-aspects"></div><div id="pp-msg" class="login-msg"></div>';
     h += '<div class="pp-h" style="margin-top:12px">' + esc(nt('ppDist')) + (r.count ? ' ・ ' + esc(nt('ppAvg', r.avg.toFixed(1), r.count)) : '') + '</div>';
     if (!ppDist && ppFailed) h += '<div class="status-text">' + esc(nt('ppFail')) + ' <button class="back-btn" onclick="ppLoadDetail()">↻</button></div>';
     else if (!ppDist) h += '<div class="status-text">' + esc(t('loading')) + '</div>';
@@ -2924,7 +2951,8 @@ async function ppLoadInfo() {
     if (!ppInfoCache[id]) ppInfoCache[id] = await ppFetchInfo(id);   // 失敗(null)は覚えず、次に開いたとき再挑戦
     if (id === ppId) renderPpInfo(!ppInfoCache[id]);
 }
-function renderPpRate() { var el = document.getElementById('pp-rate'); if (!el) return; var fc = el.contains(document.activeElement) && document.activeElement.getAttribute('data-n'); el.innerHTML = ppRateBox(); if (fc && (fc = el.querySelector('[data-n="' + fc + '"]'))) fc.focus(); }
+function renderPpRate() { paintPpRate(); dcAspPaint(ppId); }
+function paintPpRate() { var el = document.getElementById('pp-rate'); if (!el) return; var fc = el.contains(document.activeElement) && document.activeElement.getAttribute('data-n'); el.innerHTML = ppRateBox(); if (fc && (fc = el.querySelector('[data-n="' + fc + '"]'))) fc.focus(); }
 async function ppSubmit(score) {
     var id = ppId;
     try {
@@ -2977,7 +3005,7 @@ var shortIds = [], shortCur = 0, shortObs = null, shortTimer = null, shortReady 
 function shortAppend(n) {
     var feed = document.getElementById('short-feed');
     if (!db || !feed) return;
-    shortAddRows(queryAll('SELECT id, title, author_id, author_username, loves FROM projects ORDER BY RANDOM() LIMIT ' + Number(n)));
+    shortAddRows(dcPick(Number(n), shortSeen));
 }
 function shortAddRows(rows) {
     var feed = document.getElementById('short-feed');
@@ -3237,7 +3265,7 @@ function cardHTML(p) {
             '<div class="project-title">' + hlHTML(p.title) + '</div>' +
             '<a class="project-author" href="' + esc(userUrl(p.author_username)) + '" data-u="' + esc(p.author_username) + '" onclick="return userLink(event,this.dataset.u)">' + avatarImg(p.author_id, 16) + '<span>by ' + hlHTML(p.author_username) + '</span></a>' +
             '<div class="project-meta">' + t('lovesCount', p.loves || 0) + '</div>' +
-            (apiEnabled() ? '<div class="project-rating" data-rate-id="' + Number(p.id) + '" onclick="openRate(' + Number(p.id) + ',event)"></div>' : '') +
+            (apiEnabled() ? '<div class="project-rating" data-rate-id="' + Number(p.id) + '" onclick="openRate(' + Number(p.id) + ',event)"></div>' + dcAspBadge(p.id) : '') +
         '</div>' +
     '</div>';
 }
@@ -3289,7 +3317,8 @@ function lowSkillSql() {
     return ids.length ? ids.join(',') : null;   // 整数だけのリスト
 }
 
-function buildWhere(col, q, lovesMin, lovesMax, authorExact, idList, genreList) {
+// alts: 検索語と同じ意味の言葉（dcSearchWords）。あれば、そのどれかが入っている作品を探す
+function buildWhere(col, q, lovesMin, lovesMax, authorExact, idList, genreList, alts) {
     const conds = [];
     const params = [];
     const words = [];
@@ -3303,15 +3332,22 @@ function buildWhere(col, q, lovesMin, lovesMax, authorExact, idList, genreList) 
         } else {
             var pq = parseQuery(q);
             var cols = col === 'all' ? ['title', 'author_username'] : [col];
+            if (col !== 'author_username' && q.indexOf('"') < 0 && dcHas('kw')) cols = cols.concat('kw');   // 説明文に出てきた技術の言葉（" " で囲んだときは、作品名だけ）
             var add = function(kw, neg) {
                 var parts = [];
                 kwVariants(kw).forEach(function(v) {
                     if (!neg) words.push(v);
-                    cols.forEach(function(c) { parts.push(c + " LIKE ? ESCAPE '\\'"); params.push('%' + escLike(v) + '%'); });
+                    cols.forEach(function(c) { parts.push((c === 'kw' ? "COALESCE(kw, '')" : c) + " LIKE ? ESCAPE '\\'"); params.push('%' + escLike(v) + '%'); });
                 });
                 conds.push((neg ? 'NOT ' : '') + '(' + parts.join(' OR ') + ')');
             };
-            pq.pos.forEach(function(kw) { add(kw, false); });
+            if (alts) {   // どれかの言葉が入っていればよい。空白のある言葉（3D Engine）は、単語が全部入っていれば当てる
+                conds.push('(' + alts.map(function(w) {
+                    var at = conds.length;
+                    parseQuery(w).pos.forEach(function(kw) { add(kw, false); });
+                    return '(' + conds.splice(at).join(' AND ') + ')';
+                }).join(' OR ') + ')');
+            } else pq.pos.forEach(function(kw) { add(kw, false); });
             pq.neg.forEach(function(kw) { add(kw, true); });
         }
     }
@@ -3319,15 +3355,16 @@ function buildWhere(col, q, lovesMin, lovesMax, authorExact, idList, genreList) 
     if (lovesMax !== '') { conds.push('loves <= ?'); params.push(Number(lovesMax)); }
     if (authorExact) { conds.push('author_username = ?'); params.push(authorExact); }
     if (idList) conds.push('id IN (' + idList + ')');       // 技術力での絞り込み（整数だけのリスト）
-    if (genreList) conds.push('id IN (' + genreList + ')'); // ジャンルでの絞り込み（整数だけのリスト）
+    if (genreList) conds.push('id IN (' + genreList + ')'); // ジャンルでの絞り込み（整数だけのリストか、dcGenreSql のSQL）
     var lowList = lowSkillSql();
     if (lowList) conds.push('id NOT IN (' + lowList + ')'); // ★2以下は出さない（既定）
     return { where: conds.length ? 'WHERE ' + conds.join(' AND ') : '', params, words };
 }
 
 function orderByClause(sort) {
-    if (sort === 'newest') return 'ORDER BY id DESC';
-    if (sort === 'oldest') return 'ORDER BY id ASC';
+    // 公開日が分かるときは、公開した順（作品IDは、作り始めた順）
+    if (sort === 'newest') return dcHas('shared') ? 'ORDER BY COALESCE(shared, 0) DESC, id DESC' : 'ORDER BY id DESC';
+    if (sort === 'oldest') return dcHas('shared') ? 'ORDER BY COALESCE(shared, 99999) ASC, id ASC' : 'ORDER BY id ASC';
     if (sort === 'random') return 'ORDER BY RANDOM()';
     return 'ORDER BY loves DESC';
 }
@@ -3393,7 +3430,7 @@ function browseGenre(g) {
 let currentMode = 'search';
 let browseInitialized = false;
 
-var MODE_SECTIONS = { home: 'home-section', search: 'search-section', browse: 'browse-section', rank: 'rank-section', chat: 'chat-section', saved: 'saved-section', user: 'user-section', project: 'project-section', guide: 'guide-section', link: 'link-section', boost: 'boost-section', short: 'short-section', admin: 'admin-section' };
+var MODE_SECTIONS = { home: 'home-section', search: 'search-section', browse: 'browse-section', rank: 'rank-section', chat: 'chat-section', saved: 'saved-section', user: 'user-section', project: 'project-section', guide: 'guide-section', link: 'link-section', boost: 'boost-section', short: 'short-section', admin: 'admin-section', play: 'play-section', list: 'list-section' };
 var MODE_TABS = { home: 'mode-home-btn', search: 'mode-search-btn', browse: 'mode-browse-btn', rank: 'mode-rank-btn', short: 'mode-short-btn', guide: 'mode-guide-btn', chat: 'mode-chat-btn', saved: 'mode-saved-btn', admin: 'mode-admin-btn' };
 var prevMode = 'browse';
 
@@ -3402,17 +3439,19 @@ function setMode(mode, forcePush) {
     var changedMode = mode !== currentMode;
     if ((mode === 'user' || mode === 'project') && currentMode !== 'user' && currentMode !== 'project') prevMode = currentMode;
     currentMode = mode;
-    var modeCategory = ({ home:'explore', search:'explore', browse:'explore', rank:'explore', short:'explore', saved:'explore', chat:'talk', guide:'guide', link:'link', boost:'boost', admin:'talk' })[mode];
+    var modeCategory = ({ home:'explore', search:'explore', browse:'explore', rank:'explore', short:'explore', saved:'explore', chat:'talk', guide:'guide', link:'link', boost:'boost', admin:'talk', play:'explore', list:'explore' })[mode];
     if (modeCategory) setHeaderCategory(modeCategory);
     Object.keys(MODE_SECTIONS).forEach(function(k) { document.getElementById(MODE_SECTIONS[k]).style.display = k === mode ? '' : 'none'; });
     Object.keys(MODE_TABS).forEach(function(k) { document.getElementById(MODE_TABS[k]).classList.toggle('active', k === mode); });
-    document.body.classList.toggle('mode-wide', ['home', 'search', 'browse', 'rank', 'saved'].indexOf(mode) >= 0);
+    document.body.classList.toggle('mode-wide', ['home', 'search', 'browse', 'rank', 'saved', 'play', 'list'].indexOf(mode) >= 0);
     document.body.classList.toggle('mode-chat', mode === 'chat');
     document.body.classList.toggle('mode-guide', mode === 'guide');
     document.body.classList.toggle('mode-boost', mode === 'boost');
     document.body.classList.toggle('mode-project', mode === 'project');
     document.body.classList.toggle('mode-short', mode === 'short');
     if (mode === 'short') enterShort(); else leaveShort();
+    if (mode === 'play') dcEnterPlay(); else dcLeavePlay();
+    if (mode === 'list') dcEnterList();
     if (mode === 'chat') enterChat(); else leaveChat();
     if (mode === 'guide') enterGuide();
     if (mode === 'link') enterLink(); else leaveLink();
@@ -6138,7 +6177,7 @@ function homeSec(id, title, rows, moreSort, shuffle) {
         (moreSort ? '<button class="home-more" onclick="homeMore(\'' + moreSort + '\')">' + esc(t('homeMore')) + '</button>' : '') +
         '</div><div class="project-grid">' + rows.map(cardHTML).join('') + '</div></div>';
 }
-function homeRandomRows() { return queryAll('SELECT * FROM projects WHERE ' + homeLowCond() + ' ORDER BY RANDOM() LIMIT ' + HOME_N); }
+function homeRandomRows() { return dcPick(HOME_N); }
 // スマホは2列。見えているボタンが奇数の時だけ、最後の1つを横いっぱいにする
 function homeWide() {
     var l = [].filter.call(document.querySelectorAll('#home-tiles .home-tile:not(.topic)'), function(b) { return b.style.display !== 'none'; });
@@ -6182,10 +6221,13 @@ function renderHome() {
         var rated = skillRank && skillRank.ids.length;
         var top = rated ? homeByIds(skillRank.ids.slice(0, HOME_N)) : queryAll('SELECT * FROM projects WHERE ' + cond + ' ORDER BY loves DESC LIMIT ' + HOME_N);
         html += homeSec('home-top', t(rated ? 'homeRated' : 'homeLoved'), top, rated ? 'skill' : 'loves');
-        html += homeSec('home-new', t('homeNew'), queryAll('SELECT * FROM projects WHERE ' + cond + ' ORDER BY id DESC LIMIT ' + HOME_N), 'newest');
+        html += homeSec('home-new', t('homeNew'), queryAll('SELECT * FROM projects WHERE ' + cond + ' ' + orderByClause('newest') + ' LIMIT ' + HOME_N), 'newest');
+        var late = dcLateRows();
+        if (late.length) html += homeSec('home-late', t('homeLate'), late, '');
         html += homeSec('home-rand', t('homeRandom'), homeRandomRows(), '', true);
         box.innerHTML = html;
         loadRatings(box);
+        dcRenderHome();
     } catch (e) { box.innerHTML = '<div class="status-text">' + esc(t('error') + e.message) + '</div>'; }
 }
 function homeShuffle() {
@@ -6263,17 +6305,20 @@ function triggerSearch() {
 }
 
 // 同じ技術の似た言葉で、見つかる物があれば出す（作者名の検索では出さない）
-function renderAlts(q, col, f) {
-    var box = document.getElementById('s-alts'), html = '';
+function renderAlts(q, col, f, same) {
+    var box = document.getElementById('s-alts'), html = '', note = '';
+    if (same) {
+        note = '<span class="chip-lead">' + esc(t('altAll', same.slice(1).join(currentLang === 'en' ? '”, “' : '」「'))) + '</span><button type="button" class="filter-chip" data-w="' + esc('"' + q + '"') + '" onclick="searchWord(this.dataset.w)">' + esc(t('altOnly')) + '</button>';
+    }
     if (q && col !== 'author_username' && window.TWC_TERMS) {
-        html = TWC_TERMS.alts(q).map(function(w) {
+        html = TWC_TERMS.alts(q).filter(function(w) { return !same || same.indexOf(w) < 0; }).map(function(w) {
             var c = buildWhere(col, w, f[0], f[1], f[2], f[3], f[4]), n = queryOne('SELECT COUNT(*) as c FROM projects ' + c.where, c.params).c;
             return n ? [w, n] : null;
         }).filter(Boolean).slice(0, 3).map(function(x) {
             return '<button type="button" class="filter-chip" data-w="' + esc(x[0]) + '" onclick="searchWord(this.dataset.w)">' + esc(t('altTry', x[0], x[1])) + '</button>';
         }).join('');
     }
-    box.innerHTML = html ? '<span class="chip-lead">' + esc(t('altLead')) + '</span>' + html : '';
+    box.innerHTML = note + (html ? '<span class="chip-lead">' + esc(t('altLead')) + '</span>' + html : '');
 }
 function searchWord(w) {
     var other = currentMode !== 'search';
@@ -6294,7 +6339,8 @@ function doSearch() {
         const lMax=document.getElementById('s-loves-max').value;
         const auth=document.getElementById('s-author-exact').value.trim();
         const col = sTab==='author' ? 'author_username' : (sTab==='title' ? 'title' : 'all');
-        const { where, params, words } = buildWhere(col, q, lMin, lMax, auth, skillFilterSql(sSkillFilter), genreFilterSql(sGenre));
+        const same = dcSearchWords(q, sTab);
+        const { where, params, words } = buildWhere(col, q, lMin, lMax, auth, skillFilterSql(sSkillFilter), genreFilterSql(sGenre), same);
         let order = orderByClause(sSort);
         let orderParams = [];
         if (sSort === 'relevance') {
@@ -6305,6 +6351,8 @@ function doSearch() {
                 order = 'ORDER BY CASE WHEN ' + tc + ' = ? COLLATE NOCASE THEN 0 WHEN ' + tc + L + ' THEN 1 WHEN ' + tc + L + ' THEN 2 WHEN ' + tc + L + ' THEN 3 WHEN ' + tc + L + ' THEN 4 ELSE 5 END, loves DESC, id DESC';
                 orderParams = [full, escLike(full) + '%', '% ' + escLike(full) + '%', '%' + escLike(full) + '%', escLike(one) + '%'];
             }
+            // ジャンルで絞っているときは、みんなの投票で決まった作品を先に
+            if (sGenre && genreIdCache[sGenre].length) order = order.replace('ORDER BY ', 'ORDER BY (id IN (' + genreIdCache[sGenre].join(',') + ')) DESC, ');
         }
         const offset = (sPage-1)*PAGE_SIZE;
 
@@ -6321,7 +6369,7 @@ function doSearch() {
         sTotalPages = Math.max(1, Math.ceil(total/PAGE_SIZE));
 
         document.getElementById('s-status').innerText = t('hits', total);
-        renderAlts(q, col, [lMin, lMax, auth, skillFilterSql(sSkillFilter), genreFilterSql(sGenre)]);
+        renderAlts(q, col, [lMin, lMax, auth, skillFilterSql(sSkillFilter), genreFilterSql(sGenre)], same);
 
         if (projects.length===0) {
             document.getElementById('s-results').innerHTML=emptyHTML('s', t('noResults'));
@@ -6702,7 +6750,7 @@ function clearLogin() {
     applyIsAdmin = false;
     updateLoginUI();
     refreshAllRatings();
-    refreshSaveButtons();
+    loadSaves();
     if (currentMode === 'saved') setMode('search');
 }
 
@@ -6788,6 +6836,7 @@ function openRate(id, ev) {
     document.getElementById('rate-msg').innerText = '';
     document.getElementById('rate-overlay').style.display = 'flex';
     renderRateModal();
+    dcAspLoad(currentRateId);
     // 最新の評価を取り直す（他の人の評価が増えているかもしれない）。静的ファイルで足りるときは問い合わせない
     if (snapMode()) return;
     apiCall('GET', '/api/ratings?ids=' + currentRateId).then(function(data) {
@@ -6832,6 +6881,7 @@ async function submitRating(score) {
         if (myRatings) myRatings[currentRateId] = data.mine;
         document.querySelectorAll('[data-rate-id="' + currentRateId + '"]').forEach(renderRatingEl);
         renderRateModal();
+        dcAspPaint(currentRateId);   // 全体の★がついたので、項目別もつけられるようになる
         msg.className = 'login-msg ok';
         msg.innerText = t('rateSaved');
     } catch(e) {
@@ -6855,6 +6905,7 @@ async function removeRating() {
         var data = await apiCall('DELETE', '/api/ratings/' + currentRateId);
         ratingCache[currentRateId] = data;
         if (myRatings) delete myRatings[currentRateId];
+        dcAspLoad(currentRateId);   // 項目別の評価も、一緒に消えている
         document.querySelectorAll('[data-rate-id="' + currentRateId + '"]').forEach(renderRatingEl);
         renderRateModal();
         msg.className = 'login-msg ok';
@@ -6908,12 +6959,19 @@ function refreshSaveButtons() {
 }
 
 async function loadSaves() {
-    if (!apiEnabled() || !loginUser) return;
+    if (!apiEnabled()) return;
+    if (!loginUser) {   // ログイン前の保存は、この端末にだけ残す
+        savedOrder = dcIds(DC_SAVES); savedSet = {};
+        savedOrder.forEach(function(id) { savedSet[id] = true; });
+        refreshSaveButtons();
+        return;
+    }
     var data = await apiCall('GET', '/api/saves');
     savedOrder = data.ids.map(Number);
     savedSet = {};
     savedOrder.forEach(function(id) { savedSet[id] = true; });
     refreshSaveButtons();
+    dcMergeSaves().then(function(n) { if (n && currentMode === 'saved') enterSaved(); });
 }
 
 function setSavedLocal(id, on) {
@@ -6934,11 +6992,12 @@ function setSavedLocal(id, on) {
 async function toggleSave(id, ev) {
     if (ev) ev.stopPropagation();
     id = Number(id);
-    if (!loginUser) { openLogin(); return; }
     var was = !!savedSet[id];
+    if (!loginUser && !was && savedOrder.length >= 1000) { showToast(t('saveLimit')); return; }
     setSavedLocal(id, !was);
     try {
-        await apiCall(was ? 'DELETE' : 'PUT', '/api/saves/' + id);
+        if (loginUser) await apiCall(was ? 'DELETE' : 'PUT', '/api/saves/' + id);
+        else if (!dcPut(DC_SAVES, savedOrder)) throw new Error('storage');
     } catch(e) {
         if (e.status === 401) return;   // ログインが切れた。clearLogin 済み
         setSavedLocal(id, was);
@@ -6969,11 +7028,6 @@ async function enterSaved() {
     grid.innerHTML = '';
     savedShown = 0;
     document.getElementById('sv-more-wrap').style.display = 'none';
-    if (!loginUser) {
-        document.getElementById('sv-status').innerText = '';
-        grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><div>' + esc(t('savedLogin')) + '</div><div class="empty-btns"><button type="button" class="load-more-btn" onclick="openLogin()">' + esc(t('loginBtn')) + '</button></div></div>';
-        return;
-    }
     document.getElementById('sv-status').innerText = t('loadingMore');
     try {
         await loadSaves();
@@ -6982,6 +7036,8 @@ async function enterSaved() {
         return;
     }
     if (currentMode !== 'saved') return;
+    document.getElementById('sv-hint').innerHTML = (loginUser ? '' : '<div class="dc-hint"><span>' + esc(t('savedLogin')) + '</span><button type="button" class="dc-btn" onclick="openLogin()">' + esc(t('loginBtn')) + '</button></div>') +
+        (savedOrder.length ? '<div class="dc-btns"><button type="button" class="dc-btn line" onclick="dcShareSaved()">' + esc(t('savedShare')) + '</button></div>' : '');
     savedLoadMore();
 }
 
@@ -7022,7 +7078,7 @@ function loadSnapshot() {
     }).then(function(d) {
         var map = {};
         (d.items || []).forEach(function(it) { map[it.id] = it; });
-        snapData = { map: map, items: d.items || [], weekly: d.weekly || [] };
+        snapData = { map: map, items: d.items || [], weekly: d.weekly || [], aspects: d.aspects || null };
         return map;
     }).catch(function() { return null; });
     return snapPromise;
@@ -7132,9 +7188,11 @@ async function applyDefaultView() {
     if (st && st.m === 'h') { if (st.id) shortStartAt(st.id); else setMode('short'); return; }
     if (st && st.m === 'u') { openProfile(st.u); return; }
     if (st && st.m === 'p') { prevMode = 'browse'; openProjectPage(st.id); return; }
-    if (st && st.m === 'r') { rankPeriod = st.p; setMode('rank'); return; }
+    if (st && st.m === 'r') { rankPeriod = st.p; rankAspect = st.a; setMode('rank'); return; }
     if (st && st.m === 'g' && apiEnabled()) { gdFromUrl(st); return; }
     if (st && st.m === 'x') { setMode('boost'); return; }
+    if (st && st.m === 'y') { dcTab = st.tab; setMode('play'); return; }
+    if (st && st.m === 'list') { dcList = st.list; setMode('list'); return; }
     if (st && st.m === 'l' && apiEnabled()) { slPending = st; setMode('link'); return; }
     if (st && st.m === 'c' && apiEnabled()) {
         if (st.room) { chatRoom = st.room; try { localStorage.setItem('twc_chat_room', st.room); } catch (e) {} }
@@ -7209,7 +7267,11 @@ function shareParams() {
     } else if (currentMode === 'project' && ppId) {
         p.set('m', 'p'); p.set('id', ppId);
     } else if (currentMode === 'rank') {
-        p.set('m', 'r'); p.set('p', rankPeriod);
+        p.set('m', 'r'); p.set('p', rankPeriod); if (rankPeriod === 'all' && rankAspect) p.set('a', rankAspect);
+    } else if (currentMode === 'play') {
+        p.set('m', 'y'); p.set('tab', dcTab);
+    } else if (currentMode === 'list' && dcList) {
+        if (dcList.kind === 'sim') { p.set('m', 'sim'); p.set('id', dcList.id); } else p = dcListUrl(dcList.title, dcList.ids);
     } else if (currentMode === 'guide') {
         p.set('m', 'g');
         if (gd.view === 'read' && gd.openId) p.set('id', gd.openId);
@@ -7266,9 +7328,11 @@ window.addEventListener('popstate', function() {
         if (st && st.m === 'p') openProjectPage(st.id);
         else if (st && st.m === 'h') { if (st.id && shortIds[shortCur] !== st.id) shortStartAt(st.id); else setMode('short'); }
         else if (st && st.m === 'u') openProfile(st.u);
-        else if (st && st.m === 'r') { rankPeriod = st.p; setMode('rank'); }
+        else if (st && st.m === 'r') { rankPeriod = st.p; rankAspect = st.a; setMode('rank'); }
         else if (st && st.m === 'g' && apiEnabled()) gdFromUrl(st);
         else if (st && st.m === 'x') setMode('boost');
+        else if (st && st.m === 'y') { dcTab = st.tab; setMode('play'); }
+        else if (st && st.m === 'list') { dcList = st.list; setMode('list'); }
         else if (st && st.m === 'l' && apiEnabled()) { slPending = st; setMode('link'); }
         else if (st && st.m === 'c' && apiEnabled()) setMode('chat');
         else if (st && (st.m === 's' || st.m === 'b')) {
@@ -7309,7 +7373,10 @@ function readUrlState() {
     if (m === 'g') return { m: 'g', id: /^\d{1,9}$/.test(p.get('id') || '') ? Number(p.get('id')) : 0, sort: p.get('sort') === 'hot' ? 'hot' : 'new', tag: (p.get('tag') || '').slice(0, 20), q: (p.get('q') || '').slice(0, 60), ext: p.get('ext') === '1', tq: (p.get('tq') || '').slice(0, 60) };
     if (m === 'l') return { m: 'l', tab: ['cloud', 'rules', 'subs'].indexOf(p.get('tab')) >= 0 ? p.get('tab') : 'notify', pid: /^\d{1,12}$/.test(p.get('pid') || '') ? Number(p.get('pid')) : 0, vname: (p.get('var') || '').slice(0, 100) };
     if (m === 'x') return { m: 'x' };
-    if (m === 'r') return { m: 'r', p: p.get('p') === 'all' ? 'all' : 'week' };
+    if (m === 'y') return { m: 'y', tab: ['idea', 'map'].indexOf(p.get('tab')) >= 0 ? p.get('tab') : 'duel' };
+    if (m === 'sim' && /^\d{1,12}$/.test(p.get('id') || '')) return { m: 'list', list: { kind: 'sim', id: Number(p.get('id')) } };
+    if (m === 'li') return { m: 'list', list: dcListFromUrl(p) };
+    if (m === 'r') return { m: 'r', p: p.get('p') === 'all' ? 'all' : 'week', a: window.TWC_ASPECTS && TWC_ASPECTS.keys.indexOf(p.get('a')) >= 0 ? p.get('a') : '' };
     if (m === 'c') return { m: 'c', join: /^[a-z0-9]{6,16}$/.test(p.get('join') || '') ? p.get('join') : '', blk: p.get('b') ? { room: p.get('join'), sprite: (p.get('sp') || '').slice(0, 80), block: p.get('b').slice(0, 60) } : null, room: chatRoomOK(p.get('room') || '') ? p.get('room') : '', msg: /^\d{1,12}$/.test(p.get('msg') || '') ? Number(p.get('msg')) : 0 };
     if (m !== 's' && m !== 'b') return null;
     var sort = p.get('sort');
@@ -7568,6 +7635,7 @@ async function loadNotifs() {
         setNotifBadge(d.unread);
         if (d.mode) { notifMode = d.mode; notifModeKnown = true; }
         if (d.muted) { notifMuted = d.muted; renderChatTabs(); }   // 設定メニューの表示に使う
+        d.items = d.items.filter(function(n) { return !dcBlocked(n.from_username); });
         box.innerHTML = d.items.length ? d.items.map(function(n) {
             var label = n.kind === 'reply' ? 'notifReply' : (n.kind === 'message' ? 'notifMessage' : 'notifMention');
             // 「すべてのメッセージ」の発言は、どの部屋かも添える
@@ -8199,7 +8267,7 @@ function chatEmbedsHTML(content) {
                 '<div class="sc-stage"></div><div class="sc-foot">' +
                 '<div class="sc-meta"><span class="sc-title">' + esc(ct('scTitle')) + '</span><small>#' + esc(e.id) + '</small></div>' +
                 '<div class="sc-actions"><button type="button" class="sc-run" onclick="chatCardToggle(this)">' + scRunHTML() + '</button>' +
-                (e.site ? '<a class="sc-sub" href="' + esc(projectUrl(sid)) + '">' + scIco('page') + esc(ct('scSite')) + '</a>' : '') +
+                (e.site ? '<a class="sc-sub" href="' + esc(projectUrl(sid)) + '">' + scIco('page') + esc(ct('scSite')) + '</a>' : '') + dcSuggestHTML(e.id) +
                 '<a class="sc-sub" target="_blank" rel="noopener" href="https://scratch.mit.edu/projects/' + sid + '/" title="' + esc(ct('scOpen')) + '" aria-label="' + esc(ct('scOpen')) + '">' + scIco('out') + 'Scratch</a></div></div></div>';
             return;
         }
@@ -8556,7 +8624,7 @@ function renderChatInput() {
             '<button class="tw-warn-btn tw-warn-btn-tw" onclick="openLogin()">' + esc(ct('loginBtn')) + '</button>';
         return;
     }
-    w.innerHTML = '<div class="chat-row">' +
+    w.innerHTML = dcPublicNote() + '<div class="chat-row">' +
         (chatVideoEnabled ? '<div class="chat-attach-wrap"><button class="chat-attach-btn" title="' + esc(ct('attachTitle')) + '" onclick="toggleAttachMenu(event)">' +
             '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' + attachMenuHTML() + '</div>' +
             '<input type="file" id="chat-file" multiple style="display:none" onchange="chatVideoChosen(this)">' : '') +
@@ -9042,7 +9110,7 @@ function coPaint() {
     if (!v || chatRoom !== 'collab') return;
     var nm = coName();
     if (!loginUser) {
-        v.innerHTML = '<div class="co-hero"><h3>' + coText('みんなでブロックを組む', 'Build together') + '</h3><p>' + coText('共同開発は、ログインした人だけが使えます。ログインすると、部屋を作ったり、参加したりできます。', 'Log in to create or join a room and work on a Scratch project together.') + '</p><div class="co-actions"><button class="co-btn" onclick="openLogin()">' + coText('ログインする', 'Log in') + '</button></div></div>';
+        v.innerHTML = '<div class="co-hero"><h3>' + coText('みんなでブロックを組む', 'Build together') + '</h3><p>' + coText('共同開発は、ログインした人だけが使えます。ログインすると、部屋を作ったり、参加したりできます。', 'Log in to create or join a room and work on a Scratch project together.') + '</p><ul class="dc-steps">' + coText(['同じ作品のブロックを、みんなで同時に動かせる', 'だれがどこを編集しているか見える', '部屋の中でチャットと通話ができる', '見るだけの人・編集できる人を決められる'], ['Edit the same blocks at the same time', 'See who is working where', 'Chat and talk inside the room', 'Choose who can edit and who can only watch']).map(function(x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul><div class="co-actions"><button class="co-btn" onclick="openLogin()">' + coText('ログインする', 'Log in') + '</button></div></div>';
         return;
     }
     var previous = document.getElementById('co-name-in');
@@ -9381,7 +9449,7 @@ function pgListPaint() {
                     '<div class="pg-by">@' + esc(t.username) + ' ・ ' + esc(pgAgo(t.created_at)) + '</div>' +
                     (t.description ? '<div class="pg-desc">' + esc(t.description) + '</div>' : '') +
                     (t.last ? '<div class="pg-last"><b>' + esc(ct('pg_upd_n').replace('{n}', t.update_count)) + '</b> ' + esc(pgAgo(t.last.created_at)) + ' ' + pgFilesChips(files) + '<div class="pg-last-t">' + pgLinkText(t.last.content || ct('pg_files_only')) + '</div></div>' :
-                        '<div class="pg-last none">' + esc(ct('pg_no_update')) + '</div>') +
+                        '<div class="pg-last none">' + esc(ct('pg_no_update')) + '</div>') + dcStaleHTML(t) +
                 '</div>' +
             '</div>' +
             pgListMediaHTML(files, t.id) +
@@ -9463,6 +9531,7 @@ async function pgLoadThread(force) {
         var prev = pgThread ? JSON.stringify([pgThread.thread.title, pgThread.thread.description, pgThread.updates.map(function(u) { return [u.id, u.content, u.created_at, (u.files || []).map(function(x) { return [x.id, x.kind]; })]; })]) : '';
         pgThread = d;
         if (sig !== prev) { pgThreadPaint(); pgTitleSync(); }
+        dcNudgeForm();
     } catch (e) {
         if (e && e.message === 'not_found') { pgThread = null; document.getElementById('pg-main').innerHTML = '<div class="chat-time">' + esc(ct('pg_gone')) + '</div>'; }
         else setChatMsg(chatErr(e));
@@ -9645,13 +9714,14 @@ async function pgFormSubmit() {
     try {
         if (f.kind === 'thread') {
             var d = await apiCall('POST', '/api/chat/progress/threads', { title: f.title, description: f.desc, link_url: f.link, image_id: ids[0] || undefined });
-            pgForm = null; pgList = null; pgListSig = '';
+            pgForm = null; pgList = null; pgListSig = ''; dcNudgeDone();
             setChatRoom('pg' + d.thread.id);
         } else if (f.kind === 'edit') {
             await apiCall('PUT', '/api/chat/progress/updates/' + f.updateId, { content: f.text, file_ids: ids });
             pgForm = null; pgFormPaint(); await pgLoadThread(true); pgList = null; pgListSig = '';
         } else {
             await apiCall('POST', '/api/chat/progress/threads/' + f.tid + '/updates', { content: f.text, file_ids: ids });
+            dcNudgeDone();
             pgForm = null; pgFormPaint(); await pgLoadThread(true); pgList = null; pgListSig = '';
         }
     } catch (e) { f.busy = false; f.err = chatErr(e); pgFormPaint(); }
@@ -9704,6 +9774,7 @@ function chatSyncKeep(box, msgs, me, pend) {
         if (chatHasMore) put('<button class="chat-older-btn" id="chat-older" onclick="chatLoadOlder()">' + esc(ct('older')) + '</button>');
         msgs.forEach(function(m, i) {
             var id = 'chat-msg-' + m.id;
+            put(dcDayHTML(m, i > 0 ? msgs[i - 1] : null));
             if (keep[id]) { prev = document.getElementById(id); return; }
             put(chatMsgHTML(m, me, i > 0 ? msgs[i - 1] : null));
         });
@@ -9726,7 +9797,7 @@ function renderChat(msgs, forceScroll) {
     // （iframeは、DOMから外すと止まって、読み込み直しになるため）
     if (!(chatKeepIds(box) && chatSyncKeep(box, msgs, me, pend))) {
     box.innerHTML = (chatHasMore ? '<button class="chat-older-btn" id="chat-older" onclick="chatLoadOlder()">' + esc(ct('older')) + '</button>' : '') +
-        msgs.map(function(m, i) { return chatMsgHTML(m, me, i > 0 ? msgs[i - 1] : null); }).join('') +
+        msgs.map(function(m, i) { var b = i > 0 ? msgs[i - 1] : null; return dcDayHTML(m, b) + chatMsgHTML(m, me, b); }).join('') +
         pend.map(chatPendHTML).join('');
     }
     if (atBottom) { box.scrollTop = box.scrollHeight; chatPinned = true; }
@@ -9749,11 +9820,12 @@ function renderChat(msgs, forceScroll) {
 var CHAT_GROUP_MS = 5 * 60 * 1000;
 function chatIsCont(m, prev) {
     if (!prev || m.reply || m.hidden || prev.hidden || prev.pid) return false;
-    if (prev.user_id !== m.user_id) return false;
+    if (prev.user_id !== m.user_id || dcBlocked(m.username)) return false;
     var a = new Date(prev.created_at), b = new Date(m.created_at);
     return b - a >= 0 && b - a < CHAT_GROUP_MS && a.toDateString() === b.toDateString();
 }
 function chatMsgHTML(m, me, prev) {
+        if (m.user_id !== me && !dcShown[m.id] && dcBlocked(m.username)) return dcBlockedHTML(m);
         var cont = chatIsCont(m, prev);
         var d = new Date(m.created_at);
         var time = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
@@ -9762,7 +9834,7 @@ function chatMsgHTML(m, me, prev) {
         // 右上に出す操作バー: [翻訳] [リアクション] [返信] [⋯（通報・削除・非表示・投稿禁止）]
         var menu = '';
         if ((m.reactions || []).some(function(r) { return r.u; })) menu += '<button onclick="rwListOpen(' + id + ')">' + esc(rwT('menu')) + '</button>';
-        if (loginUser && m.user_id !== me) menu += '<button onclick="chatReport(' + id + ')">' + esc(ct('report')) + '</button>';
+        if (loginUser && m.user_id !== me) menu += '<button onclick="chatReport(' + id + ')">' + esc(ct('report')) + '</button><button data-u="' + esc(m.username) + '" onclick="dc' + (dcBlocked(m.username) ? 'Unblock' : 'Block') + '(this.dataset.u)">' + esc(dcBlocked(m.username) ? dt('ブロックを解除', 'Unblock') : dt('この人をブロック', 'Block this person')) + '</button>';
         if (loginUser && (m.user_id === me || chatIsAdmin)) menu += '<button class="danger" onclick="chatDelete(' + id + ')">' + esc(ct('del')) + '</button>';
         if (chatIsAdmin) {
             var act = m.hidden ? 'restore' : 'hide';
@@ -9782,7 +9854,7 @@ function chatMsgHTML(m, me, prev) {
         var tags = (m.tags || []).map(function(g) { return '<span class="chat-tag tag-' + esc(g) + '">' + esc(g) + '</span>'; }).join('');
         var quote = '';
         if (m.reply) {
-            quote = m.reply.gone
+            quote = dcBlocked(m.reply.username) ? '<div class="chat-quote gone">↪ ' + esc(dt('ブロック中の人の投稿', 'Post from someone you blocked')) + '</div>' : m.reply.gone
                 ? '<div class="chat-quote gone">↪ ' + esc(ct('quoteGone')) + '</div>'
                 : '<div class="chat-quote" onclick="chatJump(' + Number(m.reply.id) + ')">↪ @' + esc(m.reply.username) + ': ' + esc(m.reply.content) + '</div>';
         }
@@ -10863,8 +10935,7 @@ var sGenre = '', bGenre = '';
 var genreIdCache = Object.create(null), genreRequests = Object.create(null);
 function genreFilterSql(g) {
     if (!g) return '';
-    var ids = genreIdCache[g];
-    return ids.length ? ids.join(',') : 'NULL';
+    return dcGenreSql(g, genreIdCache[g]);   // みんなの投票＋題名や説明からの自動判定
 }
 function refreshGenre(prefix) {
     if (prefix === 's') triggerSearch(); else browseReset();
@@ -10995,14 +11066,17 @@ async function enterRank() {
         } else {
             await loadSkillRanking();
             if (request !== rankRequest) return;
-            items = (skillRank ? skillRank.ids : []).slice(0, 60).map(function(k) { return { id: Number(k) }; });
+            if (!snapData || !snapData.aspects) rankAspect = '';
+            items = rankAspect ? dcRankRows(rankAspect) : (skillRank ? skillRank.ids : []).slice(0, 60).map(function(k) { return { id: Number(k) }; });
         }
         var ids = items.map(function(i) { return Number(i.id); }).filter(Number.isInteger);
         var projs = ids.length ? queryAll('SELECT * FROM projects WHERE id IN (' + ids.join(',') + ')') : [];
         var byId = {}; projs.forEach(function(p) { byId[p.id] = p; });
         var ordered = ids.map(function(i) { return byId[i]; }).filter(Boolean);
         if (rankPeriod === 'all') ordered = ordered.slice(0, 50);
+        dcRankTabs();
         rankRender = function() {
+            if (rankPeriod === 'all' && rankAspect) items.forEach(function(it) { stats[it.id] = TWC_ASPECTS.label(rankAspect, currentLang === 'en') + ' ★' + it.avg.toFixed(1) + ' (' + it.count + ')'; });
             if (rankPeriod === 'week') items.forEach(function(it) { stats[it.id] = nt('rankStat', it.avg, it.count, it.saves); });
             list.innerHTML = ordered.length
                 ? (rankPeriod === 'week' ? '<div class="status-text">' + esc(nt('rankNote')) + '</div>' : '') + '<div class="project-grid">' + ordered.map(function(p, i) { return rankCard(p, i, stats[p.id]); }).join('') + '</div>'
@@ -11106,8 +11180,9 @@ async function renderProfile() {
     var row = db ? queryOne('SELECT * FROM users WHERE lower(username) = lower(?)', [u]) : null;
     if (row) u = profileUser = row.username;
     var cnt = db ? queryOne('SELECT COUNT(*) AS c, COALESCE(SUM(loves),0) AS l FROM projects WHERE author_username = ? COLLATE NOCASE', [u]) : { c: 0, l: 0 };
-    document.getElementById('profile-head').innerHTML = '<div class="profile-head"><img class="profile-avatar" id="profile-avatar" alt="" src="" onerror="this.style.visibility=\'hidden\'"><div><div class="profile-name">' + esc(u) + ' <button class="sh-link" style="vertical-align:middle;margin-left:6px" title="' + esc(nt('lnkCopy')) + '" onclick="copyShareLink()">' + LINK_SVG + '</button></div><div class="profile-sub" id="profile-tags"><a href="https://scratch.mit.edu/users/' + encodeURIComponent(u) + '" target="_blank" rel="noopener">' + esc(nt('pScratch')) + '</a></div></div></div>';
+    document.getElementById('profile-head').innerHTML = '<div class="profile-head"><img class="profile-avatar" id="profile-avatar" alt="" src="" onerror="this.style.visibility=\'hidden\'"><div><div class="profile-name">' + esc(u) + ' <button class="sh-link" style="vertical-align:middle;margin-left:6px" title="' + esc(nt('lnkCopy')) + '" onclick="copyShareLink()">' + LINK_SVG + '</button><button type="button" class="dc-btn line" id="dc-follow" onclick="dcToggleFollow(profileUser)"></button></div><div class="profile-sub" id="profile-tags"><a href="https://scratch.mit.edu/users/' + encodeURIComponent(u) + '" target="_blank" rel="noopener">' + esc(nt('pScratch')) + '</a></div></div></div>';
     renderProfileAccount();
+    dcPaintFollow();
     resolveUserId(u).then(function(id) {
         var im = document.getElementById('profile-avatar');
         if (id && im && profileUser === u) { im.style.visibility = ''; im.src = 'https://uploads.scratch.mit.edu/get_image/user/' + encodeURIComponent(id) + '_90x90.png'; }
@@ -11327,6 +11402,8 @@ loadLangPref();
 document.addEventListener('DOMContentLoaded', function() { if (currentLang !== 'ja') applyLang(); });
 if (EMBED) document.addEventListener('DOMContentLoaded', embedStart); else initDB();
 loadSaves().catch(function() {});
+dcRefreshLogin();
+window.addEventListener('pageshow', function(e) { if (e.persisted && currentMode === 'home') dcRenderMine(); });   // 作品から「戻る」で帰ってきたとき、最近見た作品を更新
 
 // ===== 端末への通知（Web Push） =====
 var PUSH_T = {
@@ -11477,7 +11554,7 @@ async function enterLink() {
     var ov = document.getElementById('sl-ov');
     if (!ov) return;
     if (!loginUser || !apiEnabled()) {
-        ov.innerHTML = '<div class="sl-box"><div class="sl-head"><h2>' + esc(slt('h')) + '</h2></div><div class="sl-body"><div class="sl-err" style="color:var(--ink2)">' + esc(slt('needLogin')) + '</div></div></div>';
+        ov.innerHTML = '<div class="sl-box"><div class="sl-head"><h2>' + esc(slt('h')) + '</h2></div><div class="sl-body"><div class="sl-err" style="color:var(--ink2)">' + esc(slt('needLogin')) + '</div><ul class="dc-steps">' + dt(['Scratchに通知が来たら、スマホやパソコンに知らせる', '自分の作品のクラウド変数を、履歴つきで保存して、グラフやCSVで見る', '変数を2つ使うだけで、作品にセーブとロードを付ける', 'サブ垢をつないで、ログインし直さずに切り替える'], ['Get a push notification when you get a Scratch message', 'Keep a history of your project’s cloud variables, with charts and CSV', 'Add save and load to a project with just two variables', 'Link sub accounts and switch without logging in again']).map(function(x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul><div class="dc-btns"><button type="button" class="dc-btn" onclick="openLogin()">' + esc(t('loginBtn')) + '</button></div></div></div>';
         return;
     }
     var pend = slPending; slPending = null;
@@ -11930,6 +12007,7 @@ maybeShowPushBanner();   // ページを開いた直後
                 <button class="rate-star-btn" data-score="5" onmouseenter="rateHover(5)" onclick="submitRating(5)">★</button>
             </div>
             <div class="rate-hint" id="rate-hint"></div>
+            <div id="rate-aspects"></div>
             <div class="genre-title" id="rate-genre-title"></div>
             <div class="genre-chips" id="rate-genres"></div>
             <div class="login-msg" id="rate-msg"></div>

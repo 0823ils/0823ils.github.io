@@ -50,6 +50,10 @@ jobs:
           TWC_API: https://twc-api.twc-scratch.workers.dev
       - name: Import
         run: timeout 120 bun run server.ts || true
+      # ジャンル・技術の言葉・公開日・収録日を足す。失敗しても、作品の一覧は今までどおり更新する
+      - name: Enrich
+        continue-on-error: true
+        run: python3 enrich_db.py projects.db scratch_projects.jsonl docs/projects.db docs/assets
       - name: Deploy
         run: |
           sqlite3 projects.db "PRAGMA wal_checkpoint(TRUNCATE); VACUUM;"

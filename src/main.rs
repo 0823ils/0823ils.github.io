@@ -59,6 +59,11 @@ struct ApiProject {
     description: String,
     #[serde(default)]
     instructions: String,
+    // 形が変わっても、作品の取得ごと失敗しないように、中身は決めつけずに受け取る
+    #[serde(default)]
+    history: serde_json::Value,
+    #[serde(default)]
+    remix: serde_json::Value,
 }
 
 // 1ページ取得。429 / 5xx / 通信エラー / JSONパース失敗は指数バックオフで再試行する。
@@ -136,19 +141,30 @@ async fn fetch_one<T: DeserializeOwned>(client: &reqwest::Client, url: &str) -> 
     }
 }
 
+// 説明文(text)は、あとで enrich_db.py が技術の言葉を探すのに使う。サイトのデータベースには入れない
+const MAX_TEXT: usize = 4000;
+
 fn project_line(p: &ApiProject, fallback_author: &str) -> String {
     let author_name = p.author.username.as_deref().unwrap_or(fallback_author);
     let has_tw = if has_turbowarp(&p.description) || has_turbowarp(&p.instructions) { 1 } else { 0 };
-    format!(
-        "{{\"id\":{},\"title\":\"{}\",\"author_id\":{},\"author_username\":\"{}\",\"loves\":{},\"views\":{},\"has_tw\":{}}}\n",
-        p.id,
-        esc(&p.title),
-        p.author.id,
-        esc(author_name),
-        p.stats.loves.unwrap_or(0),
-        p.stats.views.unwrap_or(0),
-        has_tw,
-    )
+    let title: String = p.title.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let text: String = p.instructions.chars().take(MAX_TEXT)
+        .chain(std::iter::once('\n'))
+        .chain(p.description.chars().take(MAX_TEXT))
+        .collect();
+    let line = serde_json::json!({
+        "id": p.id,
+        "title": title,
+        "author_id": p.author.id,
+        "author_username": author_name,
+        "loves": p.stats.loves.unwrap_or(0),
+        "views": p.stats.views.unwrap_or(0),
+        "has_tw": has_tw,
+        "shared": p.history.get("shared").and_then(|v| v.as_str()),
+        "remix": p.remix.get("root").map_or(false, |v| !v.is_null()),
+        "text": text,
+    });
+    format!("{}\n", line)
 }
 
 fn has_turbowarp(text: &str) -> bool {
@@ -267,18 +283,7 @@ async fn main() {
                 {
                     let mut pw = pw.lock().await;
                     for p in &projects {
-                        let author_name = p.author.username.as_deref().unwrap_or(&uname);
-                        let has_tw = if has_turbowarp(&p.description) || has_turbowarp(&p.instructions) { 1 } else { 0 };
-                        let line = format!(
-                            "{{\"id\":{},\"title\":\"{}\",\"author_id\":{},\"author_username\":\"{}\",\"loves\":{},\"views\":{},\"has_tw\":{}}}\n",
-                            p.id,
-                            esc(&p.title),
-                            p.author.id,
-                            esc(author_name),
-                            p.stats.loves.unwrap_or(0),
-                            p.stats.views.unwrap_or(0),
-                            has_tw,
-                        );
+                        let line = project_line(p, &uname);
                         pw.write_all(line.as_bytes()).await.ok();
                     }
                 }

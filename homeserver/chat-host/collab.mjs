@@ -255,6 +255,10 @@ export function createCollabHub(deps = {}) {
     try { const c = spawn(process.execPath, ['--max-old-space-size=350', path.join(path.dirname(fileURLToPath(import.meta.url)), 'sb3scan.mjs'), dir, scanFile, String(SCAN)], { stdio: 'ignore' }), t = setTimeout(() => c.kill('SIGKILL'), 45 * 60000); t.unref(); c.on('error', () => {}); c.on('exit', () => clearTimeout(t)); process.once('exit', () => { try { c.kill('SIGKILL'); } catch {} }); c.unref(); } catch (e) { console.warn('[collab] SB3を調べられません:', e.message); }
   }, Number(env.COLLAB_SCAN_MS) || 60000).unref();
 
+  // 進捗が1週間止まった人に「その後どう？」と知らせる(progress-nudge.mjs)。ファイルがない・起動できないときも、共同編集はそのまま動く
+  let nudge = { state: '準備中', close() {} };
+  if (!deps.dir) import('./progress-nudge.mjs').then(m => m.startProgressNudge(env)).then(n => { nudge = n; }).catch(e => { nudge.state = '起動できません（' + (e.code || e.name) + '）'; console.error('progress-nudge:', e.message); });
+
   const hub = {
     max: maxPeers,
     // who = { name, keys:{部屋ID:作成者の鍵} }。「特定の人だけ」の部屋は、作った人と、入れる人に決めた人にだけ、一覧に出す
@@ -288,7 +292,7 @@ export function createCollabHub(deps = {}) {
       }
       for (const [k, s] of snaps) if (t - s.at > 120000) snaps.delete(k);
     },
-    close() { clearInterval(timer); for (const r of rooms.values()) if (r.bot) r.bot.stop(); for (const r of rooms.values()) for (const p of r.peers.values()) { try { p.res && p.res.end(); } catch {} } },
+    close() { clearInterval(timer); nudge.close(); for (const r of rooms.values()) if (r.bot) r.bot.stop(); for (const r of rooms.values()) for (const p of r.peers.values()) { try { p.res && p.res.end(); } catch {} } },
 
     async handle(req, res, url, origin, helpers) {
       const sub = url.pathname.slice('/api/collab/'.length);
@@ -342,7 +346,7 @@ export function createCollabHub(deps = {}) {
         if (sub === 'version' && req.method === 'GET') {
           const here = path.dirname(fileURLToPath(import.meta.url)), sum = (f) => { try { return createHash('sha256').update(fs.readFileSync(path.join(here, f))).digest('hex').slice(0, 12); } catch { return ''; } };
           let last = null; try { last = JSON.parse(fs.readFileSync(path.join(here, 'deploy-status.json'), 'utf8')); } catch {}
-          return json(200, { collab: sum('collab.mjs'), ai: sum('collab-ai.mjs'), up: Math.round(process.uptime()), last, scan: scanRead() });
+          return json(200, { collab: sum('collab.mjs'), ai: sum('collab-ai.mjs'), up: Math.round(process.uptime()), last, scan: scanRead(), nudge: nudge.state });
         }
         if (sub === 'rooms' && req.method === 'GET') {
           const keys = {};

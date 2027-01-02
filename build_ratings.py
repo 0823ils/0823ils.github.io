@@ -33,6 +33,7 @@ MAX_ITEMS = 5000         # 載せる作品数の上限
 # 順位用スコアの、少数評価への補正。評価が少ない作品は、全作品の平均スコアに近づける。
 # 評価1件の★5が、評価の多い作品より上位を占めないようにする（k件ぶんの「平均的な評価」を足して計算）
 SHRINK_K = 3
+ASPECTS = ("draw", "speed", "idea", "code")   # 項目別の評価（描画・速さ・発想・読みやすさ）。worker/src/index.js と同じ順
 # わざと★1ばかりつける評価者の除外（find_outlier_raters）
 OUTLIER_MIN_RATINGS = 4   # この件数以上つけた人だけ調べる
 OUTLIER_ONE_SHARE = 0.7   # ★1がこの割合以上
@@ -202,7 +203,21 @@ def find_outlier_raters(projects):
     return out
 
 
-def build(rows, now_ms, blocked=()):
+def build_aspects(rows, bad=()):
+    """rows: [[project_id, user_id, 描画, 速さ, 発想, 読みやすさ], ...]（つけていない項目は null）
+    -> {作品ID: {項目: [平均, 件数]}}。全体の評価で外した人の分は、ここでも外す"""
+    got = {}
+    for pid, uid, *vals in rows:
+        if int(uid) in bad:
+            continue
+        for key, v in zip(ASPECTS, vals):
+            if v is not None:
+                got.setdefault(int(pid), {}).setdefault(key, []).append(int(v))
+    return {str(p): {k: [round(sum(d[k]) / len(d[k]), 2), len(d[k])] for k in ASPECTS if k in d}
+            for p, d in sorted(got.items())}
+
+
+def build(rows, now_ms, blocked=(), aspects=()):
     """rows: [[project_id, user_id, score, updated_at, created_at], ...]（created_at は無くてもよい） -> JSONにする辞書"""
     projects = {}
     for pid, uid, score, *_ in rows:
@@ -256,7 +271,7 @@ def build(rows, now_ms, blocked=()):
                            "_w": shrunk + WEEKLY_ATTENTION * math.log(cnt)})
     weekly.sort(key=lambda x: (-x["_w"], -x["count"], -x["id"]))
     weekly = [{k: v for k, v in x.items() if k != "_w"} for x in weekly[:WEEKLY_LIMIT]]
-    return {"items": items, "weekly": weekly}
+    return {"items": items, "weekly": weekly, "aspects": build_aspects(aspects, bad)}
 
 
 def selftest():
@@ -296,6 +311,9 @@ def selftest():
     old = build([r[:4] for r in wrows], now)["weekly"]            # created_at なし（古い書き出し）でも動く
     assert old, "created_at が無くても動くはず"
     print("今週ランキング: OK", ids)
+    asp = build(bomb, 0, aspects=[[2, 10, 5, None, 4, None], [2, 11, 4, None, None, None], [2, 900, 1, 1, 1, 1]])["aspects"]
+    assert asp == {"2": {"draw": [4.5, 2], "idea": [4.0, 1]}}, "つけた項目だけを数え、荒らしの分は外れるはず: %s" % asp
+    print("項目別の評価: OK")
 
 
 def main():
@@ -311,7 +329,11 @@ def main():
     r = requests.get(api + "/api/ratings/export", headers={**HEADERS, "Authorization": "Bearer " + token}, timeout=60)
     if r.status_code != 200:
         sys.exit("評価の取得に失敗: HTTP %d %s" % (r.status_code, r.text[:200]))
-    rows = r.json().get("ratings", [])
+    exported = r.json()
+    rows = exported.get("ratings", [])
+    aspects = exported.get("aspects") or []
+    if aspects and tuple(exported.get("aspect_keys") or ()) != ASPECTS:
+        sys.exit("項目別の評価の並びが、Worker と違います: %s" % exported.get("aspect_keys"))
     now_ms = int(time.time() * 1000)
     blocked = []
     try:
@@ -319,7 +341,7 @@ def main():
             blocked = [int(x.split("#")[0].strip()) for x in f if x.split("#")[0].strip().isdigit()]
     except OSError:
         pass
-    data = build(rows, now_ms, blocked)
+    data = build(rows, now_ms, blocked, aspects)
     print("評価 %d 件 → 作品 %d 件、今週 %d 件" % (len(rows), len(data["items"]), len(data["weekly"])))
 
     # 中身が変わらないときは書き直さない（コミットを増やさない）
@@ -329,7 +351,7 @@ def main():
             old = json.load(f)
     except (OSError, ValueError):
         pass
-    if old and old.get("items") == data["items"] and old.get("weekly") == data["weekly"]:
+    if old and old.get("items") == data["items"] and old.get("weekly") == data["weekly"] and (old.get("aspects") or {}) == data["aspects"]:
         print("変更なし")
         return
     data["generated_at"] = now_ms

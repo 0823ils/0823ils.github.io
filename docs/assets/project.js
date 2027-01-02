@@ -50,6 +50,16 @@ html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-sc
     return url.href;
   }
 
+  // 「最近見た作品」。この端末だけに残す（ホームに出す。discover.js の DC_SEEN と同じ名前）
+  function seen(pid) {
+    try {
+      var l = JSON.parse(localStorage.getItem('twc_seen') || '[]'), n = Number(pid);
+      if (!Array.isArray(l)) l = [];
+      localStorage.setItem('twc_seen', JSON.stringify([n].concat(l.filter(function (x) { return x !== n; })).slice(0, 60)));
+    } catch (_) {}
+  }
+  seen(id);
+
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -97,6 +107,7 @@ html[data-theme="dark"]{--s:#18211d;--i:#e6efea;--b:#5fd99f;--t:#1c3a2a;color-sc
       if (e.source !== f.contentWindow || !e.data) return;
       if (/^\d{1,12}$/.test(String(e.data.twcProjectLink || ''))) {   // BoostFrog の中で別の作品を開いたら、アドレスと題名を合わせる
         try { history.replaceState(null, '', '/project/' + e.data.twcProjectLink + location.search); } catch (_) {}
+        seen(e.data.twcProjectLink);
         if (e.data.title) document.title = String(e.data.title) + ' - scratch TWC';
       }
       if (e.data.twc === 'back') goBack();

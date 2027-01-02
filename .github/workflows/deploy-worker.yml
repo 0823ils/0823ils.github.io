@@ -1,0 +1,61 @@
+name: Deploy API
+
+# worker/ を変えて main に入れると、評価・ログインのサーバー（Cloudflare Workers の twc-api）を更新する。
+# 使うには、リポジトリの Settings → Secrets and variables → Actions に、次の2つを1回だけ登録する（値はコードやチャットに書かない）:
+#   CLOUDFLARE_API_TOKEN   Cloudflare の「Edit Cloudflare Workers」テンプレートで作ったトークン
+#   CLOUDFLARE_ACCOUNT_ID  Cloudflare のアカウントID
+# 登録するまでは、何もせずに終わる。登録したあとは、Actions の「Deploy API」→「Run workflow」で、すぐ実行できる
+on:
+  push:
+    branches: [main]
+    paths: ['worker/src/**', 'worker/wrangler.toml', '.github/workflows/deploy-worker.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      # トークンは、この確認と下の Deploy だけに渡す
+      - id: key
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$TOKEN" ] && [ -n "$ACCOUNT" ]; then echo "ready=1" >> "$GITHUB_OUTPUT"
+          else echo "::warning title=サーバーは更新していません::CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID を登録してください（書き方は deploy-worker.yml の先頭）"; fi
+      - if: steps.key.outputs.ready
+        uses: actions/checkout@v4
+      - if: steps.key.outputs.ready
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # 壊れた版を出さない
+      - if: steps.key.outputs.ready
+        run: node --no-warnings tests/worker_test.mjs
+      - if: steps.key.outputs.ready
+        name: Deploy
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 deploy --keep-vars
+      # 新しい版が動いているか: 評価の一覧は、ログインなしでは見られない。項目別の評価が返る
+      - if: steps.key.outputs.ready
+        name: Check the live API
+        run: |
+          api=https://twc-api.twc-scratch.workers.dev
+          for i in 1 2 3 4 5 6; do
+            sleep 10
+            csv=$(curl -s -o /dev/null -w '%{http_code}' "$api/api/ratings.csv" || true)
+            asp=$(curl -fsS "$api/api/ratings/detail?id=1397546413" | grep -c '"aspects"' || true)
+            echo "ratings.csv: $csv / aspects: $asp"
+            if [ "$csv" = 401 ] && [ "$asp" = 1 ]; then exit 0; fi
+          done
+          echo "::error::新しい版の動きを確かめられませんでした"; exit 1

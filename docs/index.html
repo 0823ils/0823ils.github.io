@@ -49,8 +49,8 @@
     <script src="/assets/terms.js?v=1"></script>
     <script src="/assets/genre-rules.js?v=1"></script>
     <script src="/assets/aspects.js?v=1"></script>
-    <script src="/assets/discover.js?v=1"></script>
-    <link rel="stylesheet" href="/assets/discover.css?v=1">
+    <script src="/assets/discover.js?v=2"></script>
+    <link rel="stylesheet" href="/assets/discover.css?v=2">
     <script src="/boostfrog/cokey.js?v=2"></script>
     <style>
         /* ===== 色の一覧 =====
@@ -9854,7 +9854,7 @@ function chatMsgHTML(m, me, prev) {
         var tags = (m.tags || []).map(function(g) { return '<span class="chat-tag tag-' + esc(g) + '">' + esc(g) + '</span>'; }).join('');
         var quote = '';
         if (m.reply) {
-            quote = dcBlocked(m.reply.username) ? '<div class="chat-quote gone">↪ ' + esc(dt('ブロック中の人の投稿', 'Post from someone you blocked')) + '</div>' : m.reply.gone
+            quote = dcBlocked(m.reply.username) ? '<div class="chat-quote gone">' + esc(dt('ブロック中の人の投稿', 'Post from someone you blocked')) + '</div>' : m.reply.gone
                 ? '<div class="chat-quote gone">↪ ' + esc(ct('quoteGone')) + '</div>'
                 : '<div class="chat-quote" onclick="chatJump(' + Number(m.reply.id) + ')">↪ @' + esc(m.reply.username) + ': ' + esc(m.reply.content) + '</div>';
         }

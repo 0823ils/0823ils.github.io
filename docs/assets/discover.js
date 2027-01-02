@@ -6,6 +6,17 @@
 
 function dt(ja, en) { return currentLang === 'en' ? en : ja; }
 
+// ===== アイコン =====
+// 絵文字は使わない（端末によって見た目が変わる）。ホームのボタンと同じ、線の図形で描く
+var DC_ICO = {
+    duel: '<path d="M12 4v16M7 20h10M4 8h16"/><path d="M6 8l-3 6a3 3 0 0 0 6 0zM18 8l-3 6a3 3 0 0 0 6 0z"/>',
+    idea: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M8.6 8.6h.01M15.4 8.6h.01M12 12h.01M8.6 15.4h.01M15.4 15.4h.01" stroke-width="2.8"/>',
+    map: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="9" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.4 6.6l7.2 1.8M16.3 10.9l-5.6 5.3"/>',
+    win: '<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 5.500H4V7a3 3 0 0 0 3.200 3M17 5.500h3V7a3 3 0 0 1-3.200 3M12 14v4M8.500 20h7"/>',
+    play: '<path d="M8 5.500v13l10.500-6.500z" fill="currentColor"/>'
+};
+function dcIco(k, n) { return '<svg class="dc-ico" viewBox="0 0 24 24" width="' + (n || 18) + '" height="' + (n || 18) + '" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + DC_ICO[k] + '</svg>'; }
+
 // ===== この端末に残す配列 =====
 function dcGet(key) {
     try { var v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
@@ -230,9 +241,9 @@ function dcRenderHome() {
     if (g) g.innerHTML = Object.keys(window.TWC_GENRE_RULES || {}).map(function(k) { return '<button type="button" class="filter-chip" data-genre="' + k + '" onclick="browseGenre(this.dataset.genre)">' + esc(nt('g_' + k)) + '</button>'; }).join('');
     var box = document.getElementById('home-today'), p = dcToday();
     if (box) box.innerHTML = (p ? '<div class="dc-today"><a class="dc-today-pic" href="' + esc(projectUrl(p.id)) + '" onclick="return cardLink(event)||(goProject(' + Number(p.id) + '),false)"><img alt="' + esc(p.title) + '" src="https://cdn2.scratch.mit.edu/get_image/project/' + Number(p.id) + '_480x360.png"></a>' +
-        '<div class="dc-today-txt"><small>' + esc(dt('今日の1作品', 'Project of the day')) + '</small><b>' + esc(p.title) + '</b><span>by ' + esc(p.author_username) + ' ・ ♥ ' + Number(p.loves).toLocaleString() + '</span>' +
+        '<div class="dc-today-txt"><small>' + esc(dt('今日の1作品', 'Project of the day')) + '</small><b>' + esc(p.title) + '</b><span>by ' + esc(p.author_username) + '</span><span>' + statHTML(p.loves) + '</span>' +
         '<div class="dc-btns"><button type="button" class="dc-btn" onclick="goProject(' + Number(p.id) + ')">' + esc(dt('見てみる', 'Open')) + '</button>' + (apiEnabled() ? '<button type="button" class="dc-btn line" onclick="dcRateToday(event)">' + esc(t('rateCta')) + '</button>' : '') + '</div></div></div>' : '') +
-        '<div class="dc-play-row">' + [['duel', '⚔️', dt('どっちがすごい？', 'Which is better?')], ['idea', '🎲', dt('お題ガチャ', 'Idea dice')], ['map', '🗺️', dt('技術マップ', 'Skill map')]].map(function(x) { return '<button type="button" onclick="dcPlay(\'' + x[0] + '\')"><span aria-hidden="true">' + x[1] + '</span>' + esc(x[2]) + '</button>'; }).join('') + '</div>';
+        '<div class="dc-play-row">' + [['duel', dt('どっちがすごい？', 'Which is better?')], ['idea', dt('お題ガチャ', 'Idea dice')], ['map', dt('技術マップ', 'Skill map')]].map(function(x) { return '<button type="button" onclick="dcPlay(\'' + x[0] + '\')">' + dcIco(x[0], 24) + esc(x[1]) + '</button>'; }).join('') + '</div>';
     dcRenderMine();
     dcLangHint();
     dcNudge();
@@ -290,7 +301,7 @@ function dcDuelNew(g) {
     dcDuelPaint();
 }
 function dcDuelCard(p) {
-    return '<div class="dc-duel-card"><div class="dc-duel-pic" data-id="' + Number(p.id) + '"><img alt="" src="https://cdn2.scratch.mit.edu/get_image/project/' + Number(p.id) + '_480x360.png"><button type="button" class="dc-run" onclick="dcDuelRun(' + Number(p.id) + ')">▶ ' + esc(dt('動かす', 'Run')) + '</button></div>' +
+    return '<div class="dc-duel-card"><div class="dc-duel-pic" data-id="' + Number(p.id) + '"><img alt="" src="https://cdn2.scratch.mit.edu/get_image/project/' + Number(p.id) + '_480x360.png"><button type="button" class="dc-run" onclick="dcDuelRun(' + Number(p.id) + ')">' + dcIco('play', 16) + esc(dt('動かす', 'Run')) + '</button></div>' +
         '<b>' + esc(p.title) + '</b><span>by ' + esc(p.author_username) + '</span><button type="button" class="dc-btn" onclick="dcDuelWin(' + Number(p.id) + ')">' + esc(dt('こっち！', 'This one!')) + '</button></div>';
 }
 function dcDuelPaint() {
@@ -299,7 +310,7 @@ function dcDuelPaint() {
     var d = dcDuel, sel = '<label class="dc-sel">' + esc(nt('genreTitle').split(/[（(]/)[0]) + ' <select class="sort-select" onchange="dcDuelNew(this.value)">' + Object.keys(window.TWC_GENRE_RULES || {}).map(function(k) { return '<option value="' + k + '"' + (k === d.g ? ' selected' : '') + '>' + esc(nt('g_' + k)) + '</option>'; }).join('') + '</select></label>';
     if (d.done) {
         box.innerHTML = sel + (d.rows.length < 2 ? '<div class="status-text">' + esc(t('noResults')) + '</div>' :
-            '<h2 class="dc-h">🏆 ' + esc(d.king.title) + '</h2><p class="dc-lead">' + esc(dt('あなたが選んだ、いちばんの作品です。見比べた作品の技術力も評価してみませんか？', 'Your winner! Now rate the projects you compared.')) + '</p><div class="dc-btns"><button type="button" class="dc-btn" onclick="dcDuelNew()">' + esc(dt('もう1回', 'Play again')) + '</button></div>' +
+            '<h2 class="dc-h">' + dcIco('win', 24) + esc(d.king.title) + '</h2><p class="dc-lead">' + esc(dt('あなたが選んだ、いちばんの作品です。見比べた作品の技術力も評価してみませんか？', 'Your winner! Now rate the projects you compared.')) + '</p><div class="dc-btns"><button type="button" class="dc-btn" onclick="dcDuelNew()">' + esc(dt('もう1回', 'Play again')) + '</button></div>' +
             '<div class="project-grid">' + [d.king].concat(d.rows.filter(function(r) { return r !== d.king; })).map(cardHTML).join('') + '</div>');
         loadRatings(box);
         return;
@@ -340,7 +351,7 @@ function dcIdeaPaint() {
     if (!dcIdea) { dcIdeaRoll(); return; }
     var x = dcIdeaParts(), lab = [dt('技術', 'Technique'), dt('テーマ', 'Theme'), dt('しばり', 'Rule')];
     box.innerHTML = '<p class="dc-lead">' + esc(dt('作るものに迷ったら。カードを押すと、そこだけ引き直します。', 'Stuck for ideas? Tap a card to reroll just that one.')) + '</p><div class="dc-idea">' + x.map(function(v, i) { return '<button type="button" onclick="dcIdeaRoll(\'' + 'abc'[i] + '\')"><small>' + esc(lab[i]) + '</small><b>' + esc(v) + '</b></button>'; }).join('<i aria-hidden="true">×</i>') + '</div>' +
-        '<div class="dc-btns"><button type="button" class="dc-btn" onclick="dcIdeaRoll()">🎲 ' + esc(dt('全部引き直す', 'Roll all')) + '</button><button type="button" class="dc-btn line" onclick="dcIdeaChat()">' + esc(dt('チャットに書く', 'Post to chat')) + '</button><button type="button" class="dc-btn line" data-w="' + esc(x[0]) + '" onclick="searchWord(this.dataset.w)">' + esc(dt('お手本を見る', 'See examples')) + '</button><button type="button" class="dc-btn line" data-w="' + esc(x[0]) + '" onclick="gdFind(this.dataset.w)">' + esc(dt('解説を探す', 'Find guides')) + '</button></div>';
+        '<div class="dc-btns"><button type="button" class="dc-btn" onclick="dcIdeaRoll()">' + dcIco('idea') + esc(dt('全部引き直す', 'Roll all')) + '</button><button type="button" class="dc-btn line" onclick="dcIdeaChat()">' + esc(dt('チャットに書く', 'Post to chat')) + '</button><button type="button" class="dc-btn line" data-w="' + esc(x[0]) + '" onclick="searchWord(this.dataset.w)">' + esc(dt('お手本を見る', 'See examples')) + '</button><button type="button" class="dc-btn line" data-w="' + esc(x[0]) + '" onclick="gdFind(this.dataset.w)">' + esc(dt('解説を探す', 'Find guides')) + '</button></div>';
 }
 // 送信はしない。入力欄に入れるだけ
 function dcIdeaChat() {

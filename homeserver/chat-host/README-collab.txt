@@ -8,3 +8,6 @@
   AIの機能は collab-ai.mjs に入っています（collab.mjs と同じフォルダに置く。なくても、共同編集は動きます）。
 - 新しい版にするとき（Mac）は、ターミナルで次の1行を実行します。部屋・作品・設定は変わりません。
   curl -fsSL https://raw.githubusercontent.com/0823ils/0823ils.github.io/main/homeserver/chat-host/mac/update.sh | bash
+- 進捗の通知（progress-nudge.mjs）: 「私の作品・進捗」が1週間止まった人の端末に「その後どう？」と知らせます。
+  collab.mjs と同じフォルダに置くと、自動で始まります。動いているかは <サーバーのURL>/api/collab/version の nudge で分かります。
+  止めるときは、.env に PROGRESS_NUDGE=0 と書いて、起動し直します。

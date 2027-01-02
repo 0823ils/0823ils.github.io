@@ -6,6 +6,7 @@
 //   GET    /api/ratings/ranking                -> { items: [{ id, score, avg(RMS), count }] } 技術力の高い順
 //   PUT    /api/ratings/:projectId { score }   -> { avg(RMS), count, mine } (要ログイン。自分の作品・存在しない作品は不可)
 //   DELETE /api/ratings/:projectId             -> { avg(RMS), count, mine } (要ログイン)
+//   PUT    /api/ratings/:projectId/aspects { draw, speed, idea, code }  -> { aspects }  (要ログイン。1〜5、null で取り消し。先に全体の★が必要)
 //   GET    /api/saves                          -> { ids: [新しい順の作品ID] }   (要ログイン)
 //   PUT    /api/saves/:projectId               -> { saved: true }              (要ログイン)
 //   DELETE /api/saves/:projectId               -> { saved: false }             (要ログイン)
@@ -109,6 +110,8 @@ async function route(request, env) {
     if (method === 'PUT') return putRating(request, env, projectId);
     if (method === 'DELETE') return deleteRating(request, env, projectId);
   }
+  const ram = path.match(/^\/api\/ratings\/(\d{1,12})\/aspects$/);
+  if (ram && method === 'PUT') return putAspects(request, env, Number(ram[1]));
   if (path === '/api/applications' && method === 'POST') return postApplication(request, env);
   if (path === '/api/applications/mine' && method === 'GET') return myApplications(request, env);
   if (path === '/api/applications/approved-users' && method === 'GET') return approvedUsers(env);
@@ -441,7 +444,7 @@ async function ratingDetail(request, env, url) {
     const m = await env.DB.prepare('SELECT score FROM ratings WHERE project_id = ? AND user_id = ?').bind(pid, user.uid).first();
     mine = m ? m.score : null;
   }
-  return json({ ...summarize(c ? { c, a: sq / c } : null, mine), dist });
+  return json({ ...summarize(c ? { c, a: sq / c } : null, mine), dist, aspects: await aspectSummary(env, pid, user ? user.uid : 0) });
 }
 
 // 作品の「使い方」「メモとクレジット」を Scratch から取って返す（ブラウザから直接取れないとき用）
@@ -506,7 +509,10 @@ async function exportRatings(request, env) {
   if (diff !== 0) throw new HttpError(403, 'forbidden');
   await ensureRatingCreatedCol(env);
   const rows = await env.DB.prepare('SELECT project_id, user_id, score, updated_at, COALESCE(created_at, updated_at) AS created_at FROM ratings').all();
-  return json({ ratings: rows.results.map(r => [r.project_id, r.user_id, r.score, r.updated_at, r.created_at]) });
+  await ensureAspects(env);
+  const asp = await env.DB.prepare(`SELECT project_id, user_id, ${ASPECTS.join(', ')} FROM rating_aspects`).all();
+  return json({ ratings: rows.results.map(r => [r.project_id, r.user_id, r.score, r.updated_at, r.created_at]),
+    aspect_keys: ASPECTS, aspects: asp.results.map(r => [r.project_id, r.user_id, ...ASPECTS.map(k => r[k])]) });
 }
 
 // 作品の作者のIDを返す。一度調べたらD1に覚えておく（作者は変わらない）。
@@ -577,8 +583,45 @@ async function putRating(request, env, projectId) {
 
 async function deleteRating(request, env, projectId) {
   const user = await requireUser(request, env);
-  await env.DB.prepare('DELETE FROM ratings WHERE project_id = ? AND user_id = ?').bind(projectId, user.uid).run();
+  await ensureAspects(env);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM ratings WHERE project_id = ? AND user_id = ?').bind(projectId, user.uid),
+    env.DB.prepare('DELETE FROM rating_aspects WHERE project_id = ? AND user_id = ?').bind(projectId, user.uid),
+  ]);
   return json(await summaryFor(env, projectId, user.uid));
+}
+
+// ---------- 項目別の評価 ----------
+// 全体の★（技術力）をつけた人だけが、好きな項目に足せる。全部つけなくてよい。画面の名前は docs/assets/aspects.js
+const ASPECTS = ['draw', 'speed', 'idea', 'code'];   // 描画 / 速さ / 発想 / 読みやすさ
+let _aspectsReady = false;
+async function ensureAspects(env) {
+  if (_aspectsReady) return;
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS rating_aspects (project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, ${ASPECTS.map(k => k + ' INTEGER').join(', ')}, updated_at INTEGER NOT NULL, PRIMARY KEY (project_id, user_id))`).run();
+  _aspectsReady = true;
+}
+async function aspectSummary(env, projectId, userId) {
+  await ensureAspects(env);
+  const all = await env.DB.prepare(`SELECT ${ASPECTS.map(k => `COUNT(${k}) AS ${k}_n, AVG(${k}) AS ${k}_a`).join(', ')} FROM rating_aspects WHERE project_id = ?`).bind(projectId).first();
+  const mine = userId ? await env.DB.prepare('SELECT * FROM rating_aspects WHERE project_id = ? AND user_id = ?').bind(projectId, userId).first() : null;
+  const out = {};
+  for (const k of ASPECTS) out[k] = { avg: Math.round((all[k + '_a'] || 0) * 100) / 100, count: all[k + '_n'] || 0, mine: mine ? mine[k] : null };
+  return out;
+}
+async function putAspects(request, env, projectId) {
+  const user = await requireUser(request, env);
+  const body = await readJson(request);
+  const set = ASPECTS.filter(k => body[k] !== undefined);
+  if (!set.length || set.some(k => body[k] !== null && !(Number.isInteger(body[k]) && body[k] >= 1 && body[k] <= 5))) throw new HttpError(400, 'bad_score');
+  // 自分の作品かどうか・作品があるかどうかは、全体の★をつけたときに確かめてある
+  const rated = await env.DB.prepare('SELECT 1 AS x FROM ratings WHERE project_id = ? AND user_id = ?').bind(projectId, user.uid).first();
+  if (!rated) throw new HttpError(409, 'rate_first');
+  await ensureAspects(env);
+  await env.DB.prepare(
+    `INSERT INTO rating_aspects (project_id, user_id, ${set.join(', ')}, updated_at) VALUES (?, ?, ${set.map(() => '?').join(', ')}, ?)
+     ON CONFLICT(project_id, user_id) DO UPDATE SET ${set.map(k => `${k} = excluded.${k}`).join(', ')}, updated_at = excluded.updated_at`
+  ).bind(projectId, user.uid, ...set.map(k => body[k]), Date.now()).run();
+  return json({ aspects: await aspectSummary(env, projectId, user.uid) });
 }
 
 // ---------- 保存（ブックマーク） ----------

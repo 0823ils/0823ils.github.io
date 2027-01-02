@@ -235,6 +235,7 @@ function dcRenderHome() {
         '<div class="dc-play-row">' + [['duel', '⚔️', dt('どっちがすごい？', 'Which is better?')], ['idea', '🎲', dt('お題ガチャ', 'Idea dice')], ['map', '🗺️', dt('技術マップ', 'Skill map')]].map(function(x) { return '<button type="button" onclick="dcPlay(\'' + x[0] + '\')"><span aria-hidden="true">' + x[1] + '</span>' + esc(x[2]) + '</button>'; }).join('') + '</div>';
     dcRenderMine();
     dcLangHint();
+    dcNudge();
 }
 function dcRateToday(ev) { var p = dcToday(); if (!p) return; openRate(p.id, ev); document.getElementById('rate-project-title').innerText = p.title; }
 // 前からあるけれど、最近このサイトに収録された作品
@@ -441,4 +442,101 @@ async function dcRefreshLogin() {
         loginUser = { username: d.username, id: d.id, token: d.token, expires_at: d.expires_at };
         localStorage.setItem('twc_user', JSON.stringify(loginUser));
     } catch (e) {}
+}
+
+// ===== 項目別の評価（部品は aspects.js） =====
+var dcAspData = {}, dcAspBusy = false;   // 作品ID -> サーバーの { 項目: { avg, count, mine } }
+function dcAspPaint(id) {
+    [['rate-aspects', currentRateId], ['pp-aspects', ppId]].forEach(function(x) {
+        var box = document.getElementById(x[0]);
+        if (!box || !window.TWC_ASPECTS || Number(x[1]) !== Number(id)) return;
+        TWC_ASPECTS.paint(box, { data: dcAspData[id], en: currentLang === 'en', canRate: !!loginUser, rated: !!(ratingCache[id] && ratingCache[id].mine), busy: dcAspBusy, onRate: function(k, n) { dcAspRate(Number(id), k, n); } });
+    });
+}
+async function dcAspLoad(id) {
+    var box = document.getElementById('rate-aspects'); if (box) box.textContent = '';
+    if (!apiEnabled() || !id) return;
+    try { var d = await apiCall('GET', '/api/ratings/detail?id=' + Number(id)); dcAspData[id] = d.aspects; } catch (e) { return; }
+    dcAspPaint(id);
+}
+async function dcAspRate(id, key, score) {
+    if (dcAspBusy) return;
+    var msg = document.getElementById(currentRateId === id ? 'rate-msg' : 'pp-msg'), body = {}; body[key] = score;
+    dcAspBusy = true; dcAspPaint(id);
+    try {
+        dcAspData[id] = (await apiCall('PUT', '/api/ratings/' + id + '/aspects', body)).aspects;
+        if (msg) { msg.className = 'login-msg ok'; msg.innerText = score ? t('rateSaved') : t('rateRemoved'); }
+    } catch (e) { if (msg) { msg.className = 'login-msg error'; msg.innerText = t('rateErr'); } }
+    dcAspBusy = false; dcAspPaint(id);
+}
+// 一覧のカードに出す、その作品の得意なところ
+function dcAspBadge(id) {
+    var k = snapData && window.TWC_ASPECTS && TWC_ASPECTS.best((snapData.aspects || {})[id]);
+    return k ? '<span class="dc-best">' + esc(dt(TWC_ASPECTS.label(k) + 'がすごい', 'Great ' + TWC_ASPECTS.label(k, true).toLowerCase())) + '</span>' : '';
+}
+// ランキングの項目。'' は技術力（全体）
+var rankAspect = '';
+function dcSetRankAspect(k) { rankAspect = k; enterRank(); updateUrl(); }
+function dcRankTabs() {
+    var box = document.getElementById('rank-aspects'); if (!box || !window.TWC_ASPECTS) return;
+    var show = rankPeriod === 'all' && snapData && snapData.aspects && Object.keys(snapData.aspects).length;
+    box.style.display = show ? '' : 'none';
+    box.innerHTML = show ? [''].concat(TWC_ASPECTS.keys).map(function(k) { return '<button type="button" class="filter-chip' + (k === rankAspect ? ' on' : '') + '" aria-pressed="' + (k === rankAspect) + '" onclick="dcSetRankAspect(\'' + k + '\')">' + esc(k ? TWC_ASPECTS.label(k, currentLang === 'en') : t('rateLabel')) + '</button>'; }).join('') : '';
+}
+// 評価が少ない作品は★3へ寄せる（1人だけの★5が、いつも1位にならないように）
+function dcRankRows(k) {
+    var all = (snapData && snapData.aspects) || {};
+    return Object.keys(all).filter(function(id) { return all[id][k]; }).map(function(id) { var v = all[id][k]; return { id: Number(id), avg: v[0], count: v[1], s: (v[0] * v[1] + 3 * 2) / (v[1] + 2) }; })
+        .sort(function(a, b) { return (b.s - a.s) || (b.count - a.count) || (b.id - a.id); }).slice(0, 60);
+}
+
+// ===== 進捗の「その後どう？」 =====
+// 自分の作品の進捗が1週間止まっていたら、ホームと進捗の一覧で声をかける。端末への通知は、サーバーの progress-nudge.mjs が送る
+var DC_NUDGE = 'twc_nudge', DC_STALE = 7 * 864e5, dcWriteFor = 0;
+function dcStaleDays(th) {   // 止まっている日数。7日たっていなければ 0
+    var d = Date.now() - Math.max(Number(th.created_at) || 0, Number(th.last_update_at) || 0);
+    return d >= DC_STALE ? Math.floor(d / 864e5) : 0;
+}
+function dcNudgeMemo() { try { return JSON.parse(localStorage.getItem(DC_NUDGE) || '{}') || {}; } catch (e) { return {}; } }
+async function dcNudge() {
+    var box = document.getElementById('home-nudge'); if (!box) return;
+    box.textContent = '';
+    if (!loginUser || !apiEnabled()) return;
+    var who = loginUser.id, memo = dcNudgeMemo();
+    try {
+        if (memo.user !== who || !(Date.now() - memo.at < 6 * 36e5)) {   // 一覧を取りに行くのは、6時間に1回まで
+            var d = await apiCall('GET', '/api/chat/progress/threads');
+            if (!d || !Array.isArray(d.threads)) return;
+            memo = { user: who, at: Date.now(), off: memo.user === who && memo.off || {}, own: d.threads.filter(function(x) { return x.user_id === who; }).map(function(x) { return { id: x.id, title: x.title, created_at: x.created_at, last_update_at: x.last_update_at }; }) };
+            localStorage.setItem(DC_NUDGE, JSON.stringify(memo));
+        }
+    } catch (e) { return; }
+    if (!loginUser || loginUser.id !== who || currentMode !== 'home') return;
+    var off = memo.off || {}, x = (memo.own || []).filter(function(th) { return dcStaleDays(th) && !(off[th.id] > Date.now()); })
+        .sort(function(a, b) { return dcStaleDays(a) - dcStaleDays(b); })[0];
+    if (!x) return;
+    box.innerHTML = '<div class="dc-nudge"><div><b>' + esc(dt('「' + x.title + '」その後どう？', 'How is “' + x.title + '” going?')) + '</b><span>' + esc(dt('最後の進捗から' + dcStaleDays(x) + '日たちました。スクショ1枚でも、ひとことでもOK！', dcStaleDays(x) + ' days since your last update. A screenshot or one line is enough!')) + '</span></div><div class="dc-btns"><button type="button" class="dc-btn" onclick="dcNudgeWrite(' + Number(x.id) + ')">' + esc(dt('続きを書く', 'Post an update')) + '</button>' +
+        '<button type="button" class="dc-btn line" onclick="dcNudgeOff(' + Number(x.id) + ',14)">' + esc(dt('あとで', 'Later')) + '</button><button type="button" class="dc-btn line" onclick="dcNudgeOff(' + Number(x.id) + ',0)">' + esc(dt('もう聞かない', 'Don’t ask again')) + '</button></div></div>';
+}
+function dcNudgeOff(id, days) {
+    var m = dcNudgeMemo(); m.off = m.off || {}; m.off[id] = days ? Date.now() + days * 864e5 : 9e15;
+    try { localStorage.setItem(DC_NUDGE, JSON.stringify(m)); } catch (e) {}
+    dcNudge();
+}
+// 進捗のページを開いて、書く欄まで出す
+function dcNudgeWrite(id) {
+    dcWriteFor = Number(id);
+    setChatRoom('pg' + dcWriteFor);
+    setMode('chat', true);
+    dcNudgeForm();
+}
+function dcNudgeForm() {   // 作品を読み込み終えるたびに呼ばれる
+    if (!dcWriteFor || !pgThread || pgThread.thread.id !== dcWriteFor || pgRoomId(chatRoom) !== dcWriteFor) return;
+    dcWriteFor = 0;
+    if (pgOwner(pgThread.thread)) pgFormOpen('update');
+}
+function dcNudgeDone() { var m = dcNudgeMemo(); m.at = 0; try { localStorage.setItem(DC_NUDGE, JSON.stringify(m)); } catch (e) {} }   // 進捗を書いたら、次にホームを開いたときに取り直す
+function dcStaleHTML(th) {
+    var d = pgOwner(th) ? dcStaleDays(th) : 0;
+    return d ? '<div class="dc-stale"><span>' + esc(dt(d + '日お休み中。その後どう？', d + ' days quiet. How is it going?')) + '</span><button type="button" class="dc-btn line" onclick="dcNudgeWrite(' + Number(th.id) + ')">' + esc(dt('続きを書く', 'Post an update')) + '</button></div>' : '';
 }

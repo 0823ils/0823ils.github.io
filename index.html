@@ -48,6 +48,7 @@
     <script src="/assets/chat-kb.js?v=1"></script>
     <script src="/assets/terms.js?v=1"></script>
     <script src="/assets/genre-rules.js?v=1"></script>
+    <script src="/assets/aspects.js?v=1"></script>
     <script src="/assets/discover.js?v=1"></script>
     <link rel="stylesheet" href="/assets/discover.css?v=1">
     <script src="/boostfrog/cokey.js?v=2"></script>
@@ -1946,6 +1947,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
         <!-- ホーム -->
         <div id="home-section" style="display:none">
             <div id="lang-hint" style="display:none"></div>
+            <div id="home-nudge"></div>
             <div class="home-hero">
                 <div class="home-title" data-i18n="homeTitle">Technical Works Collection</div>
                 <div class="home-sub" data-i18n="homeSub">スクラッチ技術作品集</div>
@@ -2121,6 +2123,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
                 <button id="rank-all-btn" onclick="setRankPeriod('all')"></button>
                 <button onclick="copyShareLink()" style="margin-left:auto" data-i18n-title="shareTitle" title="この条件のリンクをコピー"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><path d="M7.5 10.5l3-3M6.2 8.3L5 9.5a2.8 2.8 0 004 4l1.2-1.2M11.8 9.7L13 8.5a2.8 2.8 0 00-4-4L7.8 5.7" stroke="#888" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             </div>
+            <div id="rank-aspects" style="display:none"></div>
             <div id="rank-list"></div>
         </div>
 
@@ -2896,6 +2899,7 @@ async function ppLoadDetail() {
         ratingCache[id] = { avg: plain, count: d.count, mine: d.mine };
         if (myRatings) { if (d.mine) myRatings[id] = d.mine; else delete myRatings[id]; }
         ppDist = d.dist || [0,0,0,0,0];
+        dcAspData[id] = d.aspects;
         renderPpRate();
     } catch (e) { if (id === ppId) { ppFailed = true; renderPpRate(); } }
 }
@@ -2911,7 +2915,7 @@ function ppRateBox() {
         h += '</div>';
         if (r.mine) h += '<button class="back-btn" onclick="ppRemove()">' + esc(nt('ppRemove')) + '</button>';
     }
-    h += '<div id="pp-msg" class="login-msg"></div>';
+    h += '<div id="pp-aspects"></div><div id="pp-msg" class="login-msg"></div>';
     h += '<div class="pp-h" style="margin-top:12px">' + esc(nt('ppDist')) + (r.count ? ' ・ ' + esc(nt('ppAvg', r.avg.toFixed(1), r.count)) : '') + '</div>';
     if (!ppDist && ppFailed) h += '<div class="status-text">' + esc(nt('ppFail')) + ' <button class="back-btn" onclick="ppLoadDetail()">↻</button></div>';
     else if (!ppDist) h += '<div class="status-text">' + esc(t('loading')) + '</div>';
@@ -2947,7 +2951,8 @@ async function ppLoadInfo() {
     if (!ppInfoCache[id]) ppInfoCache[id] = await ppFetchInfo(id);   // 失敗(null)は覚えず、次に開いたとき再挑戦
     if (id === ppId) renderPpInfo(!ppInfoCache[id]);
 }
-function renderPpRate() { var el = document.getElementById('pp-rate'); if (!el) return; var fc = el.contains(document.activeElement) && document.activeElement.getAttribute('data-n'); el.innerHTML = ppRateBox(); if (fc && (fc = el.querySelector('[data-n="' + fc + '"]'))) fc.focus(); }
+function renderPpRate() { paintPpRate(); dcAspPaint(ppId); }
+function paintPpRate() { var el = document.getElementById('pp-rate'); if (!el) return; var fc = el.contains(document.activeElement) && document.activeElement.getAttribute('data-n'); el.innerHTML = ppRateBox(); if (fc && (fc = el.querySelector('[data-n="' + fc + '"]'))) fc.focus(); }
 async function ppSubmit(score) {
     var id = ppId;
     try {
@@ -3260,7 +3265,7 @@ function cardHTML(p) {
             '<div class="project-title">' + hlHTML(p.title) + '</div>' +
             '<a class="project-author" href="' + esc(userUrl(p.author_username)) + '" data-u="' + esc(p.author_username) + '" onclick="return userLink(event,this.dataset.u)">' + avatarImg(p.author_id, 16) + '<span>by ' + hlHTML(p.author_username) + '</span></a>' +
             '<div class="project-meta">' + t('lovesCount', p.loves || 0) + '</div>' +
-            (apiEnabled() ? '<div class="project-rating" data-rate-id="' + Number(p.id) + '" onclick="openRate(' + Number(p.id) + ',event)"></div>' : '') +
+            (apiEnabled() ? '<div class="project-rating" data-rate-id="' + Number(p.id) + '" onclick="openRate(' + Number(p.id) + ',event)"></div>' + dcAspBadge(p.id) : '') +
         '</div>' +
     '</div>';
 }
@@ -6831,6 +6836,7 @@ function openRate(id, ev) {
     document.getElementById('rate-msg').innerText = '';
     document.getElementById('rate-overlay').style.display = 'flex';
     renderRateModal();
+    dcAspLoad(currentRateId);
     // 最新の評価を取り直す（他の人の評価が増えているかもしれない）。静的ファイルで足りるときは問い合わせない
     if (snapMode()) return;
     apiCall('GET', '/api/ratings?ids=' + currentRateId).then(function(data) {
@@ -6875,6 +6881,7 @@ async function submitRating(score) {
         if (myRatings) myRatings[currentRateId] = data.mine;
         document.querySelectorAll('[data-rate-id="' + currentRateId + '"]').forEach(renderRatingEl);
         renderRateModal();
+        dcAspPaint(currentRateId);   // 全体の★がついたので、項目別もつけられるようになる
         msg.className = 'login-msg ok';
         msg.innerText = t('rateSaved');
     } catch(e) {
@@ -6898,6 +6905,7 @@ async function removeRating() {
         var data = await apiCall('DELETE', '/api/ratings/' + currentRateId);
         ratingCache[currentRateId] = data;
         if (myRatings) delete myRatings[currentRateId];
+        dcAspLoad(currentRateId);   // 項目別の評価も、一緒に消えている
         document.querySelectorAll('[data-rate-id="' + currentRateId + '"]').forEach(renderRatingEl);
         renderRateModal();
         msg.className = 'login-msg ok';
@@ -7070,7 +7078,7 @@ function loadSnapshot() {
     }).then(function(d) {
         var map = {};
         (d.items || []).forEach(function(it) { map[it.id] = it; });
-        snapData = { map: map, items: d.items || [], weekly: d.weekly || [] };
+        snapData = { map: map, items: d.items || [], weekly: d.weekly || [], aspects: d.aspects || null };
         return map;
     }).catch(function() { return null; });
     return snapPromise;
@@ -7180,7 +7188,7 @@ async function applyDefaultView() {
     if (st && st.m === 'h') { if (st.id) shortStartAt(st.id); else setMode('short'); return; }
     if (st && st.m === 'u') { openProfile(st.u); return; }
     if (st && st.m === 'p') { prevMode = 'browse'; openProjectPage(st.id); return; }
-    if (st && st.m === 'r') { rankPeriod = st.p; setMode('rank'); return; }
+    if (st && st.m === 'r') { rankPeriod = st.p; rankAspect = st.a; setMode('rank'); return; }
     if (st && st.m === 'g' && apiEnabled()) { gdFromUrl(st); return; }
     if (st && st.m === 'x') { setMode('boost'); return; }
     if (st && st.m === 'y') { dcTab = st.tab; setMode('play'); return; }
@@ -7259,7 +7267,7 @@ function shareParams() {
     } else if (currentMode === 'project' && ppId) {
         p.set('m', 'p'); p.set('id', ppId);
     } else if (currentMode === 'rank') {
-        p.set('m', 'r'); p.set('p', rankPeriod);
+        p.set('m', 'r'); p.set('p', rankPeriod); if (rankPeriod === 'all' && rankAspect) p.set('a', rankAspect);
     } else if (currentMode === 'play') {
         p.set('m', 'y'); p.set('tab', dcTab);
     } else if (currentMode === 'list' && dcList) {
@@ -7320,7 +7328,7 @@ window.addEventListener('popstate', function() {
         if (st && st.m === 'p') openProjectPage(st.id);
         else if (st && st.m === 'h') { if (st.id && shortIds[shortCur] !== st.id) shortStartAt(st.id); else setMode('short'); }
         else if (st && st.m === 'u') openProfile(st.u);
-        else if (st && st.m === 'r') { rankPeriod = st.p; setMode('rank'); }
+        else if (st && st.m === 'r') { rankPeriod = st.p; rankAspect = st.a; setMode('rank'); }
         else if (st && st.m === 'g' && apiEnabled()) gdFromUrl(st);
         else if (st && st.m === 'x') setMode('boost');
         else if (st && st.m === 'y') { dcTab = st.tab; setMode('play'); }
@@ -7368,7 +7376,7 @@ function readUrlState() {
     if (m === 'y') return { m: 'y', tab: ['idea', 'map'].indexOf(p.get('tab')) >= 0 ? p.get('tab') : 'duel' };
     if (m === 'sim' && /^\d{1,12}$/.test(p.get('id') || '')) return { m: 'list', list: { kind: 'sim', id: Number(p.get('id')) } };
     if (m === 'li') return { m: 'list', list: dcListFromUrl(p) };
-    if (m === 'r') return { m: 'r', p: p.get('p') === 'all' ? 'all' : 'week' };
+    if (m === 'r') return { m: 'r', p: p.get('p') === 'all' ? 'all' : 'week', a: window.TWC_ASPECTS && TWC_ASPECTS.keys.indexOf(p.get('a')) >= 0 ? p.get('a') : '' };
     if (m === 'c') return { m: 'c', join: /^[a-z0-9]{6,16}$/.test(p.get('join') || '') ? p.get('join') : '', blk: p.get('b') ? { room: p.get('join'), sprite: (p.get('sp') || '').slice(0, 80), block: p.get('b').slice(0, 60) } : null, room: chatRoomOK(p.get('room') || '') ? p.get('room') : '', msg: /^\d{1,12}$/.test(p.get('msg') || '') ? Number(p.get('msg')) : 0 };
     if (m !== 's' && m !== 'b') return null;
     var sort = p.get('sort');
@@ -9441,7 +9449,7 @@ function pgListPaint() {
                     '<div class="pg-by">@' + esc(t.username) + ' ・ ' + esc(pgAgo(t.created_at)) + '</div>' +
                     (t.description ? '<div class="pg-desc">' + esc(t.description) + '</div>' : '') +
                     (t.last ? '<div class="pg-last"><b>' + esc(ct('pg_upd_n').replace('{n}', t.update_count)) + '</b> ' + esc(pgAgo(t.last.created_at)) + ' ' + pgFilesChips(files) + '<div class="pg-last-t">' + pgLinkText(t.last.content || ct('pg_files_only')) + '</div></div>' :
-                        '<div class="pg-last none">' + esc(ct('pg_no_update')) + '</div>') +
+                        '<div class="pg-last none">' + esc(ct('pg_no_update')) + '</div>') + dcStaleHTML(t) +
                 '</div>' +
             '</div>' +
             pgListMediaHTML(files, t.id) +
@@ -9523,6 +9531,7 @@ async function pgLoadThread(force) {
         var prev = pgThread ? JSON.stringify([pgThread.thread.title, pgThread.thread.description, pgThread.updates.map(function(u) { return [u.id, u.content, u.created_at, (u.files || []).map(function(x) { return [x.id, x.kind]; })]; })]) : '';
         pgThread = d;
         if (sig !== prev) { pgThreadPaint(); pgTitleSync(); }
+        dcNudgeForm();
     } catch (e) {
         if (e && e.message === 'not_found') { pgThread = null; document.getElementById('pg-main').innerHTML = '<div class="chat-time">' + esc(ct('pg_gone')) + '</div>'; }
         else setChatMsg(chatErr(e));
@@ -9705,13 +9714,14 @@ async function pgFormSubmit() {
     try {
         if (f.kind === 'thread') {
             var d = await apiCall('POST', '/api/chat/progress/threads', { title: f.title, description: f.desc, link_url: f.link, image_id: ids[0] || undefined });
-            pgForm = null; pgList = null; pgListSig = '';
+            pgForm = null; pgList = null; pgListSig = ''; dcNudgeDone();
             setChatRoom('pg' + d.thread.id);
         } else if (f.kind === 'edit') {
             await apiCall('PUT', '/api/chat/progress/updates/' + f.updateId, { content: f.text, file_ids: ids });
             pgForm = null; pgFormPaint(); await pgLoadThread(true); pgList = null; pgListSig = '';
         } else {
             await apiCall('POST', '/api/chat/progress/threads/' + f.tid + '/updates', { content: f.text, file_ids: ids });
+            dcNudgeDone();
             pgForm = null; pgFormPaint(); await pgLoadThread(true); pgList = null; pgListSig = '';
         }
     } catch (e) { f.busy = false; f.err = chatErr(e); pgFormPaint(); }
@@ -11056,14 +11066,17 @@ async function enterRank() {
         } else {
             await loadSkillRanking();
             if (request !== rankRequest) return;
-            items = (skillRank ? skillRank.ids : []).slice(0, 60).map(function(k) { return { id: Number(k) }; });
+            if (!snapData || !snapData.aspects) rankAspect = '';
+            items = rankAspect ? dcRankRows(rankAspect) : (skillRank ? skillRank.ids : []).slice(0, 60).map(function(k) { return { id: Number(k) }; });
         }
         var ids = items.map(function(i) { return Number(i.id); }).filter(Number.isInteger);
         var projs = ids.length ? queryAll('SELECT * FROM projects WHERE id IN (' + ids.join(',') + ')') : [];
         var byId = {}; projs.forEach(function(p) { byId[p.id] = p; });
         var ordered = ids.map(function(i) { return byId[i]; }).filter(Boolean);
         if (rankPeriod === 'all') ordered = ordered.slice(0, 50);
+        dcRankTabs();
         rankRender = function() {
+            if (rankPeriod === 'all' && rankAspect) items.forEach(function(it) { stats[it.id] = TWC_ASPECTS.label(rankAspect, currentLang === 'en') + ' ★' + it.avg.toFixed(1) + ' (' + it.count + ')'; });
             if (rankPeriod === 'week') items.forEach(function(it) { stats[it.id] = nt('rankStat', it.avg, it.count, it.saves); });
             list.innerHTML = ordered.length
                 ? (rankPeriod === 'week' ? '<div class="status-text">' + esc(nt('rankNote')) + '</div>' : '') + '<div class="project-grid">' + ordered.map(function(p, i) { return rankCard(p, i, stats[p.id]); }).join('') + '</div>'
@@ -11994,6 +12007,7 @@ maybeShowPushBanner();   // ページを開いた直後
                 <button class="rate-star-btn" data-score="5" onmouseenter="rateHover(5)" onclick="submitRating(5)">★</button>
             </div>
             <div class="rate-hint" id="rate-hint"></div>
+            <div id="rate-aspects"></div>
             <div class="genre-title" id="rate-genre-title"></div>
             <div class="genre-chips" id="rate-genres"></div>
             <div class="login-msg" id="rate-msg"></div>

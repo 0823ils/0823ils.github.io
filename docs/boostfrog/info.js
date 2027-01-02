@@ -185,7 +185,22 @@
     if (document.body.classList.contains('twc-has-info')) { document.body.classList.remove('twc-has-info'); window.dispatchEvent(new Event('resize')); }
   }
   function rating(box) {
-    var data = null, message = '';
+    var data = null, message = '', busy = false;
+    // 項目別の評価。部品はサイト本体と同じもの
+    function aspects(place) {
+      var go = function () {
+        TWC_ASPECTS.paint(place, { data: data && data.aspects, en: EN, canRate: !!user(), rated: !!(data && data.mine), busy: busy, onRate: function (k, n) {
+          if (busy) return;
+          var b = {}; b[k] = n; busy = true; aspects(place);
+          api('PUT', '/api/ratings/' + id + '/aspects', b)
+            .then(function (d) { data.aspects = d.aspects; message = n ? T('評価しました', 'Rating saved') : T('評価を取り消しました', 'Rating removed'); })
+            .catch(function () { message = T('評価できませんでした', 'Could not save your rating.'); })
+            .then(function () { busy = false; draw(); });
+        } });
+      };
+      if (window.TWC_ASPECTS) return go();
+      var s = el('script'); s.src = '/assets/aspects.js?v=1'; s.onload = go; document.head.appendChild(s);
+    }
     function send(method, score) {
       api(method, '/api/ratings/' + id, score ? { score: score } : null)
         .then(function () { message = score ? T('評価しました', 'Rating saved') : T('評価を取り消しました', 'Rating removed'); load(); })
@@ -217,6 +232,7 @@
         a.target = '_top';
         box.appendChild(a);
       }
+      if (data) { var asp = el('div'); asp.style.maxWidth = '420px'; box.appendChild(asp); aspects(asp); }
       box.appendChild(el('div', '', message));
       var dist = data && (data.dist || [0, 0, 0, 0, 0]);
       var total = dist ? dist.reduce(function (s, n) { return s + n; }, 0) : 0;

@@ -15,7 +15,7 @@ const DB = { prepare(sql) {
     async run() { const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; },
   };
   return api;
-} };
+}, async batch(l) { const out = []; for (const x of l) out.push(await x.run()); return out; } };
 const SECRET = 'test-secret';
 const env = { DB, SESSION_SECRET: SECRET, ALLOWED_ORIGINS: 'http://localhost', ADMIN_USERS: 'Boss', AUTH_PROJECT_ID: '1' };
 const AUTHORS = { 500: 10, 600: 20 };
@@ -60,6 +60,23 @@ assert.equal((await call('GET', '/api/ratings.csv', { tok: other })).status, 403
 const csv = await call('GET', '/api/ratings.csv', { tok: await user(1, 'Boss') });
 assert.equal(csv.status, 200);
 assert.ok(csv.text.split('\r\n').length === 4 && csv.text.includes('"tom"') && !csv.text.includes('\\r'), csv.text);
+
+// 項目別: 全体の★が先。一部だけでもよく、あとから変えたり消したりできる。全体を取り消すと、一緒に消える
+const asp = (tok, body) => call('PUT', '/api/ratings/500/aspects', { tok, body });
+const jerry = await user(40, 'Jerry');
+assert.equal((await call('PUT', '/api/ratings/500/aspects', { body: { draw: 5 } })).status, 401);
+assert.equal((await asp(jerry, { draw: 5 })).json.error, 'rate_first');
+for (const bad of [{}, { draw: 6 }, { draw: '5' }, { other: 3 }]) assert.equal((await asp(other, bad)).status, 400, JSON.stringify(bad));
+assert.deepEqual((await asp(other, { draw: 5, idea: 3 })).json.aspects.draw, { avg: 5, count: 1, mine: 5 });
+await call('PUT', '/api/ratings/500', { tok: jerry, body: { score: 3 } });
+const two = (await asp(jerry, { draw: 4 })).json.aspects;
+assert.deepEqual([two.draw, two.idea, two.speed], [{ avg: 4.5, count: 2, mine: 4 }, { avg: 3, count: 1, mine: null }, { avg: 0, count: 0, mine: null }]);
+assert.equal((await asp(other, { idea: null })).json.aspects.idea.count, 0);
+assert.equal((await call('GET', '/api/ratings/detail?id=500')).json.aspects.draw.avg, 4.5, 'ログインしていなくても平均は見える');
+env.EXPORT_TOKEN = 'export-token-for-test';
+assert.deepEqual((await call('GET', '/api/ratings/export', { tok: env.EXPORT_TOKEN })).json.aspects, [[500, 30, 5, null, null, null], [500, 40, 4, null, null, null]]);
+await call('DELETE', '/api/ratings/500', { tok: jerry });
+assert.equal((await call('GET', '/api/ratings/detail?id=500')).json.aspects.draw.count, 1);
 
 // ログインの延長
 const ext = await call('POST', '/api/auth/refresh', { tok: alice });

@@ -26,5 +26,11 @@ jobs:
         run: python3 tests/enrich_test.py
       - name: API
         run: node --no-warnings tests/worker_test.mjs
+      - name: Progress reminder
+        run: node --no-warnings tests/nudge_test.mjs
+      - name: Rating scores
+        run: pip install requests && python3 build_ratings.py --selftest
+      - name: Deploy list matches the files it names
+        run: cd homeserver/chat-host && tail -n +2 deploy.txt | sha256sum -c -
       - name: index.html copies match
         run: cmp index.html docs/index.html

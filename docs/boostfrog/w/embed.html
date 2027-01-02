@@ -5762,8 +5762,8 @@ window.__twMenuizeNames=function(pj){
     {id:'compress',name:'圧縮',desc:'文字列（LZ・ハフマン・BWT+RLE・RLE）とリスト（要素RLE・辞書・差分・ビットパック・疎配列＋同じ4方式）を圧縮・解凍します。保存すると、Scratchでも動きます。ただしScratchでは、LZとハフマンの大文字は小文字になります。',tags:'compress decompress 圧縮 解凍 list リスト item-rle dict delta bitpack sparse lz huffman bwt rle'},
     {id:'twcfn',name:'関数とポインタ',desc:'関数（定義ブロック）を変数やリストに入れて、あとで実行できます。変数やリストの中身を指すポインタも使えます。保存すると、Scratchでも動きます。',tags:'function 関数 値 高階 コールバック callback pointer ポインタ ポインター 参照 reference アドレス メモリ heap リンクリスト'},
     {id:'twcobj',name:'OBJ',desc:'3DモデルのOBJファイルを、点・三角形・色・画像のリストに読み込みます。保存すると、Scratchでも動きます。',tags:'obj 3d モデル model 読み込み load ポリゴン polygon blender mtl'},
+    {id:'twcp2p',name:'P2P通信',desc:'同じ部屋に入った人どうしを直接つないで、対戦や協力プレイができます。保存すると、Scratchではクラウド変数を使って動きます（全部の部屋を合わせて10人まで）。',tags:'p2p webrtc 通信 対戦 協力 オンライン マルチプレイ multiplayer online network',src:'https://0823ils.github.io/boostfrog/ext/p2p.js'},
     {id:'twcpixel',name:'ピクセル',desc:'画面の、好きな場所の色を調べます。',tags:'pixel 色 color 取得 画面 rgb 赤 緑 青',no:1,src:'https://0823ils.github.io/boostfrog/ext/pixel.js'},
-    {id:'twcp2p',name:'P2P通信',desc:'同じ部屋に入った人どうしを直接つないで、対戦や協力プレイができます。',tags:'p2p webrtc 通信 対戦 協力 オンライン マルチプレイ multiplayer online network',no:1,src:'https://0823ils.github.io/boostfrog/ext/p2p.js'},
     {id:'tw',name:'TurboWarp',desc:'TurboWarp 独自のブロックです。',tags:'turbowarp',no:1},
     {id:'custom_extension',name:'独自の拡張機能',desc:'URL・ファイル・JavaScript コードから拡張機能を読み込みます。',tags:'custom url file',custom:true,no:1}
   ];
@@ -14189,6 +14189,7 @@ html body #inspectorBackdrop .tw-fly-ctl b:focus-within{border-color:var(--brand
 html body #inspectorBackdrop .tw-fly-ctl .tw-fly-pct{box-sizing:border-box!important;width:30px!important;min-width:0!important;height:22px!important;line-height:22px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;color:inherit!important;text-align:right!important}
 </style>
 <script src="../obj.js?v=26"></script>
+<script src="../p2ps.js?v=1"></script>
 <script src="../fn.js?v=1"></script>
 <script src="../biglist.js?v=5"></script>
 <script src="../sb3pack.js?v=2"></script>

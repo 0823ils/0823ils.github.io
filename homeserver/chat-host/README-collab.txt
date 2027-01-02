@@ -11,3 +11,5 @@
 - 進捗の通知（progress-nudge.mjs）: 「私の作品・進捗」が1週間止まった人の端末に「その後どう？」と知らせます。
   collab.mjs と同じフォルダに置くと、自動で始まります。動いているかは <サーバーのURL>/api/collab/version の nudge で分かります。
   止めるときは、.env に PROGRESS_NUDGE=0 と書いて、起動し直します。
+- 「どっちがすごい？」の集計（duel.mjs）: 選んだ結果を、chat.db と同じフォルダの duel.db に入れます。
+  動いているかは <サーバーのURL>/api/collab/version の duel で分かります。最初からやり直すときは、サーバーを止めて duel.db を消します。

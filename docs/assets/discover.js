@@ -113,6 +113,7 @@ function dcPick(n, skip) {
         });
     };
     var high = (skillRank ? skillRank.ids : []).filter(function(id) { return skillRank.avg[id] >= 3.5; });
+    high = high.concat(dcDuelTop());   // 「どっちがすごい？」で強い作品も
     if (high.length) add('id IN (' + high.join(',') + ')', Math.round(n * .3));
     add(dcTechSql(), Math.round(n * .8) - out.length);
     add('loves >= 10', n - out.length);
@@ -271,7 +272,7 @@ function dcEnterPlay() {
     var box = document.getElementById('play-section'); if (!box || !db) return;
     dcStopDuel();
     box.innerHTML = '<div class="rank-toggle dc-tabs">' + [['duel', dt('どっちがすごい？', 'Which is better?')], ['idea', dt('お題ガチャ', 'Idea dice')], ['map', dt('技術マップ', 'Skill map')]].map(function(x) { return '<button type="button" class="' + (dcTab === x[0] ? 'active' : '') + '" aria-pressed="' + (dcTab === x[0]) + '" onclick="dcPlay(\'' + x[0] + '\')">' + esc(x[1]) + '</button>'; }).join('') + '</div><div id="dc-body"></div>';
-    if (dcTab === 'idea') dcIdeaPaint(); else if (dcTab === 'map') dcMapPaint(); else if (dcDuel) dcDuelPaint(); else dcDuelNew();
+    if (dcTab === 'idea') dcIdeaPaint(); else if (dcTab === 'map') dcMapPaint(); else { if (dcDuelFree && !dcDuel) dcDuelNew(); else dcDuelPaint(); if (!dcDuelFree && dcDay && !dcDay.show && dcDay.i >= dcDay.pairs.length && !dcDay.fresh) { dcDay.fresh = true; dcDailyRefresh(); } }
 }
 function dcLeavePlay() { dcStopDuel(); }
 
@@ -286,39 +287,155 @@ function dcToday(day) {
     return best ? queryOne('SELECT * FROM projects WHERE id = ' + best) : null;
 }
 
-// --- どっちがすごい？: 勝ち残りで5回選ぶ。最後に、見比べた作品を評価できる ---
-var dcDuel = null;   // { g, rows, i, king, done }
-var DC_ROUNDS = 5;
+// --- どっちがすごい？ ---
+//   今日の5番: 日付で決まる5組。みんなが同じ組を選ぶので、選んだあとに「みんなの選択」が見られる
+//   自由に選ぶ: ジャンルを決めて、勝ち残りで5回
+// 結果はチャットのサーバー（duel.mjs）が集める。ログインした人の分は、ランキングの「対戦」に入る。サーバーが使えないときも、遊ぶことはできる
+var DC_ROUNDS = 5, DC_DAILY = 'twc_duel_day', DC_TOP = 'twc_duel_top';
+var dcDuel = null;        // 自由に選ぶ: { g, rows, i, king, done }
+var dcDuelFree = false;
+var dcDay = null;         // 今日の5番: { day, pairs: [[作品, 作品]], i, got: [{ a, b, pick, ca, cb }], wait }
+function dcDayNo() { var d = new Date(Date.now() + 9 * 36e5); return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); }
+function dcDev() {   // ログインしていない人の、2回目を数えないための番号（この端末で作った乱数）
+    try { var v = localStorage.getItem('twc_dev'); if (!/^[a-f0-9]{32}$/.test(v || '')) { v = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(function(b) { return ('0' + b.toString(16)).slice(-2); }).join(''); localStorage.setItem('twc_dev', v); } return v; } catch (e) { return ''; }
+}
+async function dcVote(a, b, pick, day) {
+    if (!TWC_CHAT_API || (!day && !loginUser)) return null;
+    try {
+        var r = await fetch(TWC_CHAT_API + '/api/collab/duel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: a, b: b, pick: pick, day: day, tok: loginUser ? loginUser.token : undefined, dev: loginUser ? undefined : dcDev() }), signal: window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined });
+        return r.ok ? await r.json() : null;
+    } catch (e) { return null; }
+}
+// 今日の5組。ジャンルを日付で選び、その中から日付と作品の番号で1組を決める（計算だけなので、みんな同じになる）
+function dcDailyPairs(day) {
+    var used = {}, out = [], cond = dcGoodCond().replace(homeLowCond() + ' AND ', '');
+    ['3d', 'physics', 'render', 'algorithm', 'math', 'engine', 'tool', 'ai'].sort(function(x, y) { return dcHash(day + x) - dcHash(day + y); }).forEach(function(g) {
+        if (out.length >= DC_ROUNDS) return;
+        var rows = queryAll('SELECT * FROM projects WHERE ' + cond + ' AND loves >= 10 AND id IN (' + dcGenreSql(g, []) + ')').filter(function(r) { return !used[r.author_id]; });
+        rows.forEach(function(r) { r.h = dcHash(day + ':' + g + ':' + r.id); });
+        rows.sort(function(x, y) { return y.h - x.h; });
+        var a = rows[0], other = rows.filter(function(r) { return a && r.author_id !== a.author_id; });
+        // 人気の近い作品どうしにする（いいねが5倍以上ちがう組は、なるべくさける）
+        var b = other.filter(function(r) { return r.loves <= a.loves * 5 && a.loves <= r.loves * 5; })[0] || other[0];
+        if (!b) return;
+        used[a.author_id] = used[b.author_id] = 1;
+        out.push([a, b]);
+    });
+    return out;
+}
+function dcDailyLoad() {
+    var day = dcDayNo();
+    if (dcDay && dcDay.day === day) return;
+    var memo = null; try { memo = JSON.parse(localStorage.getItem(DC_DAILY) || 'null'); } catch (e) {}
+    dcDay = { day: day, got: memo && memo.day === day && Array.isArray(memo.got) ? memo.got : [], pairs: dcDailyPairs(day), wait: false };
+    dcDay.got.forEach(function(x, i) {   // 途中でデータが新しくなっても、選んだ組はそのまま見せる
+        var two = homeByIds([x.a, x.b]); if (two.length === 2) dcDay.pairs[i] = two;
+    });
+    dcDay.i = Math.min(dcDay.got.length, dcDay.pairs.length);
+}
+function dcDailySave() { try { localStorage.setItem(DC_DAILY, JSON.stringify({ day: dcDay.day, got: dcDay.got })); } catch (e) {} }
+function dcDuelMode(free) { dcDuelFree = free; if (free && !dcDuel) dcDuelNew(); else dcDuelPaint(); window.scrollTo(0, 0); }
+function dcDuelTabs() {
+    return '<div class="dc-seg" role="group">' + [[false, dt('今日の5番', 'Today’s five')], [true, dt('自由に選ぶ', 'Free play')]].map(function(x) { return '<button type="button" aria-pressed="' + (dcDuelFree === x[0]) + '" onclick="dcDuelMode(' + x[0] + ')">' + esc(x[1]) + '</button>'; }).join('') + '</div>';
+}
+function dcDuelCard(p, o) {
+    o = o || {};
+    return '<div class="dc-duel-card' + (o.mine ? ' mine' : '') + '"><div class="dc-duel-pic" data-id="' + Number(p.id) + '"><img alt="" src="https://cdn2.scratch.mit.edu/get_image/project/' + Number(p.id) + '_480x360.png"><button type="button" class="dc-run" onclick="dcDuelRun(' + Number(p.id) + ')">' + dcIco('play', 16) + esc(dt('動かす', 'Run')) + '</button></div>' +
+        '<b>' + esc(p.title) + '</b><span>by ' + esc(p.author_username) + '</span>' + (o.end || '<button type="button" class="dc-btn" onclick="' + (o.fn || 'dcDuelWin') + '(' + Number(p.id) + ')">' + esc(dt('こっち！', 'This one!')) + '</button>') + '</div>';
+}
+function dcShare(x, side) {   // その作品を選んだ人の割合。だれも数えられていなければ null
+    var n = x.ca + x.cb; return n ? Math.round((side === 'a' ? x.ca : x.cb) / n * 100) : null;
+}
+function dcShareBar(x, side) {
+    var s = dcShare(x, side), mine = x.pick === x[side];
+    if (s === null) return '<div class="dc-share">' + (mine ? '<em>' + esc(dt('あなたの選択', 'Your pick')) + '</em>' : '') + '</div>';
+    return '<div class="dc-share"><div><i style="width:' + s + '%"></i></div><b>' + s + '%</b>' + (mine ? '<em>' + esc(dt('あなたの選択', 'Your pick')) + '</em>' : '') + '</div>';
+}
+function dcDuelPaint() {
+    var box = document.getElementById('dc-body'); if (!box) return;
+    dcStopDuel();
+    if (dcDuelFree) { if (dcDuel) dcFreePaint(box); return; }
+    dcDailyLoad();
+    var d = dcDay;
+    if (!d.pairs.length) { box.innerHTML = dcDuelTabs() + '<div class="status-text">' + esc(t('noResults')) + '</div>'; return; }
+    if (d.i >= d.pairs.length && !d.show) { dcDailyEnd(box); return; }
+    var i = d.show ? d.i - 1 : d.i, two = d.pairs[i], x = d.show && d.got[i], n = x ? x.ca + x.cb : 0;
+    box.innerHTML = dcDuelTabs() + '<p class="dc-lead">' + esc(x ? n > 1 ? dt(n + '人の選択です', 'Picks from ' + n + ' people') : n === 1 ? dt('あなたが最初の1人です', 'You are the first to pick') : dt('みんなの選択を読み込めませんでした', 'Could not load what others picked') : dt('技術がすごいと思うほうを選んでください', 'Pick the one with more impressive technique')) + ' <b>' + (i + 1) + ' / ' + d.pairs.length + '</b></p>' +
+        '<div class="dc-duel">' + two.map(function(p, k) { var side = x && (p.id === x.a ? 'a' : 'b'); return dcDuelCard(p, { fn: 'dcDailyPick', mine: x && x.pick === p.id, end: x ? dcShareBar(x, side) : '' }); }).join('<i aria-hidden="true">VS</i>') + '</div>' +
+        (x ? '<div class="dc-btns dc-next"><button type="button" class="dc-btn" onclick="dcDailyNext()">' + esc(d.i >= d.pairs.length ? dt('結果を見る', 'See results') : dt('次の組へ', 'Next pair')) + '</button></div>' : '<p class="dc-note">' + esc(dt('5組は毎日変わります。みんな同じ組を選ぶので、選んだあとに、みんなの選択が見られます。', 'Five new pairs every day. Everyone gets the same ones, so you can compare after you pick.')) + '</p>');
+}
+async function dcDailyPick(id) {
+    var d = dcDay; if (!d || d.wait || d.show || d.i >= d.pairs.length) return;
+    var two = d.pairs[d.i], x = { a: two[0].id, b: two[1].id, pick: id, ca: 0, cb: 0 };
+    d.wait = true;
+    document.querySelectorAll('.dc-duel-card .dc-btn').forEach(function(b) { b.disabled = true; });
+    var r = await dcVote(x.a, x.b, id, d.day);
+    d.wait = false;
+    if (r) { x.ca = r.a; x.cb = r.b; }
+    d.got[d.i++] = x; d.show = true;
+    dcDailySave();
+    if (currentMode === 'play' && dcTab === 'duel' && !dcDuelFree) { dcDuelPaint(); var nx = document.querySelector('.dc-next .dc-btn'); if (nx) nx.focus({ preventScroll: true }); }
+}
+function dcDailyNext() { dcDay.show = false; dcDuelPaint(); window.scrollTo(0, 0); if (dcDay.i >= dcDay.pairs.length) dcDailyRefresh(); }
+// 終わった日に開き直したときも、いまの人数にする
+async function dcDailyRefresh() {
+    var d = dcDay; if (!TWC_CHAT_API || !d) return;
+    try {
+        var r = await (await fetch(TWC_CHAT_API + '/api/collab/duel?day=' + d.day)).json();
+        (r.pairs || []).forEach(function(p) { d.got.forEach(function(x) { if (Math.min(x.a, x.b) === p[0] && Math.max(x.a, x.b) === p[1]) { x.ca = x.a === p[0] ? p[2] : p[3]; x.cb = x.a === p[0] ? p[3] : p[2]; } }); });
+        dcDailySave();
+    } catch (e) { return; }
+    if (dcDay === d && currentMode === 'play' && dcTab === 'duel' && !dcDuelFree && !d.show && d.i >= d.pairs.length) dcDuelPaint();
+}
+function dcDailySame() {   // みんなと同じほうを選んだ数。同じ人数なら、どちらでも「同じ」
+    var k = dcDay.got.filter(function(x) { return x.ca + x.cb > 1; });
+    return { n: k.length, same: k.filter(function(x) { return x.pick === x.a ? x.ca >= x.cb : x.cb >= x.ca; }).length };
+}
+function dcDailyEnd(box) {
+    var d = dcDay, s = dcDailySame();
+    box.innerHTML = dcDuelTabs() + '<h2 class="dc-h">' + dcIco('win', 24) + esc(s.n ? dt('みんなと同じ: ' + s.same + ' / ' + s.n, 'Same as most people: ' + s.same + ' / ' + s.n) : dt('今日の5番、おわり', 'That’s today’s five')) + '</h2>' +
+        '<p class="dc-lead">' + esc(dt('明日は新しい5組です。', 'Five new pairs tomorrow.')) + '</p>' +
+        '<div class="dc-results">' + d.got.map(function(x, i) {
+            return '<div class="dc-result">' + (d.pairs[i] || []).map(function(p) { var side = p.id === x.a ? 'a' : 'b'; return '<div class="' + (x.pick === p.id ? 'mine' : '') + '"><a href="' + esc(projectUrl(p.id)) + '" onclick="return cardLink(event)||(goProject(' + Number(p.id) + '),false)"><img alt="" loading="lazy" src="https://cdn2.scratch.mit.edu/get_image/project/' + Number(p.id) + '_480x360.png"><b>' + esc(p.title) + '</b></a>' + dcShareBar(x, side) + (apiEnabled() ? '<div class="project-rating" data-rate-id="' + Number(p.id) + '" onclick="openRate(' + Number(p.id) + ',event)"></div>' : '') + '</div>'; }).join('') + '</div>';
+        }).join('') + '</div>' +
+        (loginUser ? '' : '<div class="dc-hint"><span>' + esc(dt('ログインすると、選んだ結果がランキングの「対戦」にも入ります。', 'Log in and your picks also count toward the Matchups ranking.')) + '</span><button type="button" class="dc-btn" onclick="openLogin()">' + esc(t('loginBtn')) + '</button></div>') +
+        '<div class="dc-btns"><button type="button" class="dc-btn" onclick="dcDuelMode(true)">' + esc(dt('自由に選ぶ', 'Free play')) + '</button><button type="button" class="dc-btn line" onclick="dcGoDuelRank()">' + esc(dt('対戦ランキング', 'Matchups ranking')) + '</button><button type="button" class="dc-btn line" onclick="dcDailyCopy()">' + esc(dt('結果をコピー', 'Copy result')) + '</button></div>';
+    loadRatings(box);
+}
+function dcDailyCopy() {
+    var s = dcDailySame(), d = String(dcDay.day), when = Number(d.slice(4, 6)) + '/' + Number(d.slice(6));
+    var text = dt('どっちがすごい？ 今日の5番（' + when + '）' + (s.n ? ' みんなと同じ ' + s.same + '/' + s.n : ''), 'Which is better? Today’s five (' + when + ')' + (s.n ? ' same as most people ' + s.same + '/' + s.n : ''));
+    copyLinkText(text + '\n' + withLang(siteBase() + '?m=y&tab=duel'));
+}
+function dcGoDuelRank() { rankPeriod = 'duel'; setMode('rank', true); window.scrollTo(0, 0); }
+
+// 自由に選ぶ: 勝ち残り。最後に、見比べた作品を評価できる
 function dcDuelNew(g) {
     var all = ['3d', 'physics', 'render', 'algorithm', 'math', 'engine', 'tool'];
     g = g || (dcDuel && dcDuel.g) || all[Math.floor(Math.random() * all.length)];
+    var me = loginUser ? String(loginUser.username).toLowerCase() : '';
     var rows = queryAll('SELECT * FROM projects WHERE ' + dcGoodCond() + ' AND loves >= 3 AND id IN (' + dcGenreSql(g, genreIdCache[g]) + ') ORDER BY RANDOM() LIMIT 80'), used = {};
-    rows = rows.filter(function(r) { if (used[r.author_id]) return false; used[r.author_id] = 1; return true; });   // 同じ作者どうしにしない
+    rows = rows.filter(function(r) { if (used[r.author_id] || String(r.author_username).toLowerCase() === me) return false; used[r.author_id] = 1; return true; });   // 同じ作者どうしにしない。自分の作品は出さない
     // 評価の少ない作品を先に出す（評価が集まるように）
     var cnt = function(r) { return skillRank && skillRank.cnt[r.id] || 0; };
     rows = dcShuffle(rows.sort(function(a, b) { return cnt(a) - cnt(b); }).slice(0, DC_ROUNDS + 1));
     dcDuel = { g: g, rows: rows, i: 1, king: rows[0], done: rows.length < 2 };
     dcDuelPaint();
 }
-function dcDuelCard(p) {
-    return '<div class="dc-duel-card"><div class="dc-duel-pic" data-id="' + Number(p.id) + '"><img alt="" src="https://cdn2.scratch.mit.edu/get_image/project/' + Number(p.id) + '_480x360.png"><button type="button" class="dc-run" onclick="dcDuelRun(' + Number(p.id) + ')">' + dcIco('play', 16) + esc(dt('動かす', 'Run')) + '</button></div>' +
-        '<b>' + esc(p.title) + '</b><span>by ' + esc(p.author_username) + '</span><button type="button" class="dc-btn" onclick="dcDuelWin(' + Number(p.id) + ')">' + esc(dt('こっち！', 'This one!')) + '</button></div>';
-}
-function dcDuelPaint() {
-    var box = document.getElementById('dc-body'); if (!box || !dcDuel) return;
-    dcStopDuel();
-    var d = dcDuel, sel = '<label class="dc-sel">' + esc(nt('genreTitle').split(/[（(]/)[0]) + ' <select class="sort-select" onchange="dcDuelNew(this.value)">' + Object.keys(window.TWC_GENRE_RULES || {}).map(function(k) { return '<option value="' + k + '"' + (k === d.g ? ' selected' : '') + '>' + esc(nt('g_' + k)) + '</option>'; }).join('') + '</select></label>';
+function dcFreePaint(box) {
+    var d = dcDuel, sel = dcDuelTabs() + '<label class="dc-sel">' + esc(nt('genreTitle').split(/[（(]/)[0]) + ' <select class="sort-select" onchange="dcDuelNew(this.value)">' + Object.keys(window.TWC_GENRE_RULES || {}).map(function(k) { return '<option value="' + k + '"' + (k === d.g ? ' selected' : '') + '>' + esc(nt('g_' + k)) + '</option>'; }).join('') + '</select></label>';
     if (d.done) {
         box.innerHTML = sel + (d.rows.length < 2 ? '<div class="status-text">' + esc(t('noResults')) + '</div>' :
-            '<h2 class="dc-h">' + dcIco('win', 24) + esc(d.king.title) + '</h2><p class="dc-lead">' + esc(dt('あなたが選んだ、いちばんの作品です。見比べた作品の技術力も評価してみませんか？', 'Your winner! Now rate the projects you compared.')) + '</p><div class="dc-btns"><button type="button" class="dc-btn" onclick="dcDuelNew()">' + esc(dt('もう1回', 'Play again')) + '</button></div>' +
+            '<h2 class="dc-h">' + dcIco('win', 24) + esc(d.king.title) + '</h2><p class="dc-lead">' + esc(dt('あなたが選んだ、いちばんの作品です。見比べた作品の技術力も評価してみませんか？', 'Your winner! Now rate the projects you compared.')) + '</p><div class="dc-btns"><button type="button" class="dc-btn" onclick="dcDuelNew()">' + esc(dt('もう1回', 'Play again')) + '</button><button type="button" class="dc-btn line" onclick="dcGoDuelRank()">' + esc(dt('対戦ランキング', 'Matchups ranking')) + '</button></div>' +
             '<div class="project-grid">' + [d.king].concat(d.rows.filter(function(r) { return r !== d.king; })).map(cardHTML).join('') + '</div>');
         loadRatings(box);
         return;
     }
-    box.innerHTML = sel + '<p class="dc-lead">' + esc(dt('技術がすごいと思うほうを選んでください（' + d.i + ' / ' + (d.rows.length - 1) + '）', 'Pick the one with more impressive technique (' + d.i + ' / ' + (d.rows.length - 1) + ')')) + '</p><div class="dc-duel">' + dcDuelCard(d.king) + '<i aria-hidden="true">VS</i>' + dcDuelCard(d.rows[d.i]) + '</div><p class="dc-note">' + esc(dt('選んだ結果はどこにも送りません。最後に★をつけたときだけ、評価として保存されます。', 'Your picks are not sent anywhere. Only star ratings you give at the end are saved.')) + '</p>';
+    box.innerHTML = sel + '<p class="dc-lead">' + esc(dt('技術がすごいと思うほうを選んでください（' + d.i + ' / ' + (d.rows.length - 1) + '）', 'Pick the one with more impressive technique (' + d.i + ' / ' + (d.rows.length - 1) + ')')) + '</p><div class="dc-duel">' + dcDuelCard(d.king) + '<i aria-hidden="true">VS</i>' + dcDuelCard(d.rows[d.i]) + '</div><p class="dc-note">' + esc(loginUser ? dt('選んだ結果は、ランキングの「対戦」に入ります。だれが選んだかは出しません。', 'Your picks count toward the Matchups ranking. Nobody sees who picked what.') : dt('ログインすると、選んだ結果がランキングの「対戦」に入ります。今は記録されません。', 'Log in to make your picks count toward the Matchups ranking. They are not recorded now.')) + '</p>';
 }
 function dcDuelWin(id) {
     var d = dcDuel; if (!d || d.done) return;
+    dcVote(d.king.id, d.rows[d.i].id, id, 0);   // 返事は待たない
     if (d.rows[d.i].id === id) d.king = d.rows[d.i];
     if (++d.i >= d.rows.length) d.done = true;
     dcDuelPaint();
@@ -329,6 +446,23 @@ function dcDuelRun(id) {
     dcStopDuel();   // 2つ同時に動かすと重いので、片方だけ
     var pic = document.querySelector('.dc-duel-pic[data-id="' + Number(id) + '"]'); if (!pic) return;
     pic.classList.add('run'); pic.appendChild(bfEmbedFrame(id, { autoplay: true }));
+}
+// 対戦ランキング。{ id, win, lose, s }
+async function dcDuelRanks() {
+    var r = await fetch(TWC_CHAT_API + '/api/collab/duel');
+    if (!r.ok) throw new Error(t('skillErr'));
+    var list = (await r.json()).ranks || [];
+    try { localStorage.setItem(DC_TOP, JSON.stringify({ at: Date.now(), ids: list.filter(function(x) { return x.s >= 60; }).slice(0, 60).map(function(x) { return x.id; }) })); } catch (e) {}
+    return list;
+}
+// 対戦で強い作品。おすすめとショートに、少し多めに出す。取りに行くのは6時間に1回まで
+function dcDuelTop() {
+    var m = null; try { m = JSON.parse(localStorage.getItem(DC_TOP) || 'null'); } catch (e) {}
+    if (TWC_CHAT_API && (!m || !(Date.now() - m.at < 6 * 36e5)) && !dcDuelTop.busy) { dcDuelTop.busy = true; dcDuelRanks().catch(function() {}); }
+    return m && Array.isArray(m.ids) ? m.ids.filter(Number.isInteger) : [];
+}
+function dcRankNote() {
+    return '<div class="status-text">' + esc(dt('「どっちがすごい？」で、ログインした人が選んだ結果です。3回以上対戦し、2人以上が選んだ作品が入ります。数字は、平均的な作品と当たったときに選ばれる見込みです。', 'Based on picks by logged-in people in “Which is better?”. Projects need at least 3 matchups and 2 voters. The percentage is the chance of beating an average project.')) + '</div><div class="dc-btns dc-rank-play"><button type="button" class="dc-btn" onclick="dcPlay(\'duel\')">' + esc(dt('どっちがすごい？で選ぶ', 'Play “Which is better?”')) + '</button></div>';
 }
 
 // --- お題ガチャ ---

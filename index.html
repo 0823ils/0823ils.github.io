@@ -49,8 +49,8 @@
     <script src="/assets/terms.js?v=1"></script>
     <script src="/assets/genre-rules.js?v=1"></script>
     <script src="/assets/aspects.js?v=1"></script>
-    <script src="/assets/discover.js?v=2"></script>
-    <link rel="stylesheet" href="/assets/discover.css?v=2">
+    <script src="/assets/discover.js?v=3"></script>
+    <link rel="stylesheet" href="/assets/discover.css?v=3">
     <script src="/boostfrog/cokey.js?v=2"></script>
     <style>
         /* ===== 色の一覧 =====
@@ -2121,6 +2121,7 @@ body:not(.mode-chat):not(.mode-short):not(.mode-boost) .container{min-height:cal
             <div class="rank-toggle">
                 <button id="rank-week-btn" class="active" onclick="setRankPeriod('week')"></button>
                 <button id="rank-all-btn" onclick="setRankPeriod('all')"></button>
+                <button id="rank-duel-btn" onclick="setRankPeriod('duel')"></button>
                 <button onclick="copyShareLink()" style="margin-left:auto" data-i18n-title="shareTitle" title="この条件のリンクをコピー"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><path d="M7.5 10.5l3-3M6.2 8.3L5 9.5a2.8 2.8 0 004 4l1.2-1.2M11.8 9.7L13 8.5a2.8 2.8 0 00-4-4L7.8 5.7" stroke="#888" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             </div>
             <div id="rank-aspects" style="display:none"></div>
@@ -7376,7 +7377,7 @@ function readUrlState() {
     if (m === 'y') return { m: 'y', tab: ['idea', 'map'].indexOf(p.get('tab')) >= 0 ? p.get('tab') : 'duel' };
     if (m === 'sim' && /^\d{1,12}$/.test(p.get('id') || '')) return { m: 'list', list: { kind: 'sim', id: Number(p.get('id')) } };
     if (m === 'li') return { m: 'list', list: dcListFromUrl(p) };
-    if (m === 'r') return { m: 'r', p: p.get('p') === 'all' ? 'all' : 'week', a: window.TWC_ASPECTS && TWC_ASPECTS.keys.indexOf(p.get('a')) >= 0 ? p.get('a') : '' };
+    if (m === 'r') return { m: 'r', p: ['all', 'duel'].indexOf(p.get('p')) >= 0 ? p.get('p') : 'week', a: window.TWC_ASPECTS && TWC_ASPECTS.keys.indexOf(p.get('a')) >= 0 ? p.get('a') : '' };
     if (m === 'c') return { m: 'c', join: /^[a-z0-9]{6,16}$/.test(p.get('join') || '') ? p.get('join') : '', blk: p.get('b') ? { room: p.get('join'), sprite: (p.get('sp') || '').slice(0, 80), block: p.get('b').slice(0, 60) } : null, room: chatRoomOK(p.get('room') || '') ? p.get('room') : '', msg: /^\d{1,12}$/.test(p.get('msg') || '') ? Number(p.get('msg')) : 0 };
     if (m !== 's' && m !== 'b') return null;
     var sort = p.get('sort');
@@ -11055,11 +11056,16 @@ async function enterRank() {
     document.getElementById('rank-all-btn').innerText = nt('rankAll');
     document.getElementById('rank-week-btn').classList.toggle('active', rankPeriod === 'week');
     document.getElementById('rank-all-btn').classList.toggle('active', rankPeriod === 'all');
+    document.getElementById('rank-duel-btn').innerText = dt('対戦', 'Matchups');
+    document.getElementById('rank-duel-btn').classList.toggle('active', rankPeriod === 'duel');
     var list = document.getElementById('rank-list');
     if (!db) { list.innerHTML = '<div class="status-text">' + esc(t('loading')) + '</div>'; setTimeout(function() { if (currentMode === 'rank' && db) enterRank(); }, 600); return; }
     try {
         var items = [], stats = {};
-        if (rankPeriod === 'week') {
+        if (rankPeriod === 'duel') {
+            items = await dcDuelRanks();
+            if (request !== rankRequest) return;
+        } else if (rankPeriod === 'week') {
             var r = (await loadSnapshot()) ? { items: snapData.weekly } : await apiCall('GET', '/api/ranking/weekly');
             items = r.items || [];
             if (request !== rankRequest) return;
@@ -11073,18 +11079,19 @@ async function enterRank() {
         var projs = ids.length ? queryAll('SELECT * FROM projects WHERE id IN (' + ids.join(',') + ')') : [];
         var byId = {}; projs.forEach(function(p) { byId[p.id] = p; });
         var ordered = ids.map(function(i) { return byId[i]; }).filter(Boolean);
-        if (rankPeriod === 'all') ordered = ordered.slice(0, 50);
+        if (rankPeriod !== 'week') ordered = ordered.slice(0, 50);
         dcRankTabs();
         rankRender = function() {
+            if (rankPeriod === 'duel') items.forEach(function(it) { stats[it.id] = dt(it.win + '勝' + it.lose + '敗 ・ ' + Math.round(it.s) + '%', it.win + 'W ' + it.lose + 'L · ' + Math.round(it.s) + '%'); });
             if (rankPeriod === 'all' && rankAspect) items.forEach(function(it) { stats[it.id] = TWC_ASPECTS.label(rankAspect, currentLang === 'en') + ' ★' + it.avg.toFixed(1) + ' (' + it.count + ')'; });
             if (rankPeriod === 'week') items.forEach(function(it) { stats[it.id] = nt('rankStat', it.avg, it.count, it.saves); });
-            list.innerHTML = ordered.length
+            list.innerHTML = (rankPeriod === 'duel' ? dcRankNote() : '') + (ordered.length
                 ? (rankPeriod === 'week' ? '<div class="status-text">' + esc(nt('rankNote')) + '</div>' : '') + '<div class="project-grid">' + ordered.map(function(p, i) { return rankCard(p, i, stats[p.id]); }).join('') + '</div>'
-                : '<div class="status-text">' + esc(nt('rankEmpty')) + '</div>';
+                : '<div class="status-text">' + esc(rankPeriod === 'duel' ? dt('まだ対戦が足りません。選ぶ人が増えると、ここに順位が出ます。', 'Not enough matchups yet. Rankings appear here as more people pick.') : nt('rankEmpty')) + '</div>');
             loadRatings(list);
         };
         rankRender();
-    } catch (e) { if (request !== rankRequest) return; list.innerHTML = '<div class="status-text">' + esc(t('skillErr')) + '</div>'; }
+    } catch (e) { if (request !== rankRequest) return; list.innerHTML = '<div class="status-text">' + esc(rankPeriod === 'duel' ? dt('対戦ランキングを読み込めませんでした。時間をおいてやり直してください。', 'Could not load the matchups ranking. Please try again later.') : t('skillErr')) + '</div>'; }
 }
 
 // --- プロフィール ---
@@ -11374,7 +11381,7 @@ function initUnread() {
     var o3 = updateLoginUI; updateLoginUI = function() { o3(); checkAdminTab(); };
     var o4 = applyLang; applyLang = function() {
         o4(); fillGenreSelects(); renderRateGenres();
-        var a = document.getElementById('rank-week-btn'); if (a) { a.innerText = nt('rankWeek'); document.getElementById('rank-all-btn').innerText = nt('rankAll'); }
+        var a = document.getElementById('rank-week-btn'); if (a) { a.innerText = nt('rankWeek'); document.getElementById('rank-all-btn').innerText = nt('rankAll'); document.getElementById('rank-duel-btn').innerText = dt('対戦', 'Matchups'); }
         document.getElementById('profile-back').innerText = nt('back');
     };
 })();

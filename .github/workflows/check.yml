@@ -28,6 +28,8 @@ jobs:
         run: node --no-warnings tests/worker_test.mjs
       - name: Progress reminder
         run: node --no-warnings tests/nudge_test.mjs
+      - name: Matchup votes
+        run: node --no-warnings tests/duel_test.mjs
       - name: Rating scores
         run: pip install requests && python3 build_ratings.py --selftest
       - name: Deploy list matches the files it names

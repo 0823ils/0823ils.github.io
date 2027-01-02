@@ -259,6 +259,10 @@ export function createCollabHub(deps = {}) {
   let nudge = { state: '準備中', close() {} };
   if (!deps.dir) import('./progress-nudge.mjs').then(m => m.startProgressNudge(env)).then(n => { nudge = n; }).catch(e => { nudge.state = '起動できません（' + (e.code || e.name) + '）'; console.error('progress-nudge:', e.message); });
 
+  // 「どっちがすごい？」の結果を集める(duel.mjs)。なくても、共同編集は動く
+  let duel = null, duelWhy = '準備中';
+  if (!deps.dir || deps.duel) import('./duel.mjs').then(m => m.createDuel(env, deps.duel)).then(d => { duel = d; duelWhy = '動いています'; }).catch(e => { duelWhy = '起動できません（' + (e.code || e.message) + '）'; console.error('duel:', e.message); });
+
   const hub = {
     max: maxPeers,
     // who = { name, keys:{部屋ID:作成者の鍵} }。「特定の人だけ」の部屋は、作った人と、入れる人に決めた人にだけ、一覧に出す
@@ -292,7 +296,7 @@ export function createCollabHub(deps = {}) {
       }
       for (const [k, s] of snaps) if (t - s.at > 120000) snaps.delete(k);
     },
-    close() { clearInterval(timer); nudge.close(); for (const r of rooms.values()) if (r.bot) r.bot.stop(); for (const r of rooms.values()) for (const p of r.peers.values()) { try { p.res && p.res.end(); } catch {} } },
+    close() { clearInterval(timer); nudge.close(); if (duel) duel.close(); for (const r of rooms.values()) if (r.bot) r.bot.stop(); for (const r of rooms.values()) for (const p of r.peers.values()) { try { p.res && p.res.end(); } catch {} } },
 
     async handle(req, res, url, origin, helpers) {
       const sub = url.pathname.slice('/api/collab/'.length);
@@ -317,6 +321,7 @@ export function createCollabHub(deps = {}) {
           w.got(b.res && typeof b.res === 'object' ? b.res : { error: 'bad_response' });
           return json(200, { ok: true });
         }
+        if (sub === 'duel') return duel ? await duel.handle(req, url, json, body, whoIs) : json(503, { error: 'no_duel' });
         const mk = /^mcp(?:\/([a-z0-9]{6,16}-[a-f0-9]{24}))?$/.exec(sub);
         if (mk) return AI ? await mcp(req, res, body, json, mk[1]) : json(503, { error: 'no_ai' });
 
@@ -346,7 +351,7 @@ export function createCollabHub(deps = {}) {
         if (sub === 'version' && req.method === 'GET') {
           const here = path.dirname(fileURLToPath(import.meta.url)), sum = (f) => { try { return createHash('sha256').update(fs.readFileSync(path.join(here, f))).digest('hex').slice(0, 12); } catch { return ''; } };
           let last = null; try { last = JSON.parse(fs.readFileSync(path.join(here, 'deploy-status.json'), 'utf8')); } catch {}
-          return json(200, { collab: sum('collab.mjs'), ai: sum('collab-ai.mjs'), up: Math.round(process.uptime()), last, scan: scanRead(), nudge: nudge.state });
+          return json(200, { collab: sum('collab.mjs'), ai: sum('collab-ai.mjs'), up: Math.round(process.uptime()), last, scan: scanRead(), nudge: nudge.state, duel: duelWhy });
         }
         if (sub === 'rooms' && req.method === 'GET') {
           const keys = {};

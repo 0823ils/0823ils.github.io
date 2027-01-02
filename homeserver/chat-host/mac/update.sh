@@ -10,13 +10,13 @@ if [ -z "$DIR" ]; then for d in "$HOME/twc-chat-host" "$HOME/Downloads/twc-chat-
 if [ -z "$DIR" ] || [ ! -f "$DIR/collab.mjs" ]; then echo "サーバーのフォルダが見つかりません。最後に「 -s -- フォルダの場所」を付けて、もう一度実行してください"; exit 1; fi
 echo "フォルダ: $DIR"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-for f in collab.mjs collab-ai.mjs progress-nudge.mjs; do
+for f in collab.mjs collab-ai.mjs progress-nudge.mjs duel.mjs; do
   curl -fsSL "$SRC/$f?$(date +%s)" -o "$TMP/$f"
   node --check "$TMP/$f" || { echo "$f が正しく取れませんでした。何も変えていません"; exit 1; }
 done
 BK="$DIR/backup-collab/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$BK"
 cp "$DIR/collab.mjs" "$DIR/collab-ai.mjs" "$BK/"
-cp "$TMP/collab.mjs" "$TMP/collab-ai.mjs" "$TMP/progress-nudge.mjs" "$DIR/"
+cp "$TMP/collab.mjs" "$TMP/collab-ai.mjs" "$TMP/progress-nudge.mjs" "$TMP/duel.mjs" "$DIR/"
 echo "入れ替えました: $(sed -n "s/^const VERSION = '\(.*\)';.*/\1/p" "$DIR/collab-ai.mjs")（前の版の控え: $BK）"
 if command -v launchctl >/dev/null && launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
   launchctl kickstart -k "gui/$(id -u)/$LABEL"; sleep 4

@@ -33,6 +33,10 @@ npx wrangler d1 execute twc-ratings --remote --file=schema.sql
 npx wrangler deploy
 ```
 
+## 自動で更新する
+
+`main` に `worker/` の変更が入ると、`.github/workflows/deploy-worker.yml` がデプロイします。最初に1回だけ、リポジトリの Settings → Secrets and variables → Actions に `CLOUDFLARE_API_TOKEN`（「Edit Cloudflare Workers」テンプレートで作る）と `CLOUDFLARE_ACCOUNT_ID` を登録してください。テーブルの追加（`schema.sql` など）は自動では流れません。
+
 ## サイトとつなぐ
 
 `index.html` の次の行に、デプロイで表示されたURL（末尾の `/` なし）を入れて、commit & push します。
